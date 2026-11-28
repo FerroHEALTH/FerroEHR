@@ -261,6 +261,26 @@ write_files:
       # hand.
       docker compose -f docker-compose.yml.candidate config --quiet
 
+      # Compose reads a secret's file only at `up`, after the running CDR is
+      # removed, so a secret file missing from the box stops the deploy here,
+      # before anything is installed or stopped. cloud-init runs on python3,
+      # so the box has it to read the resolved file list.
+      secret_files="$(docker compose -f docker-compose.yml.candidate config --format json \
+        | python3 -c 'import json, sys
+      for secret in json.load(sys.stdin).get("secrets", {}).values():
+          if "file" in secret:
+              print(secret["file"])')"
+      missing=0
+      while IFS= read -r secret_file; do
+        if [[ -n "$secret_file" && ! -f "$secret_file" ]]; then
+          echo "deploy: the secret file $secret_file is not on the box; make it before deploying" >&2
+          missing=1
+        fi
+      done <<< "$secret_files"
+      if [[ "$missing" -ne 0 ]]; then
+        exit 1
+      fi
+
       caddy_changed=0
       cmp -s Caddyfile.candidate Caddyfile || caddy_changed=1
 

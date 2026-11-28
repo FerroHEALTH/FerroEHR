@@ -1,0 +1,1 @@
+- The hosted sandbox's `deploy.sh` stops a deploy when a secret file the compose file names, such as the signing key or its passphrase, is missing from the box, before it installs the posture or stops the running CDR.

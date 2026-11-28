@@ -381,10 +381,12 @@ FERROEHR_SIGNING_KEY_FILE=./secrets/signing-key.asc
 FERROEHR_SIGNING_PASSPHRASE_FILE=./secrets/signing-passphrase
 ```
 
-Without either line `docker compose config` fails, so `deploy.sh` refuses
-the posture before it installs anything or stops the running CDR. With a
-line that names a missing file, `up -d` fails after the old CDR is removed,
-so make the files first and add the lines after.
+`deploy.sh` refuses to start the CDR without them, before it installs
+anything or stops the running CDR: without either line `docker compose
+config` fails, and a line that names a file missing from the box stops the
+deploy with the file named. Its copy on the box takes that second check
+only when it is installed by hand from `cloud-init.yaml` (see Bootstrap and
+recovery).
 
 ### Making the key
 
