@@ -1611,3 +1611,29 @@ carried. The facts added since, checked in every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.
+
+## The review of 2026-11-28, for 6.0.0-rc2
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc2,
+after `main` at `619f02a8d`. 6.0.0-rc1 was tagged and not published, so the
+review for it stands for everything it carried. The facts added since,
+checked in every text in scope:
+
+- **The release notes** of a section over GitHub's release body limit carry its opening paragraph, its Security section and a link to the section in the tag's `CHANGELOG.md`, and the release plan refuses notes that would not fit (#6858).
+- **A release candidate's performance guard** continues past every failure (#6859).
+- **The administrative EHR delete** settles its statements on generic plans (#6834).
+- **Chart 43.1.2-rc2** carries `appVersion` 6.0.0-rc2.
+
+### Changed on 2026-11-28, for 6.0.0-rc2
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 43.1.2-rc2 and image 6.0.0-rc2.
+
+### Read and kept on 2026-11-28, for 6.0.0-rc2
+
+- **[Releases](https://github.com/FerroHEALTH/FerroEHR/blob/main/docs/release.md)** lists the notes size check, and every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-11-28, for 6.0.0-rc2
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.
+

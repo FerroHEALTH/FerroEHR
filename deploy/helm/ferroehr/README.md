@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 43.1.2-rc1](https://img.shields.io/badge/Version-43.1.2--rc1-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc1](https://img.shields.io/badge/AppVersion-6.0.0--rc1-informational?style=flat-square&logo=helm)
+![Version: 43.1.2-rc2](https://img.shields.io/badge/Version-43.1.2--rc2-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc2](https://img.shields.io/badge/AppVersion-6.0.0--rc2-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 19-native storage, shipped as a
@@ -44,11 +44,11 @@ to add; `helm repo add` does not apply to this chart:
 
 ```console
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 43.1.2-rc1 \
+  --version 43.1.2-rc2 \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
-  --set image.tag=6.0.0-rc1
+  --set image.tag=6.0.0-rc2
 ```
 
 `sandbox` is for a trial; a deployment holding patient data starts from
@@ -62,8 +62,8 @@ They are independent SemVer lines and they move independently:
 
 | What | Set with | This release |
 |---|---|---|
-| the **chart** (templates, defaults, this document) | `--version` | `43.1.2-rc1` |
-| the **server image** | `image.tag` | `6.0.0-rc1` |
+| the **chart** (templates, defaults, this document) | `--version` | `43.1.2-rc2` |
+| the **server image** | `image.tag` | `6.0.0-rc2` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
 is what keeps an upgrade of one from silently moving the other.
@@ -74,7 +74,7 @@ The chart carries two keyless Sigstore artifacts, and they answer different
 questions. A **cosign signature:** who signed this:
 
 ```console
-cosign verify ghcr.io/ferrohealth/charts/ferroehr:43.1.2-rc1 \
+cosign verify ghcr.io/ferrohealth/charts/ferroehr:43.1.2-rc2 \
   --certificate-identity-regexp '^https://github\.com/FerroHEALTH/FerroEHR/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -82,9 +82,9 @@ cosign verify ghcr.io/ferrohealth/charts/ferroehr:43.1.2-rc1 \
 A **SLSA build provenance attestation:** what source it was built from, and how:
 
 ```console
-gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:43.1.2-rc1 \
+gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:43.1.2-rc2 \
   -R FerroHEALTH/FerroEHR
-gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc1 \
+gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc2 \
   -R FerroHEALTH/FerroEHR
 ```
 
