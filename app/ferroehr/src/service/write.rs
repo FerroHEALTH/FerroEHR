@@ -441,12 +441,12 @@ impl FerroEhrService {
     /// [`ServiceError`] when the door's first probe finds no pool answering.
     pub(in crate::service) async fn regranted(
         &self,
-    ) -> Result<Option<Box<crate::storage::version_repo::guarded::GrantsHeld>>, ServiceError> {
+    ) -> Result<Option<Box<crate::storage::version_repo::grants::GrantsHeld>>, ServiceError> {
         if !self.party_door_open().await? {
             return Ok(None);
         }
         Ok(crate::party_binding::request::decided_on().map(|decided| {
-            Box::new(crate::storage::version_repo::guarded::GrantsHeld {
+            Box::new(crate::storage::version_repo::grants::GrantsHeld {
                 grants: decided.grants,
                 bindings: decided.bindings,
                 facts: decided.facts,

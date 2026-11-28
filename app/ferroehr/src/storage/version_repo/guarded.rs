@@ -54,19 +54,7 @@ pub struct Guard {
     /// clinical statement re-reads through `party_door.party_revisions` and
     /// requires unchanged (#6851); `None` where the domains do not share a
     /// database or the request decided on no party copy.
-    pub grants: Option<Box<GrantsHeld>>,
-}
-
-/// The party store's revisions a write's decision rested on: the grant and
-/// binding revisions, and the snapshot the caller facts copy held.
-#[derive(Debug, Clone)]
-pub struct GrantsHeld {
-    /// The grant revision the copy held.
-    pub grants: i64,
-    /// The binding revision the request read; `None` when it read none.
-    pub bindings: Option<i64>,
-    /// The snapshot the caller facts copy held.
-    pub facts: std::sync::Arc<crate::db::snapshot::Snapshot>,
+    pub grants: Option<Box<super::grants::GrantsHeld>>,
 }
 
 /// What a directory write's guarded statement requires of the EHR's
@@ -342,7 +330,7 @@ fn guard_ctes(
             format!("{definitions}::bigint"),
         )
     };
-    let grants_held = grants_held(grants);
+    let grants_held = super::grants::held(grants);
     let _ = write!(
         sql,
         ", k AS ( \
@@ -360,25 +348,6 @@ fn guard_ctes(
          )"
     );
     sql
-}
-
-/// Whether the party store's revisions are still those a write's decision
-/// rested on, read through `party_door.party_revisions` from the parameters
-/// at `grants` (the grant revision, the binding revision, the facts
-/// snapshot), or `true` when the statement re-reads none (#6851).
-fn grants_held(grants: Option<usize>) -> String {
-    grants.map_or_else(
-        || "true".to_owned(),
-        |at| {
-            format!(
-                "EXISTS (SELECT 1 FROM party_door.party_revisions(${}::pg_snapshot) pr \
-                         WHERE pr.grants = ${at}::bigint AND NOT pr.facts_behind \
-                           AND (${b}::bigint IS NULL OR pr.bindings = ${b}::bigint))",
-                at + 2,
-                b = at + 1
-            )
-        },
-    )
 }
 
 /// The class of the advisory lock the writes of the `/directory` endpoint
@@ -768,7 +737,7 @@ pub async fn commit_set(
     for member in members {
         query = super::commit::bind_episodes(query, &member.version);
     }
-    let query = super::commit::bind_grants(query, guard.grants.as_deref());
+    let query = super::grants::bind(query, guard.grants.as_deref());
     let row = query
         .fetch_one(&mut *conn)
         .await
