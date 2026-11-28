@@ -758,67 +758,78 @@ plan_request() {
   echo
 }
 
-# care_commit_requests <auth> <body>: one care relationship from the patient
-# of each EHR the commits take to the clinician's team, in the role RESP
-# under the provider the clinician acts for, as access_seed writes them. The
-# step sends each entry again on every round, so each patient gains a
-# relationship per round, as an ADT feed adds one per encounter, and every
-# commit moves the party domain's facts revision (#6074).
-care_commit_requests() {
-  local auth="$1" body="$2" team patient i=0 ids
-  team=$(seed_value ACCESS_TEAM)
-  CARE_PROVIDER=$(seed_value CARE_PROVIDER)
-  PARTICIPATION_TERMINOLOGY=$(seed_value PARTICIPATION_TERMINOLOGY)
-  [[ -n "$team" && -n "$CARE_PROVIDER" && -n "$PARTICIPATION_TERMINOLOGY" ]] \
-    || cap_die "the seed records no care team or provider: seed again with a tree that writes care relationships of their own"
-  ids=$(paste -sd, "$STATE/writes.ids")
-  while read -r patient; do
-    care_of_json "$patient" "$team" >"$body.$i"
-    plan_request care_commit POST "$EXT/demographic/party_relationship" 201 "$auth" \
-      "$body.$i" application/json
-    rm -f "$body.$i"
-    i=$((i + 1))
-  done < <(cap_sql "SELECT subject_id FROM clinical.ehr WHERE id = ANY('{$ids}'::uuid[]) \
-    AND subject_id IS NOT NULL ORDER BY id")
-  ((i > 0)) || cap_die "no EHR the commits take names a patient"
+# csv_rows <out.csv> <header> [<tsv>]: the rows of a tab-separated file, or
+# of standard input, as an RFC 4180 CSV under <header>; the values are
+# identifiers, which hold no comma or quote.
+csv_rows() {
+  local out="$1" header="$2" in="${3:-/dev/stdin}"
+  { echo "$header"; tr '\t' ',' <"$in"; } >"$out"
 }
 
-# group_requests <group>: the entries of one group, spread over the seeded
-# EHRs where the group names one.
+# row_var <name> <csv>: the [vars.<name>] table of one row of <csv> per
+# arrival, row after row (ferrohealth-perf 0.16 per-arrival variables).
+row_var() {
+  printf '[vars.%s]\nkind = "file"\npath = "%s"\norder = "cycle"\n\n' "$1" "$2"
+}
+
+# care_commit_vars <dir>: the patient of each EHR the commits take, one care
+# relationship each, from the patient to the clinician's team, in the role
+# RESP under the provider the clinician acts for, as access_seed writes
+# them. The step cycles through them on every round, so each patient gains a
+# relationship per round, as an ADT feed adds one per encounter, and every
+# commit moves the party domain's facts revision (#6074).
+care_commit_vars() {
+  local dir="$1" ids
+  ids=$(paste -sd, "$STATE/writes.ids")
+  cap_sql "SELECT subject_id FROM clinical.ehr WHERE id = ANY('{$ids}'::uuid[]) \
+    AND subject_id IS NOT NULL ORDER BY id" | csv_rows "$dir/care.csv" patient
+  [[ "$(wc -l <"$dir/care.csv" | tr -d ' ')" -gt 1 ]] || cap_die "no EHR the commits take names a patient"
+  row_var care "$dir/care.csv"
+}
+
+# group_vars <group> <dir>: the [vars] tables the group's entry names, with
+# their data files under <dir>, which the generator reads beside the plan.
+group_vars() {
+  local group="$1" dir="$2"
+  case "$group" in
+  ehr_read | composition_read | export)
+    csv_rows "$dir/$group.csv" ehr,uid "$STATE/spread.tsv"
+    row_var "$group" "$dir/$group.csv"
+    ;;
+  composition_commit) csv_rows "$dir/write.csv" ehr "$STATE/writes.ids" && row_var write "$dir/write.csv" ;;
+  aql_ehr) csv_rows "$dir/aql_ehr.csv" ehr "$STATE/aql.ids" && row_var aql_ehr "$dir/aql_ehr.csv" ;;
+  aql_chart) csv_rows "$dir/aql_chart.csv" ehr "$STATE/chart.ids" && row_var aql_chart "$dir/aql_chart.csv" ;;
+  care_commit) care_commit_vars "$dir" ;;
+  *) ;;
+  esac
+}
+
+# group_requests <group>: the group's one entry; where it names an EHR, a
+# per-arrival variable takes each seeded EHR in turn (group_vars).
 group_requests() {
-  local group="$1" clinician admin ehr uid i=0 body="$CAP_OUT_ABS/body.$BASHPID"
+  local group="$1" clinician admin team body="$CAP_OUT_ABS/body.$BASHPID"
   clinician=$(seed_value CLINICAL_AUTH)
   admin="$AUTH"
   case "$group" in
   ehr_read)
-    while IFS=$'\t' read -r ehr uid; do
-      plan_request ehr_read GET "$BASE/ehr/$ehr" 200 "$clinician"
-    done <"$STATE/spread.tsv"
+    plan_request ehr_read GET "$BASE/ehr/{{ehr_read.ehr}}" 200 "$clinician"
     ;;
   composition_read)
-    while IFS=$'\t' read -r ehr uid; do
-      plan_request composition_read GET "$BASE/ehr/$ehr/composition/$uid" 200 "$clinician"
-    done <"$STATE/spread.tsv"
+    plan_request composition_read GET "$BASE/ehr/{{composition_read.ehr}}/composition/{{composition_read.uid}}" \
+      200 "$clinician"
     ;;
   composition_commit)
     # The next SPREAD population EHRs, never the read set: a commit into an
     # EHR the single-EHR queries read grows their answers step by step.
-    while read -r ehr; do
-      plan_request composition_commit POST "$BASE/ehr/$ehr/composition" 201 "$clinician" \
-        "$COMPOSITION" application/json
-    done <"$STATE/writes.ids"
+    plan_request composition_commit POST "$BASE/ehr/{{write.ehr}}/composition" 201 "$clinician" \
+      "$COMPOSITION" application/json
     ;;
   aql_ehr | aql_chart)
     # aql_ehr reads EHRs holding a typical answer, aql_chart EHRs holding a
     # whole chart (#5746).
-    local ids="$STATE/aql.ids"
-    [[ "$group" == aql_chart ]] && ids="$STATE/chart.ids"
-    while read -r ehr; do
-      aql "$ehr" true >"$body.$i"
-      plan_request "$group" POST "$BASE/query/aql" 200 "$clinician" "$body.$i" application/json
-      rm -f "$body.$i"
-      i=$((i + 1))
-    done <"$ids"
+    aql "{{$group.ehr}}" true >"$body"
+    plan_request "$group" POST "$BASE/query/aql" 200 "$clinician" "$body" application/json
+    rm -f "$body"
     ;;
   aql_population)
     jq -cn --arg q "$POPULATION_AQL" '{q: $q}' >"$body"
@@ -831,7 +842,14 @@ group_requests() {
     rm -f "$body"
     ;;
   care_commit)
-    care_commit_requests "$admin" "$body"
+    team=$(seed_value ACCESS_TEAM)
+    CARE_PROVIDER=$(seed_value CARE_PROVIDER)
+    PARTICIPATION_TERMINOLOGY=$(seed_value PARTICIPATION_TERMINOLOGY)
+    [[ -n "$team" && -n "$CARE_PROVIDER" && -n "$PARTICIPATION_TERMINOLOGY" ]] \
+      || cap_die "the seed records no care team or provider: seed again with a tree that writes care relationships of their own"
+    care_of_json "{{care.patient}}" "$team" >"$body"
+    plan_request care_commit POST "$EXT/demographic/party_relationship" 201 "$admin" "$body" application/json
+    rm -f "$body"
     ;;
   access_log_read)
     plan_request access_log_read GET "/ferroehr/rest/fhir/r4/AuditEvent?date=ge2026-01-01&_count=20" \
@@ -841,9 +859,7 @@ group_requests() {
     plan_request party_read GET "$BASE/demographic/person/$(seed_value READ_PARTY)" 200 "$admin"
     ;;
   export)
-    while IFS=$'\t' read -r ehr uid; do
-      plan_request export GET "/ferroehr/rest/extensions/v1/message/export/$ehr" 200 "$clinician"
-    done <"$STATE/spread.tsv"
+    plan_request export GET "/ferroehr/rest/extensions/v1/message/export/{{export.ehr}}" 200 "$clinician"
     ;;
   health)
     plan_request health GET /health/liveness 200 ""
@@ -889,29 +905,25 @@ plan() {
     echo
   } >"$out"
   if [[ "$what" != mix ]]; then
+    group_vars "$what" "$dir" >>"$out"
     group_requests "$what" >>"$out"
     return 0
   fi
-  # Each group's entries in a file of their own; then one round of the mix
-  # takes `weight` entries of each group, round after round, until the
-  # longest group is used up.
-  local -a mixed=() files=()
+  # One round of the mix sends each group's entry `weight` times, in the
+  # table's order; ferrohealth-perf sends arrival i entry i modulo the
+  # entries, and each arrival draws the next row of its group's variable.
+  local entry k
   while read -r group weight _; do
     [[ -n "$group" && "$weight" -gt 0 ]] || continue
-    group_requests "$group" | awk -v RS= -v ORS='\n\n' '{ print }' >"$dir/mix.$group"
-    mixed+=("$group:$weight")
-    files+=("$dir/mix.$group")
+    group_vars "$group" "$dir" >>"$out"
   done <<<"$GROUPS_TABLE"
-  awk -v RS= -v ORS='\n\n' -v spec="${mixed[*]}" '
-    BEGIN { n = split(spec, s, " ")
-      for (i = 1; i <= n; i++) { split(s[i], gw, ":"); g[i] = gw[1]; w[i] = gw[2] } }
-    { split(FILENAME, f, "mix."); grp = f[length(f)]; c[grp]++; e[grp, c[grp]] = $0 }
-    END {
-      rounds = 0; for (i = 1; i <= n; i++) { r = int((c[g[i]] + w[i] - 1) / w[i]); if (r > rounds) rounds = r }
-      for (r = 0; r < rounds; r++) for (i = 1; i <= n; i++) for (k = 0; k < w[i]; k++) {
-        idx = (r * w[i] + k) % c[g[i]] + 1; print e[g[i], idx] } }' \
-    "${files[@]}" >>"$out"
-  rm -f "$dir"/mix.*
+  while read -r group weight _; do
+    [[ -n "$group" && "$weight" -gt 0 ]] || continue
+    entry=$(group_requests "$group")
+    for ((k = 0; k < weight; k++)); do
+      printf '%s\n\n' "$entry" >>"$out"
+    done
+  done <<<"$GROUPS_TABLE"
 }
 
 perf_bin() {
