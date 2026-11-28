@@ -45,6 +45,13 @@ set -euo pipefail
 
 readonly TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 
+# GitHub refuses a release body over 125,000 characters. A changelog section
+# over NOTES_SECTION_MAX bytes goes into the notes summarised, and the
+# composed notes may not exceed NOTES_MAX bytes, which leaves room for the
+# sections the release run appends. Bytes bound characters from above.
+readonly NOTES_SECTION_MAX=90000
+readonly NOTES_MAX=110000
+
 usage() {
   echo "usage: plan.sh checks <tag> [--notes <file>] | prev-tag <tag> | published-tag <tag> | notes <tag> <file> | fragments <tag> | support-end <YYYY-MM-DD> | --self-test" >&2
   exit 2
@@ -163,6 +170,33 @@ support_statement() {
   echo "Only the newest release is supported. When a new release is published, every earlier release stops receiving fixes: there are no maintenance branches, no long-term-support line and no backports. If you are not on the newest release, upgrade; upgrading is free. Under the Cyber Resilience Act, Cadasto B.V. commits to keep publishing security fixes for at least five years after each release (Art 13(8)) and ships them only in the newest release (Art 13(10)). For this release that commitment runs until the end of $end (Regulation (EU) 2024/2847 Art 13(19)); see [SECURITY.md](https://github.com/FerroHEALTH/FerroEHR/blob/main/SECURITY.md#supported-versions)."
 }
 
+# changelog_anchor HEADING: the anchor GitHub gives a Markdown heading:
+# lower case, every character but a letter, a digit, a space, `-` and `_`
+# dropped, and each space a `-`.
+changelog_anchor() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9 _-' | tr ' ' '-'
+}
+
+# summarise_section SECTION TAG VERSION: SECTION rewritten in place, when it
+# exceeds NOTES_SECTION_MAX bytes, to its opening paragraph, its Security
+# subsection in full, and a link to the whole section in the tag's
+# CHANGELOG.md. No specification governs this: our own design.
+summarise_section() {
+  local section="$1" tag="$2" version="$3" heading anchor tmp
+  [[ "$(wc -c <"$section" | tr -d ' ')" -gt "$NOTES_SECTION_MAX" ]] || return 0
+  heading="$(sed -n "s/^## \(\[$version\].*\)/\1/p" CHANGELOG.md | sed -n 1p)"
+  anchor="$(changelog_anchor "$heading")"
+  tmp="$(mktemp)"
+  {
+    awk 'BEGIN { started = 0 } /^### / { exit } /[^[:space:]]/ { started = 1 } started { print }' "$section" \
+      | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}'
+    echo
+    echo "The full list of changes is the [$version] section of [CHANGELOG.md](https://github.com/FerroHEALTH/FerroEHR/blob/$tag/CHANGELOG.md#$anchor)."
+    awk '/^### Security$/ { on = 1; print ""; print; next } on && /^### / { exit } on { print }' "$section"
+  } >"$tmp"
+  mv "$tmp" "$section"
+}
+
 notes() {
   local tag="$1" out="$2" version="${1#v}" released end url
   if ! grep -q "^## \[$version\]" CHANGELOG.md; then
@@ -179,6 +213,7 @@ notes() {
     echo "::error::The [$version] changelog section is empty." >&2
     return 1
   fi
+  summarise_section "$out" "$tag" "$version"
   # CRA Art 13(19) and Annex II point 7: the end of the support commitment, at
   # least month and year, five years from the release date.
   released="$(sed -n "s/^## \[$version\] - \([0-9-]*\).*/\1/p" CHANGELOG.md | sed -n 1p)"
@@ -288,6 +323,18 @@ check_notes() {
   cat "$NOTES"
 }
 
+# The composed notes fit GitHub's release body limit with room for the
+# sections the release run appends.
+check_notes_size() {
+  local size
+  size="$(wc -c <"$NOTES" | tr -d ' ')"
+  if [[ "$size" -gt "$NOTES_MAX" ]]; then
+    echo "::error::The release notes for $TAG are $size bytes, over the $NOTES_MAX the release body leaves for them (GitHub refuses a body over 125,000 characters)." >&2
+    return 1
+  fi
+  echo "release notes: $size bytes, under $NOTES_MAX"
+}
+
 check_notes_content() {
   bash scripts/checks/release-notes.sh --self-test
   if ! bash scripts/checks/release-notes.sh "$NOTES" "$TAG"; then
@@ -388,6 +435,7 @@ check_changelog_security The Security section of the cut names its advisories an
 check_changelog_fragments The changelog fragments are assembled, or carried by a pre-release's section
 check_change_control The technical documentation and the CRA risk assessment follow their paths
 check_notes The changelog section for this tag becomes the release notes
+check_notes_size The release notes fit GitHub's release body limit
 check_notes_content The release notes carry the CRA user information and the support period
 check_chart_appversion The committed chart release facts are coherent
 check_chart_unpublished The chart version is not already published
@@ -409,7 +457,7 @@ checks() {
   local fn title notes_ok=1 rc
   local -a failed=()
   while read -r fn title; do
-    if [[ "$fn" == check_notes_content && "$notes_ok" -eq 0 ]]; then
+    if [[ ( "$fn" == check_notes_content || "$fn" == check_notes_size ) && "$notes_ok" -eq 0 ]]; then
       echo "skipped: $title (no notes were composed)"
       failed+=("$title (skipped: no notes)")
       continue
@@ -485,11 +533,49 @@ self_test() {
   expect "a month out of range" "$(support_end 2026-13-01 || echo "$refused")" "$refused"
   expect "a day out of range" "$(support_end 2026-04-31 || echo "$refused")" "$refused"
   fragments_self_test
+  notes_self_test
   if [[ "$fails" -gt 0 ]]; then
     echo "plan.sh self-test FAILED ($fails case(s))" >&2
     exit 1
   fi
   echo "plan.sh self-test OK"
+}
+
+# notes_self_test: a section over NOTES_SECTION_MAX is summarised to its
+# opening paragraph, its Security subsection and the link, and one under it
+# is kept whole.
+notes_self_test() {
+  local stub section i
+  stub="$(mktemp -d)"
+  {
+    echo "## [9.0.0-rc1] - 2026-11-28"
+    echo
+    echo "9.0.0-rc1 opens here."
+    echo
+    echo "### Added"
+    echo
+    for ((i = 0; i < 2000; i++)); do echo "- An added entry $i, long enough to count towards the summary threshold of the notes."; done
+    echo
+    echo "### Security"
+    echo
+    echo "- A security entry (GHSA-aaaa-bbbb-cccc)."
+    echo
+    echo "## [8.0.0] - 2026-01-01"
+  } >"$stub/CHANGELOG.md"
+  section="$stub/section.md"
+  awk '/^## \[9/ { f = 1; next } f && /^## \[/ { exit } f { print }' "$stub/CHANGELOG.md" >"$section"
+  (cd "$stub" && summarise_section "$section" v9.0.0-rc1 9.0.0-rc1)
+  expect "a long section is summarised under the threshold" \
+    "$([[ "$(wc -c <"$section")" -lt "$NOTES_SECTION_MAX" ]] && echo yes)" "yes"
+  expect "the summary keeps the opening paragraph" "$(grep -c '^9.0.0-rc1 opens here.$' "$section")" "1"
+  expect "the summary keeps the Security subsection" "$(grep -c 'GHSA-aaaa-bbbb-cccc' "$section")" "1"
+  expect "the summary drops the other entries" "$(grep -c 'An added entry' "$section")" "0"
+  expect "the summary links the section" \
+    "$(grep -c 'blob/v9.0.0-rc1/CHANGELOG.md#900-rc1---2026-11-28' "$section")" "1"
+  printf '\nShort.\n\n### Added\n\n- One.\n' >"$section"
+  (cd "$stub" && summarise_section "$section" v9.0.0-rc1 9.0.0-rc1)
+  expect "a short section is kept whole" "$(grep -c '^- One.$' "$section")" "1"
+  rm -rf "${stub:?}"
 }
 
 # fragments_self_test: `plan.sh fragments` over a stub tree, for a pre-release

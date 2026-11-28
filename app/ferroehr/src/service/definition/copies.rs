@@ -4,9 +4,9 @@
 //! What a replica builds from the definition stores and keeps, held at the
 //! definition revision it was built at (#5948).
 //!
-//! The Web Templates of the stored templates, the template ids no OPT 1.4
-//! template is stored under, and the archetype lineage index live in one
-//! generation, tagged with a `definition_revision` a request read.
+//! The Web Templates of the stored templates, the stored OPT 1.4 texts, the
+//! template ids no OPT 1.4 template is stored under, and the archetype
+//! lineage index live in one generation, tagged with a `definition_revision` a request read.
 //! Every request reads the newest revision in the one read of the policy
 //! heads it already makes, and a newer revision replaces the generation with
 //! an empty one before the request answers, so no answer rests on a
@@ -15,7 +15,7 @@
 //! from the store at that revision or later. No openEHR spec governs the
 //! caches: our own design.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -35,7 +35,13 @@ pub(crate) struct Generation {
     /// The canonical template ids the OPT 1.4 store held no template under
     /// at a read made at this revision or later, at most [`ABSENT`] (#6335).
     absent: RwLock<BTreeSet<String>>,
+    /// The stored OPT 1.4 texts by canonical template id, read at this
+    /// revision or later, at most [`TEXTS`] (#6840).
+    texts: RwLock<BTreeMap<String, bytes::Bytes>>,
 }
+
+/// The most OPT 1.4 texts a generation keeps; past it, a text is read again.
+const TEXTS: usize = 64;
 
 /// The most template ids a generation remembers as absent; past it, an
 /// absent id is read again.
@@ -49,6 +55,26 @@ impl Generation {
             web_templates: WebTemplateCache::default(),
             lineage: archetype_lineage_cache(),
             absent: RwLock::new(BTreeSet::new()),
+            texts: RwLock::new(BTreeMap::new()),
+        }
+    }
+
+    /// The stored OPT 1.4 text under the canonical id `key`, when a read at
+    /// this revision kept it.
+    pub(crate) fn opt14_text(&self, key: &str) -> Option<bytes::Bytes> {
+        self.texts
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .cloned()
+    }
+
+    /// Keep the stored OPT 1.4 text `text` under the canonical id `key`, while
+    /// fewer than [`TEXTS`] are kept.
+    pub(crate) fn note_opt14_text(&self, key: &str, text: bytes::Bytes) {
+        let mut texts = self.texts.write().unwrap_or_else(PoisonError::into_inner);
+        if texts.len() < TEXTS {
+            texts.insert(key.to_owned(), text);
         }
     }
 

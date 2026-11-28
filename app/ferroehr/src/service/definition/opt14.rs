@@ -165,16 +165,35 @@ impl FerroEhrService {
     /// matched case-insensitively (BASE master05 §Composite Identifiers and
     /// Case).
     ///
+    /// The text is kept in the generation of definition copies the request's
+    /// definition revision confirmed, so a later read of it moves no bytes
+    /// from the store (#6840).
+    ///
     /// # Errors
     ///
     /// - No OPT with that `template_id` → [`Missing::Template`] (`404`).
     /// - A database failure (`500`).
-    pub async fn template_adl14_get(&self, template_id: &str) -> Result<String, ServiceError> {
-        template_repo::template_xml(&self.pool, template_id)
-            .await?
-            .ok_or_else(|| {
-                ServiceError::not_found(Missing::Template, format!("OPT template_id {template_id}"))
-            })
+    pub async fn template_adl14_get(
+        &self,
+        template_id: &str,
+    ) -> Result<bytes::Bytes, ServiceError> {
+        let key = identity::canonical_key(template_id);
+        let generation = self.definitions.current();
+        if let Some(text) = generation.opt14_text(&key) {
+            return Ok(text);
+        }
+        let text = bytes::Bytes::from(
+            template_repo::template_xml(&self.pool, template_id)
+                .await?
+                .ok_or_else(|| {
+                    ServiceError::not_found(
+                        Missing::Template,
+                        format!("OPT template_id {template_id}"),
+                    )
+                })?,
+        );
+        generation.note_opt14_text(&key, text.clone());
+        Ok(text)
     }
 
     /// Resolve the (cached) [`WebTemplate`] for a stored operational template,

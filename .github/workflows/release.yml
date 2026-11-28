@@ -1129,11 +1129,13 @@ jobs:
       APP_IMAGE: ghcr.io/ferrohealth/ferroehr
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         with:
           persist-credentials: false
           ref: ${{ github.sha }} # == plan's pinned commit: the dispatch-at-tag refusal makes them equal (#2790)
       # No cache: this lane gates a publish, so it builds the load test cold.
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         with:
           cache: false
       - name: Build the load test
@@ -1222,6 +1224,7 @@ jobs:
       # #6815): every step above continues past a failure on a pre-release,
       # and this step reports the verdict without refusing.
       - name: The gate's verdict, with the costs the owner accepted on the milestone's pull requests
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         id: verdict
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1244,12 +1247,14 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: cp perf-audit/summary.md "ferroehr-${TAG}-logging-performance.md"
       - name: Summary
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         if: always()
         run: |
           if [ -f perf-out/summary.md ]; then cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f perf-audit/summary.md ]; then cat perf-audit/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f perf-gate/summary.md ]; then cat perf-gate/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Keep the reports
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1269,6 +1274,7 @@ jobs:
       # The advisory verdict goes into the release candidate's notes, so the
       # published pre-release says what the gate found.
       - name: Report the advisory verdict in the release candidate's notes
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         if: always() && needs.plan.outputs.is-prerelease == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
