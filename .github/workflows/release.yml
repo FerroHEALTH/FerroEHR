@@ -1110,7 +1110,9 @@ jobs:
   # claims of website/book/src/compliance/logging-performance.md. A claim not
   # met refuses the release, and the summary is attached to the draft as
   # ferroehr-<tag>-logging-performance.md. A gate breach passes only as a cost
-  # the owner accepted on a pull request of the milestone (#5927).
+  # the owner accepted on a pull request of the milestone (#5927). On a
+  # pre-release every step continues past a failure and the verdict is
+  # advisory, reported in the notes (docs/release.md).
   performance:
     name: performance guard (amd64)
     runs-on: ubuntu-26.04
@@ -1121,6 +1123,8 @@ jobs:
       issues: read # the milestone's pull requests and the owner's acceptance on each named issue
       pull-requests: read # the description of each labelled pull request
     needs: [plan, app-image, github-release]
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
     env:
       APP_IMAGE: ghcr.io/ferrohealth/ferroehr
     steps:
@@ -1133,21 +1137,26 @@ jobs:
         with:
           cache: false
       - name: Build the load test
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         run: cargo build --locked --release -p loadtest
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Pull pushed app image (by digest)
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         env:
           DIGEST: ${{ needs.app-image.outputs.digest }}
         run: |
           docker pull "${APP_IMAGE}@${DIGEST}"
           docker tag  "${APP_IMAGE}@${DIGEST}" ferroehr:perf
       - name: Build the postgres image (amd64; COPY-only, seconds)
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         run: docker build -t ferroehr-postgres:perf docker/postgres
       - name: The previous published release
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         id: previous
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1157,11 +1166,13 @@ jobs:
           tag="$(bash scripts/release/plan.sh published-tag "$TAG")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: The candidate against the previous release
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         env:
           PREVIOUS: ${{ steps.previous.outputs.tag }}
           LOADTEST_BIN: target/release/loadtest
         run: bash scripts/perf/ab.sh "$PREVIOUS" ferroehr:perf ferroehr-postgres:perf perf-out
       - name: The logging component, access log off against on
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         env:
           LOADTEST_BIN: target/release/loadtest
         run: bash scripts/perf/audit.sh ferroehr:perf ferroehr-postgres:perf perf-audit
@@ -1171,11 +1182,13 @@ jobs:
       # against main (#5326). The base arm runs under the previous release's
       # own tree, archived from its tag's commit.
       - name: Install the pinned ferrohealth-perf and ferrohealth-sop
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         run: bash scripts/perf/gate.sh install
       # A breach is judged by the next step, which honours the costs the owner
       # accepted on the milestone's pull requests (#5927); a run that could not
       # be judged fails here.
       - name: The performance gate
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         id: gate
         env:
           PERF_OUT: perf-gate
@@ -1204,18 +1217,29 @@ jobs:
       # `Perf-accepted:` line naming an issue on which the code owner of the
       # default branch accepted that metric. Each honoured acceptance is listed
       # with its pull request in perf-gate/summary.md.
+      # A release candidate's verdict is advisory (owner decision, 2026-11-28:
+      # benchmarks never block a release candidate; the pre-final benchmark is
+      # #6815): every step above continues past a failure on a pre-release,
+      # and this step reports the verdict without refusing.
       - name: The gate's verdict, with the costs the owner accepted on the milestone's pull requests
+        id: verdict
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           STATUS: ${{ steps.gate.outputs.status }}
           MILESTONE: ${{ needs.plan.outputs.tag }}
           BASE_REF: ${{ github.event.repository.default_branch }}
+          IS_PRERELEASE: ${{ needs.plan.outputs.is-prerelease }}
         run: |
           set -euo pipefail
           bash scripts/perf/accepted.sh --self-test
-          bash scripts/perf/accepted.sh release "$STATUS" perf-gate/summary.md
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            bash scripts/perf/accepted.sh advisory "${STATUS:-}" perf-gate/summary.md perf-gate/advisory.md
+          else
+            bash scripts/perf/accepted.sh release "$STATUS" perf-gate/summary.md
+          fi
       - name: Name the evaluation for the release
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         env:
           TAG: ${{ needs.plan.outputs.tag }}
         run: cp perf-audit/summary.md "ferroehr-${TAG}-logging-performance.md"
@@ -1236,11 +1260,28 @@ jobs:
             perf-gate/
           if-no-files-found: ignore
       - name: Attach the logging performance evaluation to the draft release
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           draft: true
           tag_name: ${{ needs.plan.outputs.tag }}
           files: ferroehr-${{ needs.plan.outputs.tag }}-logging-performance.md
+      # The advisory verdict goes into the release candidate's notes, so the
+      # published pre-release says what the gate found.
+      - name: Report the advisory verdict in the release candidate's notes
+        if: always() && needs.plan.outputs.is-prerelease == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ ! -s perf-gate/advisory.md ]; then
+            mkdir -p perf-gate
+            bash scripts/perf/accepted.sh advisory "" /dev/null perf-gate/advisory.md
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          { printf '\n'; cat perf-gate/advisory.md; } >> notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
 
   # ── openEHR conformance against this release's own images (#4539) ──────────
   # The reusable conformance.yml on the digests app-image and postgres-image
@@ -1629,6 +1670,7 @@ jobs:
           R_SCAN_AND_TAG: ${{ needs.scan-and-tag.result }}
           R_SMOKE: ${{ needs.smoke.result }}
           R_PERFORMANCE: ${{ needs.performance.result }}
+          PERFORMANCE_VERDICT: ${{ needs.performance.outputs.verdict }}
           R_VIEWER_SMOKE: ${{ needs.viewer-smoke.result }}
           R_CHART: ${{ needs.chart.result }}
           R_SANDBOX: ${{ needs.sandbox.result }}
@@ -1675,7 +1717,13 @@ jobs:
           check "postgres image" "$R_POSTGRES_IMAGE"
           check "scan + tag" "$R_SCAN_AND_TAG"
           check "compose smoke" "$R_SMOKE"
-          check "performance guard" "$R_PERFORMANCE"
+          # On a pre-release the guard is advisory and ends green; the row names
+          # its verdict, and the notes carry the section.
+          if [ "$IS_RELEASE" != "true" ]; then
+            check "performance guard (advisory, verdict: ${PERFORMANCE_VERDICT:-none})" "$R_PERFORMANCE"
+          else
+            check "performance guard" "$R_PERFORMANCE"
+          fi
           check "viewer smoke" "$R_VIEWER_SMOKE"
           check "chart" "$R_CHART"
           check "sandbox" "$R_SANDBOX" prerelease
