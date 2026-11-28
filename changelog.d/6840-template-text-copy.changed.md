@@ -1,0 +1,1 @@
+- `GET /definition/template/adl1.4/{template_id}` serves a template the replica has read before from its definition copies, which the request's definition revision confirms, so a repeated read of a large OPT moves no bytes from the database.

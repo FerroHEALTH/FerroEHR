@@ -1017,7 +1017,9 @@ pub(crate) fn record_commit(committed: &Committed) {
 /// master06 §Committal and Audits).
 ///
 /// `contribution_audit` is the CONTRIBUTION's audit, and each change carries
-/// its own; `attests` are `666|attestation|` items on existing versions.
+/// its own; `attests` are `666|attestation|` items on existing versions;
+/// `restriction` is the EHR's restriction and settings revision when the
+/// caller read them on this transaction, so no change reads them again.
 /// Every audit takes the one commit instant this function reads, and keeps
 /// its own committer. The locks of the existing objects are taken first in
 /// ascending `vo_id` order, as an import takes them
@@ -1034,8 +1036,11 @@ pub(crate) async fn commit_contribution(
     ehr_id: Option<EhrId>,
     supplied_uid: Option<Uuid>,
     contribution_audit: &AuditInput,
-    changes: Vec<(AuditInput, Change)>,
-    attests: Vec<PendingAttest>,
+    (changes, attests, restriction): (
+        Vec<(AuditInput, Change)>,
+        Vec<PendingAttest>,
+        Option<crate::storage::ehr_repo::Restriction>,
+    ),
     ctx: &SigningCtx<'_>,
 ) -> Result<CommittedContribution, ServiceError> {
     crate::storage::version_repo::import::lock_containers(
@@ -1071,7 +1076,10 @@ pub(crate) async fn commit_contribution(
                 contribution: ContributionCtx::Existing(contribution_id),
                 audit: &version_audit,
                 ctx,
-                known: restriction::Known::at(contribution_time),
+                known: restriction::Known {
+                    restriction: restriction.clone(),
+                    ..restriction::Known::at(contribution_time)
+                },
                 preplaced: None,
             },
             change,
