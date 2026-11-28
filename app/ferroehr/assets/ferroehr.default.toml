@@ -259,9 +259,10 @@ profile = "sandbox"
 # none. Optional (trust).
 #? product_scope = ""
 # Whether access token and `DPoP` proof signatures verify with ML-DSA alone
-# (RFC 9964 §5). On, every issuer's `algorithms` and `[auth.dpop] algorithms`
-# left at their default become ML-DSA-44, ML-DSA-65 and ML-DSA-87, and a list
-# naming any other algorithm stops the start. Optional (trust).
+# (RFC 9964 §5). On, every JWT issuer's `algorithms` and `[auth.dpop]
+# algorithms` left at their default become ML-DSA-44, ML-DSA-65 and ML-DSA-87,
+# an explicit ML-DSA list stays, and a list naming any other algorithm refuses
+# the section, naming its key. Optional (trust).
 #? post_quantum_only = false
 
 # The `[auth.issuer.<name>]` tables by name, each issuer with its own settings.

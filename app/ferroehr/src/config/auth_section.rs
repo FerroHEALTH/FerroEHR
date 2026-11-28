@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The `[auth]` table: the shared `ferrohealth-smart` section and what
-//! FerroEHR keeps beside it: `[auth.smart]`, `[auth.scim]` and
-//! `post_quantum_only`.
+//! FerroEHR keeps beside it: `[auth.smart]` and `[auth.scim]`.
 //!
 //! `ferrohealth-smart` owns every other key of `[auth]` and reads it with
 //! `deny_unknown_fields`; `config::beside` reads FerroEHR's keys beside it.
@@ -11,10 +10,10 @@
 
 use std::fmt;
 
-use ferrohealth_smart::config::{AuthMode, AuthSection, IssuerEntry};
-use ferrohealth_smart::jws::algorithm::Algorithm;
-use ferrohealth_smart::sender::proof::DpopSection;
-use serde::de::{Error as _, MapAccess, Visitor};
+use ferrohealth_smart::config::AuthSection;
+#[cfg(test)]
+use ferrohealth_smart::config::IssuerEntry;
+use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::config::beside::{self, read_once, split};
@@ -25,12 +24,6 @@ use crate::config::smart::SmartConfig;
 const SMART: &str = "smart";
 /// The key of the SCIM service provider table inside `[auth]`.
 const SCIM: &str = "scim";
-/// The key of the switch that verifies JOSE signatures with ML-DSA alone.
-const POST_QUANTUM_ONLY: &str = "post_quantum_only";
-
-/// The ML-DSA parameter sets of JOSE (RFC 9964 §5), the algorithms
-/// `post_quantum_only` admits.
-pub const ML_DSA: [Algorithm; 3] = [Algorithm::MlDsa44, Algorithm::MlDsa65, Algorithm::MlDsa87];
 
 /// The `[auth]` table.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -39,8 +32,8 @@ pub const ML_DSA: [Algorithm; 3] = [Algorithm::MlDsa44, Algorithm::MlDsa65, Algo
 #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-must-set" = ["issuer.<name>.issuer"])))]
 pub struct AuthConfig {
     /// Every key `ferrohealth-smart` reads: the issuers, the party and
-    /// federation tables, the Basic users, `[auth.dpop]` and the discovery
-    /// options.
+    /// federation tables, the Basic users, `[auth.dpop]`, the discovery
+    /// options and `post_quantum_only`.
     #[serde(flatten)]
     pub shared: Box<AuthSection>,
     /// `[auth.smart]` — the SMART App Launch resource-server posture.
@@ -49,13 +42,6 @@ pub struct AuthConfig {
     /// clients; absent, `/scim/v2/` is not served.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scim: Option<ScimConfig>,
-    /// Whether access token and `DPoP` proof signatures verify with ML-DSA
-    /// alone (RFC 9964 §5). On, every issuer's `algorithms` and
-    /// `[auth.dpop] algorithms` left at their default become ML-DSA-44,
-    /// ML-DSA-65 and ML-DSA-87, and a list naming any other algorithm stops
-    /// the start.
-    #[serde(default)]
-    pub post_quantum_only: bool,
 }
 
 impl<'de> Deserialize<'de> for AuthConfig {
@@ -75,16 +61,11 @@ impl<'de> Visitor<'de> for AuthVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<AuthConfig, A::Error> {
-        let (mut shared, own) = split::<AuthSection, Own, A>(map)?;
-        let post_quantum_only = own.post_quantum_only.unwrap_or_default();
-        if post_quantum_only {
-            post_quantum(&mut shared).map_err(A::Error::custom)?;
-        }
+        let (shared, own) = split::<AuthSection, Own, A>(map)?;
         Ok(AuthConfig {
             shared: Box::new(shared),
             smart: own.smart.unwrap_or_default(),
             scim: own.scim,
-            post_quantum_only,
         })
     }
 }
@@ -96,17 +77,13 @@ struct Own {
     smart: Option<SmartConfig>,
     /// `[auth.scim]`.
     scim: Option<ScimConfig>,
-    /// `post_quantum_only`.
-    post_quantum_only: Option<bool>,
 }
 
 impl beside::Own for Own {
     const TABLE: &'static str = "[auth]";
 
     fn own(key: &str) -> Option<&'static str> {
-        [SMART, SCIM, POST_QUANTUM_ONLY]
-            .into_iter()
-            .find(|own| *own == key)
+        [SMART, SCIM].into_iter().find(|own| *own == key)
     }
 
     fn read<'de, A: MapAccess<'de>>(
@@ -116,72 +93,8 @@ impl beside::Own for Own {
     ) -> Result<(), A::Error> {
         match key {
             SMART => read_once(map, &mut self.smart, SMART),
-            SCIM => read_once(map, &mut self.scim, SCIM),
-            _ => read_once(map, &mut self.post_quantum_only, POST_QUANTUM_ONLY),
+            _ => read_once(map, &mut self.scim, SCIM),
         }
-    }
-}
-
-/// An algorithm list `post_quantum_only` refuses.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{key} names {algorithm}, which auth.post_quantum_only = true refuses: list ML-DSA-44, \
-     ML-DSA-65 or ML-DSA-87 alone, or leave the key unset"
-)]
-pub struct ClassicalAlgorithm {
-    /// The dotted key of the list.
-    pub key: String,
-    /// The first algorithm of it that is no ML-DSA parameter set.
-    pub algorithm: Algorithm,
-}
-
-/// Narrows the signature algorithms of `section` to ML-DSA (RFC 9964 §5):
-/// a list at its default becomes [`ML_DSA`], and a list naming any other
-/// algorithm is refused.
-///
-/// An issuer under `mode = "introspection"` keeps its list, since the
-/// authorization server checks its tokens.
-///
-/// # Errors
-/// [`ClassicalAlgorithm`] naming the first list that names another
-/// algorithm.
-pub fn post_quantum(section: &mut AuthSection) -> Result<(), ClassicalAlgorithm> {
-    let issuer_default = IssuerEntry::default().algorithms;
-    for (name, entry) in &mut section.issuer {
-        if entry.mode == AuthMode::Introspection {
-            continue;
-        }
-        narrow(&mut entry.algorithms, &issuer_default, || {
-            format!("auth.issuer.{name}.algorithms")
-        })?;
-    }
-    if let Some(dpop) = &mut section.dpop {
-        narrow(
-            &mut dpop.algorithms,
-            &DpopSection::default().algorithms,
-            || "auth.dpop.algorithms".to_owned(),
-        )?;
-    }
-    Ok(())
-}
-
-/// Replaces `list` with [`ML_DSA`] when it equals `default`, and refuses it
-/// under `key` when it names an algorithm that is no ML-DSA parameter set.
-fn narrow(
-    list: &mut Vec<Algorithm>,
-    default: &[Algorithm],
-    key: impl FnOnce() -> String,
-) -> Result<(), ClassicalAlgorithm> {
-    if list.as_slice() == default {
-        *list = ML_DSA.to_vec();
-        return Ok(());
-    }
-    match list.iter().find(|algorithm| !algorithm.is_ml_dsa()) {
-        Some(algorithm) => Err(ClassicalAlgorithm {
-            key: key(),
-            algorithm: *algorithm,
-        }),
-        None => Ok(()),
     }
 }
 
@@ -205,7 +118,12 @@ pub(crate) fn machines(issuer: &str) -> std::collections::BTreeMap<String, Issue
 
 #[cfg(test)]
 mod tests {
+    use ferrohealth_smart::config::{ConfigError, Resolved};
+    use ferrohealth_smart::jws::algorithm::{Algorithm, ML_DSA};
+    use ferrohealth_smart::sender::proof::DpopSection;
+
     use super::*;
+    use crate::config::auth::AuthConfigError;
 
     #[test]
     fn an_unknown_key_is_refused_with_the_crate_s_field_list() {
@@ -236,39 +154,50 @@ mod tests {
     }
 
     /// The `[auth.issuer.idp]` table head of the post-quantum cases.
-    const IDP: &str = "[issuer.idp]\nissuer = \"https://idp.example\"\n";
+    const IDP: &str = "[issuer.idp]\nissuer = \"https://idp.example\"\naudience = [\"ferroehr\"]\n";
 
-    /// The algorithms of the `idp` issuer of `auth`.
-    fn idp(auth: &AuthConfig) -> &[Algorithm] {
-        &auth
-            .shared
-            .issuer
-            .get("idp")
-            .expect("the idp issuer")
-            .algorithms
+    /// Parses the `[auth]` table `body` and resolves it through the crate,
+    /// for a deployment that names no public URL.
+    fn resolved(body: &str) -> Result<Resolved, AuthConfigError> {
+        let auth: AuthConfig = toml::from_str(body).expect("parses");
+        crate::config::auth::resolve(&auth.shared, &[])
+    }
+
+    /// The algorithms of the one issuer `resolved` holds.
+    fn idp(resolved: &Resolved) -> &[Algorithm] {
+        let [issuer] = resolved.issuers.as_slice() else {
+            panic!("one resolved issuer");
+        };
+        &issuer.algorithms
+    }
+
+    #[test]
+    fn post_quantum_only_is_the_crate_s_key() {
+        let auth: AuthConfig =
+            toml::from_str(&format!("post_quantum_only = true\n{IDP}")).expect("parses");
+        assert!(auth.shared.post_quantum_only);
+        let rendered = serde_json::to_value(&auth).expect("renders");
+        assert_eq!(rendered["post_quantum_only"], true, "{rendered}");
     }
 
     #[test]
     fn post_quantum_only_narrows_the_default_lists_to_ml_dsa() {
-        let auth: AuthConfig =
-            toml::from_str(&format!("post_quantum_only = true\n{IDP}[dpop]\n")).expect("parses");
-        assert!(auth.post_quantum_only);
+        let auth = resolved(&format!("post_quantum_only = true\n{IDP}[dpop]\n")).expect("resolves");
         assert_eq!(idp(&auth), ML_DSA);
-        assert_eq!(auth.shared.dpop.expect("the dpop table").algorithms, ML_DSA);
+        assert_eq!(auth.dpop.expect("the dpop table").algorithms, ML_DSA);
     }
 
     #[test]
     fn post_quantum_only_keeps_an_ml_dsa_list_and_off_keeps_the_crate_defaults() {
-        let chosen: AuthConfig = toml::from_str(&format!(
+        let chosen = resolved(&format!(
             "post_quantum_only = true\n{IDP}algorithms = [\"ML-DSA-87\"]\n"
         ))
-        .expect("parses");
+        .expect("resolves");
         assert_eq!(idp(&chosen), [Algorithm::MlDsa87]);
-        let off: AuthConfig = toml::from_str(&format!("{IDP}[dpop]\n")).expect("parses");
-        assert!(!off.post_quantum_only);
+        let off = resolved(&format!("{IDP}[dpop]\n")).expect("resolves");
         assert_eq!(idp(&off), IssuerEntry::default().algorithms);
         assert_eq!(
-            off.shared.dpop.expect("the dpop table").algorithms,
+            off.dpop.expect("the dpop table").algorithms,
             DpopSection::default().algorithms
         );
     }
@@ -285,14 +214,20 @@ mod tests {
                 "auth.issuer.idp.algorithms names RS256",
             ),
             (
-                "[dpop]\nalgorithms = [\"EdDSA\"]\n".to_owned(),
+                format!("{IDP}[dpop]\nalgorithms = [\"EdDSA\"]\n"),
                 "auth.dpop.algorithms names EdDSA",
             ),
         ];
         for (body, expected) in cases {
-            let err = toml::from_str::<AuthConfig>(&format!("post_quantum_only = true\n{body}"))
+            let err = resolved(&format!("post_quantum_only = true\n{body}"))
                 .expect_err("a classical algorithm under post_quantum_only");
-            assert!(err.to_string().contains(expected), "{body}: {err}");
+            let AuthConfigError::Section {
+                source: source @ ConfigError::ClassicalAlgorithm { .. },
+            } = &err
+            else {
+                panic!("{body}: {err:?}");
+            };
+            assert!(source.to_string().contains(expected), "{body}: {source}");
         }
     }
 
