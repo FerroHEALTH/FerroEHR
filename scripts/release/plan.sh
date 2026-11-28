@@ -534,6 +534,8 @@ self_test() {
   expect "a day out of range" "$(support_end 2026-04-31 || echo "$refused")" "$refused"
   fragments_self_test
   notes_self_test
+  bash scripts/perf/logging-record.sh --self-test >/dev/null || fails=$((fails + 1))
+  bash scripts/release/expected-assets.sh --self-test >/dev/null || fails=$((fails + 1))
   if [[ "$fails" -gt 0 ]]; then
     echo "plan.sh self-test FAILED ($fails case(s))" >&2
     exit 1
