@@ -75,7 +75,7 @@ YAML
 # k8s_ui_get does.
 k8s_ca_sign_in() {
   local name="probe-ca-$$-$RANDOM" out phase _i
-  kubectl -n "$K8S_NS" run "$name" --image="$K8S_LIFE_CURL_IMAGE" --restart=Never \
+  kubectl -n "$K8S_NS" run "$name" --image="$PROBE_CURL_IMAGE" --restart=Never \
     --labels="$K8S_UI_CLIENT_LABEL" --command -- curl -s -i \
     -H 'Sec-Fetch-Site: same-origin' \
     --data-urlencode "username=${K8S_BASIC%%:*}" \

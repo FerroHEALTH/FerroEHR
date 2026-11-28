@@ -26,7 +26,6 @@ K8S_LIFE_COMPOSITION="corpus/fixtures/composition/minimal_event.v1.json"
 K8S_LIFE_WRITES="${PROBE_K8S_LIFE_WRITES:-60}"
 K8S_LIFE_WRITER="probe-writer"
 K8S_LIFE_FIXTURE="probe-writer-fixture"
-K8S_LIFE_CURL_IMAGE="docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40"
 K8S_LIFE_UPGRADE_IMAGE="${PROBE_K8S_UPGRADE_IMAGE:-}"
 K8S_LIFE_EHR=""
 K8S_LIFE_UID=""
@@ -149,7 +148,7 @@ spec:
     seccompProfile: { type: RuntimeDefault }
   containers:
     - name: writer
-      image: $K8S_LIFE_CURL_IMAGE
+      image: $PROBE_CURL_IMAGE
       securityContext:
         allowPrivilegeEscalation: false
         capabilities: { drop: [ALL] }
