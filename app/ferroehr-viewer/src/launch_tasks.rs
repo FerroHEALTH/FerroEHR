@@ -16,6 +16,7 @@
 //! with RFC 8707 `resource` on refresh. Which Tasks the viewer lists and
 //! launches is our own design.
 
+use ferrohealth_smart::client::outbound::{OutboundClient, SendError};
 use fhir_types::codec::{Object, Path};
 use fhir_types::r4::bundle::Bundle;
 use fhir_types::r4::codeable_concept::CodeableConcept;
@@ -173,9 +174,12 @@ pub fn read_task(task: &Task) -> Result<LaunchTask, TaskError> {
 /// A read of the facade that did not answer the Tasks.
 #[derive(Debug, thiserror::Error)]
 pub enum FacadeError {
+    /// The facade's answer could not be read.
+    #[error("the FHIR facade's answer could not be read")]
+    Unreachable(#[source] reqwest::Error),
     /// The facade could not be reached.
     #[error("the FHIR facade could not be reached")]
-    Unreachable(#[source] reqwest::Error),
+    Unsent(#[source] SendError),
     /// It answered another status than `200`.
     #[error("the FHIR facade answered {0}")]
     Status(http::StatusCode),
@@ -196,18 +200,19 @@ pub enum FacadeError {
 /// Reads `url` with the bearer `token` and returns it as the R4 `T`,
 /// named `name` in an error.
 async fn get<T: fhir_types::codec::Json>(
-    http: &reqwest::Client,
+    outbound: &OutboundClient,
     url: url::Url,
     token: &str,
     name: &'static str,
 ) -> Result<T, FacadeError> {
-    let response = http
-        .get(url)
-        .bearer_auth(token)
-        .header(http::header::ACCEPT, "application/fhir+json")
-        .send()
+    let response = outbound
+        .send(&http::Method::GET, &url, |request| {
+            request
+                .bearer_auth(token)
+                .header(http::header::ACCEPT, "application/fhir+json")
+        })
         .await
-        .map_err(FacadeError::Unreachable)?;
+        .map_err(FacadeError::Unsent)?;
     let status = response.status();
     if status != http::StatusCode::OK {
         return Err(FacadeError::Status(status));
@@ -232,7 +237,7 @@ fn under(base: &str, path: &str) -> Result<url::Url, FacadeError> {
 /// [`FacadeError`] when a page cannot be read, a `next` link leaves the
 /// base, or the search spans more than twenty pages.
 pub async fn search(
-    http: &reqwest::Client,
+    outbound: &OutboundClient,
     base: &str,
     token: &str,
     patient: &str,
@@ -255,7 +260,7 @@ pub async fn search(
         if pages > MAX_PAGES {
             return Err(FacadeError::TooManyPages);
         }
-        let bundle: Bundle = get(http, page, token, BUNDLE).await?;
+        let bundle: Bundle = get(outbound, page, token, BUNDLE).await?;
         for entry in &bundle.entry {
             // NOTE: FHIR R4, Bundle, search.mode: an `include` entry is no match.
             let mode = entry
@@ -291,7 +296,7 @@ pub async fn search(
 ///
 /// [`FacadeError`] when the facade does not answer it.
 pub async fn read(
-    http: &reqwest::Client,
+    outbound: &OutboundClient,
     base: &str,
     token: &str,
     id: &str,
@@ -300,7 +305,7 @@ pub async fn read(
     url.path_segments_mut()
         .map_err(|()| FacadeError::Link)?
         .push(id);
-    let task: Task = get(http, url, token, TASK).await?;
+    let task: Task = get(outbound, url, token, TASK).await?;
     Ok(read_task(&task))
 }
 
