@@ -85,7 +85,7 @@ async fn versionless_store_updates_in_place() {
 
 /// A version-less store of a case variant of a stored name replaces the
 /// stored text, and the stored name takes the case of the later store
-/// (BASE base_types master05 §Composite Identifiers and Case).
+/// (BASE `base_types` master05 §Composite Identifiers and Case).
 #[tokio::test]
 async fn versionless_store_of_a_case_variant_replaces_text_and_case() {
     let (_pg, app) = common::app(common::api_config(false)).await;
