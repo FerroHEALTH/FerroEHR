@@ -695,7 +695,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 23,
         notifies: 0,
         wal: 24_382,
-        wire: 2407,
+        wire: 1951,
     },
     Budget {
         path: Path::TemplateRead,
