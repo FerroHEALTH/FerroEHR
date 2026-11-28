@@ -59,7 +59,9 @@ export COMPOSE_PROJECT_NAME="$PROJECT"
 mkdir -p "$out/off" "$out/on"
 
 # The posture of each side, as a Compose override beside the quickstart: the
-# quickstart passes no [audit] key through, so the override names them.
+# quickstart passes no [audit] key through, so the override names it. With the
+# access log on, every record is written before its response and the local
+# store is always on, so `enabled` is the one key.
 cat >"$out/off.compose.yml" <<'YAML'
 services:
   ferroehr:
@@ -71,8 +73,6 @@ services:
   ferroehr:
     environment:
       FERROEHR__AUDIT__ENABLED: "true"
-      FERROEHR__AUDIT__FAIL_MODE: closed
-      FERROEHR__AUDIT__STORE__ENABLED: "true"
 YAML
 
 compose() {

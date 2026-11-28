@@ -249,6 +249,17 @@ as a "Performance (advisory)" section, and the `announce` summary names it on
 the performance row. `finalize-release` and `scan-and-tag` wait for the job
 but never fail on its verdict. A final tag still gates as described above.
 
+The logging performance record, `ferroehr-<tag>-logging-performance.md`, is
+written by `scripts/perf/logging-record.sh`. A final tag attaches the
+evaluation `scripts/perf/audit.sh` wrote and is refused without one. A
+release candidate always attaches a record: the evaluation when it ran, or a
+record that it did not complete and why, each followed by the advisory
+verdict. `finalize-release` reads the release-wide assets it requires from
+`scripts/release/expected-assets.sh`, which names each asset's producing job.
+Its self-test, run by `plan.sh --self-test`, refuses an asset whose job is
+advisory on a pre-release without a record writer, and shows that an unjudged
+candidate run writes the logging record under its expected name.
+
 ### Reading the report
 
 The job summary and the `perf-report` artifact (`target/perf/summary.md`,
