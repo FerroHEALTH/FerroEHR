@@ -1258,6 +1258,8 @@ has no matching section here.
 
 - The compose files, the hosted sandbox, the Helm chart (with the FerroPIX chart 0.5.12) and the deployment probes run FerroPIX 0.0.50, pinned by digest. That release verifies outbound TLS on `ferrohealth-server` 0.14, so the hospital probe names its test CA in `trust_roots_without_revocation_file`. The chart takes the patch version 43.1.1 (#6823).
 
+- `GET /definition/template/adl1.4/{template_id}` serves a template the replica has read before from its definition copies, which the request's definition revision confirms, so a repeated read of a large OPT moves no bytes from the database (#6840).
+
 - A release candidate's performance guard is advisory: its verdict (passed, breached with its metrics, or unjudged) is appended to the candidate's release notes and named in the run summary, and it never stops the candidate from publishing. A final release still gates on it. The benchmark before the final release is #6815 (#6848).
 
 ### Removed
