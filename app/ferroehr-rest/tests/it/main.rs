@@ -36,6 +36,7 @@ mod attested_care_http;
 mod canonical_json_literals;
 mod cold_start_burst;
 mod cold_start_pools;
+mod commit_regrant;
 mod common;
 
 mod access_confidentiality_http;

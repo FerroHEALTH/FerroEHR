@@ -41,6 +41,9 @@ use crate::storage::error::StorageError;
 tokio::task_local! {
     /// The revisions the running request read; empty until its first read.
     static READ: OnceCell<Revisions>;
+    /// The grant revision and the caller facts snapshot of the copy the
+    /// running request first confirmed, which its decisions rest on.
+    static DECIDED: OnceCell<(i64, Arc<Snapshot>)>;
     /// The running ride: what the copies held and what the store's
     /// revisions were read as.
     static RIDE: Ride;
@@ -302,7 +305,45 @@ pub fn defer(count: impl FnOnce() + Send + 'static) {
 /// Runs `fut` as one request: the first read of the store's revisions inside
 /// it serves every later one.
 pub fn scope<F: Future>(fut: F) -> impl Future<Output = F::Output> {
-    READ.scope(OnceCell::new(), fut)
+    READ.scope(OnceCell::new(), DECIDED.scope(OnceCell::new(), fut))
+}
+
+/// Notes that the running request confirmed the grants copy at `grants`
+/// with its caller facts at `facts`; the first confirm stands.
+pub(crate) fn confirmed(grants: i64, facts: Arc<Snapshot>) {
+    // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
+    let _outside = DECIDED.try_with(|decided| decided.set((grants, facts)));
+}
+
+/// The party store's revisions the running request's decisions rest on (#6851).
+///
+/// They are the grants copy it first confirmed with its caller facts
+/// snapshot, and the binding revision it read, when it read one; `None`
+/// outside a request, or in one that confirmed no copy.
+#[must_use]
+pub fn decided_on() -> Option<DecidedOn> {
+    let (grants, facts) = DECIDED.try_with(|decided| decided.get().cloned()).ok()??;
+    let bindings = READ
+        .try_with(|read| read.get().map(|read| read.bindings))
+        .ok()
+        .flatten();
+    Some(DecidedOn {
+        grants,
+        bindings,
+        facts,
+    })
+}
+
+/// The party store's revisions a request's decisions rest on
+/// ([`decided_on`]).
+#[derive(Debug, Clone)]
+pub struct DecidedOn {
+    /// The grant revision of the copy the request first confirmed.
+    pub grants: i64,
+    /// The binding revision the request read; `None` when it read none.
+    pub bindings: Option<i64>,
+    /// The caller facts snapshot of the copy the request first confirmed.
+    pub facts: Arc<Snapshot>,
 }
 
 /// The revisions in force in the party store, the caller facts judged

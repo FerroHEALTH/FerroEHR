@@ -244,8 +244,6 @@ enum Shape {
     Standalone,
     /// [`Folded::Into`].
     Into,
-    /// [`Folded::Guarded`].
-    Guarded,
 }
 
 /// The statement text of one [`Folded`] shape, for a version of
@@ -256,9 +254,6 @@ enum Shape {
 /// version, `$27` the version's root archetype, `$28` on the node arrays and
 /// then a placed version's episodes, so one binder serves all three.
 fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> String {
-    if matches!(shape, Shape::Guarded) {
-        return super::guarded::statement(super::guarded::Beside::Nothing, placement, plan);
-    }
     let contribution = matches!(shape, Shape::Contribution | Shape::Standalone);
     let version = matches!(shape, Shape::Standalone | Shape::Into);
     let audit_time = if version { ", time_committed" } else { "" };
@@ -438,11 +433,37 @@ fn by_part<T>(texts: &ByPart<T>, new: bool) -> &T {
     if new { inserting } else { known }
 }
 
-/// The texts of one guarded shape `beside`, by part and placement.
-fn guarded_texts(beside: super::guarded::Beside) -> ByPart<[String; 3]> {
+/// The texts of one guarded shape `beside`, by part and placement, re-reading
+/// the party store's revisions when `grants` (#6851).
+fn guarded_texts(beside: super::guarded::Beside, grants: bool) -> ByPart<[String; 3]> {
     [false, true].map(|new| {
-        Placement::ALL.map(|p| super::guarded::statement(beside, p, &SharedPlan::single(new)))
+        Placement::ALL
+            .map(|p| super::guarded::statement(beside, p, &SharedPlan::single(new), grants))
     })
+}
+
+/// The texts of one guarded shape `beside` without and with the re-read of
+/// the party store's revisions (#6851).
+type ByGrants = [ByPart<[String; 3]>; 2];
+
+/// [`guarded_texts`] of `beside` both ways.
+fn guarded_both(beside: super::guarded::Beside) -> ByGrants {
+    [false, true].map(|grants| guarded_texts(beside, grants))
+}
+
+/// Bind the party store's revisions a guarded statement re-reads, after
+/// every other parameter, when `grants` holds them (#6851).
+pub(super) fn bind_grants<'q>(
+    query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
+    grants: Option<&'q super::guarded::GrantsHeld>,
+) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    match grants {
+        Some(held) => query
+            .bind(held.grants)
+            .bind(held.bindings)
+            .bind(held.facts.as_ref()),
+        None => query,
+    }
 }
 
 /// The texts of one folded shape, by part and placement.
@@ -468,26 +489,34 @@ fn folded_text(folded: &Folded<'_>, new: bool) -> &'static str {
     static STANDALONE: LazyLock<ByPart<[String; 3]>> =
         LazyLock::new(|| folded_texts(Shape::Standalone));
     static INTO: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| folded_texts(Shape::Into));
-    static GUARDED: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| folded_texts(Shape::Guarded));
-    static STATUS: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| guarded_texts(Beside::Status));
-    static FOLDER: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| guarded_texts(Beside::Folder));
+    static GUARDED: LazyLock<ByGrants> = LazyLock::new(|| guarded_both(Beside::Nothing));
+    static STATUS: LazyLock<ByGrants> = LazyLock::new(|| guarded_both(Beside::Status));
+    static FOLDER: LazyLock<ByGrants> = LazyLock::new(|| guarded_both(Beside::Folder));
     static PARTY: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: false }));
+        LazyLock::new(|| guarded_texts(Beside::Party { door: false }, false));
     static PARTY_DOOR: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: true }));
-    let (texts, version): (&'static LazyLock<ByPart<[String; 3]>>, _) = match folded {
+        LazyLock::new(|| guarded_texts(Beside::Party { door: true }, false));
+    let pick = |both: &'static ByGrants, grants: bool| -> &'static ByPart<[String; 3]> {
+        let [plain, regranted] = both;
+        if grants { regranted } else { plain }
+    };
+    let (texts, version): (&'static ByPart<[String; 3]>, _) = match folded {
         Folded::Contribution { .. } => return by_part(&CONTRIBUTION, new).as_str(),
-        Folded::Standalone { version, .. } => (&STANDALONE, version),
-        Folded::Into { version, .. } => (&INTO, version),
-        Folded::Guarded { version, guard, .. } if guard.status.is_some() => (&STATUS, version),
-        Folded::Guarded { version, guard, .. } if guard.directory.is_some() => (&FOLDER, version),
+        Folded::Standalone { version, .. } => (&*STANDALONE, version),
+        Folded::Into { version, .. } => (&*INTO, version),
+        Folded::Guarded { version, guard, .. } if guard.status.is_some() => {
+            (pick(&STATUS, guard.grants.is_some()), version)
+        }
+        Folded::Guarded { version, guard, .. } if guard.directory.is_some() => {
+            (pick(&FOLDER, guard.grants.is_some()), version)
+        }
         Folded::Guarded { version, guard, .. } if guard.party.is_some() => {
             // NOTE: our own design (#6252), a party gate read returns the revisions only through
             // the clinical door, so only then does its statement require them unchanged.
             let door = guard.policy.is_some() && guard.definitions.is_some();
-            (if door { &PARTY_DOOR } else { &PARTY }, version)
+            (if door { &*PARTY_DOOR } else { &*PARTY }, version)
         }
-        Folded::Guarded { version, .. } => (&GUARDED, version),
+        Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard.grants.is_some()), version),
     };
     Placement::of(version).pick(by_part(texts, new))
 }
@@ -594,11 +623,12 @@ pub async fn commit_folded(
 async fn fetch_beside<'q>(
     tx: &mut PgConnection,
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
-    guard: Option<&super::guarded::Guard>,
+    guard: Option<&'q super::guarded::Guard>,
     v: &FoldedVersion<'q>,
 ) -> Result<sqlx::postgres::PgRow, StorageError> {
     let party = guard.and_then(|guard| guard.party.as_deref());
     let status = guard.and_then(|guard| guard.status.as_deref());
+    let grants = guard.and_then(|guard| guard.grants.as_deref());
     Ok(match (status, party) {
         (None, Some(party)) => {
             bind_episodes(
@@ -608,33 +638,43 @@ async fn fetch_beside<'q>(
             .fetch_one(&mut *tx)
             .await?
         }
-        (Some(status), _) => bind_episodes(
-            query
-                .bind(status.subject_id.as_deref())
-                .bind(status.subject_namespace.as_deref())
-                .bind(status.is_queryable)
-                .bind(status.is_modifiable)
-                .bind(status.subject_digest.as_deref())
-                .bind(crate::storage::access_projection::CHANNEL),
-            v,
+        (Some(status), _) => bind_grants(
+            bind_episodes(
+                query
+                    .bind(status.subject_id.as_deref())
+                    .bind(status.subject_namespace.as_deref())
+                    .bind(status.is_queryable)
+                    .bind(status.is_modifiable)
+                    .bind(status.subject_digest.as_deref())
+                    .bind(crate::storage::access_projection::CHANNEL),
+                v,
+            ),
+            grants,
         )
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| subject_in_use(e, status))?,
         (None, None) => match guard.and_then(|guard| guard.directory) {
             Some(slot) => {
-                bind_episodes(
-                    query
-                        .bind(slot.highest)
-                        .bind(slot.tip.map(|(vo, _)| vo))
-                        .bind(slot.tip.and_then(|(_, head)| head))
-                        .bind(slot.new),
-                    v,
+                bind_grants(
+                    bind_episodes(
+                        query
+                            .bind(slot.highest)
+                            .bind(slot.tip.map(|(vo, _)| vo))
+                            .bind(slot.tip.and_then(|(_, head)| head))
+                            .bind(slot.new),
+                        v,
+                    ),
+                    grants,
                 )
                 .fetch_one(&mut *tx)
                 .await?
             }
-            None => bind_episodes(query, v).fetch_one(&mut *tx).await?,
+            None => {
+                bind_grants(bind_episodes(query, v), grants)
+                    .fetch_one(&mut *tx)
+                    .await?
+            }
         },
     })
 }

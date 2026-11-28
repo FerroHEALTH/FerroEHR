@@ -163,13 +163,16 @@ impl FerroEhrService {
         // Boxed, as `commit_one`.
         Box::pin(async move {
             let signing_ctx = self.signing_ctx();
+            let grants = self.regranted().await?;
             for _ in 0..ATTEMPTS {
                 let mut conn = self.recorded_conn(pool).await?;
                 let write = judge()(&mut conn).await?;
                 let ehr_id = write.ehr_id;
-                let guard = write.guard.clone().ok_or_else(|| {
+                let mut guard = write.guard.clone().ok_or_else(|| {
                     ServiceError::exception("a COMPOSITION write reached its commit unguarded")
                 })?;
+                guard.grants.clone_from(&grants);
+                self.seams.after_gate().await;
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
                 let facts = Self::written_facts(ehr_id, ready.committed());
                 // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
@@ -325,18 +328,20 @@ struct Spent;
 /// Whether a guarded write that wrote nothing is judged again: `Ok` when
 /// what its gate read judged moved or a concurrent commit took its version's
 /// place, after counting the retry; otherwise the write's answer, which for a
-/// moved policy is `access-refreshing` with the new revisions noted, so the
-/// request runs once more behind the up-front confirm.
+/// moved policy or party revision is `access-refreshing` with the new policy
+/// revisions noted, so the request is decided again.
 ///
 /// # Errors
 /// `error` itself when the write is not judged again, and
-/// `access-refreshing` for a moved policy.
+/// `access-refreshing` for a moved policy or party revision.
 fn moved(error: ServiceError) -> Result<(), ServiceError> {
     match error {
         ServiceError::Storage(StorageError::GuardMoved(flags)) => {
             crate::policy_register::observed::not_written();
             crate::telemetry::access_path::count_commit_retry(moved_reason(&flags));
-            if flags.policy {
+            // NOTE: our own design (#6851), a party revision moved since the decision is a
+            // decision to make again, as a moved policy is, and never a retry of the write.
+            if flags.policy && flags.grants {
                 return Ok(());
             }
             if let (Some(policy), Some(definitions)) = (flags.policy_now, flags.definitions_now) {
@@ -412,6 +417,8 @@ fn place_taken(error: &ServiceError) -> bool {
 fn moved_reason(flags: &GuardFlags) -> &'static str {
     if !flags.policy {
         "policy"
+    } else if !flags.grants {
+        "grants"
     } else if !flags.ehr {
         "ehr"
     } else if !flags.tip {
@@ -424,6 +431,29 @@ fn moved_reason(flags: &GuardFlags) -> &'static str {
 }
 
 impl FerroEhrService {
+    /// The party store's revisions the running request's decisions rest on,
+    /// which a guarded clinical write re-reads through
+    /// `party_door.party_revisions` and requires unchanged (#6851); `None`
+    /// where the domains do not share a database, so the door is closed, or
+    /// the request confirmed no party copy.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the door's first probe finds no pool answering.
+    pub(in crate::service) async fn regranted(
+        &self,
+    ) -> Result<Option<Box<crate::storage::version_repo::guarded::GrantsHeld>>, ServiceError> {
+        if !self.party_door_open().await? {
+            return Ok(None);
+        }
+        Ok(crate::party_binding::request::decided_on().map(|decided| {
+            Box::new(crate::storage::version_repo::guarded::GrantsHeld {
+                grants: decided.grants,
+                bindings: decided.bindings,
+                facts: decided.facts,
+            })
+        }))
+    }
+
     /// Records a skipped identical re-send (`[record.versioning] idempotent_resend`,
     /// #4415) on the access log: one `resend` record naming the version the
     /// content matched, its content digest, the committer and the time, and

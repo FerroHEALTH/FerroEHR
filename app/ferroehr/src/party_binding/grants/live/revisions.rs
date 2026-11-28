@@ -167,6 +167,9 @@ impl LiveGrants {
         if self.listened.must_read() || self.behind().await?.is_some() {
             self.refresh().await?;
         }
+        if let (Some(grants), Some(facts)) = (self.revision(), self.facts_snapshot()) {
+            crate::party_binding::request::confirmed(grants, facts);
+        }
         Ok(())
     }
 

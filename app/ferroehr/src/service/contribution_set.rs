@@ -104,6 +104,7 @@ impl FerroEhrService {
         let named: Vec<_> = changes.iter().map(|(_, change)| target(change)).collect();
         let materials = Materials::once(changes);
         let signing_ctx = self.signing_ctx();
+        let grants = self.regranted().await?;
         for attempt in 0..ATTEMPTS {
             let mut conn = self.recorded_conn(&self.pool).await?;
             // The first attempt commits on the gate read the set's planning made.
@@ -144,6 +145,7 @@ impl FerroEhrService {
                 guard: Guard {
                     policy: gate.policy,
                     definitions: gate.definitions,
+                    grants: grants.clone(),
                     ..Guard::default()
                 },
             };
