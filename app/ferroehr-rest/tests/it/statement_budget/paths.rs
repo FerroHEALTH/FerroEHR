@@ -676,11 +676,11 @@ const BUDGETS: [Budget; 38] = [
         least: 1560,
         allocations: 1600,
         peak_bytes: 126_000,
-        round_trips: 12,
+        round_trips: 11,
         nested: 0,
         notifies: 0,
         wal: 8074,
-        wire: 6821,
+        wire: 6674,
     },
     Budget {
         path: Path::TemplateRead,

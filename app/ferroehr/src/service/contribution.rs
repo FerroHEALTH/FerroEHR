@@ -310,8 +310,7 @@ async fn write_contribution(
         ehr_id,
         write.supplied_uid,
         write.audit,
-        write.changes,
-        write.attests,
+        (write.changes, write.attests, None),
         &cx.signing_ctx(),
     )
     .await
