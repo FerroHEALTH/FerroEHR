@@ -237,6 +237,17 @@ with a warning per metric. A breach no acceptance covers, or a run that
 could not be judged, still refuses the release. The job accepts nothing on
 its own and widens no tolerance.
 
+At a pre-release tag (`vX.Y.Z-rcN`) the `performance` job is advisory, as the
+`conformance` job is: benchmarks never block a release candidate (owner
+decision, 2026-11-28), and the benchmark before the final release is #6815.
+Every step of the job continues past a failure, the A/B and the logging
+evaluation included, and `scripts/perf/accepted.sh advisory` reports the
+verdict (`passed`, `breached` with its metrics, or `unjudged`) without
+refusing. The job then appends that verdict to the candidate's release notes
+as a "Performance (advisory)" section, and the `announce` summary names it on
+the performance row. `finalize-release` and `scan-and-tag` wait for the job
+but never fail on its verdict. A final tag still gates as described above.
+
 ### Reading the report
 
 The job summary and the `perf-report` artifact (`target/perf/summary.md`,

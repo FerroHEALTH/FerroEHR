@@ -1,0 +1,1 @@
+- A release candidate's performance guard is advisory: its verdict (passed, breached with its metrics, or unjudged) is appended to the candidate's release notes and named in the run summary, and it never stops the candidate from publishing. A final release still gates on it. The benchmark before the final release is #6815.
