@@ -15,6 +15,9 @@ publish = false
 [[bin]]
 name = "ferroehr"
 path = "src/main.rs"
+# The binary shares its doc path with the `ferroehr` library crate, and its
+# whole body is a call into `ferroehr_server`, whose docs carry it.
+doc = false
 
 [features]
 # Forward the optional-integration gates (#1890); default mirrors ferroehr's.
