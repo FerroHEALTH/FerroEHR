@@ -1928,6 +1928,8 @@ has no matching section here.
 
 - Under `trust_roots_file`, the viewer clears every origin it calls for revocation before it connects, not only the configured URL: a management surface on another host for `[cdr.tls]`, and FerroSMART's registration endpoint and the facade's FHIR base for `[launch.tls]`. Before this fix, those calls failed closed. A viewer call is sent once and never retried (#6822).
 
+- Storing a query under a version-less name is one statement, so two concurrent stores of case variants of one name no longer race into a database error (#6835).
+
 ### Security
 
 Shipped with functional changes because: the fix of `[[auth.attributes]]`, `[[auth.federation]]`, `[[auth.party]]` and `auth.scopeless_subjects` comes only with `ferrohealth-smart` 0.19, which has no security-only release and changes the public API FerroEHR's authentication is written against, and three of the FerroEHR keys the fix covers (`[[authz.system_client]]`, `[[authz.federation.agreement]]` and `[[auth.scim.client]]`) were already replaced on main by grants the CDR holds, so a security-only patch of 5.7.0 would change code that no later release carries.
