@@ -83,6 +83,16 @@ archiving and physical replication carry every schema of a database together
 ([PostgreSQL 19, Backup and
 Restore](https://www.postgresql.org/docs/19/backup-dump.html)).
 
+> [!WARNING]
+> With the clinical and party domains in **separate databases**, a commit
+> cannot re-read the party store's grants inside its own statement. A grant,
+> role or care relationship withdrawn between the commit's access decision
+> and its write does not refuse that commit, which is written under the
+> grant just withdrawn; the next request is decided on the withdrawal. The
+> server says so at `WARN` on every boot, and
+> [#6854](https://github.com/FerroHEALTH/FerroEHR/issues/6854) tracks closing
+> the window.
+
 Two boot checks make the posture honest. Two domains configured on **different**
 DSNs that authenticate as the **same** database role are refused: a separation
 that exists only in the configuration reads as one that holds, which is worse
