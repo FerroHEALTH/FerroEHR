@@ -50,6 +50,23 @@ pub struct Guard {
     /// What a party commit's statement takes and writes beside its version
     /// (#6257); `None` for a write in the clinical domain.
     pub party: Option<Box<PartySync>>,
+    /// The party store's revisions the write's decision rested on, which a
+    /// clinical statement re-reads through `party_door.party_revisions` and
+    /// requires unchanged (#6851); `None` where the domains do not share a
+    /// database or the request decided on no party copy.
+    pub grants: Option<Box<GrantsHeld>>,
+}
+
+/// The party store's revisions a write's decision rested on: the grant and
+/// binding revisions, and the snapshot the caller facts copy held.
+#[derive(Debug, Clone)]
+pub struct GrantsHeld {
+    /// The grant revision the copy held.
+    pub grants: i64,
+    /// The binding revision the request read; `None` when it read none.
+    pub bindings: Option<i64>,
+    /// The snapshot the caller facts copy held.
+    pub facts: std::sync::Arc<crate::db::snapshot::Snapshot>,
 }
 
 /// What a directory write's guarded statement requires of the EHR's
@@ -152,6 +169,8 @@ pub struct GuardFlags {
     pub policy: bool,
     /// The write's commit instant is not earlier than the head's.
     pub order: bool,
+    /// The party store's revisions are still those the decision rested on.
+    pub grants: bool,
     /// The policy revision the statement read.
     pub policy_now: Option<i64>,
     /// The definition revision the statement read.
@@ -162,7 +181,7 @@ impl GuardFlags {
     /// Whether every requirement held.
     #[must_use]
     pub fn held(&self) -> bool {
-        self.ehr && self.tip && self.mark && self.policy && self.order
+        self.ehr && self.tip && self.mark && self.policy && self.order && self.grants
     }
 
     /// The flags off the last row of a guarded statement.
@@ -177,6 +196,7 @@ impl GuardFlags {
             mark: row.try_get("mark_held")?,
             policy: row.try_get("policy_held")?,
             order: row.try_get("order_held")?,
+            grants: row.try_get("grants_held")?,
             policy_now: row.try_get("policy_now")?,
             definitions_now: row.try_get("definitions_now")?,
         })
@@ -239,7 +259,7 @@ fn guard_ctes(
     ehr: &str,
     targets: &[(String, String)],
     time: &str,
-    (revisions, lead): ((&str, &str), Lead),
+    (revisions, lead, grants): ((&str, &str), Lead, Option<usize>),
 ) -> String {
     use std::fmt::Write as _;
     let (mut sql, writable, revised, gated) = match lead {
@@ -322,6 +342,7 @@ fn guard_ctes(
             format!("{definitions}::bigint"),
         )
     };
+    let grants_held = grants_held(grants);
     let _ = write!(
         sql,
         ", k AS ( \
@@ -329,14 +350,35 @@ fn guard_ctes(
                     ({tips}) AS tip_held, NOT ({marks}) AS mark_held, \
                     {policy_held} AS policy_held, \
                     ({orders}) AS order_held, \
+                    {grants_held} AS grants_held, \
                     {policy_now} AS policy_now, \
                     {definitions_now} AS definitions_now \
          ), g AS ( \
              SELECT 1 AS held FROM k{gated} \
              WHERE k.ehr_held AND k.tip_held AND k.mark_held AND k.policy_held AND k.order_held \
+               AND k.grants_held \
          )"
     );
     sql
+}
+
+/// Whether the party store's revisions are still those a write's decision
+/// rested on, read through `party_door.party_revisions` from the parameters
+/// at `grants` (the grant revision, the binding revision, the facts
+/// snapshot), or `true` when the statement re-reads none (#6851).
+fn grants_held(grants: Option<usize>) -> String {
+    grants.map_or_else(
+        || "true".to_owned(),
+        |at| {
+            format!(
+                "EXISTS (SELECT 1 FROM party_door.party_revisions(${}::pg_snapshot) pr \
+                         WHERE pr.grants = ${at}::bigint AND NOT pr.facts_behind \
+                           AND (${b}::bigint IS NULL OR pr.bindings = ${b}::bigint))",
+                at + 2,
+                b = at + 1
+            )
+        },
+    )
 }
 
 /// The class of the advisory lock the writes of the `/directory` endpoint
@@ -441,7 +483,7 @@ fn reservation_cte(reservation: &str) -> String {
 fn flags_row(audit: &str, extra: &str) -> String {
     format!(
         " SELECT k.ehr_held, k.tip_held, k.mark_held, k.policy_held, k.order_held, \
-                k.policy_now, k.definitions_now, \
+                k.grants_held, k.policy_now, k.definitions_now, \
                 {audit}.id AS commit_audit_id, {audit}.time_committed, c.id AS contribution_id{extra} \
          FROM k LEFT JOIN {audit} ON true LEFT JOIN c ON true"
     )
@@ -518,6 +560,7 @@ pub(super) fn statement(
     beside: Beside,
     placement: super::head_upsert::Placement,
     plan: &SharedPlan,
+    grants: bool,
 ) -> String {
     let after_nodes = 33 + crate::storage::node_write::node_array_count();
     let beside_params = match beside {
@@ -527,6 +570,8 @@ pub(super) fn statement(
         Beside::Nothing => 0,
     };
     let episodes = after_nodes + beside_params;
+    let regranted =
+        grants.then(|| episodes + usize::from(placement == super::head_upsert::Placement::Placed));
     let (sync, notified) = match beside {
         Beside::Status => (
             status_ctes("$7", after_nodes),
@@ -554,7 +599,7 @@ pub(super) fn statement(
             "$7",
             &[("$8".to_owned(), "$28".to_owned())],
             "$22",
-            (("$29", "$30"), lead)
+            (("$29", "$30"), lead, regranted)
         ),
         plan.ctes(&[1]),
         audit_cte("a", 1, "$22", "g", plan.audit(0)),
@@ -617,12 +662,19 @@ const MEMBER_SCALARS: usize = 26;
 /// single write's audit, version, head-upsert and node CTEs under its own
 /// names. The members whose placement writes their episodes bind them last,
 /// in member order.
-fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan) -> String {
+fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, grants: bool) -> String {
     use std::fmt::Write as _;
     let n = members.len();
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
     let base = |i: usize| 13 + i * stride;
     let mut next_episodes = base(n);
+    let placed = members
+        .iter()
+        .filter(|m| {
+            super::head_upsert::Placement::of(&m.version) == super::head_upsert::Placement::Placed
+        })
+        .count();
+    let regranted = grants.then_some(base(n) + placed);
     let targets: Vec<(String, String)> = (0..n)
         .map(|i| (format!("${}", base(i) + 5), format!("${}", base(i) + 25)))
         .collect();
@@ -632,7 +684,12 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan) -> String {
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
              SELECT $1, $2, ca.id FROM ca RETURNING id \
          )",
-        guard_ctes("$2", &targets, "$6", (("$3", "$4"), Lead::Content)),
+        guard_ctes(
+            "$2",
+            &targets,
+            "$6",
+            (("$3", "$4"), Lead::Content, regranted)
+        ),
         plan.ctes(&firsts),
         audit_cte("ca", 7, "$6", "g", plan.audit(0)),
     );
@@ -690,7 +747,7 @@ pub async fn commit_set(
         known,
         std::iter::once(&head.audit.shared).chain(members.iter().map(|m| &m.audit.shared)),
     );
-    let sql = set_statement(members, &plan);
+    let sql = set_statement(members, &plan, guard.grants.is_some());
     let query = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(head.id)
         .bind(head.ehr_id)
@@ -711,6 +768,7 @@ pub async fn commit_set(
     for member in members {
         query = super::commit::bind_episodes(query, &member.version);
     }
+    let query = super::commit::bind_grants(query, guard.grants.as_deref());
     let row = query
         .fetch_one(&mut *conn)
         .await
