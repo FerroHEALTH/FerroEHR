@@ -1621,7 +1621,7 @@ checked in every text in scope:
 
 - **The release notes** of a section over GitHub's release body limit carry its opening paragraph, its Security section and a link to the section in the tag's `CHANGELOG.md`, and the release plan refuses notes that would not fit (#6858).
 - **A release candidate's performance guard** continues past every failure (#6859).
-- **The administrative EHR delete** settles its statements on generic plans (#6834).
+- **The administrative EHR delete** settles its statements on generic plans (#6834), and a template's stored text is served from the definition copies (#6840).
 - **Chart 43.1.2-rc2** carries `appVersion` 6.0.0-rc2.
 
 ### Changed on 2026-11-28, for 6.0.0-rc2
