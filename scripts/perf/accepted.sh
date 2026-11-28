@@ -34,10 +34,19 @@
 #   scripts/perf/accepted.sh release <gate-status> <summary.md>
 #       GH_REPO, GH_TOKEN, BASE_REF (the default branch), and MILESTONE (the
 #       milestone titled as the release's tag)
+#   scripts/perf/accepted.sh advisory <gate-status> <summary.md> <section.md>
+#       A release candidate's verdict: never refuses; writes the verdict to
+#       <section.md> and, when GITHUB_OUTPUT is set, `verdict=` to it
 #   scripts/perf/accepted.sh --self-test
 #
+# A release candidate's verdict is advisory (owner decision, 2026-11-28:
+# benchmarks never block a release candidate; the pre-final benchmark is
+# #6815). It is reported on the run and in the release notes, and a final tag
+# still gates through `release`.
+#
 # Exit codes: 0 the gate passed or every breach is accepted, 1 a breach not
-# accepted, 2 the run could not be judged or a usage or API error.
+# accepted, 2 the run could not be judged or a usage or API error; `advisory`
+# exits 0 whatever the verdict.
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -213,6 +222,45 @@ verify() {
       | sed -n 1p) || return 2
     [[ -n "$url" ]] && echo "$issue $url" >>"$owned"
   done
+  return 0
+}
+
+# advisory_section <gate-status> <summary.md>: the verdict word on the first
+# line, then the release notes section that reports it.
+advisory_section() {
+  local status="$1" summary="$2" verdict
+  local -a broken=()
+  case "$status" in
+    0) verdict=passed ;;
+    1) verdict=breached; mapfile -t broken < <(breaches "$summary") ;;
+    *) verdict=unjudged ;;
+  esac
+  echo "$verdict"
+  echo "### Performance (advisory)"
+  echo
+  case "$verdict" in
+    passed) echo "The performance gate passed against the previous published release." ;;
+    breached) echo "The performance gate breached the previous published release: ${broken[*]:-the report names no metric}." ;;
+    *) echo "The performance gate could not judge this release candidate (gate exit ${status:-none})." ;;
+  esac
+  echo
+  echo "A release candidate's performance verdict is advisory and does not block the candidate (owner decision, 2026-11-28); the run artifact \`perf-guard\` holds both reports, and the benchmark before the final release is #6815."
+}
+
+# advisory <gate-status> <summary.md> <section.md>: a release candidate's
+# verdict, reported and never refused.
+advisory() {
+  [[ "$#" -eq 3 ]] || usage
+  local status="$1" summary="$2" section="$3" verdict
+  [[ -f "$summary" ]] && cat "$summary"
+  mkdir -p "$(dirname "$section")"
+  advisory_section "$status" "$summary" >"$section.tmp"
+  verdict=$(sed -n 1p "$section.tmp")
+  sed 1d "$section.tmp" >"$section"
+  rm -f "$section.tmp"
+  cat "$section"
+  [[ -n "${GITHUB_OUTPUT:-}" ]] && echo "verdict=$verdict" >>"$GITHUB_OUTPUT"
+  [[ "$verdict" == passed ]] || echo "::warning::perf gate: advisory verdict for a release candidate: $verdict" >&2
   return 0
 }
 
@@ -432,6 +480,23 @@ EOF
   rcase "a release with no claims fails" 1 "no pull request merged into the milestone" 1 "$dir/breach.md" "$dir/none" "$dir/owned"
   rcase "a breach the report does not name fails" 1 "names no breach" 1 "$dir/empty.md" "$dir/rel-claims" "$dir/owned"
   release_self_test "$dir" || fail=1
+  # A release candidate (owner decision, 2026-11-28): every verdict exits 0.
+  acase() { # <label> <want-in-section> <gate-status> <summary.md>
+    local label="$1" needle="$2" got=0 out
+    out=$(GITHUB_OUTPUT="$dir/output" advisory "$3" "$4" "$dir/section.md" 2>&1) || got=$?
+    if [[ "$got" != 0 || "$(cat "$dir/section.md")" != *"$needle"* ]]; then
+      echo "::error::self-test: advisory: ${label}: exit ${got}, section: $(cat "$dir/section.md" 2>/dev/null), output: ${out}" >&2
+      fail=1
+    fi
+  }
+  acase "a pass is reported" "passed against" 0 "$dir/breach.md"
+  acase "a breach is reported with its metrics, not refused" "breached the previous published release: transactions_per_request" 1 "$dir/breach.md"
+  acase "an unjudged run is reported, not refused" "could not judge this release candidate (gate exit 2)" 2 "$dir/breach.md"
+  acase "a gate that never ran is reported, not refused" "(gate exit none)" "" "$dir/breach.md"
+  if [[ "$(grep -c '^verdict=' "$dir/output")" != 4 || "$(sed -n 2p "$dir/output")" != verdict=breached ]]; then
+    echo "::error::self-test: advisory: the verdict outputs are $(tr '\n' ' ' <"$dir/output")" >&2
+    fail=1
+  fi
   local codeowners=$'# Code owners\n\n*                @owner-one\n/docs/ @someone-else\n*  @owner-two\n'
   if [[ "$(owner_of "$codeowners")" != owner-one ]]; then
     echo "::error::self-test: the owner of * is $(owner_of "$codeowners"), want owner-one" >&2
@@ -453,6 +518,7 @@ EOF
 case "$1" in
 judge) shift; judge "$@" ;;
 release) shift; release "$@" ;;
+advisory) shift; advisory "$@" ;;
 --self-test) self_test ;;
 *) usage ;;
 esac
