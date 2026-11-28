@@ -22,7 +22,7 @@ type: application
 # A published OCI version is immutable by refusal rather than by the registry —
 # `helm push` over an existing tag replaces it silently — so a correction always
 # ships as a NEW version and the published one stands as it was.
-version: 43.1.0
+version: 43.1.1
 # The DEFAULT container image tag (overridable via image.tag). Equals the
 # workspace version in Cargo.toml, bumped in the release PR beside the
 # docker-compose.yml image tags — one version sweep, the compose treatment
@@ -50,7 +50,7 @@ appVersion: "5.7.1-rc1"
 # fetches it into charts/ before any render (deploy/helm/validate.sh does).
 dependencies:
   - name: ferropix
-    version: 0.5.6
+    version: 0.5.12
     repository: oci://ghcr.io/ferrohealth/charts
     condition: ferropix.enabled
 
@@ -233,7 +233,7 @@ annotations:
     # release line, so third party on the FerroTERM reasoning; tag and digest
     # are the ones `ferropix.image.digest` in values.yaml pins.
     - name: ferropix
-      image: ghcr.io/ferrohealth/ferropix:0.0.44@sha256:ce5fed1f5e96e9a15923804279c0c0e76fcdb5961961942859b99eb568ef9ba2  # party: third
+      image: ghcr.io/ferrohealth/ferropix:0.0.50@sha256:22eb0e66a0e26bf13dd121dc40a13f299aae4acc177efdcfc9efb6aaaffd075f  # party: third
       platforms:
         - linux/amd64
         - linux/arm64
