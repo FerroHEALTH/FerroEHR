@@ -1752,10 +1752,10 @@ ferropix:
   image:
     # -- The FerroPIX release the pinned `digest` belongs to. The dependency
     # chart deploys the digest, and the Artifact Hub entry names this tag.
-    tag: "0.0.44"
+    tag: "0.0.50"
     # -- FerroPIX image digest of release `tag`. Pinned here so
     # the image this chart deploys is stated by this chart.
-    digest: "sha256:ce5fed1f5e96e9a15923804279c0c0e76fcdb5961961942859b99eb568ef9ba2"
+    digest: "sha256:22eb0e66a0e26bf13dd121dc40a13f299aae4acc177efdcfc9efb6aaaffd075f"
   config:
     server:
       # -- FerroPIX's `[server] base_path`, read here to build the FHIR base the

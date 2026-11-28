@@ -144,10 +144,17 @@ pub(super) enum Path {
     CommitTwin,
     /// The IPS commit placed in one episode of care (#6413).
     CommitPlaced,
+    EhrCreate,
+    TemplateRead,
+    TemplateExample,
+    QueryStore,
+    QueryGet,
+    QueryList,
+    QueryRun,
 }
 
 impl Path {
-    pub(super) const ALL: [Self; 31] = [
+    pub(super) const ALL: [Self; 38] = [
         Self::CommitJson,
         Self::CommitXml,
         Self::CommitFlat,
@@ -179,6 +186,13 @@ impl Path {
         Self::CommitGroup,
         Self::CommitRole,
         Self::CommitAgent,
+        Self::EhrCreate,
+        Self::TemplateRead,
+        Self::TemplateExample,
+        Self::QueryStore,
+        Self::QueryGet,
+        Self::QueryList,
+        Self::QueryRun,
     ];
 
     /// The measured requests of the path: [`READS`] for a read, else
@@ -197,7 +211,12 @@ impl Path {
             | Self::PartyRead
             | Self::ReadAtTime
             | Self::ReadStatus
-            | Self::ReadVersion => READS,
+            | Self::ReadVersion
+            | Self::TemplateRead
+            | Self::TemplateExample
+            | Self::QueryGet
+            | Self::QueryList
+            | Self::QueryRun => READS,
             _ => REQUESTS,
         }
     }
@@ -237,6 +256,13 @@ impl Path {
             Self::CommitAgent => "AGENT commit",
             Self::CommitTwin => "commit JSON, unplaced twin",
             Self::CommitPlaced => "commit JSON, placed",
+            Self::EhrCreate => "EHR create",
+            Self::TemplateRead => "template read",
+            Self::TemplateExample => "template example",
+            Self::QueryStore => "stored query store",
+            Self::QueryGet => "stored query read",
+            Self::QueryList => "stored query list",
+            Self::QueryRun => "stored query run",
         }
     }
 }
@@ -266,7 +292,7 @@ struct Budget {
 /// the WAL 16 bytes.
 // NOTE: our own design (#6736), the least request of an aligned window is the gate; the window
 // average is a coarse guard (#6238).
-const BUDGETS: [Budget; 31] = [
+const BUDGETS: [Budget; 38] = [
     Budget {
         path: Path::CommitJson,
         conversions: 5,
@@ -644,6 +670,90 @@ const BUDGETS: [Budget; 31] = [
         wal: 5971,
         wire: 7054,
     },
+    Budget {
+        path: Path::EhrCreate,
+        conversions: 11,
+        least: 1560,
+        allocations: 1600,
+        peak_bytes: 126_000,
+        round_trips: 12,
+        nested: 0,
+        notifies: 0,
+        wal: 8074,
+        wire: 6821,
+    },
+    Budget {
+        path: Path::TemplateRead,
+        conversions: 0,
+        least: 757,
+        allocations: 800,
+        peak_bytes: 7_500_000,
+        round_trips: 4,
+        nested: 2,
+        notifies: 0,
+        wal: 1051,
+        wire: 1_927_392,
+    },
+    Budget {
+        path: Path::TemplateExample,
+        conversions: 1,
+        least: 3652,
+        allocations: 3700,
+        peak_bytes: 154_000,
+        round_trips: 4,
+        nested: 2,
+        notifies: 0,
+        wal: 1059,
+        wire: 3100,
+    },
+    Budget {
+        path: Path::QueryStore,
+        conversions: 0,
+        least: 1505,
+        allocations: 1550,
+        peak_bytes: 110_000,
+        round_trips: 7,
+        nested: 0,
+        notifies: 0,
+        wal: 1600,
+        wire: 2190,
+    },
+    Budget {
+        path: Path::QueryGet,
+        conversions: 1,
+        least: 706,
+        allocations: 750,
+        peak_bytes: 72_000,
+        round_trips: 3,
+        nested: 0,
+        notifies: 0,
+        wal: 767,
+        wire: 1837,
+    },
+    Budget {
+        path: Path::QueryList,
+        conversions: 1,
+        least: 673,
+        allocations: 720,
+        peak_bytes: 72_000,
+        round_trips: 3,
+        nested: 0,
+        notifies: 0,
+        wal: 535,
+        wire: 1579,
+    },
+    Budget {
+        path: Path::QueryRun,
+        conversions: 1,
+        least: 1835,
+        allocations: 1900,
+        peak_bytes: 107_000,
+        round_trips: 4,
+        nested: 1,
+        notifies: 0,
+        wal: 1974,
+        wire: 5842,
+    },
 ];
 
 /// The paths in the order [`BUDGETS`] measures them, which keeps the access
@@ -876,6 +986,9 @@ pub(super) struct World {
     parties: Mutex<Vec<String>>,
 }
 
+/// The stored query the stored-query paths store, read, list and run.
+const STORED: &str = "org.ferroehr.budget::compositions";
+
 /// The `ETag` value of a response, unquoted.
 fn etag(headers: &HeaderMap) -> String {
     headers
@@ -1069,6 +1182,10 @@ impl World {
             Path::CommitDelete => self.deletable(app).await,
             Path::DirectoryCreate => self.directories(app).await,
             Path::PartyUpdate => self.parties(app).await,
+            Path::QueryStore => {
+                let (status, _, body) = plain(app, &self.call(Path::QueryStore, 0)).await;
+                assert!(status.is_success(), "the stored query: {body}");
+            }
             _ => {}
         }
     }
@@ -1377,13 +1494,64 @@ impl World {
                 self.directory(path, n)
             }
             Path::ReadVersion => self.read_version(n),
-            _ => self.party_call(path, n),
+            _ => self.party_call(path, ehr, n),
         }
     }
 
-    /// The `n`th request of a party path.
-    fn party_call(&self, path: Path, n: usize) -> Call {
+    /// The `n`th request of a path of the mix beyond the compositions: an EHR
+    /// create, a template read, or a stored query.
+    fn mix_call(&self, path: Path, ehr: &str) -> Call {
+        let get = |uri: String, accept| Call {
+            method: "GET",
+            uri,
+            user: "root",
+            accept,
+            headers: Vec::new(),
+            body: None,
+        };
+        let template = format!(
+            "{BASE}/definition/template/adl1.4/{}",
+            urlencoding::encode(&self.template_id)
+        );
         match path {
+            Path::EhrCreate => Call {
+                method: "POST",
+                uri: format!("{BASE}/ehr"),
+                user: "root",
+                accept: JSON,
+                headers: vec![("Prefer", "return=minimal".to_owned())],
+                body: None,
+            },
+            Path::TemplateRead => get(template, XML),
+            Path::TemplateExample => get(format!("{template}/example"), JSON),
+            Path::QueryStore => Call {
+                method: "PUT",
+                uri: format!("{BASE}/definition/query/{STORED}"),
+                user: "root",
+                accept: JSON,
+                headers: Vec::new(),
+                body: Some((
+                    "text/plain",
+                    "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c".to_owned(),
+                )),
+            },
+            Path::QueryGet => get(format!("{BASE}/definition/query/{STORED}"), JSON),
+            Path::QueryList => get(format!("{BASE}/definition/query"), JSON),
+            _ => get(format!("{BASE}/query/{STORED}?ehr_id={ehr}"), JSON),
+        }
+    }
+
+    /// The `n`th request of a party path, or of a path of the mix
+    /// [`Self::mix_call`] builds.
+    fn party_call(&self, path: Path, ehr: &str, n: usize) -> Call {
+        match path {
+            Path::EhrCreate
+            | Path::TemplateRead
+            | Path::TemplateExample
+            | Path::QueryStore
+            | Path::QueryGet
+            | Path::QueryList
+            | Path::QueryRun => self.mix_call(path, ehr),
             Path::CommitParty => Self::party_commit(self.person.clone()),
             Path::CommitPartyScored => Self::party_commit(self.scored.clone()),
             Path::PartyUpdate | Path::PartyDelete => self.party_write(path, n),

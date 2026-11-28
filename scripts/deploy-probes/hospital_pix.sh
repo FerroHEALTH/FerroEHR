@@ -23,12 +23,13 @@ HP_CLINICAL="urn:oid:2.999.7.1"
 # The FerroPIX release of the PMIR leg, the quickstart's, pinned by digest: it
 # authenticates its ITI-93 sender (FerroPIX #655) and states every Patient's
 # `active` and links (FerroPIX #656).
-HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.44@sha256:ce5fed1f5e96e9a15923804279c0c0e76fcdb5961961942859b99eb568ef9ba2"
+HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.50@sha256:22eb0e66a0e26bf13dd121dc40a13f299aae4acc177efdcfc9efb6aaaffd075f"
 
 # Writes once per run, under `dir`, a test CA and the certificate both
 # instances serve their listener with (`localhost`, `127.0.0.1`): ITI-93 needs
 # secure transport (PMIR 1.6.0 §2:3.93.5), so the feed reaches FerroEHR over
-# TLS the CA anchors.
+# TLS the CA anchors. The CA publishes no revocation service, so FerroPIX
+# trusts it through `trust_roots_without_revocation_file`.
 hospital_pix_tls() {
   local dir="$1"
   [[ -s "$dir/ferroehr.crt" ]] && return 0
@@ -129,7 +130,7 @@ configs:
       url = "https://localhost:8080"
 
       [pmir.feed.consumers.tls]
-      trust_roots_file = "/run/pmir-tls/ca.crt"
+      trust_roots_without_revocation_file = "/run/pmir-tls/ca.crt"
 
       [pmir.feed.consumers.credentials.oauth]
       token_endpoint = "http://localhost:8180/quickstart/token"

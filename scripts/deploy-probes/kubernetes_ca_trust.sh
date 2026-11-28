@@ -130,7 +130,13 @@ probes_k8s_ui_ca_trust() {
   if ! k8s_ca_install none; then
     probe_fail "the TLS release with the viewer rolled out" "$K8S_HELM_REFUSED"
   else
-    seen="$(k8s_ca_sign_in)"
+    # A finished rollout can leave the previous viewer pod, still trusting
+    # the CA under `required`, behind the Service until it terminates.
+    local _try
+    for _try in 1 2 3 4 5 6; do
+      seen="$(k8s_ca_sign_in)"
+      case "$seen" in *status=302*) break ;; *) sleep 5 ;; esac
+    done
     assert_contains "$seen" "status=302" \
       "the CDR checked the credentials over the in-cluster TLS hop and the viewer redirected"
     assert_not_contains "$seen" "location=/sign-in" \
