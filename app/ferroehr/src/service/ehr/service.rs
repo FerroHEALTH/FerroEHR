@@ -120,34 +120,41 @@ impl FerroEhrService {
             Err(e) => return Err(e.into()),
         };
 
+        // NOTE: our own design (#6836), the EHR's restriction and settings revision are read
+        // once on the create's transaction, and both versions it commits take that read.
+        let restriction =
+            crate::storage::ehr_repo::restriction_and_revision(&mut tx, ehr_id).await?;
         let committed = commit_contribution(
             &mut tx,
             Some(ehr_id),
             None,
             &audit,
-            vec![
-                (
-                    audit.clone(),
-                    Change::Create {
-                        allocated: None,
-                        kind: Kind::EhrStatus,
-                        body: stored_status,
-                        template_id: None,
-                        signature: None,
-                        // A client-supplied `openehr-version:
-                        // lifecycle_state.code_string=…` targets the content
-                        // THIS request carried — the bootstrap EHR_STATUS.
-                        // NOTE: no released text governs a create committing
-                        // two versions — our own design: the generated
-                        // EHR_ACCESS keeps the default `532|complete|`.
-                        lifecycle_state: request.lifecycle_state.clone(),
-                        attestations: Vec::new(),
-                        other_input_version_uids: Vec::new(),
-                    },
-                ),
-                (audit.clone(), super::access::initial_ehr_access_change()),
-            ],
-            Vec::new(),
+            (
+                vec![
+                    (
+                        audit.clone(),
+                        Change::Create {
+                            allocated: None,
+                            kind: Kind::EhrStatus,
+                            body: stored_status,
+                            template_id: None,
+                            signature: None,
+                            // A client-supplied `openehr-version:
+                            // lifecycle_state.code_string=…` targets the content
+                            // THIS request carried — the bootstrap EHR_STATUS.
+                            // NOTE: no released text governs a create committing
+                            // two versions — our own design: the generated
+                            // EHR_ACCESS keeps the default `532|complete|`.
+                            lifecycle_state: request.lifecycle_state.clone(),
+                            attestations: Vec::new(),
+                            other_input_version_uids: Vec::new(),
+                        },
+                    ),
+                    (audit.clone(), super::access::initial_ehr_access_change()),
+                ],
+                Vec::new(),
+                Some(restriction),
+            ),
             &self.signing_ctx(),
         )
         .await?;
