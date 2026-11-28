@@ -1454,7 +1454,7 @@ for case in "${CASES[@]}"; do
   golden="${GOLDEN_DIR}/${label}.yaml"
   if [[ "$GOLDEN_SKEW" -eq 1 ]]; then
     red "golden ${label}: SKIPPED — running helm ${ACTUAL_HELM}, goldens are pinned to ${PINNED_HELM}."
-    red "  Install helm ${PINNED_HELM}, or bump ${PIN_FILE} AND re-run with --update in the same change."
+    red "  Run with PATH=\"\$(scripts/helm-pinned.sh path):\$PATH\" for helm ${PINNED_HELM}, or bump ${PIN_FILE} AND re-run with --update in the same change."
     FAIL=1
   elif [[ "$UPDATE" -eq 1 ]]; then
     cp "$rendered" "$golden"
