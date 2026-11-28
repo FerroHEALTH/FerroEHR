@@ -87,6 +87,19 @@ macro_rules! access_revision {
             "(SELECT ar.revision FROM access_revision_of ar WHERE ar.ehr_id = ",
             $ehr,
             ") AS access_revision, ",
+            request_revisions!()
+        )
+    };
+}
+
+/// The select-list items that read, as `policy_revision` and
+/// `definition_revision`, the policy and definition revisions from the view
+/// `request_revisions` at the statement's snapshot, which a request that
+/// confirms its policy copies after it ran checks them against
+/// (`policy_register::observed`, #6251).
+macro_rules! request_revisions {
+    () => {
+        concat!(
             "(SELECT rr.policy FROM request_revisions rr) AS policy_revision, ",
             "(SELECT rr.definitions FROM request_revisions rr) AS definition_revision"
         )

@@ -84,6 +84,25 @@ pub async fn insert_template(
     template_row(&row).map(Some)
 }
 
+/// [`template_xml`]'s statement for a ride, with the party store's
+/// revisions and the policy and definition revisions on it, so the request
+/// sends no confirm read of its own (#6837).
+const TEMPLATE_XML_RIDE: &str = concat!(
+    "SELECT ",
+    party_revisions!("$2"),
+    request_revisions!(),
+    ", t.content FROM (VALUES (1)) AS one (x) ",
+    "LEFT JOIN template_store t ON lower(t.template_id) = lower($1)"
+);
+
+/// [`template_exists`]'s statement for a ride, as [`TEMPLATE_XML_RIDE`].
+const TEMPLATE_EXISTS_RIDE: &str = concat!(
+    "SELECT ",
+    party_revisions!("$2"),
+    request_revisions!(),
+    ", EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1)) AS present"
+);
+
 /// The stored OPT 1.4 XML of `template_id`, or `None` when none is stored.
 ///
 /// # Errors
@@ -92,12 +111,22 @@ pub async fn template_xml(
     pool: &PgPool,
     template_id: &str,
 ) -> Result<Option<String>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT content FROM template_store WHERE lower(template_id) = lower($1)",
-    )
-    .bind(template_id)
-    .fetch_optional(&mut *acquire(pool).await?)
-    .await?)
+    if !crate::party_binding::request::reads_door() {
+        return Ok(sqlx::query_scalar(
+            "SELECT content FROM template_store WHERE lower(template_id) = lower($1)",
+        )
+        .bind(template_id)
+        .fetch_optional(&mut *acquire(pool).await?)
+        .await?);
+    }
+    let door = crate::party_binding::request::door();
+    let row = sqlx::query(TEMPLATE_XML_RIDE)
+        .bind(template_id)
+        .bind(door.as_deref())
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?;
+    crate::storage::access_projection::observe_revisions(&row)?;
+    Ok(row.try_get("content")?)
 }
 
 /// Whether an OPT 1.4 template with this id is stored, without moving its XML.
@@ -105,12 +134,22 @@ pub async fn template_xml(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn template_exists(pool: &PgPool, template_id: &str) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1))",
-    )
-    .bind(template_id)
-    .fetch_one(&mut *acquire(pool).await?)
-    .await?)
+    if !crate::party_binding::request::reads_door() {
+        return Ok(sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1))",
+        )
+        .bind(template_id)
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?);
+    }
+    let door = crate::party_binding::request::door();
+    let row = sqlx::query(TEMPLATE_EXISTS_RIDE)
+        .bind(template_id)
+        .bind(door.as_deref())
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?;
+    crate::storage::access_projection::observe_revisions(&row)?;
+    Ok(row.try_get("present")?)
 }
 
 /// Whether `template_id` is registered in `template_ref`, compared
