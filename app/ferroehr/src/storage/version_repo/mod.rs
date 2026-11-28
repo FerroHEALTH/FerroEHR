@@ -100,6 +100,7 @@ pub mod content;
 pub mod contribution;
 pub mod ehr_access;
 pub mod gate;
+pub mod grants;
 pub mod guarded;
 pub(crate) mod head_upsert;
 pub mod import;

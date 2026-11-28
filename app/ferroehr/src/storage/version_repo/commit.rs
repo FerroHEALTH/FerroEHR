@@ -451,21 +451,6 @@ fn guarded_both(beside: super::guarded::Beside) -> ByGrants {
     [false, true].map(|grants| guarded_texts(beside, grants))
 }
 
-/// Bind the party store's revisions a guarded statement re-reads, after
-/// every other parameter, when `grants` holds them (#6851).
-pub(super) fn bind_grants<'q>(
-    query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
-    grants: Option<&'q super::guarded::GrantsHeld>,
-) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
-    match grants {
-        Some(held) => query
-            .bind(held.grants)
-            .bind(held.bindings)
-            .bind(held.facts.as_ref()),
-        None => query,
-    }
-}
-
 /// The texts of one folded shape, by part and placement.
 fn folded_texts(shape: Shape) -> ByPart<[String; 3]> {
     [false, true]
@@ -638,7 +623,7 @@ async fn fetch_beside<'q>(
             .fetch_one(&mut *tx)
             .await?
         }
-        (Some(status), _) => bind_grants(
+        (Some(status), _) => super::grants::bind(
             bind_episodes(
                 query
                     .bind(status.subject_id.as_deref())
@@ -656,7 +641,7 @@ async fn fetch_beside<'q>(
         .map_err(|e| subject_in_use(e, status))?,
         (None, None) => match guard.and_then(|guard| guard.directory) {
             Some(slot) => {
-                bind_grants(
+                super::grants::bind(
                     bind_episodes(
                         query
                             .bind(slot.highest)
@@ -671,7 +656,7 @@ async fn fetch_beside<'q>(
                 .await?
             }
             None => {
-                bind_grants(bind_episodes(query, v), grants)
+                super::grants::bind(bind_episodes(query, v), grants)
                     .fetch_one(&mut *tx)
                     .await?
             }
