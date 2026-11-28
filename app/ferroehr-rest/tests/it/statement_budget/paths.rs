@@ -457,8 +457,7 @@ const BUDGETS: [Budget; 31] = [
         least: 1458,
         allocations: 1525,
         peak_bytes: 125_972,
-        // NOTE: our own design (#6252), every party commit's gate read and commit statement read the
-        // policy revisions through #6320's clinical door, two nested calls for one round trip.
+        // NOTE: our own design (#6252, #6633), 2 policy reads, 3 binding triggers, 2 token calls.
         round_trips: 6,
         nested: 7,
         notifies: 1,
