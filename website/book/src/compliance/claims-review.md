@@ -1579,3 +1579,35 @@ carried. The facts added since, checked in every text in scope:
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 for 5.8.0.
 - The performance page keeps its earlier figures until a record measured on the reference host replaces them.
+
+## The review of 2026-11-28, for 6.0.0-rc1
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc1, after
+`main` at `f7dbaddbb`. The review for 5.7.1-rc1 stands for what 5.7.1-rc1
+carried. The facts added since, checked in every text in scope:
+
+- **A fresh start:** 6.0.0 has no upgrade path from 5.x. An installation starts on PostgreSQL 19 and reimports its data, and each migration set is one baseline (#6217, #6139).
+- **Access** is decided by the access evaluator over the person's access directives and the controller's `ACCESS_POLICY`, with care relationships, representations and justified access, where the clinician's reason is recorded. The embedded Cedar engine, the restriction and opt-out marks and the patient portal are gone (#5515, #5587, #6484, #6587).
+- **The audit logs:** every record is written before its response, and both logs are written once and sealed in signed windows (#5747, #6242).
+- **Identity:** FerroEHR reads the caller from the token's standard claims under named issuers and trusts FerroSMART (#6140, #6432).
+- **Cryptography:** signing uses ML-DSA-65+Ed25519 (RFC 9980), X25519MLKEM768 is offered first, and every outbound TLS table verifies a peer by its root, with a mandatory revocation check under `trust_roots_file` (#6600, #6602, #6814).
+- **The configuration** lists 672 keys, 920 in 5.7.0, and names the 8 a deployment must set.
+- **Chart 43.1.2-rc1** carries `appVersion` 6.0.0-rc1, `caRevocation` beside each mounted CA, and FerroPIX 0.0.50 (#6821, #6823).
+
+### Changed on 2026-11-28, for 6.0.0-rc1
+
+- **The logging component's pins:** the hazard log, `docs/architecture.md` and the technical documentation named `ehds-logging` and `ihe-atna` 0.21.0 or 0.18.0; they name 0.32.0, the pin of the root `Cargo.toml`.
+- **The CRA risk assessment:** C5's likelihood said a write's record waits on #5762 between its clinical commit and the audit intake. #5762 is closed: a write reserves its records in its own commit, and the reconciler resolves a stopped replica's reservations. C2's controls now name justified access.
+- **The instructions for use** at the pinned FerroHEALTH revision named `[audit] emergency_purpose_codes`, `[audit] legal_basis` and `[authz.rbac] emergency_access_role`, which 6.0.0 refuses. The FerroHEALTH book's revision of 2026-11-28 names the emergency justification and `[audit.regulatory.legal_basis]` (FerroHEALTH/FerroHEALTH#151), and the pin moves to it.
+
+### Read and kept on 2026-11-28, for 6.0.0-rc1
+
+- **The README, the landing page, `SECURITY.md`, the crate READMEs, the image labels and the chart description** name PostgreSQL 19 and make no claim this release candidate changes.
+- **The access pages:** [access control](../access-control.md) and [EHDS logging](../ehds-logging.md) describe the evaluator, the justifications and the emergency as the code decides them. The "patient portal" of the justified-access diagram and of the shared-responsibility page is a patient's own application reading the ITI-81 retrieval, not the removed portal.
+- **The configuration pages and the installation pins:** [audit configuration](../installation/config-audit.md) and [audit](../audit.md) name `fail_mode` only as a key that refuses the start, and the [Kubernetes installation](../installation/kubernetes.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 43.1.2-rc1 and image 6.0.0-rc1 in the book of main.
+- **The control matrix** is generated from the tracker, and its rows name the issues that delivered each control.
+
+### Left open on 2026-11-28, for 6.0.0-rc1
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.

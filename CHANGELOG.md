@@ -18,6 +18,1965 @@ has no matching section here.
 
 ## [Unreleased]
 
+## [6.0.0-rc1] - 2026-11-28
+
+6.0.0-rc1 is the first release candidate of 6.0.0, published for testing. 5.7.0 stays the stable release: this pre-release moves neither the `latest` image tags, the book under `/docs/latest/` nor the hosted sandbox, it publishes no crates, and it receives no fixes; the next release candidate or 6.0.0 itself replaces it. 6.0.0 is a breaking release with no upgrade path from 5.x: an installation starts fresh on PostgreSQL 19 and its data is reimported, and each migration set is one baseline. The server parses a request once at the edge and renders its answer once, with no JSON inside the server. Who may see a record is decided by the access evaluator over the person's access directives and the controller's `ACCESS_POLICY`, with care relationships, representations and justified access outside the care relationships, where the clinician's reason is recorded; the embedded Cedar engine, the restriction and opt-out marks and the patient portal are gone. Every access to EHR data writes an openEHR access-log entry beside its audit record, sealed in windows and verifiable against signed checkpoints, and each record is written before its response leaves. Operational policy is coded demographic content in the CDR. FerroEHR trusts FerroSMART and any SMART App Launch issuer by name, signs versions and checkpoints with ML-DSA-65+Ed25519 (RFC 9980), offers X25519MLKEM768 first on every TLS connection, and verifies every outbound TLS table by its root: a chain to `trust_roots_file` connects only once a CRL or OCSP check cleared it, and a private CA with no revocation service goes in `trust_roots_without_revocation_file`. The configuration lists 672 keys, 920 in 5.7.0, and names the 8 a deployment must set; a removed key refuses the start as an unknown key. FerroEHR runs on `ferrohealth-smart` 0.38.2, `ferrohealth-session` 0.36, `ferrohealth-server` 0.14, `ihe-atna` and `ehds-logging` 0.32, `ihe-iti` 0.30 and `ferrobridge-term` 0.25. Helm chart 43.1.2-rc1 carries `appVersion` 6.0.0-rc1 and FerroPIX 0.0.50. Security carries GHSA-gwh2-7hjm-4pj4, an issuer written with credentials in its URL rendered unmasked, and the dependency and image findings the OpenVEX statements under `security/vex/` judge. A release candidate's performance verdict is advisory.
+
+### Added
+
+- Every access to EHR data now writes an openEHR access-log entry (the draft `ACCESS_LOG_ENTRY`) beside its audit record, in the same transaction: reads, writes, AQL queries, exports, refusals and reads of the access log through ITI-81, one entry per EHR an access reached, joined by the request id. An entry names the version, the categories and origins, the party, the purposes and the authorisations, and never a data value of the EHR or the query text, which it names by digest (#5126).
+
+- Each openEHR access-log entry states its own retention: `retain_until`, the last day it is kept, and the grounds of its period, the longest its categories and origins call for. The audit store's hourly retention worker replaces every entry past that day by its tombstone in place, which keeps the entry's uid, `system_id`, `time_recorded` and chain link, so the chain still verifies; a tombstone is never replaced again. An erasure a law orders takes the same path through `POST /ferroehr/rest/extensions/v1/admin/access-log/erase`, with the law's provisions as the tombstone's grounds, and is recorded as an access (#5128).
+
+- The access log's records can be sealed in signed checkpoints and verified against them, and one EHR's log moves with the EHR. `[audit.access_log] trusted_key_files` names the certificates of the systems whose exported logs are imported. `ferroehr access-log checkpoint`, `verify`, `export` and `import`, and `POST /admin/access-log/checkpoint`, `POST /admin/access-log/verify` and `GET /admin/access-log/export`, seal, verify and export; an import verifies the export against its checkpoint, keeps the records' `system_id`, links and `retain_until`, and records itself as an entry (#5129).
+
+- The openEHR access log can be read over ITS-REST. `GET /ehr/{ehr_id}/access_log` and `GET /ehr/{ehr_id}/access_log/{uid}` under the extensions root serve the subject view to the person the EHR is about and to their bound representative (EHDS Art. 9(2)), leaving out the credential, the channel, the query digest, the labels and the link, and the full records to a reviewer the admin class admits; any other EHR answers `404` to the person, and the person's own reads of the log appear only with `include_self=true`. `GET /admin/access-log`, `GET /admin/access-log/chain` and `GET /admin/access-log/checkpoint` serve the review across EHRs, the links of a span of the chain and a stored checkpoint. Every read writes its own access-log entry (#5130).
+
+- The openEHR access log can be queried with AQL as the top-level class `ACCESS_LOG_ENTRY` on the Query API, with paths over the entry, `WHERE`, `ORDER BY` and paging. The class stands alone in `FROM`: a query that puts it inside an `EHR` containment, or an `EHR` inside it, answers `400` naming the rule. Who may run it follows the access log's own resources: a caller the admin class admits reads every EHR's entries in the full view, the patient and their bound representative read their own EHR's entries in the subject view, where a withheld path reads as absent, and anyone else gets `403`. Every such query writes its own access-log entry (#5131).
+
+- Composition validation evaluates the `unique` cardinality modifier (SPECAM-111): a container a template constrains `unique` refuses two members that are equal by value, with a `422` naming the container's path. A member's `name` and every `uid` are left out of the comparison, and numbers compare by value. A container without `unique` keeps accepting value-equal members (#5298).
+
+- The ADL2 parser reads a `use_archetype` reference with a constraint body, `use_archetype TYPE[id, archetype_ref] occurrences matches {…} matches { … }`, as the adl-antlr grammar allows since SPECPR-217, and the operational template applies that body over the referenced archetype. The ADL2 printer writes every archetype root in this form. A `_default` may also be a `(json) <# … #>` block (SPECPR-146), read as canonical JSON; a block in any other syntax is refused. The vendored adl-antlr grammars move to commit `d64ffeb6f`, and both grammar vendoring scripts gain `--check` (#5306).
+
+- `openehr-sdt` exposes the slot admission decision as `WebTemplateArchetypeSlot::admits(rm_type, archetype_id)` (AOM 1.4 `ARCHETYPE_SLOT`): the filler type conforms to the slot's RM type, the id matches an include pattern and no exclude pattern, and a match-all exclude beside includes is the ADL 1.4 closed-slot idiom. The Web Template validator uses the same method, so a consumer such as FerroBRIDGE no longer needs a copy of the matcher (#5423).
+
+- FerroEHR ships a complete default set of demographic definitions under `deploy/definitions/`: the professional `PERSON` and `ROLE`, a care-team `GROUP`, and the membership and representation `PARTY_RELATIONSHIP` archetypes the party mapping names, each adapted from openEHR CKM archetypes with a `PROVENANCE.md` naming its sources. The quickstart, its Keycloak overlay, the hosted sandbox, the development lanes and the conformance harness load all five and map them, so SCIM Users, Groups and representation work out of the box; the Helm chart's default `definitions.files` (chart 25.1.0) loads them and leaves the party mapping to the operator. Every release attaches each file with a `.sha256sum`, and the book's new "Default demographic definitions" page lists them with the keys that name them. A deployment may load its own templates instead (#5428).
+
+- A system client imports and exports under its own grants (#5432): `message_import_ehr` needs an `import_ehr` grant and `message_import_ehr_extract` an `import_ehr_extract` grant, and a system client's `message_export_ehrs` and `message_export_ehr_extracts` need an `export_ehr_extract` grant, each covering the EHR's subject namespace in its `subject_namespace` elements. Each commit of a system client, an import included, records a committer whose `external_ref` names the client's `ACTOR` (`PARTY_REF` type `ACTOR`), and its access record names that `ACTOR` and the identifier of the provider it acts for. A `ROLE` whose grant lacks the terms of its operation (an origin, a device identifier issuer for a device, a facility's issuer with one identifier or prefix, a subject namespace for an import or an export) is refused with `422` at its commit. The terminology gains the qualifier codes `issuer`, `identifier`, `identifier_prefix`, `origin`, `relay`, `device` and `device_identifier_issuer`.
+
+- Operational policy has a home in the party store, with no configuration key. FerroEHR ships example policy definitions: a system's `AGENT` (`openEHR-DEMOGRAPHIC-AGENT.system.v1`), the acts-for `PARTY_RELATIONSHIP` to the provider it acts for, and the system-client, federation-partner and privileged `ROLE`s, each with a `CAPABILITY` whose credentials hold the grant. The binary carries a default template of each, and each boot stores one only when no definition of its id is stored, never overwriting a deployment's version. A party is a policy party by the codes it holds, in any archetype, as the entry under Changed describes. Every write of a policy party is validated against its own template. Only a caller holding `[authz.rbac] admin_role` writes or reads a policy party through the Demographic API, a `CONTRIBUTION` included; any other caller, a SCIM client too, is answered `403`. The book's "Operational policy" page documents the terminology as the contract, with a worked example of each kind (#5434).
+
+- The default demographic set gains a patient `PERSON` (`deploy/definitions/patient/`), adapted from the openEHR CKM `person-patient` archetype, with its patient identifiers, date of birth and sex in `details`, its names named by their usage, a postal and an electronic address, and its relationships to personal contacts, payers and providers, and a healthcare provider `ORGANISATION` (`deploy/definitions/provider/`), identified by its provider identifier, which the acts-for relationship targets and a federation partner is. The quickstart, the hosted sandbox, the conformance harness, the viewer lane and the Helm chart's default `definitions.files` load all seven definitions, and every release attaches each (#5434).
+
+- Every authenticated request resolves its caller's policy grants from the party store, read from coded content in parties of any archetype: a capability grants an operation when its credentials hold a `DV_CODED_TEXT` of the `openehr_access` terminology (`commit_composition`, `import_ehr`, `import_ehr_extract`, `export_ehr_extract`, `federated_person_access`, `federated_organisation_access`, `read_subject_audit`, `access_service`, `read_identifiers`), and a client is the party carrying a `DV_IDENTIFIER` of type `client_id` under the token issuer. A system client resolves by its token's issuer and `client_id`, a bound person by their `PERSON`, each to the operations of the `ROLE`s it performs that hold on the request's date by the `ROLE`'s and the capability's `time_validity` and at its instant by the `not_before` and `not_after` elements. A grant changed through the Demographic API decides the caller's next request on every replica with no restart, a second party naming the same client is refused with `409`, and a request whose grants cannot be read is `503`. Each replica keeps the grants in memory and reads them again when a commit notifies it, so a request adds no database read. `ferroehr party-binding refill` rebuilds them. See the book's "Operational policy" page for the terminology contract (#5435).
+
+- `[authz.grants] allowed` (`FERROEHR__AUTHZ__GRANTS__ALLOWED`), the operations the party store may grant. A `ROLE` committed with a capability coding an operation it does not list is refused with `403`, and a stored one is never honoured. The default, `["commit_composition"]`, admits system client writes only; an import, an export, a federation agreement and each privilege are admitted by name (#5435).
+
+- A Basic user bound to a `PERSON` holds the roles and SMART scopes its policy grants name: the new `openehr_access` codes `hold_roles` and `hold_scopes` grant what the capability's `role` and `scope` elements name, under `[authz.grants] allowed`. A change through the Demographic API applies to the user's next request with no restart. A token's roles and scopes still come from the token alone (#5438).
+
+- A `hold_roles` grant naming `admin_role` or `emergency_access_role` is refused at commit with `403` and never honoured: the administrator authority and break-glass come from the configuration and the token issuers alone. See the book's "Operational policy" page, "What the grants decide" (#5438).
+
+- The `openehr_access` terminology gains the operations `data_origin`,
+  `read_change_feed` and `scim_provision` and the scope elements `creating_system`,
+  `origin`, `reader`, `binding_issuer` and `token_scope`. A change an administrator commits
+  through the Demographic API decides the next request with no restart: the outbox is
+  written while a reader is granted and only that reader's client reads it, a retention
+  period may be keyed on an origin a grant names, and a SCIM request is admitted for a
+  client whose grant is in force. A `ROLE` that names one of these elements other than as
+  its operation reads it is refused with `400` (#5439).
+
+- `ferroehr party-binding grant` commits a client's first grant on the operator's
+  authority, such as the `scim_provision` of the client that provisions the administrators,
+  who cannot log in before their `PERSON` exists. The compose quickstart, the Keycloak
+  overlay and the hosted sandbox run it in a `ferroehr-grant` one-shot, and
+  `scripts/scim-provision.sh` takes the client's binding issuer and runs it through
+  `SCIM_GRANT` (#5439).
+
+- The audit category map and the EHDS Art. 3(3) access delay are admin
+  registers under `{ext}/admin/registers/{audit-categories,access-delay}`:
+  `admin_role` reads one, replaces it whole over the version `If-Match` names (`412` on a
+  stale write, the new version as the `ETag`) and lists its history. Every version is kept
+  with its committer, every read and write is an access record, and a change applies on
+  the next request on every replica with no restart. A document that does not hold is
+  refused with `400` (#5442).
+
+- Representatives in the patient portal (#5446). A parent, a guardian or a
+  proxy signs in through a `patients` issuer, as the RFC 8693 `act` of the
+  patient's token or under their own login naming the patient's EHR, and
+  reads the patient's record while their `PERSON` holds a live
+  representation of the patient: a `PARTY_RELATIONSHIP` carrying
+  `openehr_access::represents`, in any archetype. Who represents whom
+  and until when, including the age and legal-capacity rules of national
+  law, is the representations and `time_validity` the deployment records;
+  FerroEHR builds in no country's rules. The patient authorises a proxy with
+  `POST /demographic/party_relationship` and revokes it with a `DELETE`,
+  effective on the next request, and every access is recorded bound to the
+  representative, naming the subject.
+
+- `[authz.party_binding.patient]` names the template of a patient's `PERSON` (`template_id`), the path of its identifiers (`identifier`) and the path of its name (`name`), and defaults to the shipped `openEHR-DEMOGRAPHIC-PERSON.patient.v1.0.0`. Boot judges it against the definition store, and a `PERSON` written under that template is validated against it (#5462).
+
+- `GET /ferroehr/rest/extensions/v1/demographic/party/{uid_based_id}/reverse_relationships` evaluates the RM 1.2.0 function `PARTY.reverse_relationships()` in either specification profile: a JSON array of the `LOCATABLE_REF`s a stable-profile party read carries, as they stand now or, for a version id or a `version_at_time`, as they stood at that version's commit. No ITS-REST resource serves the function, so this is a FerroEHR extension (#5473).
+
+- AQL over the demographic store serves every demographic root: `GROUP` and
+  `AGENT` as `PERSON` is, the abstract `PARTY` and `ACTOR` over the concrete
+  classes below them, and a standalone `PARTY_RELATIONSHIP`. The policy
+  filter applies under every root, through `CONTAINS` and the join to an
+  `EHR`, so a caller who is no administrator never receives a system
+  `AGENT`, a policy `ROLE`, an acts-for relationship or a party holding one.
+  Each `reverse_relationships` reference now names exactly one relationship,
+  by its `uid`, by a unique node id and name, or by its position (#5474).
+
+- The `openehr_access` terminology gains the access control groups the
+  access evaluator and the access write checks read: `access default`,
+  `access directive kind`, `access effect`, `access relationship`, `access
+  caller kind`, `access operation`, `access sensitivity clearance`, `access
+  permitted purpose`, `care relationship` and `access refusal`, documented in
+  the book's operational policy page as a stable contract. A code outside its
+  group, or a value of another terminology, is refused. Two grants join the
+  operation codes, and `[authz.grants] allowed` accepts them:
+  `write_care_relationship` and `write_access_policy` (#5507).
+
+- **Caller facts for the access evaluator.** A `CAPABILITY` whose credentials hold an element named `openehr_access::sensitivity_clearance` or `permitted_purpose`, valued with a code of the jurisdiction's terminology, clears that sensitivity or permits that purpose of use. A `PERSON`'s `PARTY_RELATIONSHIP` carrying a membership (HL7 v3 `RoleClass#MBR`) or `openehr_access::under_care_of` is a care relationship, in any archetype. Every replica holds these facts beside the grants. An admission or a discharge decides the next request through one indexed read of the parties that changed. Party migration `0039` adds `binding_caller_fact` and `binding_caller_fact_party` (#5511).
+
+- **The `write_care_relationship` grant.** Only a caller holding it, such as a hospital's ADT system, or an administrator commits a `PERSON` version that changes a care relationship; anyone else gets `403`. A malformed clearance or purpose, a care relationship that is not a `PERSON`'s, and a standalone care relationship are refused `422` (#5511).
+
+- **Default definitions** `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1.0.0` and `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v1.0.0`, carried by the binary and attached to each release (#5511).
+
+- The controller's access policy is a versioned `ACCESS_POLICY` stored in the CDR: which kinds of data carry which sensitivity, whether clinical access needs a care relationship and a declared purpose, and the catalogue of named directives a patient accepts by reference. `GET`, `PUT` with `If-Match` (or `If-None-Match: *` for the first version) and the version history are served under `{ext}/admin/access_policy`; every version is committed in its own contribution with its audit and checked strictly against the draft access control model. The default archetype `openEHR-EHR-ACCESS_POLICY.controller.v1` is stored at boot, and each replica holds the policy in memory, read again on the next request after a write on any replica (#5512).
+
+- The access evaluator decides every request that reaches an EHR by a fixed
+  procedure over the person's access directives and labels, the caller's
+  clearances, permitted purposes and care teams, and the controller's access
+  policy: an opt-out and a restriction read as absent (`404`), and a consent
+  deny, a sensitivity, a missing care relationship, a missing or unpermitted
+  purpose and the default disposition answer `403` with their `refused-*`
+  code in `detail` and the `refusal` problem member. A directive applies by
+  its `applies_to`, `operations`, `purposes`, `time_validity`, `data` scopes
+  and one level of `exceptions`, and an emergency lifts it only where its
+  `emergency_override` holds. AQL applies the same decision as a condition of
+  its one SQL statement, so `COUNT`, `LIMIT` and paging count only readable
+  rows. No configuration key is added or removed (#5513).
+
+- The access record names the grounds of every access decision: the
+  access-log entry's `authorisations` carry each capability and role the
+  caller held, a care relationship the decision read, each directive that
+  admitted the access with the uid of its `EHR_ACCESS` version, the subject's
+  own access, and each directive or step an emergency lifted, with the
+  `ACCESS_POLICY` version a ground is defined in. Every refusal names its
+  `refused-*` code as the entry's `outcome.reason` and the step with the
+  directive or policy that decided it, the `404` of an opt-out or a
+  restriction included, whose response says nothing. The EHDS `AuditEvent`
+  projected from the entry writes the versions after the data permit at
+  `agent[user].policy`. No configuration key is added or removed (#5514).
+
+- The `EHR_ACCESS` reads, a FerroEHR extension under the extensions root:
+  `GET /ehr/{ehr_id}/ehr_access` (current, at `version_at_time` or at a
+  `version_uid`) and `GET /ehr/{ehr_id}/versioned_ehr_access` with its
+  revision history and version reads, shaped on the ITS-REST `EHR_STATUS`
+  reads, so another product can read the access directives a CONTRIBUTION
+  wrote. The access evaluator judges each read, each read writes an
+  access-log entry, and only the administrator, the record's person and the
+  gate-keepers read the settings. A read that carries the settings is
+  `application/json` only (#5517).
+
+- Every write of `EHR_ACCESS` settings (CONTRIBUTION, the controller's
+  commit, EHR Extract import and archive load) refuses with `422` a
+  directive or a gate-keeper that names a party the demographic service
+  does not hold, naming the directive or gate-keeper and the party.
+  An import and an archive load check only the head `EHR_ACCESS` version,
+  the one in force, so a party erased since never blocks a faithful restore (#5517).
+
+- **`openehr-rm` gains a `draft` feature, off by default:** `openehr_rm::draft` holds FerroEHR's draft change proposals to the RM, the access log (`draft::access_log`) and access control (`draft::access_control`), generated from their draft BMM, with the class invariants each states (`draft::invariants`, `draft::<package>::invariants`) and the access control terminology groups those invariants read (`draft::access_control::terminology`). They are no openEHR release and can change in any version. A build that does not enable the feature sees no draft type (#5540).
+
+- The controller's access policy can declare the restrictions a Member State law lays on the access log's subject view under EHDS Art. 9(3). Each entry of the new `ACCESS_POLICY.log_restrictions` (an `ACCESS_LOG_RESTRICTION` of the draft access control package) names the accessor kinds it applies to, the accessor members withheld (`accessor_party`, `accessor_provider`, `accessor_roles` or `accessor_groups`, the new `access log withheld` group of `openehr_access`) and its legal grounds. `GET /ehr/{ehr_id}/access_log` and its `/{uid}` serve the subject and their representative the entry without those members, a reviewer still reads it whole, and the stored entry never changes. A policy write applies on the next request with no restart, and a write that changes the restrictions writes an access-log entry of its own. The default archetype `openEHR-EHR-ACCESS_POLICY.controller.v1.0.0` constrains the restrictions. FerroEHR ships no country's restriction (#5570).
+
+- **Group memberships of a provider for the access evaluator.** A `PARTY_RELATIONSHIP` in an `ORGANISATION`'s `relationships` carrying a membership, HL7 v3 `RoleClass#MBR`, makes that provider a member of the target `GROUP`, read by its code in any archetype. A system client acting for the `ORGANISATION` acts for the `GROUP` too, so a consent permit naming a regional `GROUP`, such as one copied from the region's IHE BPPC opt-in policy, admits it in a read and a query. Every replica holds the memberships beside the other caller facts, so a request reads them with no transaction of its own. Only a caller holding `write_care_relationship`, or an administrator, changes an `ORGANISATION`'s memberships; anyone else gets `403`. An `ORGANISATION` carrying `under_care_of` is still refused `422` (#5575).
+
+- The access-log entry of each EHR an AQL query served now names the same
+  grounds a read of that EHR alone names: the consent permit or delegation
+  that admitted it, with the uid of its `EHR_ACCESS` version, the care
+  relationship and the emergency override, beside the caller's roles and
+  capabilities. The in-memory settings index the query's access condition is
+  built from carries each EHR's subject and `EHR_ACCESS` version uid, so the
+  record adds no database read and the condition's SQL is unchanged. No
+  configuration key is added or removed (#5581).
+
+- A restriction, an opt-out, a withdrawn consent or a change of the EHR's subject committed on one instance is never admitted on another before that instance's notification arrives. Every read that leaves the store compares the revision of the EHR's `EHR_ACCESS` settings row and the subject it reads with the ones its verdict was judged on and refuses on a mismatch, and every commit judges the EHR again from its own transaction. No request adds a statement (#5589).
+
+- The policy listeners hold connections of their own, apart from the request pools, so the pools may run through PgBouncer in transaction mode. The new keys `[database] listen_url`, `[database.clinical] listen_url` and `[database.party] listen_url` (each with a `listen_url_file` form) point them at the primary or a session-mode pooler; unset, they connect on the database URL (#5589).
+
+- An `instances` health indicator reads `DEGRADED` when another running instance of the deployment signs with another key or runs another configuration, naming it. Each instance compares itself with the others at start and every 30 seconds through the new `clinical.instance` table (#5589).
+
+- `docker-compose.replicas.yml` runs a second instance beside the quickstart, and the deployment probe runs the two-instance probes against it (#5589).
+
+- Metrics for the access path, with a runbook in the book for each failure an
+  operator can see. The policy copies report each listener's state
+  (`policy_listener_up`), its lost connections, its notifications and the
+  time since the newest one, the reads a request made because a listener was
+  down, and the refresh time of the grants and caller facts. The per-EHR
+  access copy and the class copy report their size, hits, misses, refills and
+  drops. The access evaluator counts its decisions by outcome and `refused-*`
+  code (`access_decisions`) and each emergency override by what it lifted.
+  The access log reports its appends, the latency and failures of link
+  signing, of each checkpoint and system chain seal and of each retention run,
+  the tombstones written, and the depth of the audit drain's queue. The
+  scheduled chain verification reports its duration and result, the time of
+  the newest run and whether the chains read intact (`audit_chain_intact`).
+  No label carries a patient, an EHR id or clinical content. The new book page
+  "Access path metrics and runbooks" covers a lost listener, a copy that does
+  not refill, the audit drain backed up under `fail_mode = "closed"`, a failed
+  chain verification, a signing key mismatch, signing key rotation, a failing
+  seal and a retention run that falls behind (#5591).
+
+- A `policy_listeners` health indicator reads `DEGRADED` while the `LISTEN` connection of any of the four policy copies is down (`ehr_access`, `grants`, `policy_registers`, `access_policy`), and names each lost one. While a listener is down, its copy reads the database on every request, so the instance stays in rotation. The new book page "Running several instances" covers running instances behind a load balancer on one PostgreSQL primary: why the listeners need a direct or session-mode connection, the connection budget, and the shared signing key and configuration (#5594).
+
+- A SCIM Group is a care team when its client creates it with `careTeam = true` in FerroEHR's Group extension, `urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:Group`, which `/Schemas` and `/ResourceTypes` list. `careTeam` is immutable. The Group's `GROUP` is named by the new coded `care_team` (terminology group `group kind`) and each membership by the coded `MBR` of HL7 `v3-RoleClass`, since a party's type is its `name` in the openEHR Demographic IM. The members then count as the team's care team for access decisions. Creating a care-team Group and changing its members needs the client's `write_care_relationship` grant in the CDR. The default `openEHR-DEMOGRAPHIC-GROUP.care_team.v1.0.0` and `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1.0.0` definitions now admit a coded `name` (#5617).
+
+- **Controller rules in the access policy.** `ACCESS_POLICY` gains `rules`: the controller's own rules for every EHR it keeps, each an `ACCESS_DIRECTIVE` of the new kind `openehr_access::controller_rule` (EHDS Art. 11(3)). A policy whose rule has another kind, an EHR's `EHR_ACCESS` or a catalogue entry holding a controller rule, and a rule naming a role, purpose, sensitivity, category or legal ground in `openehr_access` are refused `400`. The default definition `openEHR-EHR-ACCESS_POLICY.controller.v1.0.0` admits the rules. The draft access control specification records the class, its invariants and its mappings to FHIR R5 `Permission` and IHE APPC foundational policies (#5621).
+
+- **SCIM User `roles` are `ROLE`s the access policy's rules name.** Each value of a User's `roles` (RFC 7643 §4.1.2) becomes one `ROLE` its `PERSON` performs. The `ROLE` is named by the value, coded in the `role_terminology` of the client's `scim_provision` grant, and its validity starts the day it is added. A removed value ends its `ROLE` and decides the next request. The grant's `role` elements list the codes the client may assign. Any other code, and any role when the grant names no `role_terminology`, is refused `403`. The User schema now serves `roles`. The `scim_provision` grant gains the `role_terminology` element, which is required when the grant lists a `role` (#5625).
+
+- **A pseudonymous EHR reaches its patient's care relationships and representatives.** A patient's `PERSON` declares the EHR subject reference it stands for, such as the pseudonym `[pixm]` stores in `EHR_STATUS.subject`, by an element of its `details` named by the `record_subject` code of the draft openEHR access terminology `openehr_access`, whose `DV_IDENTIFIER` holds the namespace as `issuer` and the pseudonym as `id`. The access evaluator resolves an EHR's subject to that `PERSON` from each replica's bounded care copy, with no database transaction on a hit, one indexed read on a miss and no call to the identity source, so `care_relationship_required` and representations work under `record.subject_index = "pixm"` as under `"local"`. One reference stands for one `PERSON` (`409` otherwise); an identity merge moves a pseudonym to the survivor's `PERSON` in one demographic contribution, and a representative of a merged `PERSON` reaches each of its EHRs. Writing the element needs the `write_care_relationship` grant or an administrator; an element that is no `DV_IDENTIFIER` with an issuer and an id, sits outside a `PERSON`'s `details`, names the CDR's own `[authz.party_binding] namespace`, or names a `[privacy] subject_namespaces` namespace with an id the subject rule refuses is `422`. The patient archetype `openEHR-DEMOGRAPHIC-PERSON.patient.v1.0.0` carries the element (`id36`). The party domain now links a pseudonym to its `PERSON` for every patient whose `PERSON` carries the element, a trade-off the book's pseudonymisation boundary names; the clinical domain still holds the pseudonym alone. Migrations `party/0043` and `clinical/0046` (#5634).
+
+- **Controller rules name callers by their organisation's type.** An actor scope's `organisation_type` matches a caller acting for an `ORGANISATION` whose `name` is that code, compared by terminology and code. Party migration `0046` holds each organisation's type as a caller fact, and the first boot after it refills them before it serves (#5691).
+
+- **A partner's attested roles and facility types count for the rules.** A caller admitted under a federation agreement performs the professional roles its token attests in `professional.hp_professional_role` and acts for an organisation of each type it attests in `provider.facility_type`, each a code of the system the value names, so one rule binds a local and a partner's professional alike. A value that names no system matches no rule (#5691).
+
+- **A refusal by a controller rule names its legal grounds.** The `403` problem body carries the refusing rules' `legal_grounds` beside `refusal` under `Prefer: return=representation`, and the access record names each refusing rule as a `legal obligation` ground with its legal grounds (#5691).
+
+- FerroEHR applies the merges, unmerges, links and unlinks of an IHE PMIR Patient Identity Registry such as FerroPIX. A new `[pix]` table (`endpoint`, `feed_issuer`, `feed_client_id`, and `[[pix.identifier_domain]]` naming the `DV_IDENTIFIER` type a linked identifier of each domain is written with) subscribes with ITI-94 and receives ITI-93 messages on `POST {public_base_url}/pmir/feed`, admitting only the configured client's access token. Each message is stored before it is acknowledged, and an unmerge or unlink stops the split identifiers and record subjects resolving on every instance from receipt. One instance applies the messages in arrival order, each as one demographic contribution committed as the Registry's client and recorded in the access log as `pmir-message:<id>`; a redelivery changes nothing, and a message that does not state what it does is refused and kept split. Migration `party/0048` adds `pmir_message`, `pmir_identity`, `pmir_merge`, `pmir_suppression` and `pmir_subscription`. The Registry's client needs the `write_care_relationship` grant (#5693).
+
+- `[audit.access_log] publish_directory` (`FERROEHR__AUDIT__ACCESS_LOG__PUBLISH_DIRECTORY`): the server publishes the newest access-log checkpoint every 30 seconds as its own write-once file in a directory outside the database, the recommended setup, since only a published checkpoint shows that the newest entries were removed together with the checkpoints that seal them. The new `access_log_checkpoints` health indicator reads `DEGRADED` without a signing key, without the directory, or while publication fails; readiness stays `200` (#5704).
+
+- A capacity test, `scripts/perf/capacity.sh` and the dispatch-only workflow `perf-capacity.yml`, steps an open-loop arrival rate up per request group and for a stated mix until the knee: the highest rate with no failed request, every p99 within its SLO and throughput equal to offered load. It runs one instance or two behind a load balancer on one PostgreSQL 18, over the perf gate's access seed with the access check and the signed access log on, and records server, PostgreSQL and generator CPU, `pg_stat_statements`, backend waits, the pool and the audit drain at every step. The book's Capacity page explains how to run it and read the result (#5722).
+
+- `ferroehr pmir list|retry|settle` records the operating-system account that ran it, its effective user as `os:<name>/<uid>`, as the client of every access record beside the stated `--operator`, so a CLI act names an account the operating system established and not only a typed name. A demographic access record the service writes now names the client of its committer (#5725).
+
+- An administrator can list, retry and settle the ITI-93 messages the PMIR consumer refused, through `GET /admin/pmir/messages`, `POST /admin/pmir/messages/{message_id}/retry` and `POST /admin/pmir/messages/{message_id}/settle` (the Admin class and `[auth] product_scope`) or `ferroehr pmir list|retry|settle --operator <name>`. The list names each message's refusal code, receipt and refusal time, apply attempts, the Registry identities it names and the `PERSON`s it keeps split, with no identifier value. A retry applies the message again at its arrival position once its cause is fixed, and is refused once a later message about the same identity has applied. A settlement closes it unapplied with a recorded decision and reason: `discard` keeps its splits, `lift-splits` removes them. Every list, retry and settlement is an access record naming the operator and `pmir-message:<id>`. The `pmir_messages_refused` gauge counts the refused messages, and the `pmir_refused_messages` health indicator reads `DEGRADED` from the new `[pix] refused_degraded_at` (default 1) on. Migration `party/0049` adds the message's identities, attempts, refusal time and settlement to `pmir_message` (#5725).
+
+- A read of a COMPOSITION by its version id takes the version's body from the instance's copy of the versions it read, up to 64 MiB (#5778). Before serving one, the instance confirms the object's state in one indexed statement: its head, its restriction and access delay marks, its EHR's settings revision and the version's content digest. A restriction, an erasure or a new version therefore takes effect at its commit on every instance. Every read is still judged by the access evaluator and recorded in the access log. An `If-None-Match` that names the version answers `304 Not Modified` with no body, recorded as the read it is. The copy is `object_version` in `access_copy_lookups_total`, `access_copy_drops_total`, `access_copy_entries` and `access_copy_size_bytes`.
+
+- FerroEHR runs behind FerroSMART, the family's SMART App Launch 2.x authorization server, from the quickstart: `docker-compose.ferrosmart.yml` adds FerroSMART (pinned by digest) with its own PostgreSQL, trusts it as the `persons` issuer with the `ferrosmart` profile, binds each person by FerroSMART's subject, honours its patient/ grants and describes it in the discovery document, and points the viewer's Launch button at it. `docker-compose.ferrosmart-keycloak.yml` or `docker-compose.ferrosmart-zitadel.yml` beside it runs Keycloak or ZITADEL upstream for login only, and `docker/ferrosmart/secrets.sh` makes the secrets. The hospital deployment scenario runs behind FerroSMART with every token FerroSMART's, once per upstream, in the new `deploy-probe-hospital` CI job; its patient launches go through FerroSMART's picker, its EHR launch through the viewer's Launch button, and the mock `patients` issuer is gone from it (#5832).
+
+- `openehr-rm` adds `canonical_serializer_impl` to both generations. `canonical_to_string` and `canonical_object_without` write the RFC 8785 canonical form of any `Serialize` value without building a `serde_json::Value`, byte-identical to `canonical_json(&serde_json::to_value(x))`. `CanonicalObject` assembles a canonical object member by member. FerroEHR's access-log intake and `canonical_form` use them, so an entry's canonical form, its stored parts and its derived columns come from one write of the entry. Computing an entry's intake form takes about 40 % less CPU (#5849).
+
+- The viewer launches a SMART app from an EHR's page through FerroSMART's EHR launch API. With the new `[launch]` section (`issuer`, `client_id`, `private_key_file`, `kid`, `resource`, `patient_namespaces`, `timeout`, `tls` and the `[[launch.app]]` list of `name`, `client_id` and `launch_url`), the EHR's More menu carries a Launch item per app. A click reads the EHR with your own session, registers `ehrId` (and `patient` for a subject in a configured namespace) at FerroSMART with the viewer's `private_key_jwt` client assertion, and opens the app in a new window at `{launch_url}?iss={resource}&launch={value}` with a fresh, single-use `launch` value. The key stays on the server and no launch value is logged. The pages' `form-action` names each app's origin beside `'self'` (#5880).
+
+- FerroEHR runs behind FerroSMART, the family's SMART App Launch 2.x authorization server: an `[[auth.issuer]]` table with `profile = "ferrosmart"` reads FerroSMART's RFC 9068 tokens (`typ` `at+jwt` alone, `scope` required). A person through a SMART app the CDR grants `act_for_persons` reads as delegated, and a Backend Services client as the system. The book's new page "Behind FerroSMART" gives FerroSMART's resource table, FerroEHR's issuer table and its discovery document. FerroEHR moves to `ferrohealth-smart` 0.29.2, whose `[auth]` refuses an issuer named in two `[[auth.issuer]]` tables and whose App Launch discovery document names `token_endpoint_auth_signing_alg_values_supported` beside `private_key_jwt`, with `ferrohealth-session` 0.24, `ihe-iti` 0.14, `ferrobridge-term` 0.13 and `ferrohealth-config` 0.4.5, one copy of each; the viewer moves to `ferrohealth-ui` 0.6.11, with its screens unchanged (#5896).
+
+- Every in-memory copy and cache now reports its bytes, and the book lists the memory budget of an instance (#5926). `access_copy_size_bytes` reports every access copy by the `copy` labels of `access_copy_entries`, which adds `care_persons`, `grants`, `binding` and `party_name`. The new `cache_entries` and `cache_size_bytes` report the created-EHR representations, the WebTemplates, the AQL plans, the archetype lineage and the audit sender's subjects by `cache`. The configuration page's memory budget table gives each cap, the bytes it allows and their sum.
+
+- The viewer lists an EHR patient's SMART launch Tasks and launches a configured app from one. With the new `[launch] fhir_base`, the page of an EHR whose subject namespace is one of `launch.patient_namespaces` reads `Task?patient=&code=` at the FHIR facade for the `launch-app-ehr` and `launch-app-standalone` codes, with an access token FerroSMART issues for the facade on the session's grant (RFC 8707 `resource` on refresh, so the sign-in is OpenID Connect over a `memory` session store with `oidc.offline_access`). A Task whose app URL is a configured `[[launch.app]]` `launch_url` gets a Launch button; any other is listed as not configured. A launch reads the Task again, requires its `for` to be the EHR's subject, and either registers the EHR launch at FerroSMART with the Task's patient, encounter and `appContext` or opens the standalone app, always at the configured URL. The viewer now finds FerroSMART's EHR launch API through the `launch_registration_endpoint` of its discovery document (#5930).
+
+- `ferroehr db sweep-blobs` lists the multimedia blobs no stored version references, and with `--apply` deletes them: the blobs a commit that failed after its upload left in the bucket. A blob younger than the new `[record.multimedia] orphan_grace` (default `"1h"`) is always kept, so an upload whose commit is still running is never deleted, and a commit that stores bytes the bucket already holds renews a blob older than half that period. With offload enabled, an `orphan_grace` of zero is refused at start (#5957).
+
+- `openehr_its::json::write_canonical_json`, `write_canonical_json_to` and `openehr_its::xml::runtime::write_xml_into` render canonical JSON and XML straight into a caller's buffer or writer, byte-identical to the string writers (#6002).
+
+- `openehr-rm` and `openehr-sdt` validate, read and build RM without a JSON value: `openehr_sdt::rm_instance::validate_rm_and_terminology_typed` and `validate_composition_typed` run the RM-instance and archetype-conformance passes over typed RM with the same messages (16 times faster for the RM passes on the 128 KB IPS), `openehr_rm::v1_2::access` reads and builds any RM class by attribute name, and `openehr_rm::v1_2::released::expressible_in_released` answers whether the released RM generation can read a value. A `553|incomplete|` commit keeps the JSON-value validator, since strict typed RM cannot hold the data it may leave out (#6002).
+
+- **An AQL query can be narrowed to the caller's caseload.** The JSON body of `POST /query/aql` and of a stored query's `POST` execution takes the FerroEHR extension members `caseload` (`direct`, `team`, `all`, `none`) and `caseload_roles` (role codes, `terminology::code` or a bare code of `HL7_ParticipationType`). The caseload is the EHRs whose subjects the caller holds a live care relationship to by that path and in those roles, with the policy's grace and for a provider the caller acts for, never on a self-declared relationship. It only narrows: the access decision still applies to every row. It is a condition of the query's one SQL statement, so `COUNT`, `LIMIT` and paging see only the narrowed rows. An unknown value, roles without a caseload, a policy whose `caseload` is `false`, a purpose outside the policy's `care_purposes` and a demographic query are refused `400` naming the member (#6056).
+
+- **A controller can mark a whole record as restricted or very restricted.** The `marking` of an EHR's `ACCESS_DIRECTIVE_SETTINGS` (a `CONFIDENTIALITY_MARKING` of HL7 `HL7_Confidentiality` `N`, `R` or `V`), a label's marking on one object and a classification's `confidentiality` are now stored and decided, where they were refused at write. Step 6 of the decision procedure refuses data above `N` that no applying permit clears by naming that level or a higher one in a data scope's `confidentialities`, with `403 refused-confidentiality` (naming neither level nor reason), or `404` at a level of the policy's `concealed_confidentialities`. AQL leaves such records out inside its one SQL statement, so counts and pages agree, and `GET /ehr?subject_id=` leaves them out. Only the controller sets, changes or clears the marking: a version another gate-keeper commits that changes it is refused `403`. An access to a marked record carries the level as the access-log entry's security label and the BALP `entity.securityLabel`; the controller's commit that sets or clears a marking names the level (#6057).
+
+- The access policy stores the controller's facts about care relationships: `self_declared_care`, `attested_care`, `caseload`, `conflict_rules`, `concealed_confidentialities` and `value_sets`, each read at its strictest default when left out. `PUT /ferroehr/rest/extensions/v1/admin/access_policy` validates a policy against the template its `archetype_details.template_id` names, checks each code of a bound attribute against its value set on the terminology server, and refuses a policy that breaks either with `422` naming the attribute (#6072).
+
+- A controller rule's actor scope can name care roles and the care path: with `relationship` `care`, `care_roles` lists the roles a caller's live care relationship must have and `care_path` how it reaches the caller (`direct`, `team` or `self_declared`), so a rule says "only the responsible practitioner, directly". The access evaluator decides it on a read and inside a query's one statement, from the care census, the ties of the EHRs a query names and the care projection, which now carries each relationship's role. The policy's `care_purposes` (void: `TREAT`, `ETREAT`, `CAREMGT`) bound when a relationship is a ground, and `time_zone` the day its dates are read on; both are now stored and decided, and a `time_zone` the zone database does not hold is refused `400`. The access record of an access admitted on a care relationship names it in the new `ACCESS_CARE_GROUND` of the draft access log: its role, path, target, version, whether grace admitted it, whom it covers for and its provider, with `direct` before `team` and then the rule's role order where several admit; the FHIR `AuditEvent` writes its role as an `agent.role` coding beside the policy version in `agent.policy`. Each caller fact of a care relationship names the version it was read from and its `covers_for` (#6075).
+
+- The care relationship resources, an extension of ITS-REST under the extensions root: `GET` and `POST` of a subject's care relationships by its subject reference (`/care_relationship?subject_id=&subject_namespace=`) and by its `PERSON` (`/demographic/person/{uid_based_id}/care_relationship`), `GET`, `PUT` and `DELETE` of one relationship with `If-Match` and `ETag`, its versioned object, revision history and versions (`/versioned_care_relationship/{relationship_uid}`), and the reverse reading by carer (`/care_relationship?carer=`, with `role`, `path`, `at`, `offset` and `fetch`). Every read is decided per subject it reveals: a relationship is served only to a caller who may read the subject's record, or who writes care relationships for its provider, and each read writes one access-log entry per subject revealed (#6076).
+
+- The controller can exclude a named person from one record: an exclusion in
+  the `exclusions` of the `EHR_ACCESS` settings refuses that person,
+  a representative and a gate-keeper included, before every other step, as
+  `403 refused-excluded` with neither the exclusion nor its reason in the
+  answer, and the access log names it. Only an administrator reads and writes
+  the exclusions: every other reader of an `EHR_ACCESS` gets none, and a
+  version a gate-keeper or the person commits carries them forward unchanged.
+  A restriction of the person binds a representative it names by party or by
+  the `representative` relationship. A professional performing a `ROLE` on
+  their own record, or one a `related_to` kinship joins to the person, is
+  refused `refused-conflict` in a read and in a query unless a conflict rule
+  of the access policy allows it, which the access log marks as a
+  `conflict allowance` (#6077).
+
+- A controller rule limits attested callers by data scope and confidentiality: an actor scope with `relationship: care` and `care_path: attested` names them, so a deny rule keeps them from the data its scope names, and a record marked `R` or `V` is refused to them `refused-confidentiality` unless a permit rule for that path clears the level (#6078).
+
+- An external person admitted under a federation agreement holds a care relationship to a patient when its verified credential attests a current treatment context for that patient (`patient.id`, `trc.id`, `trc.not_before`, `trc.not_on_or_after` in the issuer's `[[auth.federation]]` table) and the access policy's `attested_care` names the agreement by the container uid of its `ROLE`. The relationship is never stored, and the access log names it by the assertion and the agreement. A policy whose `attested_care` entry names an `issuer` other than the partner's federation issuer is refused `422` naming `/attested_care/<n>/issuer` (#6078).
+
+- An attested care relationship takes the role its credential attests when that role is in the `care_role` value set the access policy binds (unbound, a code of `HL7_ParticipationType`), and `PART` otherwise (#6078).
+
+- `GET {extensions}/access/purposes` lists the purposes of use a caller may declare: the `[audit] purpose_header`, the new `[audit] purpose_system` (default HL7 `ActReason`) and each `[audit] purpose_codes` entry with the display text the terminology server gives it. Any authenticated caller reads it, one with no role included, since it names no personal data. The viewer declares a purpose on every CDR request: the one its reader chooses on Preferences, kept for the session, or `[cdr] purpose_of_use`, which must be a code the CDR lists (#6105).
+
+- A request body can be sent compressed. With `Content-Encoding: gzip` (or `x-gzip`) or `br` the server decodes it before any route reads it, so a compressed commit stores the same version as the uncompressed one; an IPS composition commit of 128,474 bytes is 8,483 bytes in gzip. Any other coding is answered `415` with `Accept-Encoding: gzip, br`, a body that decodes past `server.body_limit` or `api.body_limit` is answered `413` without decoding the rest, and one that does not decode `400`. The new `server.request_decompression` key, on in FerroEHR's defaults, turns it off. FerroEHR moves to ferrohealth-server 0.12.0 and the performance gate to ferrohealth-perf 0.15.0 (#6208).
+
+- `[audit.store] gather_window` (`FERROEHR__AUDIT__STORE__GATHER_WINDOW`, at most `"1ms"`, default `"0s"`): how long the gathered access-log writer waits for more requests' entries after the first before it writes them in one statement. When every search token, shared set and shared part of a batch is known, the batch is written by one plain insert with no database function around it (#6242).
+
+- A care relationship can name the episode of care it is scoped to, with an `episode` element holding the episode's `DV_IDENTIFIER`. FerroEHR keeps the episode with the relationship's caller facts and in the care projection, refuses `422` an episode without an issuer and an id, and refuses `422` a relationship without one where the access policy's `relationship_validity` entry sets `episode_required`. A composition placed in an episode that no care relationship of its EHR's subject names is refused `422` on every write path: a commit, a CONTRIBUTION, an EHR Extract import and an archive load. No access decision reads the episode yet (#6412).
+
+- A composition is placed in episodes of care by `openehr_access::episode` elements in its `context.other_context`, each a `DV_IDENTIFIER`. FerroEHR keeps the episodes of each composition's current version, through a commit, a CONTRIBUTION, an EHR Extract import and an archive load, and refuses `422` a persistent composition that names an episode or an episode element without an issuer and an id. No access decision reads the placement yet (#6413).
+
+- A care relationship that names an episode of care admits on care only the data of that episode, the data placed in no episode and the data `ACCESS_POLICY.episode_shared` names, on every named read, export, write and query, and refuses the rest `refused-outside-episode` (`403`); a relationship that names no episode, an emergency, the subject, a permit directive and a gate-keeper decide as before (#6414, #6415).
+
+- A query's `caseload_episodes` member (`issuer|id` tokens) narrows each EHR of its caseload to the data of those episodes, the unplaced data and the shared data, inside the query's one statement; an episode none of the caller's live care relationships names is refused `400` (#6415).
+
+- A directive, a controller rule, a classification and a delegation name the data of episodes of care with `ACCESS_DATA_SCOPE.episodes`, each a `DV_IDENTIFIER` compared by issuer and id against the episodes a composition's current version is placed in. A patient's restriction of one episode hides that episode's data on a named read and in every query, and nothing else. Settings that differ only in the episodes they name share one settings class (#6416).
+
+- The book has a page on care relationships and episodes of care: the caseload defined once, the EHDS wording it rests on, the episode model as built, and the statements and plans of care-gated requests at 100, 1,600 and 50,000 patients per caseload. The `episode_shared` policy attribute and the `episode` of a stored care ground in the access record are documented (#6418).
+
+- The book's Behind FerroSMART page describes the patient's own token FerroSMART's token exchange issues to FerroBRIDGE for the xShare Yellow Button: FerroBRIDGE granted `act_for_persons`, the token held to the patient's own EHR and the access delay, the `[authz.assurance]` floor at substantial with the eIDAS level URIs FerroSMART writes into `acr`, and the access record naming the patient, FerroBRIDGE and the level. An integration test holds FerroEHR to that token shape (#6420).
+
+- The book's new xShare Yellow Button page explains the Download and One-time Share for the deployer: the components, the eID providers, the `[authz.assurance]` floor, the SMART Health Link limits, revocation and what the person sees. The technical documentation records the flow across FerroSMART, FerroBRIDGE and FerroEHR, its data protection facts and the evidence of each Bronze statement with the self-assessment answers in English and Dutch, and the information sheet names IPS 2.0.1, the HL7 Europe Patient Summary, the xShare Yellow Button guide 0.3.0, SMART Health Cards and Links 1.0.0 and RFC 8693 (#6421).
+
+- Justified access outside the care relationships: the controller's `ACCESS_POLICY.justifications` name the purposes of use (HL7 v3 `ActReason`, such as `TREAT` for a consultation or a second opinion, `ETREAT` or `BTG` for an emergency) and the callers that may invoke each; a caller outside its care relationships is admitted on one when the request states a reason in the `x-access-reason` header (`[audit] reason_header`), percent-encoded UTF-8 of 1 to 1000 characters, and is refused `refused-reason-missing` without one. The access record keeps the purpose and the reason, the access log names the justification with its `reason`, and a patient's restriction still refuses (EHDS Art. 8, GDPR Art. 18) (#6587).
+
+- The REST and viewer listeners, every client FerroEHR opens and the
+  PostgreSQL connection offer the hybrid key exchange X25519MLKEM768
+  (RFC 10024) first, through `ferrohealth-server` 0.12.4, and agree on
+  X25519, P-256 or P-384 with a peer that lacks it. `docs/post-quantum.md`
+  and `conformance/post-quantum.tsv` list every cryptographic use and
+  whether it resists a quantum computer, and the README badge counts the
+  safe ones (#6602).
+
+- The licence check verifies a token signed by an ML-DSA-65+Ed25519 key (RFC 9980 algorithm ID 30) beside the licensor's Ed25519 keys, through the same OpenPGP verification path as the version signatures: a version 6 key with a valid direct-key self-signature, a signature that names the key by fingerprint, a digest of at least 256 bits (RFC 9980 §5.3.1, refused as `WeakDigest` before any cryptography) and both halves verifying (§3.2). A signature over MD5, SHA-1 or RIPEMD-160 is refused for any key (RFC 9580 §9.5). The shared ID 30 vectors under `corpus/openpgp-id30/` give the same answer here as in every other verifier of these tokens (#6607).
+
+- The viewer lists the parties the CDR holds, by kind and newest first, and finds the parties whose identities hold a text, through the CDR's AQL over parties, so a party no longer has to be opened by its uid (#6641).
+
+- The viewer's new **Access policy** page, in the console group, shows the controller's access policy in force by section: classifications, controller rules, catalogue, care relationship facts, purpose of use, conflict rules, concealed confidentialities, log restrictions and value sets, each coded value with its rubric and code. Its **Versions** tab lists every version with its committer and commit time and opens any one read-only. An administrator edits the whole policy in the code editor, and the save names the version it replaces in `If-Match`. While no policy is committed, the page says that nothing is tightened. A `403` or an admin API that is off is drawn as such ([Access control](https://ferroehr.eu/docs/latest/viewer/access-control.html)) (#6642).
+
+- The viewer's Access policy area shows the two admin registers, **Audit categories** and **Access delay**. Each tab shows the version in force with its committer and commit time, the document drawn by its members, and the history back to version 0, the default, where any version opens read-only. An administrator replaces a register's document in the code editor with `If-Match` naming the version read, and a `400` or `412` is drawn in the CDR's words ([Access control](https://ferroehr.eu/docs/latest/viewer/access-control.html#the-admin-registers)) (#6643).
+
+- The viewer's new **Roles and grants** page lists, for an administrator, every role holding an `openehr_access` grant with its grant codes, its terms, the party it is held by, its validity and whether it is in force, and every system agent with its client id, its issuer and the provider it acts for. It reads them through AQL, so the CDR's policy-party rule decides what is shown. A party page now marks a policy party and shows the grants its roles carry ([Access control](https://ferroehr.eu/docs/latest/viewer/access-control.html#roles-and-grants)) (#6644).
+
+- The viewer shows and manages care relationships. An EHR's new **Care** tab lists its subject's care relationships, the live ones by default and the ended ones on request, each with its carer, care role, period and path. A party's **Care** page shows the same for a `PERSON` and lists the subjects in a carer's care. A relationship's page shows its versions with the audit details of each. A user the CDR lets write care relationships adds one, changes its role or period, ends it today and deletes one written in error, each with `If-Match` and each refusal drawn in the CDR's words ([Access control](https://ferroehr.eu/docs/latest/viewer/access-control.html#care-relationships)) (#6646).
+
+- A read of an EHR's access log names the view it served in the `FerroEHR-Access-Log-View` response header, `subject` or `full`, and the viewer tells the person when the tab or an entry shows their own view (#6647).
+
+- The viewer shows an EHR's access log on its own tab, filtered by action, outcome, kind of accessor, ground and day, and each entry whole with what the access rested on and the reason stated for a justified or an emergency access; the CDR decides whether the reader sees the person's own view or the full record (#6647).
+
+- The viewer reviews the access log across EHRs for a reviewer, with its tombstones and filters, erases an entry on the grounds a law gives, exports an EHR's log, and shows the log's integrity: the newest signed checkpoint, a verification with its findings, and the seal of each window (#6648).
+
+- The viewer opens a record on a justification when FerroEHR asks for a reason: the clinician chooses a purpose of use and gives a reason, which the viewer keeps in its server-side session for that one EHR for 15 minutes and states on each call drawing it, with a notice and End now while it holds. `GET {ext}/access/purposes` names the reason header beside the purpose header (#6649).
+
+- An EHR's new **Access settings** tab in the viewer shows its `EHR_ACCESS` settings drawn by directive (kind, effect, what it covers, whom it names, its period and whether an emergency overrides it), says when no settings apply, and lists every version, any of which opens read-only. An administrator commits new settings on the person's instruction, naming the version they replace, or repairs settings that do not parse, each refusal in the CDR's words ([Access control](https://ferroehr.eu/docs/latest/viewer/access-control.html#an-ehrs-access-settings)) (#6650).
+
+- An EHR's new **Legal marks** tab in the viewer shows its restriction of processing (GDPR Art. 18), its objection to research processing (Art. 21(6)), its access-delay holds (EHDS Art. 3(3)) and its retention anchor and holds. An administrator places and lifts each, every write that changes what others may read waiting behind a confirmation, each refusal drawn in the CDR's words. A composition held from the person shows the hold on its page, where the treating professional releases it ([Access control](https://ferroehr.eu/docs/latest/viewer/access-control.html#legal-marks)) (#6651).
+
+- The viewer's new **Retention** page lists every declared retention period with its kind, jurisdiction, category, origin, period, anchor and source. An administrator declares or changes a period there, each refusal in the CDR's words. The page also lists what is due, oldest first, with the due and held object counts ([Access control](https://ferroehr.eu/docs/latest/viewer/access-control.html#retention)) (#6652).
+
+- The viewer's Server › Overview shows the licence in force, the support period and each deployment gap, open or accepted by name, from the full status document when the session may read it, and warns of an expired or refused licence and an ended support period; the sandbox band names the safeguards that are off (#6654).
+
+- The viewer archives and restores EHRs and parties: while the CDR's admin API is on, an EHR's and a party's More menu offers Archive and Restore, each behind a confirmation saying the record leaves query results, with every refusal in the CDR's words (#6655).
+
+- The viewer's Server has two admin tabs: Activity counts the repository's change history for a service over an interval and lists its contribution ids, and Integrity verifies the stored data against its decomposed rows and rebuilds what the verification finds damaged, behind a confirmation (#6656).
+
+- The viewer exports an EHR as an EHR Extract from its More menu and imports an extract as a new EHR from the EHRs list, and Server's Repository tab dumps the whole repository to an archive on the CDR's file system and loads one behind a confirmation, each answer listing the records that did not move (#6657).
+
+- The viewer shows the delivery of audit records to their sinks, each sink's cursors and the records it parked, from the Audit log, and the patient identity feed's refused messages on Server's Identity feed tab; an administrator retries or dismisses a parked record, forgets a sink no longer configured, and retries or settles a refused message, each behind a confirmation (#6658).
+
+- The viewer has an Archetypes page under Definitions: it lists the ADL 1.4 and ADL 2 archetypes the CDR keeps, opens each on its source with its download and, for ADL 1.4, its ADL 2 conversion, and uploads an ADL 1.4 archetype; an ADL 1.4 template's page gains an ADL 2 tab with the template's conversion (#6659).
+
+- The viewer's Query has a Cohort tab: it runs AQL over the EHRs the deployment's bound demographic predicates select, as one cohort request, and draws the rows as any result set with the cohort's size, the EHRs served and the suppression of a small cell; its exports run the same cohort (#6660).
+
+- The viewer lists a person's binding keys on its Overview, and an administrator re-keys one, giving the new id behind a confirmation, with every refusal in the CDR's words (#6661).
+
+- The synthetic demo dataset now fills every viewer page. One seed (`scripts/sandbox/reseed.sh` and its manifest) loads it into the hosted sandbox every night and into the browser journeys' stack, through the public API alone. It writes patient `PERSON`s with their record subjects, the provider organisation, care teams, a system client and the `ROLE`s that grant, representations, care relationships, the access policy in two versions with a justified and an emergency access between them, EHR access settings, a restriction of processing, a research objection, an access delay, retention periods with something due, attested versions, ADL 1.4 archetypes and a cohort query. On the sandbox, two more demo logins join `ferroehr`: `ferroehr-clinician` and `ferroehr-proxy`. In the journeys' lane, versions are signed with ML-DSA-65+Ed25519 under a committed test key, and the access log is sealed into a signed checkpoint that verifies. The sandbox and development postures admit the access-control grants the dataset writes; the production defaults are unchanged (#6663).
+
+- The synthetic demo dataset also carries a composition's and a person's tags, the system client acting for the provider organisation, a concealed confidentiality in the access policy's second version, and a renewed care relationship beside the ended one, which now ends past the policy's grace. The viewer's in-process tests are recorded from the same seed (`scripts/viewer-record.sh`), so the hosted sandbox, the browser journeys and the recording load one dataset (#6663).
+
+- The book explains the access model on one page, How FerroEHR decides access: the parties and their relationships, token roles and demographic grants, the patient's `EHR_ACCESS` settings, the controller's `ACCESS_POLICY`, purpose of use, consent and justified and emergency access, care relationships, the legal marks, and the step-by-step decision of one request with its refusal codes. Security, Operational policy, Care relationships and the authentication configuration page link to it instead of repeating it (#6671).
+
+- The book has a "Your first integration" tutorial: upload a template, create an EHR, commit, read, update and query a composition, and handle a stale `If-Match` and a missing record. Every request on the page runs against the server in CI with the status the page shows (#6673).
+
+- The book has a Command-line reference generated from the `ferroehr` binary's own `clap` definition: every command and option as `--help` prints it. A test fails when the page and the binary disagree (#6674).
+
+- The book has two more reference pages generated from the code, each checked by a test: the AQL built-in functions the parser accepts, and every access refusal code with the status its caller receives (#6674).
+
+- The admin marks API reads the three legal marks it could only set. `GET {ext}/admin/research-objection?ehr_id=` answers whether an objection to research processing stands, when the subject objected and any Art. 21(6) override ground. `GET {ext}/admin/retention/anchor?ehr_id=` answers the EHR's retention jurisdiction, anchor and EHR-wide hold. `GET {ext}/admin/retention/hold?ehr_id=` answers the EHR's objects held from disposal. Each read is admin-gated like its write and is an access record ([Admin & messaging APIs](https://ferroehr.eu/docs/latest/operations-admin-apis.html#legal-marks-restriction-objection-and-retention)) (#6690).
+
+- The CONTRIBUTION reads and creates of the EHR and demographic APIs, and the four `VERSIONED_PARTY` reads, now answer `Accept: application/xml` in canonical XML of the ITS-XML types. A CONTRIBUTION is served under a `<contribution>` root, a `VERSIONED_PARTY` under `<versioned_party>`, its revision history under `<revision_history>`, and a party version under the published `<version>` root. Under the stable profile a version carries the RM 1.1.0 `PARTY` with its `reverse_relationships`. A CONTRIBUTION is still committed as JSON only, and a read with `Prefer: resolve_refs` is still served as JSON only (#6748).
+
+- Post-quantum JOSE signatures (RFC 9964). `[auth] post_quantum_only = true` in `ferroehr.toml` verifies access tokens and DPoP proofs with ML-DSA-44, ML-DSA-65 or ML-DSA-87 alone: every issuer `algorithms` list and `[auth.dpop] algorithms` left at the default becomes the three ML-DSA parameter sets, and a list naming another algorithm stops the start. The viewer's `[auth] post_quantum_only = true` accepts a sign-in ID Token signed with ML-DSA alone; with it off, the viewer accepts ML-DSA beside the classical algorithms. The viewer signs its SMART launch client assertion with an ML-DSA key's parameter set (it took only RS384 and ES384 before), and `docker/ferrosmart/secrets.sh` makes the viewer's launch key ML-DSA-65 with an `AKP` key in its client document. The post-quantum inventory states what `ferrohealth-smart` 0.35.0 accepts and signs on each JOSE row, counts those rows in the post-quantum configuration, and cites RFC 9881 and draft-ietf-tls-mldsa-06 for the TLS certificate row (#6749).
+
+- The viewer's Query › Cohort tab names a cohort's subjects by identifier and namespace, beside the demographic predicates, wherever the CDR lets a cohort name them (`[privacy.cohort] subjects`). A CDR that only takes named subjects, as one beside an IHE patient identity source does, now runs cohort queries from the viewer (#6774).
+
+- A cohort predicate now reaches the EHR of each record subject a selected `PERSON` declares, as well as the EHR whose `EHR_STATUS` names the party, and an EHR reached both ways counts once. The installed EHR index provider resolves each record subject as it resolves a named subject, so a predicate cohort also runs under an IHE patient identity source, where it was refused before: a record subject in another domain is translated forward by the PIX Manager, and no pseudonym is ever translated back. The demo dataset's postures bind the `sex` predicate to the seed's ADL 2 patient template, and the seed runs a cohort of its female patients (#6778).
+
+- Every outbound TLS table of FerroEHR and the viewer takes `trust_roots_without_revocation_file`, a PEM bundle of trust roots for a private PKI that publishes no revocation service. A chain to one of them is verified by webpki with no revocation check, and the start names those roots in the banner and in a `WARN` line. The compose overlays and the viewer's end-to-end setup name their development CA there (#6814).
+
+- The Helm chart takes `caRevocation` beside each CA it mounts: `service.tls.caRevocation`, `viewer.auth.oidc.caRevocation` and `auth.caRevocation`. `required`, the default, names the CA in `trust_roots_file`, so a connection opens only once a CRL or OCSP check cleared the chain. `none` names it in `trust_roots_without_revocation_file`, for a CA that publishes no revocation service. A cert-manager CA issuer publishes no CRL, so an in-cluster CA from it needs `none`. The chart moves to 43.1.0 (#6821).
+
+### Changed
+
+- An access to EHR data is now stored as its openEHR access-log entry alone: the IHE BALP `AuditEvent` the ITI-81 search and the ITI-20 FHIR feed serve, the DICOM audit message the syslog sink sends and the EHDS access record are projections of the stored entry, and no second `audit.audit_event` row is written for it. The entry keeps the facts its projections carry that the draft's core holds no attribute for in its `other_details` (FerroEHR's access details), so the projections carry what the renderings carried before. `audit.audit_event` keeps the records of accesses outside the access log: an authentication, a template or party operation, an application activity (#5127).
+
+- The AOM 1.4 model follows schema revision 1.4.0.3 of the openEHR AM specification. `C_QUANTITY_ITEM` gains the optional `units_system` and `units_display_name` in canonical JSON (SPECAM-109), and `ARCHETYPE.uid` is the `UUID` inherited from `AUTHORED_RESOURCE` (SPECPR-515). An ADL 1.4 header `uid` that is not a UUID, such as an ISO OID, never fills the archetype's `uid` and stays verbatim in `other_meta_data`. In `openehr-am`, `v1_4::Archetype::uid` changes type from `HierObjectId` to `Uuid`, a breaking change (#5294).
+
+- The ADL 1.4 to ADL 2 conversion follows the meta-data rules of the AOM 2 specification (`AOM2/master01-preface.adoc`, SPECAM-107). Each line of a translation's `other_contributors` detail becomes one entry of that translation's `other_contributors`. The original language's copyright becomes the archetype's copyright, a translation's differing copyright stays with that translation, and an identical one is dropped. The converted archetype's `conversion_details` records `source_model`, `tool` and `time`. Before, the conversion took the copyright of the alphabetically first language and dropped an ADL 1.4 description item's `copyright` attribute. In `openehr-adl`, `convert_opt_to_adl2` takes the conversion time, and `ConvertConfig` gains `source_model`, `tool` and `time` (#5296).
+
+- The hosted sandbox provisions its demo user once per deploy and once after each nightly reset, then stops. The `ferroehr-provision` service is now a one-shot that creates the User over SCIM and exits, where it asked `/scim/v2/Users` every 30 seconds, so the sandbox access log no longer carries a `scim_user_list` entry every half minute (#5412).
+
+- The book's command-line page shows how to run `ferroehr config check`, `party-binding check` and `party-binding adopt` in each place FerroEHR runs. On a host you call the binary. Under Docker, `docker run … config check` checks a mounted file before an upgrade, `docker compose run --rm --no-deps ferroehr config check` checks the configuration of a service that refuses to start, and `docker compose exec` runs the database commands. Under the Helm chart, `kubectl exec deploy/<release>-ferroehr -c ferroehr` runs them, and a one-off pod copied from a failing pod runs `config check` on a configuration the server refuses. The party-binding migration page links each of its steps to these forms. Each example was run against the 5.7.0 image and chart 25.0.1 (#5416).
+
+- The FerroHEALTH family crates move to their newest releases:
+  `ferrohealth-smart` 0.18.0 to 0.19.1, `ferrohealth-session` 0.13.0 to
+  0.14.0, `ferrohealth-authz` 0.11.0 to 0.12.0, `ferrobridge-term` 0.5.0 to
+  0.6.0, `ihe-atna` and `ehds-logging` 0.12.0 to 0.13.0, and `ihe-iti` 0.4.0
+  to 0.5.0. A `private_key_jwt` client assertion FerroEHR signs for a token
+  request or an onward exchange is now valid for 60 seconds, down from 300,
+  so an authorization server that caps the lifetime below five minutes
+  accepts it. No configuration key changes (#5417).
+
+- The FerroHEALTH family crates move to their newest releases:
+  `ferrohealth-smart` 0.19.1 to 0.21.0, `ferrohealth-session` 0.14.0 to
+  0.16.0, `ferrohealth-authz` 0.12.0 to 0.14.0, `ferrobridge-term` 0.6.0 to
+  0.8.0, `ihe-atna` and `ehds-logging` 0.13.0 to 0.15.0, and `ihe-iti` 0.5.0
+  to 0.7.0. FerroEHR's own checks of `[authz.rbac] role_issuers` and of the
+  issuer the SMART discovery document describes give way to the shared
+  crate's: a refused role issuer still renders with its userinfo masked, and
+  the refusal now names only the first refused issuer of the list (#5422).
+
+- **Breaking: the SMART discovery document describes exactly one issuer, never a `machines` issuer and never by table order.** With `[auth.smart] discovery = true`, 5.7.0 described the first issuer whose metadata it read, whatever its kind, so in the quickstart with the Keycloak overlay the document sent user launches to the `machines` SCIM issuer, which signs no user token (SMART App Launch 2.2.0, Conformance, §Metadata: `authorization_endpoint` is where a launch starts). The document now describes the issuer the new key `[auth] described_issuer` names, else the one issuer that is not of kind `machines` and whose metadata FerroEHR has (read from it, introspected, or supplied by `[auth.smart] issuer_metadata_file`). With discovery on, naming a `machines`, unknown or metadata-less issuer refuses the start. Without the key, more than one such issuer refuses the start, naming them and the key, and none refuses it, saying no issuer can be described. The rule is `ferrohealth-smart`'s, and `described_issuer` is the same `[auth]` key in every FerroHEALTH product. Upgrade step: set `[auth] described_issuer` when you run more than one user-facing issuer (`persons`, `patients` or `federation`) with discovery on (#5425) (#5426).
+
+- The quickstart, its Keycloak overlay, the hosted sandbox and the development lanes map the care-team `GROUP`, the membership and the representation of the default demographic definitions, with a group claim on their `[[auth.party]]` tables, so a fresh start serves SCIM Users, Groups and representation out of the box. The book's "Default demographic definitions" page and the chart README show the full mapping; the Helm chart's own party mapping stays the operator's (#5428).
+
+- A system caller no longer imports with no grant (#5432): before, any `system/` caller could import an EHR or an extract; it now needs a grant of the import operation covering the EHR's subject namespace.
+
+- The default professional definitions follow openEHR CKM more closely: the professional `ROLE` (`openEHR-DEMOGRAPHIC-ROLE.healthcare_professional.v1.0.0`) records a clinician's registrations and qualifications as its `CAPABILITY`, adapted from the CKM `individual_credentials` archetype, and the professional `PERSON` names its name by usage and its email address by type and usage, as CKM codes them, with free text still accepted. Every default definition's `derived_from` names its CKM citeable id and modification time, and the representation relationship is re-cited to the person-to-person relationship of the CKM `PERSON` archetypes. The text of each definition changes under the same id, so a definition store that holds the 5.7.0 text of the professional `PERSON` or `ROLE` refuses `ferroehr definitions load` of the new one with `409` (#5434).
+
+- Breaking: which clients count as backend clients and which reach the DEMOGRAPHIC API is policy the CDR holds, read on every request with no restart, never a configuration key. `[auth.smart] backend_clients` and `[auth.smart] demographic_clients` are removed, and a file or `FERROEHR__AUTH__SMART__*` variable that sets either is refused as an unknown key. A client's `system/aql-*` scope counts when the client's `AGENT` performs a `ROLE` whose capability codes `openehr_access::query_system_wide`, and the DEMOGRAPHIC API admits a client whose `ROLE` codes `openehr_access::access_demographic`, beside a caller holding `[auth] product_scope`. Both are new operations of the terminology, admitted by name in `[authz.grants] allowed`, whose default admits neither. A grant counts for the client's own app-only token; a person signed in through the client holds the person's grants. To move a deployment, write an `AGENT` carrying the client's `client_id` and a `ROLE` coding the operation through the Demographic API, and list the operation in `[authz.grants] allowed`; the book's "Operational policy" page has the worked example. `[auth.smart] patient_issuers` stays: it is trust, the issuers whose `ehrId` claim names an EHR of this platform (#5437).
+
+- Federation agreements are read from the CDR on every request. An agreement is a grant of `federated_person_access` or `federated_organisation_access` on the partner's party, which carries a `client_id` identifier for each client its `federation` issuer issues tokens to; its terms are elements of the capability's credentials named by `openehr_access` codes (`agreement_name`, `agreement_version`, `jurisdiction`, `exchange`, `purpose`, `gdpr_art_6_1`, `gdpr_art_9_2`, `national_provision`, `consent`, `read_scope`, `template`, `discard_window`, `ehdsi_service`, `requests_per_second`, `burst`, `opt_out_override`, `access_class`, `requester_log_retention`), and its validity is the grant's own. A verified external caller is admitted only under the agreement its partner holds for its accessor kind, so a new, changed or ended agreement takes effect on the next request with no restart. Every legal check the configuration ran at boot now refuses the `ROLE` at its commit with `422`, naming each rule it breaks. `/management/info` and the boot line list every agreement in force with its partner's issuer and client. The legal checks hold no rule of one country: the jurisdiction is the agreement's own element, and the consent source is `registry` or `local`. See the book's "Operational policy" page, "Federation agreements" (#5440).
+
+- Just-in-time creation of a provisional `PERSON` at a first login is admitted by CDR data instead of configuration. An administrator writes a `ROLE` whose capability grants `openehr_access::create_at_login` through the Demographic API; its credentials name the token issuer (`login_issuer`) and the admission conditions (`admit_idp`, `admit_group`, `admit_role`, `admit_assurance`, and `admit_guests` for a guest), and any grant in force admits a login that meets every condition it declares. Each first login reads the grants from the replica's in-memory copy, so a change applies to the next login with no restart. A grant that names no issuer or declares no condition is refused with `422`, and `[authz.grants] allowed` must list `create_at_login`, which the default does not. See the book's "Operational policy" page, "Just-in-time admission" (#5441).
+
+- `ferroehr.default.toml` opens with a "What you must set" block: the ten keys a deployment that
+  holds real data sets (`[deployment] profile`, `[[auth.issuer]] issuer`, `kind` and `audience`,
+  `[authz.party_binding.provider] issuer` and `id`, `[api] system_id`, `[database] url`,
+  `[privacy] subject_namespaces` and `[record] subject_index`). Every other key is marked
+  optional with its built-in default, and each key's note says why it is in the file:
+  infrastructure, trust, or a tuning key. The configuration types carry the classification
+  (`x-ferroehr-class`), and the reference generator, run by the `config-reference` guard, fails
+  on a key with no class, an optional key with no default, or a class entry that names no key.
+  The classification adds and removes no key.
+  The shipped configurations (the quickstart, the hosted sandbox, the
+  development, perf and conformance files, the chart's `values.yaml`, `values-production.yaml`
+  and CI overlays) no longer restate a default: `deployment.spec_profile`, `auth.enabled`,
+  `[[auth.issuer]] profile = "rfc9068"`, the default `[server]` listener and body limit, the
+  chart's `api`, `database`, `authz.rbac`, `authz.abac`, `authz.party_binding.namespace`,
+  `management.endpoints`, `record.signing`, `record.multimedia` and `audit.store` defaults and
+  the like. The server reads the same values as before (#5455).
+
+- **Breaking (chart):** the chart moves to 27.0.0. Its `values.yaml` no longer carries
+  `config.deployment.spec_profile`, `config.api.openapi_ui`, `admin`, `terminology`,
+  `config.database.migrations`, `acquire_timeout`, `statement_timeout`, `config.authz.rbac`,
+  `config.authz.abac`, `config.authz.party_binding.namespace`, `config.management.endpoints`,
+  `config.record.signing`, `config.record.multimedia` or `config.audit.store`, each of which
+  only restated the server's default. A values file that sets them still works; a tool that
+  reads them from the chart's defaults finds them unset (#5455).
+
+- `ferroehr.default.toml` lists 855 keys, down from 920 in 5.7.0, and marks 10
+  of them as must-set, where 5.7.0 marked none. 72 keys are gone: the
+  operational policy moved into the CDR (#5432, #5436 to #5441, #5521), three
+  tables became admin registers (#5442), the representation mapping became a
+  code the relationship carries (#5446) and the three public URLs became one
+  (#5465). 7 keys are new, each infrastructure or trust: `[server]
+  public_base_url` (#5465), `[auth] described_issuer` (#5425), the three keys
+  of `[authz.party_binding.patient]` (#5462), the grant ceiling `[authz.grants]
+  allowed` (#5435) and `[authz.rbac] first_admin`, the one Basic user that
+  holds `admin_role` from the file and writes the first policy parties
+  (#5438). Both counts are the ones the file's "What you must set" block
+  states (#5455).
+
+- The shipped `ferroehr.default.toml` sets only the keys of its "What you
+  must set" block: `[deployment] profile`, `[api] system_id` and
+  `[privacy] subject_namespaces` are its live lines, and every other key is
+  a `#?` line that shows its default. A copy of the file sets 3 keys where
+  it set 115 (122 in 5.7.0); this change removes and adds no key. The
+  book's "Operational policy" page merges "Which checks read a grant" into
+  "What the grants decide" (#5455).
+
+- The party mapping defaults to FerroEHR's default demographic definitions. Each boot stores the seven definitions of `deploy/definitions/` whose id the definition store does not hold, as it stores the policy definitions, and never overwrites a stored one. With no mapping key set, `[authz.party_binding]` `person`, `professional_role`, `group`, `membership`, `representation` and the new `patient` section map them, so an empty configuration boots with SCIM Users, Groups and representation working. A section a deployment sets replaces that section's default, and nothing is stored under a deployment's own ids. A SCIM client whose `[[auth.party]]` table sets no `group_identifier_issuer` writes its Groups' `externalId`s under its `binding_issuer` with `/groups` appended, where the start was refused before. The quickstart (both its EHR index variants), the hosted sandbox, the development, conformance, performance and viewer lanes and the Helm chart drop the mapping keys that restated the default and their `ferroehr definitions load` step, and the chart's `definitions.files` is empty by default (chart 27.1.0). A deployment that maps its own templates keeps its keys and its definition list (#5462).
+
+- The FerroHEALTH family crates move to the releases that take the DPoP
+  external URL from the product: `ferrohealth-smart` 0.21.0 to 0.22.0,
+  `ferrohealth-authz` 0.14.0 to 0.15.0, `ferrohealth-session` 0.16.0 to
+  0.17.0, `ferrobridge-term` 0.8.0 to 0.9.0, `ihe-atna` and `ehds-logging`
+  0.15.0 to 0.16.0, and `ihe-iti` 0.7.0 to 0.8.0 (#5465).
+
+- A policy party is recognised by what it holds, in any archetype or template, and no longer by its archetype id: a `CAPABILITY` whose `credentials` hold a `DV_CODED_TEXT` of the draft openEHR access terminology `openehr_access`, a `PARTY_RELATIONSHIP` whose `name` or `details` hold `openehr_access::acts_for`, or a `DV_IDENTIFIER` of type `client_id`. A deployment's own `ROLE` archetype whose capability holds `import_ehr` is a policy party, and a party of the shipped policy archetypes that holds none of these codes is an ordinary one. The shipped policy definitions are examples that carry the codes: each policy `ROLE` requires an `Operation` element (`id90`) in its credentials, and the acts-for relationship an acts-for code element (`id6`) in its details. A `403` for a policy party now names what makes it one in place of the archetype. The book's "Operational policy" page states the rule (#5485).
+
+- `EHR_ACCESS.settings` now hold the `access_directives` scheme, an
+  `ACCESS_DIRECTIVE_SETTINGS` with the default access, the gate-keepers, the
+  subject's directives and the sensitivity labels, coded in FerroEHR's access
+  control terminology. Every write is checked against the draft access control
+  invariants and refused whole with `400` naming the first defect. A new
+  version is committed only by a gate-keeper the current settings name or by
+  `admin_role`; anyone else gets `403`. The settings are read only by those
+  callers and the record's person: to anyone else they are absent from AQL,
+  from an EHR Extract, and a CONTRIBUTION that commits them answers `404`.
+  The default archetype `openEHR-EHR-EHR_ACCESS.access_directives.v1.0.0` is
+  stored at boot when absent. No configuration key is removed or added (#5508).
+
+- The commit of an `EHR_ACCESS` version writes the EHR's settings, one row per directive and exception and one row per sensitivity label into side tables in the same transaction (clinical migration 0040), and notifies every replica, which drops its copy of the EHR's settings. A revoked gate-keeper or directive now decides the next request on every replica; the few-second expiry of the settings index, which could leave a revoked setting in force on another replica, is gone. A replica whose listener is down reads the settings on every request, and a settings store that cannot answer is `503` (it was `500`). The first boot fills the side tables from the stored versions, and `ferroehr party-binding refill` rebuilds them. No configuration key is added or removed (#5509).
+
+- The EHDS Art. 8 restriction of access by health professionals and the Art. 10 opt-out from the access services are `restriction` and `opt_out` directives of the EHR's own `EHR_ACCESS` settings, so they are versioned with it and travel in an EHR Extract. The controller commits them on the person's instruction with `POST /admin/ehr-access` (`{"ehr_id", "preceding_version_uid", "settings"}`, `412` when the version moved on) and reads every version with `GET /admin/ehr-access?ehr_id=…`. Restricted and opted-out data still reads as absent (`404`), and the emergency overrides still mark the access. A `restriction` or `opt_out` directive with `emergency_override` false is refused `400`, and so is a restricted object id that names no versioned object (#5510).
+
+- A `restriction` or `opt_out` directive with `emergency_override` false is
+  accepted and binds in every emergency, where it was refused with `400`. A
+  restriction scoped by templates, archetypes, categories, origins or commit
+  time covers only that data, where it covered the whole EHR, and its
+  `applies_to`, `operations`, `purposes` and `exceptions` narrow it. A
+  `restricted` EHR also admits a caller with a live care relationship to the
+  subject or a consent permit, and `consent_required` a consent permit (#5513).
+
+- Archetype validation refuses a `C_STRING` constraint that mixes fixed
+  Strings with a regular expression, or carries more than one regular
+  expression, under the code `C_STRING.constraint` (SPECPR-172). An OPT 1.4
+  string pattern now converts to a delimited regular expression, and a pattern
+  beside a list is kept and refused instead of being dropped (#5544).
+
+- **The default `EHR_ACCESS` definition names its settings class.** `openEHR-EHR-EHR_ACCESS.access_directives.v1.0.0` constrains `settings` to `ACCESS_DIRECTIVE_SETTINGS` of the draft access control package and its default access, gate-keepers, directives and labels to their classes, and the ADL 2 validator checks it against the RM extended by the draft packages. The digests of the access definitions join `deploy/definitions/published.sha256`, so their content cannot change under their ids (#5560).
+
+- The access log is signed whenever `[record.signing]` holds an OpenPGP key: every link is signed and written with its record in one `INSERT`, and the server writes a signed checkpoint every five minutes when the chain grew; without a key nothing is signed or sealed. `[audit.access_log] checkpoints`, `checkpoint_interval` and `sign_links` are gone and refused as unknown keys. Use an Ed25519 signing key: RSA signing is far slower, and every audit write waits on it. Migration `audit/0029` writes the signature at insert and takes back the update that set it afterwards (#5562).
+
+- The access log is now a hash chain of its own, apart from the records outside it (an authentication, a template, party or application operation), which keep theirs in `audit.audit_event`. `GET /admin/access-log/export` and `ferroehr access-log export` no longer refuse an EHR's log because such a record was written between its entries, and the export and the chain read no longer answer `422` or `400` for it. Audit migration 0031 splits the shared chain once: the access log is renumbered from 1 and linked again from its own genesis, the link signatures and checkpoints of the shared chain are removed (the next scheduled checkpoint seals the new head), and the positions the access log held become recorded gaps of the system chain, so both chains verify. `SELECT * FROM audit.verify_access_log_chain()` verifies the access log, `audit.verify_audit_chain()` the system chain, and the scheduled chain check runs both. The system chain is sealed with the same key on the same schedule, and `ferroehr audit-chain seal` and `ferroehr audit-chain verify [--seal <file>]` seal and verify it on demand. The erasure of an entry (`POST /admin/access-log/erase`) is stored once, as its access-log entry, which the ITI-81 search and the FHIR feed now serve; no `audit_event` row is written for it. `audit.audit_record`, `audit.access_trail` and `audit.fhir_feed_outbox` name each record by its `chain` and position (#5573).
+
+- The access evaluator alone confines a patient to their own EHR. A caller
+  with a SMART App Launch patient-context credential is the `subject` caller
+  kind on the EHR its launch context names and is refused every other EHR
+  with `403` `refused-consent-required`, whether the operation names that
+  EHR in its path, its body or its result, DIRECTORY operations included; an
+  AQL query reads only the patient's own rows, and its counts and pages see
+  only those. A patient-context token whose launch context names no EHR
+  reaches none. The provider of the caller's party binding answers EHDS
+  Annex II 3.2(a) in the BALP `AuditEvent` of every access record (#5586).
+
+- Each replica no longer holds every EHR that carries `EHR_ACCESS` settings. The projection now stores each EHR's settings as a settings class (what they share with other EHRs) and its facts (instants, parties, objects and origins). A query reads each EHR's class and facts in its own SQL, so its counts and pages stay exact. A replica holds at most 4096 EHRs' settings and the classes, about 40 MB, wherever 1 000 000 EHRs carry settings (10.1 GB before). An AQL request builds its access condition in 8 µs at that scale (880 ms before), and it no longer sends every such EHR id to the database. An EHR of a class a replica has not copied yet contributes no row until the replica copies it. Migration `0042` replaces the unread `access_directive` and `access_label` tables with `access_class`, and the next boot refills the projection (#5588).
+
+- The performance gate runs the access path at scale: an access policy that
+  requires a care relationship, a clinician with a care
+  team and a coded role that a controller rule lets read HIV data,
+  directives on every seeded EHR, and access-log links signed with an OpenPGP
+  key the gate generates (`PERF_SIGNING_KEY`, `ed25519` by default or
+  `rsa3072`). It sends the clinical groups as the clinician, adds an export and
+  an access-log read, and reports each arm's access-log storage.
+  `scripts/perf/gate.sh replicas` measures the reload load of one, two and
+  three instances on one PostgreSQL. The measurements, with the evaluator's
+  micro-benchmark (`cargo bench -p ferroehr --bench access_decision`) and the
+  replica memory (`scaleseed replica`), are rendered into the book from
+  `docs/benchmarks/access-path/record.json` (#5590).
+
+- A read, query or export by a federation caller whose agreement's `consent` condition applies and whose token names no consent decision reference is refused by the access evaluator with `403 refused-consent-reference-missing`, a new code of the `access refusal` group, recorded on the access log with its code. The SMART layer checks scopes alone, and the access log's standing reads the person's or representative's EHR from the evaluator's caller (#5614).
+
+- The access log no longer grows without end past its retention. A tombstone is kept as long again as its entry was, and then the hourly retention run folds each run of consecutive tombstones past their end into one gap of the chain (`audit.access_log_chain_gap`, migration `audit/0033`). The gap keeps the positions the run held, the link and link signature of its last record and the grounds of its tombstones, and it is the record of the fold. A run is cut after each checkpoint's position. `audit.verify_access_log_chain()`, its incremental form, `ferroehr access-log verify`, `POST /admin/access-log/verify`, the export and the import verify across a gap, and a record deleted any other way is still reported as tampering. An erasure a law orders folds the same way. `GET /admin/access-log/chain` answers the span's `gaps` beside its `links`, and an export carries `gaps`, which an import keeps; an export written before this release no longer reads. New metrics: `access_log_folded_total` and `access_log_gaps_total`. No configuration key was added or removed (#5619).
+
+- An unmapped Basic user beside an `[[auth.party]]` table, `[authz.rbac] first_admin` included, now refuses the start with the remedy: map it with `[[authz.party_binding.basic_user]]` to the key of its `PERSON`, which SCIM provisions once the operator grant (`ferroehr party-binding grant --operation scim_provision`) admits the SCIM client. The book's Operational policy page names this as the one bootstrap order for a deployment whose staff sign in through a `persons` issuer. No HTTP route grants an operation before an administrator exists (#5620).
+
+- **Controller rules decide as step 4 of the access evaluator.** A deny rule of the access policy that applies refuses with `403 refused-policy-denied`, whatever the patient's directives permit. It binds every caller but the patient on their own record, representatives included, and an emergency lifts it only where its `emergency_override` holds. The access record of an emergency read names a lifted rule only when its data scope covers an object the read delivered, by the rule's uid, else its first identifier, else its position. A permit rule clears callers for the sensitivities it names, now step 5. The care relationship, purpose and default steps are now 6, 7 and 8, and the access record and the `access_emergency_overrides_total` label `rule` follow the new numbering (#5621).
+
+- **Roles come from the CDR.** An actor scope's `role` matches the coded `name` of a `ROLE` in force that the caller performs, compared by terminology and code. A token's role claims decide only the RBAC class gate and drive no rule. Party migration `0042` holds the roles as caller facts, and the first boot after it refills them from the `ROLE`s already stored before it serves, with no command to run (#5621).
+
+- **A write is judged by the version it commits.** Steps 3 to 8 judge the template, root archetype, origins and classified sensitivities of a written version, for every caller, the external persons of a federation agreement included. A restriction and an opt-out still decide a write only for the EHR as a whole, so no write reveals one (#5621).
+
+- **A restriction never refuses a write's content.** EHDS Art. 8 restricts who sees data, not its recording. A professional's write in a category a restriction covers is now stored, and the write's `201` answer carries its representation, built from the version that request committed. Every later read of that object, by the writer or anyone the restriction binds, answers `404`, and the access log records the refused read. A consent deny still refuses a write with `403 refused-consent-denied` before anything is stored (#5621).
+
+- **An EHR subject names a `PERSON` of the party store only under the CDR's own namespace.** The access evaluator compares `EHR_STATUS.subject.external_ref.namespace` with `[authz.party_binding] namespace` before it reads the id as a `PERSON` container; a container id under any other namespace names a `PERSON` only through a `record_subject` element, and care relationships and representations fail closed on it otherwise (#5634).
+
+- The record's person commits their own `EHR_ACCESS` settings while the current settings name no gate-keeper. Once settings name gate-keepers, only those gate-keepers and the administrator write: naming gate-keepers without `PARTY_SELF`, such as a guardian, takes the person's own write away (#5636).
+
+- A MyHealth@EU contact point's TRC patient (`ehdsi.patient.id`, `system|value`) is now resolved in the party domain, and its requests no longer call the PIX Manager. The patient is the `PERSON` that carries the identifier at the `[authz.party_binding.patient] identifier` path, matched on the issuer and the value (a protected-scheme value through its lookup digest), and the request may name any EHR that `PERSON`'s own reference or its `record_subject` references name. Under `record.subject_index = "local"` the EHR whose `EHR_STATUS` names the identifier is found too. An identifier no `PERSON`, or more than one, carries answers `trc-patient-mismatch`. Migration `party/0045` adds the projection `binding_patient_identifier`, and a party refill fills it. Upgrade step: under `pixm`, the registering system writes the patient identifiers a contact point names into the patient's `PERSON`, in the same contribution as its `record_subject` references (#5648).
+
+- **The access codes are vendor-neutral.** The terminology the operation grants, their qualifiers, the access control groups and the access log groups are coded in is `openehr_access`, the draft "openEHR access (draft)" terminology the access control change request proposes to openEHR; the former terminology, named after FerroEHR, is gone and no longer read. Where an HL7 code system publishes a code of the same meaning, the record carries that code under the code system's id: a directive's effect is `consent-provision-type` `permit` or `deny`, the subject caller kind and the subject-of-care accessor kind are `extra-security-role-type` `datasubject`, a care-team membership is `v3-RoleClass` `MBR` (formerly `member_of`), and the access log's read, create, update and delete actions are `audit-event-action` `R`, `C`, `U` and `D`. The access log's outcome, accessor kind and authorisation codes move from `openehr` to `openehr_access`, and its refusal reasons `opted out` and `restricted by the subject` give way to the `refused-opt-out` and `refused-restricted` codes. The draft terminology page lists the HL7 code systems with their canonical URIs, the new `representation` group and the `TERM_MAPPING`s of the codes that stay. The access log's `accessor_kind` filter matches the kind's rubric. The shipped definitions that name the codes change in place at their versions, with their digests in `published.sha256`. Party migration `0044` keys a membership's caller fact by `MBR` and marks the policy parties by the new codes; a party version committed with the former codes stays as committed and grants nothing (#5655).
+
+- The access log's retention is the controller's access policy: `ACCESS_POLICY.log_retention` states whether Regulation (EU) 2025/327 binds the controller, the period each entry is kept from the date of access (whole years or days; absent keeps it without end) and the floors and ceilings the controller's law sets, each with its provision. A policy write whose period breaks a declared bound, or the three years of EHDS Art. 9(2) in the Union, is refused with `400`; a new version applies to every record written after it, on every replica. FerroEHR ships no table of national law. `ACCESS_RETENTION.grounds` names EHDS Art. 9(2), coded by the regulation's European Legislation Identifier (`http://data.europa.eu/eli/reg/2025/327/oj`, `art_9.par_2`), then each declared bound, and the new `ACCESS_RETENTION.policy` names the policy version. The `ferroehr-access-log-retention` terminology, its `store-horizon` code and the `ehds-logging` ground codes leave the entry. A new `log_retention` readiness indicator reads `degraded` while the access policy states no retention. The draft access control BMM gains `ACCESS_LOG_RETENTION` and `ACCESS_RETENTION_BOUND`, and the default `ACCESS_POLICY` archetype constrains `log_retention`, both changed in place (#5660).
+
+- The access log codes `accessor.binding` in the new `credential binding` group of the draft `openehr_access` terminology, in place of FerroEHR's own `ferroehr-party-binding`. The group holds one code per party binding outcome without a `refused-` prefix (`bound`, `unbound`, `party inactive`, `no agreement` and the rest), and the draft access log BMM adds the `ACCESSOR.Binding_valid` invariant, which the store checks on every entry it reads back (#5660).
+
+- The RFC 8785 canonical form that signs a version and chains each access-log
+  entry is written faster: strings are scanned by byte and copied whole where
+  nothing needs escaping, integers within 2^53 skip the floating-point
+  formatter, names whose first difference is ASCII are sorted by their bytes,
+  and every object of a document shares one member buffer. The bytes are the
+  same as before, so stored digests and signatures still verify. In the
+  `openehr-rm` `canonical_form` bench an access-log-shaped record
+  canonicalises about a quarter faster and a composition about a third faster (#5682).
+
+- **The access log's coded filters take a term's coded content.** `action`, `outcome` and `accessor_kind` on `GET /ehr/{ehr_id}/access_log`, and `outcome` on `GET /admin/access-log`, take the FHIR token `terminology_id|code` of the term's `defining_code`, such as `audit-event-action|R`, `openehr_access|refused` or `extra-security-role-type|datasubject`, and select by that code. A rubric, a bare code, a terminology the group holds no term of, or a code outside the group is a `400`. AQL over `ACCESS_LOG_ENTRY` reads `action/defining_code` and `outcome/result/defining_code` from the search columns. Audit migration `0035` replaces the `action` and `result` columns of `audit.access_log_record` with the terminology id and code of each and recomputes them from the stored records; no digest changes (#5687).
+
+- A key issuer of the party binding (a `patients` issuer, or the `identifier_issuer` of an `[[auth.party]]` table) is added and removed while the replicas serve, with no replica stopped and no `ferroehr party-binding refill`. Each key issuer is a key space of its own. A replica that names a new one records it `pending`. Its logins answer `503` with a `Retry-After` until every live replica names it, and then the replicas fill its keys from the party versions and it turns `active`. A replica that drops an issuer turns it `retiring`: its logins are refused with `403 refused-unbound` on every replica at once, and its keys are deleted once no live replica names it. Changing whether an issuer is a `patients` issuer runs as a removal followed by an addition. A change to the templates, selectors, role, group or membership of `[authz.party_binding]` still refuses to start until `ferroehr party-binding refill` has run with every replica stopped. The stored mapping digest no longer covers the key issuers, so the first boot after the upgrade fills the side table once (#5688).
+
+- A clinical AQL query under the access evaluator no longer binds the subjects of every patient
+  under the caller's care teams. A query pinned to the EHRs it names binds the ones in care, and
+  any other query probes a care projection in the clinical database by the caller's team ids.
+  The projection holds container UUIDs, care dates and SHA-256 digests of subject references,
+  and `ehr` gains the digest of its subject (migrations `clinical/0047_access_care.sql` and
+  `clinical/0056_access_care_unkeyed.sql`). A replica reads it only while it is as recent as the
+  care facts it holds, and erasing a `PERSON` removes its rows (#5699).
+
+- The ITI-81 `AuditEvent` search counts every match only when the query asks with `_total=accurate`
+  or `_total=estimate` (FHIR R4 Search §3.1.1.5.2); `_count=0` still returns the total alone. A
+  page without `_total` carries no `Bundle.total`, its `next` link still says whether another page
+  follows, and its cost no longer grows with the log. `_total` with another value is a `400`. The
+  operator console asks for the total it draws (#5702).
+
+- An access-log entry is stored in two parts: the part its caller shares (accessor, credential, roles, authorisations, purposes, retention and the caller's access details) once in `audit.access_log_shared`, keyed by its SHA-256, and the rest on its row, compressed in place (migration `audit/0038`). The entry stays one record with its own link: the server computes `content_digest` over the whole canonical form when it writes the entry and recomputes it from the joined parts when it verifies, and the SQL verifier checks the links, the gaps, the head and the search columns. An access detail the entry's core already states is no longer repeated in `other_details` (the principal, issuer, client and token the credential names, the roles and purpose the accessor lists, the EHR, the action and outcome the core codes, and the delivered count), and the details are written in the order of their codes. A tombstone keeps no shared part, and a shared part leaves with the last row that named it. `audit.access_trail` reads each column from the detail and else from the core. Measured on a local rig over 2 105 entries, storage per entry fell from 3 362 to 2 078 bytes. No configuration key was added or removed (#5703).
+
+- The access log seals each append in one signed checkpoint, written in the append's own transaction, instead of signing every link. Every committed entry is covered by a signature from the moment it commits, whichever replica wrote it, and a population query that reaches twenty EHRs costs one signature instead of twenty. The link signatures are gone: `audit.access_log_record.signature`, `audit.access_log_chain_gap.signature` and `audit.access_log_chain_reserve()` are dropped, the checkpoint is stored by its columns, and a checkpoint must name the link the log holds at its position (migration `audit/0037`). The checkpoints and link signatures written before it are dropped; the first append after it seals the chain below. The scheduled five-minute checkpoint of the access log is gone, since every append seals itself; the system chain keeps its schedule. A run of expired tombstones now folds whole, and the checkpoints inside it leave with it. `ferroehr access-log checkpoint` and `POST /admin/access-log/checkpoint` answer the checkpoint of the head and seal one only for a head appended without a key. No law this release reads requires a signature per entry; the eHDSI Audit Trail Profile's per-event signature binds national contact points (#5704).
+
+- The access log stores its link digests and the shared part's key as 32-byte `bytea` and an entry's uid as a `uuid`, and drops its `system_id` and `request_id` columns, which the entry's content already holds (migration `audit/0039`). Every function, view and route that hands a digest on still writes it in lower-case hexadecimal, so a link reads as before. What repeats of an entry's `outcome` and `query` joins the shared part, the row keeping the delivered count and the rows. An entry no longer repeats the object its accessed item names in an `other_details` element; the reader and `audit.access_trail` take it from the item. The EHR index also carries the chain position, so a person's entries are read newest first without a sort. Measured on a local rig over 2 105 entries, storage per entry fell from 2 015 to 1 938 bytes; a row under PostgreSQL's 2 kB TOAST threshold is stored uncompressed, so the narrower columns pay off only with the smaller row the finer split gives (#5714).
+
+- The ITI-81 retrieval serves each `AuditEvent` from the typed resource
+  `ihe-atna` writes, without writing it to JSON and reading it back; the
+  served document is unchanged. `ihe-atna` and `ehds-logging` move from
+  0.18.0 to 0.18.1 (#5716).
+
+- FerroEHR moves to `ihe-atna` and `ehds-logging` 0.19.0, whose access record names no country-named binding outcome, and to `ihe-iti` 0.11.0, the release on that `ihe-atna` line, so the lock holds one `ihe-atna`. FerroEHR wrote neither removed outcome, so no recorded entry changes (#5720).
+
+- The access evaluator checks the access policy's `purpose_required` as step 4, before the controller's rules: a request without a purpose under a policy that requires one is refused `403 refused-purpose-missing` whatever rules the policy holds. A controller rule's `purposes` now match only a purpose the request declares, so a rule such as "no medical examination" no longer refuses a request that declares no purpose; set `purpose_required` to refuse those. A subject's deny directive over a purpose still covers a request without one. The controller rules are step 5, sensitivity step 6 and the care relationship step 7, in the access record's step names as well (#5737).
+
+- `server.max_concurrent_requests` is 256 by default and always on, where
+  unset meant no bound: offered load past capacity is refused `503` with
+  `Retry-After` and the health routes are never refused, so a server started
+  from the defaults no longer grows until the kernel kills it. The value
+  comes from `ferrohealth-server` 0.10.0; `0` is refused. The configuration
+  reference states how to size it. Upgrade: a deployment that relied on no
+  bound sets the ceiling it wants (#5743).
+
+- The access log's chain head is held only for what needs it (#5745). Requests write their records into an append-only intake (`audit.access_log_intake`, `audit.audit_event_intake`; migration `audit/0042`), so no request waits on the head. A chainer on every replica links the intake into the chains. It takes the head without waiting, so one replica chains at a time, computes the links in Rust and writes the records with every column the server supplied. The insert trigger checks each link and no longer derives the columns; the verifier still derives and compares them. syslog now delivers from the store (`audit.syslog_outbox`) as the FHIR Feed does, so neither feed holds a record in memory. New metrics `access_log_chain_hold_duration_seconds` and `audit_chained_total`; `access_log_entries_total` and `access_log_append_duration_seconds` now count and time a request's intake write. The `audit_sender` readiness indicator reads `DEGRADED` when the oldest intake record has waited more than 10 seconds.
+
+- An AQL query whose rows all belong to one EHR (an `ehr_id` scope of one, or
+  `e/ehr_id/value` held equal in the `WHERE` clause) is decided before its
+  statement, from the replica's copy of that EHR's settings, as a direct read
+  is. Its SQL keeps only the part of the verdict that reads each object and
+  one check, run once, that the copy is the revision in force; a copy older
+  than the store admits no row. The access settings are no longer probed
+  once per answered row. The capacity test's single-EHR AQL reads EHRs of 20
+  results (`aql_ehr`) and 100 results (`aql_chart`), and the capacity test
+  and the performance gate count each statement's planning time (#5746).
+
+- A request allocates less memory. Its capabilities share the grant copy's credentials and client instead of copying them, the grants are resolved once per request instead of twice, the caller's principal is shared across the request, the ITS-REST route templates are split once instead of on every request, and a commit no longer copies the body for the signature, the node write and the `ORIGINAL_VERSION` envelope or builds a path string for every node the privacy scan visits (#5754, #5757, #5759). Nothing a client or an operator sees changes.
+
+- The access log is sealed in a signed checkpoint at least once a second while entries are chained, and once when the chainer comes to rest, where every chainer round signed one. Under load a chained entry waits up to a second for the checkpoint that covers it; at rest it is covered at once, and an import or an erasure still seals its own entries. At 3000 requests a second this saves about 20 signatures and their waits a second (#5770).
+
+- While requests keep writing, the access-log chainer starts its rounds 50 ms apart, unless a round filled its batch of 512, where it ran them back to back: at 3000 entries a second it took about 10 entries a round, each with its own signed checkpoint and commit. An idle chainer still gathers 200 ms after a wake. Its read of the oldest intake rows uses the intake's primary key, where PostgreSQL scanned and sorted the whole table, hundreds of megabytes of deleted rows, while the round held the chain head (#5770).
+
+- A request's access-log entries are written in one statement that commits on its own (#5770): the search tokens, the shared sets and the intake rows of `audit.access_log_intake_take()`, with no BEGIN, COMMIT or separate token statements. Two intake writers gather the entries of every waiting request into each statement, so under load one commit and one flush of the write-ahead log serve many requests. Each request still answers only after its own entries are durable.
+
+- Each instance keeps the lookups of the login binding and the names of the bound `PERSON`s in memory, so a request whose caller it holds makes no party-store statement to resolve it, where it made two. A change of a key row, a membership, a representation or a key space drops every lookup, and a new version of a `PERSON` drops its name, on every instance through the new `ferroehr_party_binding` notification channel (party migration 0051); the instance whose commit made the change drops its copy before it answers, so a deprovisioned login is refused on its next request. While the channel's listener is down every request reads the store, as before. Each instance now holds six listener connections, two of them on the party database, and the `policy_listeners` health indicator names the new `party_binding` listener (#5771).
+
+- A COMPOSITION read by its version or its latest reads the object's access facts in the statement that reads the version, and the access evaluator judges the object on them before anything of the version is served; the SMART on openEHR `composition-` check takes the template of the version served from the read. The read makes two statements fewer and plans one statement instead of two. A refused read still answers `403` or `404` as before and is recorded as refused (#5773).
+
+- A request gives its party connection back to the pool when its clinical work begins, where it used to keep it idle until the handler answered, and it keeps no connection while it waits on the terminology server or uploads large media to the blob store. On the reads, commits and single-EHR queries measured, a request now holds its party connection for 0.5 to 0.7 ms, against 1.3 to 1.6 ms for a read, 10 to 12 ms for a commit and 3.6 to 4.9 ms for a query before, so the party pool runs dry later under load. See [Sizing the pool](https://ferroehr.eu/docs/latest/installation/config-server.html#sizing-the-pool) (#5774).
+
+- A request gives its pool connections back as soon as it turns to work that runs no statement: decoding the request body, encoding the answer, rendering an ITI-81 page, and the way out after its access record is written. A commit now holds its party connection about 1 ms, where it held it through the body's decode and validation (#5774).
+
+- Each domain pool is sized for the instance and opened before the server answers ready. `[database] max_connections` unset (the new default, where it was 20) is four per core the server may run on, at least 10 and at most 30, and never above `server.max_concurrent_requests`; `[database] min_connections` unset (where it was 2) keeps every connection of the pool open, and the server opens them before it answers ready. A request now gives its connections back when its handler has answered, so the audit record and the response's way out hold none, and the new `db_pool_hold_duration_seconds` histogram shows how long a request holds each. The book's configuration reference gives the sizing rule. The Helm chart (36.0.0) no longer sets `config.database.min_connections: 0`. Upgrade: a deployment of more than one instance on one PostgreSQL sets `max_connections` per instance, as the book's connection budget under Running several instances computes (#5774).
+
+- A COMPOSITION commit makes three statements fewer: it reads the EHR's existence, modifiability, restriction and access settings revision in one statement, it learns whether its template is registered from a copy every instance holds in memory and refreshes through a new `LISTEN` on `ferroehr_template_ref`, and the SMART on openEHR `composition-` check no longer reads the committed version's template again. Each instance holds one more listener connection on the clinical database. `synchronous_commit` and the `version.template_id` foreign key stay as they are (#5775).
+
+- A demographic read (a PERSON, AGENT, GROUP, ORGANISATION or ROLE, or a PARTY_RELATIONSHIP) decides the route's kind from the version it loads instead of probing the stored kind first, and reads the `openehr-item-tag` and `openehr-version-item-tag` collections in one statement: two round trips fewer per read, with the same answers, statuses and headers (#5776).
+
+- The capacity test separates FerroEHR's latency from the host it runs on. Every step reports the server's own p50, p95 and p99 per group from its request log beside the generator's, and passes only when both are within the SLO; the summary names the forwarder floor from a `health` step, and `CAPACITY_GENERATOR=network` runs the generator on the servers' network with no port forwarder between. `CAPACITY_REPEAT` runs a step several times and reports each median p99 with its spread, and `capacity.sh compare` calls a difference between two arms only outside both spreads. `capacity.sh snapshot` and `restore` start an arm, or every run under `CAPACITY_FRESH`, from the seeded store, and `capacity.sh arms` interleaves configurations on it. `CAPACITY_CONTINUE` runs a sweep past a failed step and records each step's outcome. Every step records the host's and the VM's load, the clock source and the CPU of every other container, the peak memory of each instance and of PostgreSQL, and the store's bytes per composition version and per access-log entry. The Capacity workflow runs each step three times on its x86 runner by default, the host the book's Capacity page names for latency targets (#5777).
+
+- A population AQL query under the access evaluator probes each EHR's access settings once per
+  row instead of once per row and per alias, compares the root archetype the object's head row
+  now carries instead of reading the root node again, and for a caller whom every known settings
+  class admits in full (an administrator) reads the EHRs of an unknown class once per query.
+  Rows, counts and pages are unchanged. The clinical and party schemas gain
+  `vo_head.root_archetype`, filled by migration (#5782).
+
+- A repeated AQL query no longer builds and renders its SQL on every request. Each cached plan keeps the SQL text of the statement shapes it has run in, and a request of a known shape binds its own values (the EHR a single-EHR query names, the `ehr_ids` scope, the paging and the caller's access facts) into the cached text. Answers are unchanged (#5783).
+
+- An access-log entry is stored in one row: its ITI-81 search columns, search tokens and render policy sit on the entry's own row in `audit.access_log_record`, and `audit.access_log_search` is a view of them. The row keeps no member a column already holds, the EHR id is a `uuid` and the render policy is named by its id, and every reader goes through `audit.access_log_document`. An entry takes less room on disk, and the search, the reads of an EHR's log, erasure, verification and every link digest answer as before (#5784).
+
+- FerroEHR moves to `ferrohealth-smart` 0.26, which builds on the `ferrohealth-server` 0.10 FerroEHR already takes, with `ferrohealth-session` 0.21, `ihe-atna` and `ehds-logging` 0.21, `ihe-iti` 0.12 and `ferrobridge-term` 0.11, the releases on the same smart line. The lock holds one smart, one server and one telemetry, where it carried server 0.8 and telemetry 0.4 beside the current ones (#5802).
+
+- An instance's connections to PostgreSQL now stay inside the new `[database] connection_budget` (default 40): its three pools, the audit runtime's pool (now four connections, where it took up to a pool's size beside the budget) and its listener connections together. Every notification channel of one database is held on one `LISTEN` connection, where each policy copy held one of its own (six in all), and the ITI-93 applier listens on it too instead of holding a connection of the party pool. An unset pool size is four per core, at least 10, within its even share of the budget (11 each at the default with one listener connection), so two instances at the defaults open at most 76 connections and fit PostgreSQL's default `max_connections` of 100; one instance previously opened up to 96. A `[database] max_connections` whose three pools and listener connections exceed the budget is refused at startup naming the budget, and the server warns when one instance alone may open more connections than its PostgreSQL admits. One-shot subcommands open only the connections they use. The `policy_listeners` health indicator and the `policy_listener_*` metrics now also name `registered_templates`. The Helm chart (38.0.0) sets `config.database.connection_budget: 30`, so its two replicas and the one a rollout adds open at most 90, in place of `config.database.max_connections: 10`. Upgrade: a deployment that set `max_connections` above 11 sets `connection_budget` to at least three times it plus four plus one per listen DSN, inside PostgreSQL's `max_connections` over its instances (#5845).
+
+- Breaking: the `assertion_audience` key of every `credentials.oauth` table is removed, and a configuration that still sets it refuses to load as an unknown key. A `private_key_jwt` client assertion takes its `aud` and `typ` from the table's `security_profile`: the token endpoint under `typ` `JWT` with `oauth2`, the default (SMART App Launch 2.2.0, Client Authentication: Asymmetric), or the issuer identifier under `client-authentication+jwt` with `fapi2` (FAPI 2.0 Security Profile §5.3.3.1). Upgrade: delete `assertion_audience`; a table that set it to `issuer` sets `security_profile = "fapi2"`. FerroEHR moves to `ferrohealth-smart` 0.28, `ferrohealth-session` 0.23, `ihe-atna` and `ehds-logging` 0.22, `ihe-iti` 0.13 and `ferrobridge-term` 0.12, one copy of each (#5871).
+
+- The access-log writes run fewer statements inside PostgreSQL (migration `audit/0043`). The digest functions of the search tokens, the search sets and the access-log links are inlined into the statements that call them, the access-log records and their search rows no longer carry foreign keys onto the shared parts, the render policies and the records (the chain move is their one writer, the render policies are append-only, and the verifier derives every record from its shared part again), and the link check of each chained record runs no statement of its own. Measured in process over the access evaluator with the local access log, a single-EHR AQL request went from 54 to 17 nested statements and a population AQL request serving five EHRs from 115 to 22. A test now holds each AQL request to a budget of round trips and nested statements, and the test servers load `pg_stat_statements` for it. No configuration key was added or removed (#5885).
+
+- An access-log intake row no longer carries foreign keys onto its shared part and its render policy (migration `audit/0045`), so writing an entry runs no statement and takes no lock of its own. The intake statement refuses a render policy or shared part the store does not hold with `foreign_key_violation`, as the keys did, and locks each distinct stored shared part its batch names once, so a tombstone that would remove one waits for the write. No configuration key was added or removed (#5887).
+
+- The access revision a read selects beside its own columns comes from the view `access_revision_of` in a scalar subquery of the same statement (migrations `clinical/0052` and `party/0053`). The function `access_revision(ehr)` it replaces was never inlined by PostgreSQL, so every head, version, EHR and settings read ran one extra statement per row. The stale-copy check of an AQL query pinned to one EHR compares the revision inside the query and raises `ZA001` through `access_stale_copy()` as before, which replaces `access_in_force`. A single-EHR AQL request runs three fewer nested statements. No configuration key was added or removed (#5888).
+
+- The access-log intake statement groups every entry's search tokens in one pass and finds them by digests the server computes (migration `audit/0044`), so its cost grows with the tokens of a batch, not with its entries times its tokens. It replaced one subquery per entry over every token of the batch, which cost about 290 ms of PostgreSQL time per call at the capacity harness's population load and held every request of the batch. With every token and shared set already stored, the statement now runs three statements of its own instead of nine. No configuration key was added or removed (#5889).
+
+- The ITI-20 ATX: FHIR Feed (`[audit.fhir_feed]`) goes out through FerroEHR's own outbound client of `[audit.fhir_feed.endpoint]`, with its TLS, timeouts, IUA bearer token and its renewal, behind `ihe-atna` 0.23's `atna::feed::FeedClient`. `ihe-atna` and `ehds-logging` move to 0.23, which depend on no `ferrohealth-smart`, so a smart release no longer waits on an audit release. The feed's behaviour, its retries and its refusals are unchanged (#5895).
+
+- The multimedia blob store now runs on Apache OpenDAL, and its S3 settings
+  have moved to their own table. **Upgrade:** move `url`, `bucket`, `region`,
+  `access_key_id` and `secret_access_key` (or `secret_access_key_file`) from
+  `[record.multimedia]` to `[record.multimedia.s3]`, and rename their
+  environment variables from `FERROEHR__RECORD__MULTIMEDIA__<KEY>` to
+  `FERROEHR__RECORD__MULTIMEDIA__S3__<KEY>`. A configuration that still sets
+  them under `[record.multimedia]` is refused at boot. The Helm chart moves to
+  39.0.0 and renders the new names. New keys under `[record.multimedia]`:
+  `backend` (`"s3"`, the one backend for now), `max_concurrent_requests`
+  (default 64), `request_timeout` (default `"30s"`), `part_size` (default
+  `"8MiB"`) and `part_concurrency` (default 4). A commit now uploads its blobs
+  before it takes a database connection, so no transaction waits on the blob
+  store. Blobs larger than `part_size` upload in parallel parts. Every upload
+  and read is checked against the blob's SHA-256 key and declared size as the
+  bytes stream, so the bytes are never read a second time, and a dump load
+  refuses an archived blob whose bytes do not match its name. A failed request
+  to the store is retried at most twice. The server reads S3 credentials from
+  the configuration only, never from `AWS_*` variables, profile files or
+  instance metadata. `object_store`, and with it `chrono` (RUSTSEC-2026-0543)
+  and `humantime` (RUSTSEC-2026-0542), is gone from the build (#5934).
+
+- An ITI-81 search page takes its records by their order keys first and renders the document of an access-log entry only when the page serves it, where it rendered every candidate before. A page of 20 renders 20 documents or fewer, and the documents served are unchanged. `audit.access_log_document`, `audit.access_log_instant_text` and `audit.access_log_canonical_uuid` no longer carry a `SET search_path` clause, so the access-log move runs no nested statement per entry (#5963) (#5965).
+
+- An access-log entry is written once. The request writes it into `audit.access_log_entry` with one `audit.access_log_intake` row naming the entries of its statement, and the chainer adds one narrow `audit.access_log_link` row per entry instead of copying the entry into `audit.access_log_record`, which is now the view of the linked entries. Measured with full-page writes off, an entry costs about a third less write-ahead log: 3262 instead of 5045 bytes for a composition read, 2592 instead of 4048 for a single-EHR AQL query, 2007 instead of 3052 per entry of a population query, and 3444 instead of 5328 for a commit. A shared part is now collected by the hourly retention run once its own `retain_until` has passed and no entry names it, in place of an index on every entry's shared digest. Migration `audit/0048` moves the stored entries, their links and any waiting intake rows (#5968).
+
+- A composition commit writes less to the database. The node rows of a version no longer carry a foreign key into the version table, which ran one nested lookup per row (402 on the IPS composition). Two node indexes now cover only the rows their queries read: the per-EHR class index leaves out ELEMENT rows, and the archetype index keeps only rows with an archetype id. The storage-parity sweep (`POST {ext}/admin/integrity/verify`) reports a new defect, `orphan_nodes`, for node rows that no stored version reads, and the node rebuild (`POST {ext}/admin/integrity/rebuild-nodes`) deletes them. Migrations `clinical/0052_node_lean.sql` and `party/0054_node_lean.sql` make the change (#5969).
+
+- A repeated AQL query now runs as a named statement, prepared once on each
+  pooled connection, so PostgreSQL can reuse its plan instead of planning it on
+  every request. A query whose SQL is built for one request still runs
+  unnamed. Each connection now keeps up to 356 prepared statements: sqlx's
+  default 100, plus one per cached AQL plan (#5979).
+
+- A request past `server.max_concurrent_requests` now waits for a slot
+  before it is refused: at most `server.admission_wait` (100 ms by default),
+  in a first-come queue of at most `server.max_waiting_requests` (256 by
+  default; `0` keeps no queue). A full queue or an expired wait is still
+  answered `503` with `Retry-After`, and the health routes are never refused
+  or queued. A short stall, such as a WAL flush, no longer refuses requests
+  the server answers a moment later. `/metrics` shows the waits, the time
+  waited and the refusals by reason (ferrohealth-server 0.11.0, #5980).
+
+- The canonical-JSON and canonical-XML RM readers share one nesting limit of 48 RM objects (`openehr_base::nesting::MAX_RM_NESTING`), and a document at that limit reads on a 2 MiB thread in a debug build (`MIN_RM_READ_STACK_BYTES`). A deeper document is refused with a parse error. Each nested level now takes about 1.6 KiB of stack in a release build for JSON (was 37 KiB) and about 6 KiB for XML (was 20 KiB) (#5997).
+
+- The `openehr-rm` types box their large fields and enum variants, chosen by size in the generator: a polymorphic slot such as `ContentItem` or `Item` is two words (was 5,808 bytes), and a typed read of the 128 KB IPS composition allocates 317 KiB instead of 1,216 KiB and runs about 35% faster. Every RM enum gains `From<payload>` for each variant. This is a breaking change to the published `openehr-rm` API (#6002).
+
+- A COMPOSITION commit no longer builds a canonical JSON value of the body. The server validates, scans, offloads and signs the typed COMPOSITION, then renders it once: `version.body`, the content digest, the node rows, the feeder origins and the blob references all come from that one rendering. A commit in canonical JSON now makes 10 representation changes where it made 673. `version.body`, the content digest and the RFC 8785 signed form are unchanged, held equal over every corpus COMPOSITION. A `553|incomplete|` commit still validates over a canonical value (#6003).
+
+- A COMPOSITION whose large `DV_MULTIMEDIA` the server offloads to the blob store now has the members of each offloaded value in model order (`uri`, `data`, …, `integrity_check`, `integrity_check_algorithm`, `size`) in `version.body`, as every other value has. Before, the members the offload adds came last. The JSON value and the signature are unchanged, but the content digest of such a body changes once, so an identical re-send of a version stored before this release is committed again instead of being answered with the stored version (#6003).
+
+- The EHR read serves the RM `EHR` rendered straight to JSON or XML, and a party read serves the stored body verbatim for JSON and reads it straight into the RM type for XML, with no canonical value in between. Responses are unchanged (#6003).
+
+- A COMPOSITION node that leaves out a `_type` its declared type implies is now validated against the template as that inferred type. Before, the archetype-conformance pass skipped the constraints of such a node, so a commit that broke one of them could pass; it is now refused with `422` naming the constraint, as the same commit with every `_type` written already was (#6003).
+
+- An `EHR_STATUS`, `EHR_ACCESS` or FOLDER commit, on the EHR create, the `EHR_STATUS` update and the directory routes, no longer builds a canonical JSON value of the body: the server validates and offloads the typed object and renders it once. `version.body`, the content digest and the RFC 8785 signed form are unchanged, held equal over every corpus document of each versioned kind (#6003).
+
+- A CONTRIBUTION member is read once into its RM type and validated over it, where it was validated over its canonical value. Every route now stores the same form: the typed canonical rendering, so the stored and served JSON of a CONTRIBUTION member now carries `_type` on every object, as the direct routes already did, and the same COMPOSITION stores the same bytes and content digest whichever route committed it. A member that carries its client's own signature keeps the exact bytes it was received as, so that signature is never disturbed. A CONTRIBUTION of the 128 KB IPS composition now makes 16 representation changes where it made 675, with about a third fewer allocations (#6003).
+
+- The COMPOSITION read at an instant, the `EHR_STATUS` and `EHR_ACCESS` reads, the directory reads and the `PARTY_RELATIONSHIP` read serve the stored body verbatim for JSON and read it straight into the RM type for XML. `VERSIONED_COMPOSITION` and `VERSIONED_EHR_STATUS` are rendered straight from their RM type. A COMPOSITION read at an instant now allocates about 92% less (#6003).
+
+- A FLAT or STRUCTURED COMPOSITION commit builds the typed COMPOSITION straight from the simplified document, with no canonical JSON value in between, and a FLAT or STRUCTURED read flattens the stored body read once into its RM type, writing the FLAT text with no intermediate map. The committed and served documents are unchanged, held equal over the examples of every operational template and every corpus COMPOSITION. A FLAT commit of the 128 KB IPS composition now allocates 55% less, and its FLAT read 69% less. A simplified body the RM refuses is still a 422, whose message now names the class and attribute the RM refused (#6003).
+
+- An AQL query no longer builds its result cells as jsonb in PostgreSQL. The statement returns the stored columns of each node row a projected path reads, and the server rebuilds the fragment, evaluates the path and writes each cell once, straight into the `RESULT_SET` body (#6004). Cell contents are unchanged. `SELECT DISTINCT` and a projected list of attestations still build their cells in SQL, where PostgreSQL compares or aggregates them.
+
+- The `RESULT_SET` `ETag` is now the SHA-256 of the response bytes as written, leaving out only the per-response `meta._created` stamp, so every served `ETag` value changes once with this release. It still stays the same for an unchanged result set and changes with its rows or its executed query (#6004).
+
+- An ITI-81 `AuditEvent` search whose parameters each carry one value now runs
+  its count and its page as named statements, prepared once on each pooled
+  connection, so PostgreSQL plans a page once per connection instead of on
+  every request (about 0.65 ms of planning per page). A search with several
+  values for one parameter still runs unnamed (#6005).
+
+- FerroEHR moves to `ferrohealth-smart` 0.30.0, `ferrohealth-session` 0.25.0, `ferrobridge-term` 0.14.0 and `ihe-iti` 0.15.0, the releases on ferrohealth-server 0.11, so the build links one ferrohealth-smart and one ferrohealth-server where it carried two of each since the move to ferrohealth-server 0.11 (#6011).
+
+- A Basic user's roles and scopes from its `hold_roles` and `hold_scopes` grants are read from the grant's credentials once, when the instance reads the grant rows, and no longer on every request. A Basic EHR read spends about 2 points less of its request CPU on authentication; what the user holds is unchanged (#6013).
+
+- A population AQL query filtered on the time of an event, the origin of a history or the magnitude of an ELEMENT value reads the rows the filter keeps. Such a query used to read every node of the archetype and compare the value last: a worklist of recent lab results (`WHERE o/data[at0001]/events[at0002]/time/value >= $since`) read 26,227 buffers for 20 results of 1,500, and now reads 918. A comparison with `=`, `<`, `<=`, `>` or `>=` on `time/value` of a POINT_EVENT or INTERVAL_EVENT or on `origin/value` of a HISTORY, and one with `<`, `<=`, `>` or `>=` on `value/magnitude` of an ELEMENT, enters through an index when it is a top-level condition of the WHERE clause. The rows a query answers do not change. Migrations `ext/0014_node_magnitude.sql`, `clinical/0053_node_event_time.sql`, `clinical/0054_node_value_magnitude.sql`, `party/0055_node_event_time.sql` and `party/0056_node_value_magnitude.sql` add the column `node.event_time`, fill it for stored rows and build the two indexes; on a large store the fill and the index builds take time in proportion to the node rows. A composition commit writes 1.8% more write-ahead log for them (246,564 bytes against 242,177 on the IPS composition) (#6022).
+
+- A population AQL query filtered on the code of an ELEMENT value reads the rows the filter keeps. Such a query used to read every node of the archetype and compare the code last: a lookup of the one composition of 400 that carries a code (`WHERE o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value/defining_code/code_string = $code`) read 8,565 buffers and now reads 36. A top-level equality on `value/defining_code/code_string` of a DV_CODED_TEXT, or on `value/symbol/defining_code/code_string` of a DV_ORDINAL or DV_SCALE, enters through the new index `idx_node_hot_value_code`; the answer is unchanged. The index adds write-ahead log to a commit that carries coded values, 72 bytes for each, 1.08% on the IPS composition. The migrations `ext/0015`, `clinical/0055` and `party/0057` create the function and the index and analyze `node_hot`; on a large store the index build takes its time at upgrade (#6033).
+
+- Every fact an access decision rests on is confirmed by an indexed read in the request, so a change committed on another instance decides the next request here whatever the delay of its notification. A request reads the party store's revisions (grants, caller facts and the binding side table) and the newest versions of the policy registers and the access policy, one statement each, and takes a copy only at the revision it read. Before, a deprovisioned login, a removed membership, a revoked grant and a policy change held on another instance once its notification arrived, usually within milliseconds; care relationships and `EHR_ACCESS` settings were already exact. The party schema gains `binding_grant_revision.binding_revision` (migration `party/0058`), which moves once in each transaction that changes the binding side table. A read sends two more statements than before, and a party commit one more nested statement (#6048).
+
+- A bearer token's signature is verified once and its verdict kept until the
+  token's `exp`, through `ferrohealth-smart` 0.30.1: the same token on a
+  later request is not verified again while its key is still in the
+  issuer's key set, and a token past its `exp` or signed by a key the issuer
+  no longer publishes is refused as before. The binding, `iat` and the
+  classification are still checked on every request, and an introspected
+  issuer is unchanged. The verdicts held are reported under
+  `cache="token_verdicts"` of `cache_entries` and `cache_size_bytes`, at most
+  10 000 tokens in 16 MiB per issuer (#6049).
+
+- A care relationship is a `PARTY_RELATIONSHIP` of its own at `/demographic/party_relationship`, named `under_care_of`, whose target is a professional's `PERSON`, a `ROLE`, a care team's `GROUP` or an `ORGANISATION` unit, with a `care_role` and a `provider` in its `details`. A caller holds it directly, by its `PERSON` or a `ROLE` it performs, or through a team or unit it is a member of, and only while it acts for the relationship's provider; the care projection that AQL reads carries the carer and the provider. A relationship without a role or a provider, or with a role outside the bound value set, is refused `422`, and a care relationship held in a `PERSON`'s `relationships` is refused `422` naming the resource (#6055).
+
+- The access log's intake is written by two writers instead of four, so each statement carries more entries: at the 3000 rps mix the store spends about 7% less CPU and the median commit is about 23% faster, with reads unchanged (#6058).
+
+- The draft access control package specifies care relationships with a role, a provider and cover, read through the closed paths `direct`, `team`, `self_declared` and `attested` and stored one by one; the scheme `confidentiality`, whose `CONFIDENTIALITY_SETTINGS` is now the parent of `ACCESS_DIRECTIVE_SETTINGS`, with a record's marking `N`, `R` or `V` and the controller's exclusions; and the controller's facts about care relationships and representation in `ACCESS_POLICY`. The generated draft model carries every new class and attribute, and the server refuses a settings or policy version that sets one no access decision reads yet, naming it, instead of storing what it would not enforce (#6070).
+
+- Breaking: the HL7 code systems of the access terminology are named `HL7_` plus the code system's name, so `consent-provision-type` is `HL7_ConsentProvisionType`, `extra-security-role-type` is `HL7_SecurityRoleType`, `v3-RoleClass` is `HL7_RoleClass` and `audit-event-action` is `HL7_AuditEventAction`. Settings, policies, memberships and access-log filters written with the former identifiers are refused or match nothing; the default care-team definitions and the book use the new ones (#6070).
+
+- The access policy bounds every care relationship written. A relationship written without an end takes the `default_period` of the first `relationship_validity` entry that covers its `care_role` and its provider's organisation type; one longer than that entry's `max_period` is refused `422`, and one no entry covers must be written with an end, so with no policy, or a policy without `relationship_validity`, an open-ended care relationship is refused `422`. The end it takes is kept beside the relationship with the uid of the policy version that gave it, never written into the committed version, and a later policy version applies only to relationships written after it. An `ORGANISATION` target must be a unit `team_targets` names and is never the controller or the relationship's provider. `relationship_validity`, `relationship_writers` and `team_targets` are now stored and read, checked against the draft model's invariants, and their care roles and organisation types against the bound value sets (#6073).
+
+- A `write_care_relationship` grant writes only what its elements name: a care relationship needs a `provider` element (a `DV_IDENTIFIER`) naming its provider and a `target_kind` element naming the RM type of its target, and a membership needs a `provider` element naming a provider of the `ORGANISATION` it targets or of the `ORGANISATION` its `GROUP` belongs to. A grant without them writes none (`403`); an administrator still writes every one. A `GROUP` now belongs to an `ORGANISATION` by its own `MBR` relationship, a care-team Group created over SCIM belongs to the provider its client acts for, and a membership of a `GROUP` that belongs to none is an administrator's to write. A caller is never admitted on a care relationship or membership it wrote naming itself; each caller fact and each care projection row names its writer. A `self_declared` care relationship is accepted where the policy sets `self_declared_care`, written by the professional it names and ending within that period, and admits its writer while the policy keeps the switch on. `ferroehr party-binding grant` takes `--provider-issuer` and `--provider-id` for a `provider` element (#6073).
+
+- A clinical AQL query whose access policy admits no EHR outside the caller's care now starts
+  from the caller's own care relationships, so its cost grows with the caller's caseload, whatever
+  the size of the store; every EHR it reaches is still checked one by one. The care
+  projection (`clinical.access_care`) records what each carer is and gains an index led by the
+  carer and its role, and `clinical.ehr` gains an index on its subject digest (both in the v6
+  baselines) (#6074).
+
+- The capacity test gains `aql_caseload`, the newest compositions of the clinician's whole
+  caseload, and `care_commit`, care relationship commits as an ADT feed writes them, which
+  `CAPACITY_CARE_WEIGHT` puts in the mix (#6074).
+
+- A care relationship commit no longer drops the care team's cached caseload on every replica.
+  The replica applies the changed patients' relationships and record subjects, which it reads
+  with the facts of the parties the commit stamped, to the caseloads it holds. The next query
+  narrowed to the team's caseload therefore no longer reads the whole team again, which took
+  43.8 ms for a team of 21,000 patients under an ADT feed (#6074).
+
+- A commit that changes a party's caller facts (a care relationship, a membership, a role, a
+  record subject) stamps only that party with its transaction's id, so commits about different
+  patients no longer queue on one row, and it sends no notification. Each replica holds the
+  snapshot its copy of the facts was read under, and a request's one read of the party store's
+  revisions asks `party.facts_behind` whether a stamp exists that snapshot did not see. In the
+  v6 baselines, `party.binding_grant_revision` loses `facts_revision`,
+  `party.binding_caller_fact_party` keys each party to `stamped_xid` (`xid8`), and
+  `clinical.access_care_state` records the party snapshot the care projection was read under (#6074).
+
+- A caller bound to a person reads that person's own record as the person
+  only while it performs no professional `ROLE`; a staff member who performs
+  one reads their own record through the patient portal. A kinship is now a
+  `related_to` `PARTY_RELATIONSHIP` of its own, and one held in a `PERSON`'s
+  `relationships` is refused `422` (#6077).
+
+- **Breaking:** a representation is a `PARTY_RELATIONSHIP` of its own at `/demographic/party_relationship`, named `openehr_access::represents`, whose `details` hold a `basis` (a code of the value set the access policy binds for `representation_basis`, or of `HL7_RoleCode` when it binds none) and a `provider` (a `DV_IDENTIFIER` of type `ORGANISATION`), with an optional `evidence`. One held in a `PERSON`'s `relationships`, or one without a readable `basis` or `provider`, is refused `422`. The default definitions ship `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.representation.v2.0.0` for it. A representative is admitted only on a representation the CDR stores, live on the day, recorded for the provider `[authz.party_binding.provider]` names and not written by the representative itself; one whose party source reports a representation the CDR does not store is refused `403` with `refused-representation-unrecorded`. The access record of each admitted request names the representation's container, and the access log's `representation` authorisation carries it as its reference (#6079).
+
+- **Breaking:** a representation is written by an administrator, by a caller holding the new `write_representation` grant whose `provider` elements name its provider, or by the patient it represents on the basis `HL7_RoleCode::DELEGATEE` alone, the authorisation of a proxy (EHDS Art. 4(2)). Any other basis written by the patient, and any representation written without such a grant, is refused `403` (#6079).
+
+- Breaking: own access comes from the party binding alone, for every issuer kind. FerroEHR moves to `ferrohealth-smart` 0.31, whose `ferrosmart` preset reads a FerroSMART token as the patient's own when its `fhirUser` is `Patient/<x>`, its `patient` claim is `x` and its scopes are `patient/` alone. That reading is a check and never grants. Such a token's login is looked up in FerroSMART's `[[auth.party]]` table like any person's and has to bind a `PERSON` with no professional `ROLE` and no representation; otherwise the request is refused `403`, with `refused-unbound` (or `refused-key-claim-missing`) when the login binds no `PERSON` and `refused-wrong-marker` when it binds a professional's or a representative's. A `patients` issuer's token is the patient themself only when its login is a binding key of the `PERSON` its launch EHR's `EHR_STATUS.subject` names. A login no `PERSON` carries, and a token with no `ehrId`, used to be read as the patient and are now refused `403` with `refused-unbound`, so each patient of a `patients` issuer needs their login as a key on their `PERSON`. A caller bound as the person themself whose token names an `ehrId` is refused `403` with `refused-representation-unrecorded` when that EHR's subject is another `PERSON`. FerroEHR cannot map a FHIR `Patient` id to a `PERSON` without the FHIR pairing, so it does not compare the `patient` claim. `[auth.smart] patient_issuers` keeps only the trust it names, that an issuer's `patient/` grants count, and never makes a caller the record's person. The access record of the record's person names their `PERSON` for both issuer kinds. A `PERSON` whose login is a portal key and that is the EHR's subject, while `inactive` or `abandoned`, is refused `refused-inactive` (#6080).
+
+- Dependencies: `ferrohealth-smart` 0.31.0, `ferrohealth-session` 0.26.0, `ferrobridge-term` 0.15.0 and `ihe-iti` 0.16.0, with one `ferrohealth-smart` in the lock (#6080).
+
+- An access policy whose rule, exception or conflict rule names an `organisation_type` while the policy binds no `organisation_type` value set is refused `422`, naming the attribute: the draft access control package gives organisation types no default code system (#6096).
+
+- **The privileged `ROLE` no longer offers the Identifier reader kind.** `openEHR-DEMOGRAPHIC-ROLE.privileged.v1.0.1` lists the kinds `Subject audit`, `Access service`, `Import` and `Compose for`; `at12` "Identifier reader", which granted the identifier read removed earlier in this release, is gone from it. `openEHR-DEMOGRAPHIC-ROLE.privileged.v1.0.0` stays as published, and a `ROLE` committed against it still validates (#6097).
+
+- The FerroSMART overlay runs FerroSMART 0.2.0, pinned by the digest of its
+  release index, and the hospital scenario runs the same image. The upstream
+  provider is one `[[ferrosmart.upstream]]` entry with its OpenID Connect keys
+  under `[ferrosmart.upstream.oidc]`, the form FerroSMART 0.2.0 reads: the
+  Keycloak overlay's overrides are now `FERROSMART__FERROSMART__UPSTREAM__0__OIDC__*`
+  and the ZITADEL bootstrap writes the new tables (#6100).
+
+- The person an EHR belongs to is read from the party binding. A caller whose authenticated identity binds to the `PERSON` that an EHR's `EHR_STATUS.subject` names is that EHR's subject: they read the record and write its `EHR_ACCESS` settings as the subject, with no role and no purpose of use, and the access log records each access as their own (EHDS Art. 3). A bound person holding no role passes the role gate and reaches only those records. The party binding now holds the login key of every `PERSON` of a mapped template, not only a professional's or a representative's, since an openEHR launch token carries only the login identifier and the binding is the one source of own access. A `persons` login bound to a patient's `PERSON`, one with no professional `ROLE` and no representation, is admitted as that person: the login binding no longer refuses it `refused-wrong-marker`, it holds no role whatever its token asserts, its commits name `PARTY_SELF`, its access record carries the binding `self` with its `PERSON`, and it reaches only the EHRs whose subject is that `PERSON`. A lookup by subject (`GET /ehr?subject_id=…`) judges the EHR it finds. A confined caller (a patient-context launch, a representative, a person with no role) finds only its own, and any other subject answers `404`, as an unknown subject does. Before this, a confined caller's lookup was refused `403`, and FerroSMART's patient picker, whose token carries no role, could not look up the person's own EHR (#6106).
+
+- **The patient archetype ships as `openEHR-DEMOGRAPHIC-PERSON.patient.v2.0.0`, without its care relationship node.** v1.0.0 held a care relationship (`id32`) in `PERSON.relationships`, a form the commit refuses since a care relationship is its own `PARTY_RELATIONSHIP`. `[authz.party_binding.patient] template_id` and the default person mapping now name v2.0.0. v1.0.0 stays carried and published under its id, so a `PERSON` committed against it still validates; a deployment that names v1.0.0 explicitly keeps working and can move to v2.0.0 when its writers do (#6113).
+
+- **A professional's COMPOSITION names the professional as its composer.** A caller bound to a `PERSON` through a token commits a `COMPOSITION` whose `composer` is the placeholder naming the caller, which the server fills with the professional's `PARTY_IDENTIFIED` (the value the committer gets) before the version is stored, or a composer that states nothing the server does not hold. Naming another `PERSON` of the same provider, as a scribe or resident recording for a physician, needs the new `compose_for` grant of the `openehr_access` terminology on a `ROLE` the professional performs, allowed by name in `[authz.grants] allowed`; the committer still names who committed. A modify may keep the composer of the version it replaces without the grant, and the committer records who corrected it. Any other composer is refused with `403` naming `COMPOSITION.composer`, on create and on modify. The privileged `ROLE` ships as `openEHR-DEMOGRAPHIC-ROLE.privileged.v1.0.1` with the kind `Compose for`. A committer may now also state the caller's provider identifier. Patients, representatives, system clients, Basic users and unbound callers keep their rules (#6130).
+
+- **BREAKING: v6 starts from a new migration baseline and needs a new, empty
+  database.** The whole v5 migration history of the `ext`, `clinical`,
+  `party` and `audit` schemas (188 files) is replaced by one baseline per
+  schema that creates every object once, in its final shape: 33 files, and a
+  fresh database is prepared in a fraction of the time. A database prepared
+  by v5 is refused at boot with a message that names the schema it found and
+  the way forward: start v6 against a new, empty database, dump the records
+  with the v5 server's `POST {ext}/admin/dump` and load the archive with
+  v6's `POST {ext}/admin/load` (Upgrades, "Coming from a 5.x release"). The
+  schema a baseline builds equals the one the v5 history built, except where
+  the history left an artefact: the `ferroehr_linkage` role is never created,
+  `party.vo_head.access_restricted_at` (which nothing reads) is gone, the
+  binding check of `audit.audit_event` is validated, and the NOT NULL
+  constraints and identity sequences of tables the history renamed carry the
+  table's own name. Once v6.0.0 is tagged the baseline is append-only again (#6139).
+
+- **Breaking: `[auth]` names each issuer, and every other key refers to it by that name.** FerroEHR moves to `ferrohealth-smart` 0.32 and `ferrohealth-session` 0.27. An issuer is the table `[auth.issuer.<name>]` (a lower-case letter, then lower-case letters, digits and `_`), the `[[auth.issuer]]` array is gone, and the environment addresses an issuer by its name (`FERROEHR__AUTH__ISSUER__FERROSMART__ISSUER`), never by a position that shifts when an issuer is added. The party, federation and attributes tables sit under their issuer (`[auth.issuer.<name>.party]`, `.federation`, `.attributes`) and name no issuer, and the section-level `[[auth.party]]`, `[[auth.federation]]` and `[[auth.attributes]]` are unknown keys. `[authz.rbac] role_issuers` and `[auth] described_issuer` name tables, and a name no table carries refuses the start, listing the names there are. An issuer's `profile = "…"` is `preset = "…"`, and its profile keys (`token_types`, `required_claims`, `person_key`, `app_only`, `act_represents_patient` and the rest) move into its `[auth.issuer.<name>.profile]` table; `profile_file` loads a profile from a file. The `nl` preset is gone: its mapping is an example profile file in the `ferrohealth-smart` book. Defaults derive: an issuer that names no `audience` takes the openEHR REST API's `baseUrl` under `[server] public_base_url`, the base a SMART app asks for, and `kind` is the preset's (`persons` under `ferrosmart`, `keycloak`, `entra` and `okta`) (#6140).
+
+- **Breaking: whether an issuer's `patient/` grants count is its profile key `patient_context`**, on under the `ferrosmart` preset and off otherwise, and `[auth.smart] patient_issuers` is removed. Behind FerroSMART, a token of FerroSMART's own patient picker is read as the person who signed in (the preset's `issuer_client_is_person`), so the `AGENT` and the `sign_in_persons` grant a deployment wrote for the picker are no longer needed; the access record still names FerroSMART as the client (#6140).
+
+- **Breaking: FerroEHR starts before its authorization servers answer.** Each issuer read from its metadata is read in the background, with a back-off of one second doubling to one minute. Until it is read, its tokens are refused with `503` and the reason `issuer-unread`, `/health/readiness` reports the new `auth_issuers` indicator down, and the served `/.well-known/smart-configuration` answers `503` with `Retry-After`. A `jwks_file` issuer and an introspected issuer are still read at start. Every refusal now names a stable reason code in the `error_description` of its `WWW-Authenticate` challenge (RFC 6750 §3) (#6140).
+
+- An attested care relationship takes the care role its credential attests in the new federation field `trc.care_role`, one code with its code system, when that role is in the `care_role` value set the access policy binds; otherwise it holds `PART` (#6140).
+
+- To move a deployment: rename each `[[auth.issuer]]` table to `[auth.issuer.<name>]`, move its `[[auth.party]]`, `[[auth.federation]]` and `[[auth.attributes]]` tables under it without their `issuer` key, rename `profile` to `preset` and move the profile keys under `profile`, replace the URLs in `role_issuers` and `described_issuer` with table names, move `patient_issuers` to `patient_context = true` on each issuer's profile (FerroSMART needs nothing), and rewrite `FERROEHR__AUTH__ISSUER__<n>__…` and `FERROEHR__AUTH__PARTY__<n>__…` variables under the issuer's name. The Helm chart 40.0.0 takes `config.auth.issuer` as a map by name (a major bump: a list is refused). The book's "Authentication & access" page has the keys (#6140).
+
+- **A care relationship to a marked record needs a writer the access policy names for its level.** When the subject's record is marked `R` or `V` (the highest marking of every EHR whose subject reference names the relationship's source `PERSON`), only a writer an `ACCESS_POLICY.relationship_writers` entry names for that level writes the relationship, the administrator included; any other write is refused `403`, naming the level and the missing entry. The markings are read exactly before the commit takes its connection. Such an admitted write is recorded for review: its access-log record carries the level as the new `review` detail (`id40` of `openEHR-EHR-ITEM_TREE.access_log_details.v1.0.0`), the `review` column of `audit.audit_event` and `audit.access_trail`, and a `review` detail on the object of the BALP `AuditEvent` and the DICOM audit message (#6141).
+
+- **Breaking: nothing FerroEHR writes or sends is named after the product.** The access log details in every `ACCESS_LOG_ENTRY.other_details` are kept under the published, shipped archetype `openEHR-EHR-ITEM_TREE.access_log_details.v1` (stored at boot with the other default definitions, its digest in `deploy/definitions/published.sha256`), their nodes the id-codes `id11` to `id39` in place of `at0001` to `at0029`; `audit.access_trail` reads them by those codes. `ferroehr party-binding grant` writes the client's `AGENT` under the shipped `openEHR-DEMOGRAPHIC-AGENT.system.v1` and the grant under the new shipped `openEHR-DEMOGRAPHIC-ROLE.grant.v1`, a policy kind validated against its own template, in place of `ferroehr_client` and `ferroehr_grant`. `[api] system_id` has no product default: unset, it is the host of `[server] public_base_url`, a `production` deployment with neither refuses to start, and a `sandbox` stamps `localhost`. The committer of a commit no caller made is named by the `system_id`, a Basic user's login is issued by the new `[api] basic_issuer` (default `system_id`) in place of `ferroehr`, `[audit] source_id` defaults to the `system_id`, and the new `[audit] role_code_system` (default `system_id`) names the code system of a caller's roles in the DICOM audit message in place of `urn:ferroehr:role`. The viewer names a Basic session's login under the new `[cdr] basic_issuer`, which must equal the CDR's `[api] basic_issuer`. The Compose quickstart, the Helm values and the hosted sandbox use `urn:example:` identifier issuers, and the Helm production overlay sets `[api] system_id`. Nothing reads the old values: v6 starts from a fresh database. `scripts/checks/neutral-identifiers.sh` refuses an archetype id, template id, URN or issuer naming the product in non-test source and the shipped definitions (#6143).
+
+- A care relationship whose `provider` names no `ORGANISATION` of the store, or whose `covers_for` names no party of its kind, is now refused `422` naming the element, on create and on update. `covers_for` is read in the provider's form: its `issuer` the namespace of the carer's reference, its `id` the carer's container and its `type` the carer's kind (`PERSON`, `ROLE`, `GROUP` or `ORGANISATION`), all three required, and it may not name the relationship's own target (#6156).
+
+- **A representative or a gate-keeper who is not the subject reads a record's access settings without its confidentiality marking.** The subject and the controller still read the `EHR_ACCESS` settings whole. The other gate-keepers get them without `marking` on `GET /ehr/{ehr_id}/ehr_access`, the `versioned_ehr_access` reads, a resolved CONTRIBUTION and an EHR Extract (unless an `export_ehr_extract` grant covers the EHR), each such version without its `signature` and the response carrying `Redacted: marking`; in AQL a whole `EHR_ACCESS` or its `settings` comes without the marking (#6165).
+
+- **The patient archetype ships as `openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0`, without its representation slot.** v2.0.0 offered a slot (`id37`) for a representation held in `PERSON.relationships`, a form the commit refuses since a representation is a `PARTY_RELATIONSHIP` of its own (`representation.v2.0.0`). `[authz.party_binding.patient] template_id` and the default person mapping now name v3.0.0. v2.0.0 stays carried and published under its id, so a `PERSON` committed against it still validates; a deployment that names v2.0.0 explicitly keeps working and can move to v3.0.0 when its writers do (#6170).
+
+- The access record's care ground now names the carer a care relationship covers for in full: its `covers_for` identifier carries the carer's kind (`PERSON`, `ROLE`, `GROUP` or `ORGANISATION`) as its `type`, beside the issuer and id it carried before (#6171).
+
+- The access log names the care relationship an access rested on in one of two forms. A stored relationship is an `ACCESS_STORED_CARE_GROUND` (its carer, version, grace, cover and provider), and one a verified credential attests is an `ACCESS_ATTESTED_CARE_GROUND` with its path, role, assertion (`id`, `issuer`) and agreement (the container uid of its `ROLE` and the partner's federation issuer). Both carry the care role into the FHIR `AuditEvent` `agent.role` and, new, the DICOM message as a `RoleIDCode`, and a projection written from the log now keeps that role and the attested agreement's version as the live record does. An access that a controller rule's exception admits through care records the same ground. In the draft access-log model, `ACCESS_CARE_GROUND` becomes the abstract parent of the two forms (#6173).
+
+- A JSON COMPOSITION read decides whether the stored body carries the
+  version's own root `uid` from the root members before it (`_type`, `name`,
+  `archetype_node_id`) instead of searching the whole body: about 80 ns in
+  place of 14 µs for a 128 KB IPS composition, with the same bytes served. A
+  body whose only matching `uid` sits deeper than the root now takes the parse
+  path and is served with its root `uid` injected (#6198).
+
+- The ITI-81 token index of `audit.audit_event` and of `audit.access_log_entry` is a GIN index of `audit.search_keys`, which holds a record's search tokens and a key for each of its request id and touched resource id. It replaces the two hash B-tree indexes on `request_id` and `resource_id` of each table, so a record writes one index entry where it wrote three. Measured with full-page writes off, an access-log entry writes 96 to 105 fewer bytes of write-ahead log (2634 instead of 2730 for a composition read, 1777 instead of 1876 per entry of a population query) and a system audit record 96 fewer. `entity` and an `entity.identifier` that names a request id or a created version uid answer through the GIN index, and the search compares the text as before (#6202).
+
+- A system audit record is written once. The request writes it into `audit.audit_event` with one `audit.audit_event_intake` row naming the records of its statement, and the chainer adds one narrow `audit.audit_event_link` row per record (position, predecessor digest, digest) instead of copying the whole record out of the intake. The chain digest is the same bytes over the same record, and the verifier, the seals, the retention gaps and the ITI-81, syslog and FHIR Feed output are unchanged. A record is never updated: the `delivered_syslog_at` and `delivered_fhir_feed_at` columns are removed, since a record's row in `audit.fhir_feed_outbox` or `audit.syslog_outbox` is its delivery state, and with them `audit.enqueue_fhir_feed_backlog` and `audit.fhir_feed_backlog`, which entered records written before the outbox existed. A record the intake still names is in no read and no verification until it is linked (#6203).
+
+- A node row stores only its own path step under its parent (`events1.`) in place of the path from the root, and the node key is declared on each `node` partition as `(vo_id, sys_version, num)`, without the tier. An IPS composition commit writes 13,650 bytes less write-ahead log (5.7 %), its node rows take 11 KB less heap and its key 3.7 KB less index (18.8 %); a lab commit writes 255 bytes less. Reassembly places each row under its `parent_num`, and an AQL attribute step matches the step with `parent_num` bound; canonical bodies and AQL results are unchanged, and every AQL plan reads the same indexes. The v6 baseline migrations change in place: `pk_node` on the parent gives way to `node_hot_pkey` and `node_cold_pkey` (#6204).
+
+- A COMPOSITION read served from the replica's version copy no longer copies
+  the stored body: the copy and the response share one text, so a copy hit of
+  the 128 kB IPS composition allocates about 125 KiB less and holds about
+  125 KiB less at its peak, and a fill makes one copy of the body fewer. The
+  copy's 64 MiB bound now weighs each entry by what it holds in memory, its
+  key and the cache's own bookkeeping, counted without allocating. The bytes
+  served are unchanged (#6205).
+
+- Each committed version writes one index entry fewer, 96 bytes less write-ahead log per composition, `EHR_STATUS`, CONTRIBUTION or party commit and 192 bytes less per EHR create. The version-tree uniqueness is now declared on each `version` partition as `uq_version_hot_tree` and `uq_version_cold_tree`, led by the three tree columns and without the tier, and it serves a read of one version by its version id, which the separate `idx_version_hot_tree` and `idx_version_cold_tree` indexes served before; the `uq_version_tree` constraint and both indexes are gone from the v6 baseline migrations. Every other index of `version_hot` keeps the read it serves (#6207).
+
+- FerroEHR moves to `ferrohealth-smart` 0.33 and `ferrohealth-session` 0.28, with `ihe-iti` 0.18 and `ferrobridge-term` 0.17, the releases on `ferrohealth-server` 0.12, so the build links one `ferrohealth-server` again (#6213).
+
+- **Breaking:** FerroEHR requires PostgreSQL 19 and refuses to start against
+  an older server: the boot path reads `server_version_num` from each domain
+  pool and names the domain, the version found and the 190000 it needs. The
+  `ferroehr-postgres` image is built on `postgres:19.0`, and the quickstart,
+  the FerroSMART compose files and the test harness run PostgreSQL 19.
+  PostgreSQL 18 is no longer supported and there is no upgrade path: a
+  volume holding an 18 cluster, the hosted sandbox's included, is removed
+  and created again (#6217).
+
+- A member repeated across the node rows of one version is stored once: the first row that carries it keeps it, and a later row whose member is byte-identical and at least 512 bytes leaves it out and names that row in the new `node.shared` column. An IPS composition commit, whose entries repeat one participation list, writes 42,162 bytes less write-ahead log (18.7 %). Every reader puts the member back with one probe of the node key, so canonical bodies, digests and AQL results are unchanged; a query that filters or projects a shared member reads that extra row (an `other_participations` predicate over 1,000 IPS EHRs went from 114 to 256 ms), and every other plan is unchanged. The members an index reads from the row itself (`value`, `time`, `origin`) are never shared. The v6 baseline migrations change in place (#6229).
+
+- An `EHR_STATUS` update drops the server's copy of the EHR's access settings
+  only when it moves the EHR's subject, so an update that changes the name,
+  `other_details` or `is_queryable` sends 4 statements where it sent 5 (#6238).
+
+- The access-log intake no longer takes a row lock on the shared part of each entry it writes. A part the statement carries is stored or raised by an upsert. The retention sweep removes an orphaned shared part one day after its `retain_until`, where it removed it on that day, so an intake statement that read the part before midnight finds it after. An intake that has to raise a part the sweep is removing is refused as a serialization failure and written again, and no entry ever names a part the store does not hold (#6241).
+
+- An access-log entry is written once, by the request that made the access, and read, sealed and delivered from that row. The per-entry hash chain is gone: no intake row, no link row, no chain head and no per-round checkpoint. A background round about once a second moves the log's frontier, the highest entry id below which every entry is committed or never will be, and about once a minute the entries below it are sealed in windows of at most 100,000 entry ids. A seal is the SHA-256 of a length-prefixed text that starts with the version tag `ferroehr.access_log.seal.v1` and names the window, the previous seal and each entry's id and content digest, and it is signed as the `ACCESS_LOG_CHECKPOINT` of the log up to the window's last entry. The verifier recomputes every window and reports a record changed, removed or inserted inside a sealed window. The fold removes a sealed window once all of its records are tombstones past their end. The draft `ACCESS_LOG_ENTRY` and `ACCESS_LOG_TOMBSTONE` no longer carry a `link` member, `ACCESS_LOG_LINK` is gone, and AQL over the access log has no `link` paths. `GET /admin/access-log/chain` is replaced by `GET /admin/access-log/seals` (`from_id`, `to_id`). One EHR's log is exported as a bundle signed whole by the exporting system, carrying each record's content digest and nothing of another person, and the import records the bundle's digest in its own access-log entry (#6242).
+
+- The syslog route and the FHIR Feed deliver both audit logs from the store by a cursor per sink and log in place of a row per record in `audit.fhir_feed_outbox` and `audit.syslog_outbox`, which are gone with `audit.access_log_owe` and its table. No record is lost or skipped; after a crash a sink repeats at most the record it had in flight. A record a sink cannot render or its repository refuses is parked: counted in `atna_audit_parked_total`, logged at `ERROR` by its id, shown by the `audit_delivery` indicator as `DEGRADED`, and kept until an operator retries or dismisses it through the new `GET /admin/audit-delivery`, `POST /admin/audit-delivery/retry` and `POST /admin/audit-delivery/dismiss`. Retention removes or tombstones a record a configured sink has not delivered only a day after its end, and parks it then. A new sink is owed every record written from the start of the first server configured with it; a sink taken out of the configuration keeps its cursor and parked records, is named at `WARN` at start, and is removed only by `POST /admin/audit-delivery/forget` (#6242).
+
+- The system audit records (`audit.audit_event`, the records outside the access log) carry no hash chain. A request writes each record once, with a content digest the server computes over every column (form 6, documented beside the verifier), and its position `seq`; the link table, the system intake, the chain head, the chain move, the database row digest and the `audit.verify_audit_chain*` functions are gone. The records are sealed in signed windows as the access log is, under the tag `ferroehr.system_log.seal.v1`, by the same sealer about once a minute; the scheduled five-minute seal of the system chain is gone. `ferroehr audit-chain seal` seals every committed record and prints the newest window's seal, and `ferroehr audit-chain verify` recomputes every window. Retention keeps a reaped record's position and content digest until every record of its sealed window is reaped, then folds the window. `audit_seal_duration_seconds` and `audit_seal_last_success_seconds` now report every sealing of both logs, and the `audit_sender` indicator reads `DEGRADED` once a record has waited three minutes for its seal (#6242).
+
+- A write's access-log entry (a COMPOSITION commit, update or delete, a CONTRIBUTION, an `EHR_STATUS` commit) no longer sends the database a shared part the store already holds, and names its search tokens by id, as a read's entry does: about 6 kB less to the database per write, and four fewer statements run inside it. The stored entries are unchanged. If the store no longer holds such a part, or the token ids are of an older generation, the write sends the entry again in full, so an admitted access is still recorded once, durable before the write is visible (#6244).
+
+- The ITI-81 `AuditEvent` search reads the shared part of an access-log entry once a page, on the first record that names it, where it read it again for every record: a page of 20 events moves 29 kB from the database where it moved 100 kB. The served documents are unchanged (#6244).
+
+- A commit sends its node columns that most rows leave empty (the name code, the typed value, the archetype header and the compaction markers) once per row that sets them, where it sent one element for every row, whenever that is smaller: 13.5 kB less to the database for a 400-node composition, with the stored rows unchanged (#6244).
+
+- FerroEHR moves to `ihe-atna` and `ehds-logging` 0.24 and `ihe-iti` 0.19, the releases on the same line, so one copy of each links. The ITI-20 ATX: FHIR Feed client reads the audit repository's answer body as well as its status, which 0.24 judges a batch Bundle's entries by (ITI TF-2 §3.20.4.5). FerroEHR's feed still delivers each record from its audit store one at a time, so its behaviour, retries and refusals are unchanged (#6245).
+
+- A population AQL query with a range filter, in a statement that does not stream, reads no more buffers than it did before the stale-statistics fix of #6243. When the SELECT already reads the filtered leaf, the filter's index entry is tied to that row and needs no check for an earlier row in the version. Otherwise that check runs only for the rows the containment keeps. In the stale-statistics test, the ordered magnitude filter with fresh statistics reads 14,853 to 16,059 buffers, against 28,892 after #6243 and 16,165 before it. The rows a query answers do not change (#6249).
+
+- FerroEHR takes ferrohealth-smart 0.33.1, which answers a Basic credential
+  its verdict cache holds without a blocking-pool hop (#6251).
+
+- A read of a COMPOSITION or an EHR no longer makes a statement of its own to
+  confirm the policy copies: its own statement returns the policy and
+  definition revisions beside the rows it reads, and the answer leaves only once
+  the instance's copies held them. A read decided on a copy behind them is run
+  once more behind the up-front confirm, and only that answer is served and
+  recorded; the new `access_policy_reruns_total` counter counts those runs (#6251).
+
+- A request confirms its operational-policy register and access-policy copies
+  with one primary-key read of the new `policy_revision` row, which every
+  register write and access policy version moves in its own transaction, in
+  place of reading the newest version of every register and of the policy on
+  each request. The newest versions are read only when the revision moved (#6251).
+
+- A PERSON, ORGANISATION, GROUP, ROLE, AGENT or PARTY_RELATIONSHIP create, update or delete no longer reads the policy and definition revisions in a statement of its own before it is decided: where the party domain shares the clinical database, its party gate read returns them through the clinical door and its commit statement requires them unchanged, and a commit decided on a copy behind them writes nothing and runs once more behind the up-front read. Where the party domain has a database of its own, the write reads them in one statement before it writes (#6252).
+
+- A composition read gives its database connections back before it renders the response, so rendering FLAT, STRUCTURED or canonical XML no longer holds a connection of the clinical pool (#6255).
+
+- A COMPOSITION update and delete read the EHR, the object's tip, its
+  restriction mark and, for a delete, what the deleted version held, in one
+  statement. An update sends 10 statements where it sent 12, a delete 11
+  where it sent 16, and a CONTRIBUTION 12 where it sent 13. Status codes and
+  their order are unchanged (#6256).
+
+- A COMPOSITION create, update and delete commit in one guarded statement
+  that writes nothing unless what the write's gate read judged still holds:
+  the EHR modifiable and unrestricted, the object's head and restriction mark
+  unchanged, and the policy and definition revisions the decision rested on.
+  The event outbox row rides in the same statement. A write that finds
+  anything moved is judged again from a new gate read, so it answers as it
+  did when it waited for the per-object lock, at most eight times before
+  `503` with `Retry-After`; the per-object advisory lock is gone, and the
+  version's keys refuse a second version at a place already taken. The new
+  `commit_retries_total{reason}` counter counts the writes judged again (#6256).
+
+- A COMPOSITION create, update and delete and a CONTRIBUTION commit no longer
+  read the policy revision before they are decided: the write's first
+  statement returns the policy and definition revisions, and a write decided
+  on a policy copy behind them is refused before anything is written and run
+  once more behind the up-front confirm. `access_policy_reruns_total` counts
+  those runs too. Each of those commits sends one statement fewer (#6256).
+
+- A COMPOSITION create, update and delete and a CONTRIBUTION of COMPOSITION
+  members write their access record into the audit log before their one
+  commit statement, which reserves it beside the rows it writes, so the write
+  needs no transaction of its own; a held batch of access-log entries goes in
+  by one statement. A write that commits nothing discards its record at once.
+  A create, an update and a CONTRIBUTION of one composition send 4 statements
+  and a delete 5 (#6256).
+
+- A CONTRIBUTION of up to eight COMPOSITION creates, modifies and deletes,
+  each modify and delete naming the latest version this server created,
+  reads the EHR and every target in one statement after it is planned and
+  commits in one guarded statement, its outbox row included, at one
+  instant. A CONTRIBUTION of one composition sends 7 statements where it sent
+  11. Other sets commit as before. The status codes, the uid-in-use `409` and
+  their order are unchanged (#6256).
+
+- A `PARTY_RELATIONSHIP` create, update or delete, a care relationship's
+  included, writes its access record first, is judged on one read of the
+  relationship and its versions, commits its version behind one guarded
+  statement, and settles its caller facts, the end it takes from the access
+  policy and its representation row in two statements. A care relationship
+  create sends 27 statements where it sent 41. Its answers and the rows it
+  leaves stay as they were (#6257).
+
+- A directory create, update or delete writes its access record first and
+  then commits in one statement, a new directory's membership in the EHR
+  included, judged on one read of the EHR, its directory and the versions the
+  FOLDER's items reference. A create sends 4 statements where it sent 14, an
+  update 4 where it sent 13 and a delete 4 where it sent 12. Their answers
+  stay as they were (#6257).
+
+- An `EHR_STATUS` update writes its access record first and then commits in
+  one statement that writes the version and the EHR's subject and status
+  columns together, judged on one read of the EHR and its status, so it sends
+  5 statements where it sent 14. Its answers stay as they were, the `409` for
+  a subject another EHR holds and the `412` for a stale `If-Match` included (#6257).
+
+- A PERSON, ORGANISATION, GROUP, ROLE or AGENT create, update or delete
+  writes its access record first, is judged on one read of the party and its
+  versions, and commits its version behind one guarded statement. A PERSON
+  create sends 20 statements where it sent 29. Its answers stay as they
+  were, and a record subject another PERSON declares still answers 409 (#6257).
+
+- A PERSON, ORGANISATION, GROUP, ROLE or AGENT create, update or delete
+  settles its access rows in two statements, every delete and retirement
+  in one and every insert in the next, where it sent one statement per
+  table. A PERSON create, update or delete sends 12 database round trips
+  where it sent 20 and about 1 KB less over the database wire, and an
+  ORGANISATION, GROUP or ROLE create 10, 10 and 19 where they sent 12, 11
+  and 21. Its answers and the rows it leaves stay as they were (#6257).
+
+- The instance that writes a policy register or an access policy version
+  confirms its own policy copies at the revision its write produced, read
+  inside that write, so its next read of a COMPOSITION or an EHR is no longer
+  run a second time (#6265).
+
+- A COMPOSITION delete judges its SMART `composition-` scope on the template
+  its gate read returns, so it sends 4 statements where it sent 5; every
+  answer, the scope's `403` before the delete's own `400`, `404`, `409` and
+  `412`, stays as it was (#6271).
+
+- FerroEHR moves to `ihe-atna` and `ehds-logging` 0.24.3, skipping 0.24.2 (FerroHEALTH/FerroAUDIT#267). The release rewrites the library's disk spool, which FerroEHR does not use: its ITI-20 ATX: FHIR Feed delivers from FerroEHR's own audit store, so its behaviour, retries and refusals are unchanged (#6272).
+
+- FerroEHR moves to `ihe-atna` and `ehds-logging` 0.25.0 and `ferrohealth-telemetry` 0.5.1, with `ihe-iti` 0.20.0 on them. Each BALP audit record's bytes are written straight from the typed `AuditEvent`, byte for byte those of 0.24: one record costs 5.4 µs and 110 allocations where it cost 11.4 µs and 367, off the request's thread (FerroHEALTH/FerroAUDIT#270, #272). The JSON console no longer formats span fields that no line writes (FerroHEALTH/FerroSYS#416) (#6297).
+
+- The compose quickstart, its overlays, the hosted sandbox and the Helm chart run the latest releases of the other FerroHEALTH products: FerroPIX 0.0.39 (chart 0.4.3), FerroTERM 0.4.7, FerroBRIDGE 0.0.27 and FerroSMART 0.3.0. Their configurations move with them. FerroPIX names each issuer as a table, `[auth.issuer.<name>]` (`ferropix.config.auth.issuer` is a map by name in the chart), and `[[trust.issuer]] issuer` names that table. The chart writes FerroBRIDGE's `[cdr.endpoint]` and `[terminology.endpoint]`, and refuses `bridge.config.cdr.endpoint` in place of `cdr.base_url` and `cdr.credentials`. FerroSMART's example clients list the resource server they may reach (`resources`), and the ZITADEL and Keycloak upstreams drop `protocol`. Chart values that set FerroPIX's issuers as a list, or a FerroBRIDGE `[auth]` with a flat `issuer` and `audience`, move to these shapes, which is why the Helm chart takes the major version 41.0.0 (#6300).
+
+- The hosted sandbox's database box runs PostgreSQL 19. Its databases (FerroEHR's and FerroPIX's `ferropix`) were recreated empty on the PostgreSQL 19 `ferroehr-postgres` image and reseeded, with no upgrade path from PostgreSQL 18, so the sandbox's earlier data and FerroPIX's earlier pseudonyms are gone. The compose volume now carries the major in its name (`pgdata19`), and the hosted README describes the recreate (#6301).
+
+- The Helm chart runs FerroBRIDGE 0.0.28, whose facade writes commit against FerroEHR: 0.0.27 named a committer that FerroEHR refuses with `403` (FerroHEALTH/FerroBRIDGE#2002). FerroBRIDGE 0.0.28 names each trusted issuer as a table, so `bridge.config.auth.issuer` is a map by name (`issuer: { callers: { issuer: …, kind: … } }`) in place of a list, and the chart takes the major version 42.0.0 (#6312).
+
+- An access-log entry is written with its key and its uid alone. The columns that the ITI-81 search, the person's trail, the ITS-REST log, AQL over the log and retention filter on now live in `audit.access_log_index`. The audit task fills that table in one batch each frontier round (about once a second), and its cursor commits with the rows. `audit.access_log_record` and `audit.access_log_search` read the indexed entries through it and the entries past the cursor by a key range of their rows, in one statement, so every committed entry is found as before. The entry's own ten indexes become three: the primary key, the `uid` uniqueness (which keeps an erased entry's uid from being written again) and the tombstone fold's, which an entry does not write to. With full-page writes off, an entry writes 614 fewer bytes of write-ahead log on a composition read (1407 instead of 2021), 535 fewer on a single-EHR query, 563 fewer per entry of a population query and 593 fewer on a composition commit, in 3 records where it wrote 8. The verifier also reports an index row that is missing below the cursor, or that differs from its entry (#6319).
+
+- An ITI-81 `AuditEvent` search reads each access-log entry it serves by its
+  key, and takes its candidates' keys from the search index, so a page no
+  longer reads the search index and the open window once a record. Where the
+  audit store shares the clinical database, the page statement also carries
+  the policy and definition revisions, and the search confirms its policy
+  copies after it ran in place of a read before it (#6320).
+
+- Where the party domain shares the clinical database, an AQL query by `POST`
+  reads the party store's revisions in its own statement, as a `GET` does, in
+  place of a statement of its own on the party pool. A query decided on a
+  party copy the store overtook runs once more with the same body and counts
+  in `access_policy_reruns_total`. No other `POST` operation rides (#6320).
+
+- A party read and a demographic query read the policy and definition
+  revisions in their own party statement, through the new
+  `clinical_door.policy_revisions()` function the party roles may run, in
+  place of a read of the policy revision on the clinical pool. The boot gate
+  refuses a `clinical_door` schema holding anything but that function, and an
+  erasure drops it with the clinical schema (#6320).
+
+- An AQL query whose served versions are not read after it carries the
+  policy revisions on the first row it serves alone, in place of every row (#6320).
+
+- Where the party domain shares the clinical database, a `GET` reads the
+  party store's revisions in its own clinical statement, through the new
+  `party_door.party_revisions()` function the clinical roles may run, in
+  place of a statement of its own on the party pool: a COMPOSITION or EHR read
+  is one statement and one transaction. A read decided on a party copy the
+  store overtook runs once more and counts in `access_policy_reruns_total`.
+  The boot gate refuses a `party_door` schema holding anything but that
+  function (#6320).
+
+- An `EHR_STATUS` or directory read and an AQL query confirm the policy and
+  definition copies they were decided on by the revisions their own statement
+  reads, as a COMPOSITION and an EHR read do, in place of a read of the policy
+  revision before them: one statement and one transaction fewer per request.
+  A query decided on a copy behind the store runs once more and counts in
+  `access_policy_reruns_total` (#6320).
+
+- An access-log entry is sealed over the facts it stores, never over a rendering of it. Its content digest is now the SHA-256 of the entry's stored form version, its uid, time, EHR, request and resource ids, its shared part's digest and its row part. The verifier recomputes that digest from the row, and checks that each shared part still hashes to the key the entry names it by. Each entry keeps the version of its stored form in the new `form` column. A reader renders the entry's canonical form, its BALP `AuditEvent`, its DICOM message and its EHDS access record by the renderer of that version, and refuses a version it has no renderer for. The documents a reader gets are unchanged. The export still names each entry by the SHA-256 of its canonical form, computed when it is exported. An entry no longer repeats the origins its only item holds as `other_details` elements `id28` and `id29`, as the details archetype says: the count stays when it differs from the item's. The access trail reads both from the item. An only item's categories are stored in the shared part, beside the category content they are classified from. A composition read's entry writes 592 fewer bytes of write-ahead log (815 instead of 1407), a single-EHR query's 156 fewer (915 instead of 1071), a population query's 24 fewer per entry (833 instead of 857), and a composition commit's 312 fewer (1028 instead of 1340). The ITI-81 page and the FHIR Feed no longer read four digest columns nothing used (#6322).
+
+- An access to EHR data no longer renders the BALP `AuditEvent` of its access-log entry on the request. The audit task's frontier round, about once a second, renders each new entry from the stored entry and stores its ITI-81 search tokens on the entry's row in `audit.access_log_index`; `audit.access_log_entry` keeps no `search_tokens` column, and the write of an entry resolves no token. An ITI-81 search on `address` or a token parameter first moves the index past every entry written before it, so it still finds an entry written a moment ago; when an open database transaction keeps the index from catching up within 2 seconds, the search answers `503` with `Retry-After: 1` and is never left hanging. An entry costs 134 fewer allocations on the request (145 instead of 279) and writes about 40 fewer bytes of write-ahead log (775 instead of 815 on a composition read) (#6322).
+
+- FerroEHR moves to `ferrohealth-server` 0.12.1, which tries the overload bound before the request id and the request log: a request past the bound is still a `503` problem with `Retry-After` and is still counted in `ferrohealth.server.admission.refusals`, but it leaves no request line, and the refusal `WARN` is at most one line a second with the count by reason (#6325).
+
+- A JSON read of a COMPOSITION, EHR_STATUS, EHR_ACCESS, FOLDER or party version hands the stored body to the response as the bytes the database sent, with no UTF-8 check and no copy. An XML, FLAT or STRUCTURED read parses those bytes straight into the typed RM. The bodies and headers served are unchanged (#6328).
+
+- A replica keeps the capabilities it resolved for each caller and takes them on the caller's next request, until the grant copy moves to a new revision or a grant or fact they read starts or ends; the request's confirm read still decides whether the copy holds the store's revisions. The body limit, the binding change check and the ATNA audit of an API request run in one layer, and a request's refusal rendering takes nothing it allocates up front (#6329).
+
+- A commit signs the RFC 8785 form of its body read off the same rendering that `version.body` and the node rows come from, so the body is serialized once. The node rows read that rendering without checking its UTF-8 again. The stored rows, the stored text and the signatures are unchanged (#6330).
+
+- A care relationship commit, and every other write that names an ADL2 template, no longer reads the OPT 1.4 template store on each request: a replica remembers that no OPT 1.4 template is stored under an id at the definition revision the request read, and forgets it when that revision moves (#6335).
+
+- A burst of requests that miss the same entry of the care copy now shares one store read, and requests that find the grant copy stale at once run one load between them, so fewer party connections are held under a burst after a start or a grant change (#6342).
+
+- An ITI-81 search builds its statements once per search shape and binds each search's values, about 1,400 allocations fewer per page; the SQL it sends is unchanged (#6362).
+
+- A burst of requests from one caller that miss the binding copy, as after a restart, now shares one store read, so the burst holds one party connection where it held one per request (#6374).
+
+- The access log's readers plan the entries past the search index's cursor
+  as the narrow key range they are. A sink's next access-log entry is read
+  through the key range of its window, and the open window is bounded by the
+  newest entry, so neither the delivery read nor the person's access trail
+  starts parallel workers or sorts that window. On 200,000 entries the
+  delivery read touches about 300 pages instead of about 646,000, and takes
+  about 1 ms instead of 150 to 210 ms (#6385).
+
+- The gate read of a guarded write settles on a generic plan within five executions on a connection, where PostgreSQL planned it again on every call. A write with no target reads no tip, one target is bound as a scalar, a persistent COMPOSITION create has a statement of its own, and a target the read finds archived is brought back to the hot tier by a statement of its own. The kinds of the party containers a demographic write names are read the same way (#6392).
+
+- The audit runtime pool runs every background statement on its generic plan, and the release of held audit records no longer plans again on every round once the hold tables carry statistics. The check for a seal past a window reads the last window from its index (#6392).
+
+- A composition commit writes fewer node index entries:
+  `idx_node_hot_ehr_type` leaves out the data-structure classes and
+  `idx_node_hot_value_search` the rows with no search text, and
+  `idx_node_hot_context_start` and `idx_vo_head_ehr_template`, which no read
+  used, are gone. AQL answers are unchanged (#6393).
+
+- A commit writes less: the CONTRIBUTION and a new object's head row take a plain insert, and `version.contribution_id`, `version.commit_audit_id` and `contribution.commit_audit_id` carry no foreign key. The clinical and party baseline migrations change in place. A CONTRIBUTION whose uid is in use answers the same `409`, and a write that would name a CONTRIBUTION or commit audit the store does not hold is refused as before (#6394).
+
+- A commit audit stores its system id, the committer of a caller outside a patient context and a description the server wrote once, in a shared part, and keeps a person's committer and a client's description on its own row, which an EHR erasure deletes. Every reader serves the audit byte for byte as before, and a commit writes about 380 bytes less (#6395).
+
+- A party write's binding statements settle on a generic plan within five executions on a connection, where PostgreSQL planned them again on every call: the caller facts settle of a PERSON create, update and delete, and the identifier retirement and insert of a ROLE create, read their arrays by subscript (#6401).
+
+- A party write drops from each replica's binding copy only the lookups it changed, where it dropped every lookup and name. The commit of a transaction that changes the binding side table notifies its binding revision and its change set (the parties of the rows it wrote, the key of each key row, the issuer of each other identifier row), and each replica drops the lookups the set names and holds the others at the new revision. A set out of order, too large for one notification or naming a key space's state drops every lookup. A PERSON create, update and delete and a ROLE create send two round trips fewer to the party store, which no longer reads the caller's binding again (#6403).
+
+- The draft access control and access log packages describe episodes of care. The care relationship element `context` is now `episode`, the episode of care the relationship is scoped to, in the `openehr_access` terminology and in the shipped `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.0.0` archetype. The draft adds the `record placement element` group, the refusal `refused-outside-episode`, `ACCESS_DATA_SCOPE.episodes`, `ACCESS_POLICY.episode_shared`, `ACCESS_RELATIONSHIP_VALIDITY.episode_required` and `ACCESS_STORED_CARE_GROUND.episode`, which `openehr_rm::draft` carries. No access decision reads them yet (#6411).
+
+- With `[auth.smart] episode_launch` on, the `episodeId` of a SMART on openEHR launch narrows every request of the session: read as `issuer|id`, it lets the app read and query that episode's data, the data placed in no episode and the data `ACCESS_POLICY.episode_shared` names, and answers a composition of another episode `403` with `refused-outside-episode`; a launch in an episode no live care relationship of the caller names is refused `400`. The flag no longer only advertises the capability (#6417).
+
+- **Breaking: FerroEHR reads the caller from the token's standard claims and keeps no client list of its own.** FerroEHR moves to `ferrohealth-smart` 0.34 and `ferrohealth-session` 0.29. Trusting FerroSMART, or any SMART App Launch 2.2 authorization server, takes one table naming its `issuer`; `audience`, `role_claims`, `party`, `attributes`, `assurance` and `sender_constraint` stay optional. A token whose `aud` names FerroEHR admits its client, since the authorization server's registry is the one list of clients (RFC 9068 §4). A user is read by the type of their `fhirUser` (`Patient`, `Practitioner`, `PractitionerRole`, `RelatedPerson`, `Person`, or a user of no stated type), a client credentials token by its `sub` equal to its `client_id` (RFC 9068 §2.2), and an RFC 8693 `act` names the actor, recorded as the delegated acting mode. A login is bound by its token's `sub`. A patient's own access comes from their token bound to their `PERSON`; a representative is a `RelatedPerson`, or a user whose `PERSON` carries the representative marker alone, admitted for a subject the CDR stores a live representation of. Every trusted issuer's `patient` claim is its launch context, a `patient/` grant reaches only the EHR its token's `ehrId` names (SMART on openEHR master08 §Resource Scopes), so the person's own records by identity alone need `user/` grants, and `[authz.party_binding] provider` is one provider (#6432).
+
+- To move a deployment: drop `kind` (keep `kind = "federation"`), `preset`, `profile_file`, the vendor profile keys and `[auth.idp]` from each issuer, drop the `sign_in_persons`, `act_for_persons` and `access_without_scope` grants and the guest admissions, and make the identity provider put `client_id` in every access token and the client's id in a client credentials token's `sub`. The book's "Authentication & access" page has the keys (#6432).
+
+- The caches' upkeep (the pending reads and writes `moka` applies, its evictions and expiries) runs every 100 ms on a task of its own, which the server stops when it drains, where the first request 300 ms after the last upkeep ran it. A request that checks out connections again after a handoff no longer allocates the list it keeps them in (#6434).
+
+- Each replica's grants refresher now confirms the caller facts copy on its schedule, once a minute and on every grant notification, against the party store's revisions. A care relationship or membership change notifies no replica, so the first request after it on each replica used to read the changed facts on its own path or run a second time; once a refresher round has passed, that request reads no facts and runs once. No request gains a statement (#6440).
+
+- The generated RM model finds a class or an enumeration by its name through a lookup decided at generation time, on the name's length and the bytes that tell the names apart, with no hashing. A composition commit's node walk and template conformance pass run about 4% fewer instructions (#6443).
+
+- The RFC 8785 writer behind signatures and digests records the name order of each object it closes and writes the form once at the end, so its cost per byte no longer grows with how deep objects nest. The canonical bytes are unchanged (#6444).
+
+- **The build time a server reports is its commit time.** `/management/info` and `ferroehr_build_info` report `SOURCE_DATE_EPOCH` when the build sets it, as before, and otherwise the commit time of the built checkout in place of the moment of the build, so two builds of one commit report the same time. `unknown` stands for a build with neither. An unchanged tree no longer reruns the build script, so a second build compiles nothing (#6445).
+
+- The development and Keycloak example compose files run Keycloak 26.8.2 at
+  its rebuilt image (`quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e…`, the
+  `26.8.2-3` respin); the release and its upgrading notes are unchanged (#6446).
+
+- The PostgreSQL image and the compose files build on the rebuilt
+  `postgres:19.0` (`sha256:aaa10f7b…`), a same-version respin with Debian's
+  newer base packages; 35 statements of `security/vex/postgres-os.openvex.json`
+  whose findings no longer fire on it are removed (#6447).
+
+- The ZITADEL example runs ZITADEL v4.20.5 and its Login v2 UI at v4.20.5
+  (`ghcr.io/zitadel/zitadel:v4.20.5@sha256:cb21fe73…`,
+  `ghcr.io/zitadel/zitadel-login:v4.20.5@sha256:bbab3b26…`), with the vendored
+  ZITADEL documentation moved to the same tag. The two releases fix the login
+  (an OTP SMS resend cooldown, PKCE by default for the Google, GitHub, GitLab
+  and Azure AD identity providers, the configured second factor required
+  before an authenticator is added); none changes the configuration the
+  example sets (#6448).
+
+- A commit's archetype-conformance pass runs over constraint paths compiled once per template: each step's name fallback and each sibling group's name routing are decided when the web template is built, the containers a node's constraints share are reached once, and a long member list is looked up by `archetype_node_id`. The RM pass judges the class invariants and the terminology bindings in one walk. Every refusal keeps its status, its findings and their order (#6453).
+
+- A typed COMPOSITION meets the data-minimisation pass's identified-party rule in the RM pass's walk, so a commit walks its body once for both, and the fed-origin scan of a rendered body that names no `FEEDER_AUDIT` reads no node. Every refusal, its findings and their order, and every stored origin are unchanged (#6453).
+
+- A FLAT or STRUCTURED commit reads the path from a node to each object its structural stubs constrain from the web template's walk plan, computed once per template, and checks that the plan still matches a node's paths by comparing them instead of hashing them on every child. The built COMPOSITION is unchanged (#6453).
+
+- **Breaking:** a party binds an OAuth 2.0 client, and becomes a policy party
+  only an administrator writes, only through an `ELEMENT` whose `name` is the
+  `DV_CODED_TEXT` `openehr_access::client_id` and whose value is the
+  `DV_IDENTIFIER` of the client. A `DV_IDENTIFIER` merely typed `client_id`
+  is now the deployment's own data: it is never refused and binds no client.
+  Before you upgrade, give every system client `AGENT`, federation partner and
+  other client `ACTOR` a new version whose client element is named
+  `openehr_access::client_id`, as an administrator; a client whose party
+  keeps the old element holds no grant after the upgrade (#6542).
+
+- **Breaking:** an emergency is now an emergency justification of the controller's `ACCESS_POLICY` (`justifications` with `emergency: true`), invoked by the callers it names with a declared purpose and a stated reason. It lifts what the break-glass role lifted (each directive, rule and exclusion whose `emergency_override` holds, the opt-out for an access service the agreement lets override, and steps 6 to 8), refuses an emergency without a reason `refused-reason-missing` before any directive is read, and marks only an access that rested on it. The `audit_event.emergency_access` column is replaced by `justification` (`{"kind", "reason"}`, in the record's content digest), the access-log search parameter `emergency` by `justification=justification|emergency`, and the draft access log's `ACCESS_LOG_ENTRY.is_emergency` by the `justification` and `emergency` authorisations with `ACCESS_AUTHORISATION.reason` (#6587).
+
+- `GET /definition/archetype/adl1.4/{archetype_id}/adl2` and `GET /definition/template/adl1.4/{template_id}/adl2` now answer at-coded ADL 2.4 (`adl_version=2.4.0`). The conversion keeps every ADL 1.4 node and value code as written, where it renumbered them into id-codes before, so a composition recorded with the ADL 1.4 at-codes commits under an ADL 2 template built over the converted archetypes (ADL 2 preface, Backward Compatibility). This is a breaking change for a client that reads the id-codes. `openehr-adl` converts to at-coded ADL 2.4 by default, and `ConvertConfig::coding` selects id-coded ADL 2 (#6588).
+
+- An ADL 1.4 archetype parsed by `openehr-adl` now carries the full version its `revision` item states as its identifier, so `ArchetypeRepository` resolves a pre-release such as `openEHR-EHR-EVALUATION.device_summary.v0.0.1-alpha` by its full identifier, which `create_opt` and the server's template upload both need (#6588).
+
+- The FerroHEALTH family crates move to the releases on `fhir-types` 0.2:
+  `fhir-types` 0.1.131 to 0.2.0, `ferrobridge-term` 0.18.0 to 0.19.0,
+  `ihe-atna` and `ehds-logging` 0.25.0 to 0.28.0, and `ihe-iti` 0.21.1 to
+  0.23.0. A BALP `AuditEvent` names its `XrequestId` entity type with the
+  display the IHE BALP `BasicAuditEntityType` code system gives it,
+  "transport specific unique identifier where http X-Request-Id is used" (#6595).
+
+- **Breaking: `pgp` mode signs with ML-DSA-65+Ed25519, the post-quantum composite of RFC 9980 (algorithm ID 30), and refuses every classical signing key at boot.** Version signatures, access-log checkpoints and system-log seals are version 6 OpenPGP signatures (RFC 9580) over SHA2-512 that carry an Ed25519 and a hedged ML-DSA-65 signature, both computed in `aws-lc-rs` through the family crate `ferrohealth-openpgp-pq` and both required to verify (RFC 9980 §3.2). A signature over a hash with a digest under 256 bits (RFC 9980 §5.3.1), or over MD5, SHA-1 or RIPEMD-160 (RFC 9580 §9.5), is refused before any cryptography. An Ed25519, EdDSA, RSA, ECDSA or Ed448 key in `record.signing.key_file` stops the start with an error naming its fingerprint. The signatures releases 3.0 to 5.7 stored keep verifying against the configured and retired certificates, subkeys included. Upgrade step: generate an ML-DSA-65+Ed25519 key with `ferrohealth-sop generate-key --signing-only` (`cargo install ferrohealth-openpgp-pq --version =0.1.0 --locked`), point `key_file` at it, and list the old certificate's public half in `retired_key_files`. The documentation cites RFC 9580 in place of RFC 4880, which it obsoletes (#6600).
+
+- The compose files, the hosted sandbox, the Helm chart and the deployment probes run the newest release of each family product, pinned by digest: FerroPIX 0.0.43 (with its chart 0.5.5), FerroTERM 0.4.8, FerroBRIDGE 0.0.29 and FerroSMART 0.8.0. The chart takes the major version 43.0.0, because FerroPIX 0.0.40 and later refuse the `kind`, `preset` and `profile` keys of a `ferropix.config.auth.issuer` entry and require `identifier_type` on every `ferropix.config.domain` entry; FerroBRIDGE 0.0.29 refuses `kind` (other than `federation`) on a `bridge.config.auth.issuer` entry. Every development issuer signs FerroPIX's client credentials tokens as RFC 9068 `at+jwt`. Behind FerroSMART, `docker/ferrosmart/ferrosmart.toml` names its signing keys in `private_key_files`, sets `assurance_minimum` and configures FerroSMART's own Backend Services client (`[ferrosmart.backend]`, with the `backend_key.pem` that `secrets.sh` writes), and the new `ferrosmart-clients` one-shot registers the clients with `ferrosmart client apply`: `docker/ferrosmart/clients/example-app.json` and the viewer's document, which `docker/ferrosmart/secrets.sh` writes as `viewer_client.json` in place of `viewer.jwks.json` (#6623).
+
+- A system audit record is written in one statement, its search tokens resolved in the same statement (`audit.search_tokens_of`), where it took five round trips (`BEGIN`, the token hold, the token statement, the insert, `COMMIT`). **Breaking for anyone recomputing a system record's content digest outside FerroEHR:** the digest form is now `ferroehr.audit_event.v8` (`digest_version` 8), which leaves out `search_tokens`, the store-internal ids of the record's search tokens. Every other column is digested as before (#6633).
+
+- The compose files, the hosted sandbox, the Helm chart and the deployment probes run FerroPIX 0.0.44 (with its chart 0.5.6) and FerroTERM 0.4.9, each pinned by digest; FerroBRIDGE 0.0.29 and FerroSMART 0.8.0 stay, as the newest releases. Neither new release changes a configuration key, and the chart takes the patch version 43.0.1 (#6645).
+
+- The hosted sandbox viewer keeps its sessions in the memory store, the one that keeps a stated justification on the server; a viewer restart signs visitors out (#6649).
+
+- The viewer names the kind of a version's signature (a SHA-256 digest, or an OpenPGP signature with its algorithm, such as ML-DSA-65+Ed25519) and shows the signature as stored and the version's attestations, where it said only whether the version was signed (#6662).
+
+- The book is organised by what you came to do: tutorials, how-to guides for integrating and for deploying and operating, reference, explanation, and the compliance record. The introduction is a landing page that sends integrators, clinician-facing app builders, operators and decision makers to their first pages. Every page keeps its address (#6672).
+
+- Operational policy is four pages: the policy parties, roles, care relationships and representatives, the access policy and the admin registers, and the worked policy examples, with every link moved to the section's new page (#6672).
+
+- The longest pages are split by task: Security into Security, Access control in detail and The pseudonymisation boundary; Audit trail into Audit trail, The access log, The EHDS logging elements and Tamper evidence, seals and retrieval; Operations into Operations, Database roles, migrations and backup, Storage sizing and Upgrades; Authentication & access into it, Authorization keys and SCIM provisioning; and Kubernetes & Helm into it, its security posture and its integrations. Every link into a moved section points at its new page (#6672).
+
+- The operator documentation is current for v6: storage sizing carries one run against a pinned v6 image on PostgreSQL 19 (vital signs at 14.0 KB per committed version and about 1.5 KB per access-log entry), the Helm upgrade steps join the upgrade page, and Docker Compose and the admin API each split into a page for the everyday task and a page for the overlays or the storage routes (#6675).
+
+- Bearer tokens and DPoP proofs are verified by `ferrohealth-smart` 0.35's own JWS module over aws-lc-rs, so `[auth]` and `[auth.dpop]` `algorithms` also admit `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` (RFC 9964). An `HS*` algorithm or `none` in `algorithms` now fails to parse the configuration, where it was refused at boot (#6689).
+
+- The hosted sandbox's `deploy.sh` stops a deploy when a secret file the compose file names, such as the signing key or its passphrase, is missing from the box, before it installs the posture or stops the running CDR (#6694).
+
+- The hosted sandbox signs every version with an ML-DSA-65+Ed25519 key of its own (`[record.signing] mode = "pgp"`), made on the box and held there as two compose secrets beside `.env`, and publishes its access-log checkpoints outside the database, so its demo records carry OpenPGP version signatures and its access log is sealed into signed checkpoints. The hosted compose file refuses to start while `.env` names no `FERROEHR_SIGNING_KEY_FILE` or `FERROEHR_SIGNING_PASSPHRASE_FILE` (#6694).
+
+- The viewer runs on `ferrohealth-session` 0.31.0, the release that removes the sealed session store (#6721).
+
+- The published `openehr-*` crates no longer enable `serde_json`'s `preserve_order` feature, so a project that depends on them keeps `serde_json`'s default sorted map unless it asks for insertion order itself. They still enable `float_roundtrip`, which the RFC 8785 form of a signed `VERSION` needs. The FerroEHR server and viewer keep `preserve_order`, so the JSON they answer is unchanged (#6734).
+
+- `OPTIONS /` no longer sends `conformance_profile`. The member comes from the committed conformance record, and that record now holds a current run in which the committer-deviation rows count as failed BASE rows (see Known deviations), so it earns no profile. The member returns once the record earns one. Clients that read the member should treat it as optional, as ITS-REST `Options.yaml` declares it (#6747).
+
+- The Annex III page classes every element of the EEHRxF draft's Annex III: ten sourced, three partly and five with no RM source, and its README badge counts the sourced ones. The README says beside it that FerroBRIDGE writes the eight elements the Reference Model does not fully hold. `custodian` is now classed as having no RM source. The draft act asks for the organisation in charge of maintaining the document. `EHR.system_id` names a system, and the provider on a committer names whoever committed a version, which is another provider for a federated write. The Annex III page explains why FerroBRIDGE's configuration is the right source (#6750).
+
+- FerroEHR takes ihe-atna and ehds-logging 0.30 and ihe-iti 0.27, which builds on them. A Bearer access's token id reaches the BALP `AuditEvent` as the `jti` of a JWT access token, as BALP 1.1.4's OAuth token-use patterns name it (#6770).
+
+- The viewer takes ferrohealth-session 0.32, which deletes the sealed store's removal aid: a `[session]` section with `store = "sealed"`, `key` or `key_file` is refused as an unknown key, where 0.31 named the removed sealed store. Delete those keys from the viewer's configuration; the memory store is the one store (#6770).
+
+- `[audit] legal_basis`, a free-text string, is replaced by `[audit.regulatory]`, the typed declaration of ehds-logging 0.30: `legal_basis = { lawfulness = "<GDPR Art. 6(1) point>", condition = "<Art. 9(2) point>" }`, `controllers` and `processors`. Every access record stores the typed legal basis, and the FHIR `AuditEvent` writes it with the controllers and processors on its categories entity (`ehds-legal-basis`, `ehds-legal-condition`, `ehds-controller`, `ehds-processor`, Xt-EHR D5.2 §7.2.7). A configuration that still sets `[audit] legal_basis` is refused as an unknown key; move the basis into `[audit.regulatory]` (#6779).
+
+- FerroEHR takes the FerroHEALTH family's `fhir-types` 0.4 and `ferrohealth-smart` 0.36 line together: `ferrohealth-session` 0.33, `ihe-atna` and `ehds-logging` 0.31, `ihe-iti` 0.28 and `ferrobridge-term` 0.24. The configuration keys are unchanged (#6809).
+
+- `[auth] post_quantum_only` is now the `ferrohealth-smart` section's key and rule: the crate narrows the issuer and `[auth.dpop]` algorithm lists to ML-DSA-44, ML-DSA-65 and ML-DSA-87 when the section resolves, and FerroEHR's access token and DPoP proof checks run on that resolved section. The key, its default and its effect stay the same. A list naming another algorithm still refuses the start, now reported by the configuration check (`ferroehr config check` and the boot validation) as the shared `[auth]` section refused, naming the list (#6810).
+
+- FerroEHR and the viewer move to the FerroHEALTH family set on `ferrohealth-server` 0.14: `ferrohealth-config` 0.5, `ferrohealth-telemetry` 0.6, `ferrohealth-usage-report` 0.6, `ferrohealth-smart` 0.38.2, `ferrohealth-session` 0.36, `ihe-atna` and `ehds-logging` 0.32, `ihe-iti` 0.30, `ferrobridge-term` 0.25 and `fhir-types` 0.5. Every outbound TLS table now verifies a peer by the root its chain ends at. A chain to a root of `trust_roots_file` is verified by webpki on every operating system, ML-DSA certificates included, and a connection opens only once a check of the chain's CRL or OCSP sources cleared it: the check runs at the start and every 4 minutes, and it fails closed when no source answers. This covers the ITI-20 syslog repository, the OTLP collector, the issuers of `[auth]`, every outbound integration and the viewer's CDR, provider and SMART launch connections. Any other chain goes to the platform's verifier. A table that names a private CA with no CRL or OCSP responder in `trust_roots_file` now refuses the connection: name that CA in `trust_roots_without_revocation_file` (#6814).
+
+- The compose files, the hosted sandbox, the Helm chart (with the FerroPIX chart 0.5.12) and the deployment probes run FerroPIX 0.0.50, pinned by digest. That release verifies outbound TLS on `ferrohealth-server` 0.14, so the hospital probe names its test CA in `trust_roots_without_revocation_file`. The chart takes the patch version 43.1.1 (#6823).
+
+- A release candidate's performance guard is advisory: its verdict (passed, breached with its metrics, or unjudged) is appended to the candidate's release notes and named in the run summary, and it never stops the candidate from publishing. A final release still gates on it. The benchmark before the final release is #6815 (#6848).
+
+### Removed
+
+- The book's [Performance](https://ferroehr.eu/docs/latest/performance.html) page no longer shows the figures measured against FerroEHR 4.3.0 with the Veredictum 0.1 line (the class ladder, the proof-of-concept latency, resources and disk growth, and the stress curve). Their records (`docs/conformance/ferroehr/measured.json`, `stress.json`, `aql-probe.json`) and the renderer's 0.1.6 path are removed. Until a Veredictum `perf` record measured on the reference host is committed, the page points at the capacity test and the performance gate, and `scripts/render/perf-assets.sh` draws nothing (#4452).
+
+- **Breaking: `[[authz.system_client]]` is removed from `ferroehr.toml`**, with every key it held (`issuer`, `client_id`, `provider`, `facilities`, `writes`, `origins`, `device_identifier_issuers`); a configuration that still sets it refuses boot as an unknown key. A system client is now granted in the CDR: an `AGENT` (or any `ACTOR`) carrying its `client_id`, acting for its provider `ORGANISATION` by an acts-for relationship (or, with none, for the deployment's `[authz.party_binding] provider`), and performing a `ROLE` whose capability grants `commit_composition` with its templates, facilities, origin (`relay` or `device`) and device identifier issuers, each read by its `openehr_access` code; a change applies on the next request with no restart. The Helm chart 31.0.0 drops `config.authz.system_client` (a major bump: a values file that sets it is refused), and the Keycloak quickstart grants its service client `commit_composition` beside `query_system_wide` through the Demographic API. See the book's "Operational policy" page (#5436).
+
+- The example `ROLE` `openEHR-DEMOGRAPHIC-ROLE.data_migration.v1` is removed (#5432): a migration is a system client whose `ROLE` grants the import and export operations, on the system client example `ROLE`, which now names each credentials element by its `openehr_access` code (#5436).
+
+- **Breaking: the client lists `ferrohealth-smart` read while it classifies a token are policy the CDR holds**, read on every request with no restart. `[[auth.issuer]] first_party_clients`, `[[auth.issuer.delegates]]` (with `client`, `sub` and `issuer`) and `[[auth.scopeless_subjects]]` (with `issuer` and `sub`) are removed, and a file or `FERROEHR__AUTH__*` variable that sets one is refused as an unknown key. The server answers the crate's standing questions from the grants of the `ACTOR` carrying the client identifier under the token's issuer, through three new operations of `openehr_access`: `sign_in_persons` (a client persons sign in through), `act_for_persons` (a client, or the RFC 8693 actor a person's token names, that acts for a person) and `access_without_scope` (a system caller admitted to every SMART on openEHR requirement without a resource scope). `[authz.grants] allowed` admits each by name, and its default admits none. The answer comes from the copy of the grant rows each replica holds, so a token adds no database transaction, and a party store that cannot answer refuses the token with `503`. To move a deployment, write the client's `AGENT` and a `ROLE` coding the operation through the Demographic API (or `ferroehr party-binding grant`), and list the operation in `[authz.grants] allowed`. The Helm chart 32.0.0 drops `first_party_clients` from its example values (a major bump), and the Keycloak quickstart grants its viewer `sign_in_persons`. `ferrohealth-smart` moves to 0.24, `ferrohealth-authz` to 0.17, `ferrohealth-session` to 0.19, `ihe-atna` and `ehds-logging` to 0.18, `ihe-iti` to 0.9 and `ferrobridge-term` to 0.10 (#5437).
+
+- **Breaking: a Basic user is a credential alone.** `[[auth.basic.users]] roles` and `scopes` are removed, and a file that sets either is refused as an unknown key. A Basic user bound to a `PERSON` holds the roles and SMART scopes the `hold_roles` and `hold_scopes` grants of its `PERSON` name, never a privileged role. The one trust key added, `[authz.rbac] first_admin` (`FERROEHR__AUTHZ__RBAC__FIRST_ADMIN`), names the Basic user that holds `admin_role` and `[auth] product_scope` from the configuration: the first administrator, who writes the first policy parties; a name that is no Basic user refuses the start. `ferroehr party-binding grant --basic-user <user>` grants an operation to the `PERSON` a Basic user binds to, on the operator's authority. The quickstart, the hosted sandbox, the development lanes and the performance gate make their Basic user the first administrator and grant its scopes and roles this way (`scripts/scim-provision.sh` does it for the lanes it provisions), and the development configuration no longer declares `import_role`. The Helm chart 32.0.0 drops `roles` and `scopes` from its Basic users (#5438).
+
+- **Breaking: `[authz.import] trusted_systems`, `[[authz.origin]]`, `[record.change_feed]
+  readers` and `[[auth.scim.client]]` are removed from `ferroehr.toml`.** Each is now a
+  grant in the CDR, read on every request, and a configuration that still sets one refuses
+  boot as an unknown key. An import's `creating_system` element vouches for the systems
+  whose wrapped committers it may carry, a `data_origin` grant names an origin, a
+  `read_change_feed` grant names a reader of the change feed, and a `scim_provision` grant
+  names a SCIM client's `binding_issuer` and `token_scope`; `[authz.grants] allowed` must
+  admit each operation. The Helm chart 30.0.0 drops the outbox-readers line of its notes
+  and documents the grants (a major bump: a values file that sets one of these keys is
+  refused) (#5439).
+
+- **Breaking: `[authz.federation]` and its `[[authz.federation.agreement]]` tables are
+  removed from `ferroehr.toml`** (`issuer`, `accessor`, `name`, `version`, `jurisdiction`,
+  `exchange`, `purpose`, `legal_ground`, `consent`, `reads`, `writes`, `discard`,
+  `discard_window`, `ehdsi_service`, `caller_rate`, `opt_out_override`, `access_class`,
+  `chained_log_retention`). A configuration that still holds them refuses boot as an
+  unknown key; write each agreement to the CDR as the book's "Operational policy" page
+  describes. The Helm chart 29.0.0 drops `config.authz.federation.agreement` (a major
+  bump: a values file that sets it is refused) (#5440).
+
+- **Breaking: the admission keys of `[[authz.party_binding.issuer]]` are removed from `ferroehr.toml`:** `jit`, `guests_jit`, `admit_idp`, `admit_groups`, `admit_roles` and `admit_assurance`. A configuration that still sets one refuses boot as an unknown key. Admission is a `create_at_login` grant in the CDR. The table keeps `issuer`, `user_name_claim` and `idp_claim` (#5441).
+
+- **Breaking: `[audit.categories]` and `[privacy.access_delay]` are removed from
+  `ferroehr.toml`.** Each is now an admin register, and a configuration that
+  still sets one refuses boot as an unknown key. Write the category map and the
+  access delay through `{ext}/admin/registers/{register}` once the server
+  runs; until then the shipped category map applies and the delay is off. The
+  Helm chart 26.0.0 drops `config.audit.categories` (a major bump: a values
+  file that sets it is refused) (#5442).
+
+- **Breaking: `[authz.party_binding.representation]` is removed**, with its `archetype_id` and
+  `relationship_codes` (#5446). A representation is recognised by the
+  `openehr_access::represents` code it carries in any archetype, and
+  names its openEHR `subject_relationship` code itself; the section is now
+  an unknown key. The `refused-patient-representative` refusal is gone: a
+  `patients` token whose `act` names a representative is admitted while a
+  live representation binds them.
+
+- **The v5.7.0 configuration removal aids are gone.** A key a release before v5.7.0
+  read, in the server's `ferroehr.toml` or the viewer's configuration, is now an unknown
+  key like any other: the start is refused naming it and the keys its table does read,
+  where v5.7.0 named the key that replaced it. The v5.7.0 changelog still maps every old
+  key to its replacement (#5463).
+
+- **Breaking: `[auth.smart] public_base_url`, `[auth.scim] public_base_url` and
+  `[auth.dpop] external_url` are removed from `ferroehr.toml`, and
+  `[server] public_base_url` takes their place.** A deployment names the URL
+  clients reach it at once. The SMART discovery document's `baseUrl` is that
+  URL with `server.base_path` and `api.base_path`, every SCIM `meta.location`
+  hangs off it with `server.base_path` and `/scim/v2`, and a DPoP proof's `htu`
+  must name it with `server.base_path` and the request path (RFC 9449 §4.3).
+  The SMART `baseUrl` and the SCIM locations now carry `server.base_path`,
+  which they left out before. The key is required with `auth.smart.discovery`,
+  `[auth.scim]` or `[auth.dpop]`, and a configuration that still sets a removed
+  key refuses boot as an unknown key: move its value to `[server]
+  public_base_url`. `ferroehr.default.toml` lists two keys fewer. The Helm
+  chart 28.0.0 takes `config.server.public_base_url` in place of
+  `config.auth.smart.public_base_url` and `config.auth.scim.public_base_url`
+  (a major bump: a values file that sets either is refused at boot) (#5465).
+
+- The `FERROEHR_ACCESS_CONTROL_V1` scheme of `EHR_ACCESS.settings` (its access
+  list, privacy levels and single gate-keeper) is removed with no conversion:
+  a body of it is refused with `400`, and an upgrade drops every stored
+  `EHR_ACCESS` that carries it, with its history. The next boot gives each
+  such EHR the default `EHR_ACCESS` without settings (#5508).
+
+- The access-restriction and opt-out registers: the routes `POST /admin/access-restriction`, `GET /admin/access-restriction`, `POST /admin/access-restriction/lift`, `POST /admin/access-opt-out`, `GET /admin/access-opt-out` and `POST /admin/access-opt-out/reverse` with their OpenAPI entries, and the tables `clinical.access_restriction` and `clinical.access_opt_out`, dropped with their rows by clinical migration `0039_drop_access_registers.sql`. The migration clears the marks the registers set; record each restriction and opt-out that stood again as a directive. No configuration key is removed or added (#5510).
+
+- **Breaking: the embedded Cedar engine is gone, with the whole
+  `[authz.abac]` table.** The access evaluator decides every request that
+  reaches an EHR, over the person's access directives and the controller's
+  access policy, with no switch, engine or policy language. `enabled`,
+  `engine`, `organization_claim` and `check_directory`, and the Cedar
+  settings `[authz.abac.cedar]`, are unknown keys that refuse the start, from
+  the file and from the environment. The patient binding moves to `[auth]`:
+  `patient_claim` and `patient_namespace`, with no claim by default, where
+  `[authz.abac] patient_claim` defaulted to `patient_id`; with a claim set,
+  the patient scope holds every request to the patient it names, DIRECTORY
+  operations included. The organisation an access record names is the
+  provider of the caller's party binding; no token claim names it. The
+  `cedar-policies` admin register and its routes are gone, and clinical
+  migration 0041 deletes its stored versions. The shipped example policies,
+  the `authz_cedar_decisions` metric and the `ferrohealth-authz` dependency
+  are removed. The configuration reference lists 738 keys, down from 742.
+  Helm chart 33.0.0 drops `config.authz.abac`: a values file that sets it
+  renders a configuration the server refuses (#5515).
+
+- The remote policy decision point is gone: FerroEHR makes no outbound call to
+  decide an access request. `[authz.abac.remote]` with its whole `endpoint` tree (`url`, the
+  timeouts, `retry`, `tls` and `credentials` with `oauth` and `onward`), the
+  `[authz.abac.policy.<name>]` bindings with `name` and `parameters`, and the
+  `remote` value of `[authz.abac] engine` are unknown keys that refuse the
+  start, from the file and from the environment. The
+  `authz_remote_pdp_calls` metric and the egress rule the book listed for the
+  policy service are gone too. The configuration reference lists 741 keys,
+  down from 855. Remove the tables from your configuration; nothing replaces
+  them (#5516).
+
+- **Breaking: four role names are removed from `[authz.rbac]`:** `subject_audit_role`, `access_service_roles`, `import_role` and `identifier_reader_role`. A configuration that still sets one refuses boot as an unknown key. Each permission is now a grant in the CDR and nothing else, under `[authz.grants] allowed`: `read_subject_audit` reads the access log of one subject (`GET /fhir/r4/AuditEvent` with one `patient`), `access_service` makes a caller an EHDS Art. 10 access service held to an opt-out, `import_ehr` and `import_ehr_extract` admit the matching import, and `read_identifiers` admits `GET /admin/party/identifiers` beside the admin role. A role a token or a Basic user names grants none of them. Recording an access opt-out is refused with `400` while `[authz.grants] allowed` does not allow `access_service`. `[authz.rbac] role_issuers` now governs `admin_role` and `emergency_access_role` alone, and the development compose configuration drops `import_role`. See the book's "Operational policy" page, "What the grants decide" (#5521).
+
+- **Breaking: the token-claim patient scope is gone, with `[auth]
+  patient_claim` and `[auth] patient_namespace`.** Both are unknown keys that
+  refuse the start, from the file and from the environment, with no
+  migration aid. The configuration reference lists 736 keys, down from 738.
+  The AQL subject filter and the collection of the EHRs and subjects a query
+  touched, which only the scope read, are removed, and so is the query
+  refusal of a subject id held under several namespaces. The access record
+  names no organisation of its own: audit migration 0032 drops
+  `audit_event.organisation` and its place in `audit.audit_record` and
+  `audit.access_trail`, a new record is chain digest version 4, and the
+  access details no longer write `at0008` (#5586).
+
+- **Breaking: the restriction and opt-out marks are gone.** Clinical
+  migration 0043 drops `ehr.access_restricted_at`, `vo_head.access_restricted_at`
+  and `ehr.opted_out_at` with the trigger that copied a whole-EHR mark onto a
+  new object, and the boot no longer projects them. The change feed now
+  serves only the events the access evaluator lets its reader read, judged as
+  any read of that EHR's data: a directive that binds the reader and denies
+  the data, an access policy it does not meet (`purpose_required` with no
+  permitted purpose declared) or `[authz.rbac] ehr_access_default` for an EHR
+  with no settings withholds the event. A page is no longer cut
+  short by the rows it leaves out. A data scope that names an object by a
+  reference naming no versioned object is refused `400` for every directive
+  kind, where only a restriction was before. The draft access-control and
+  access-log specifications move from `docs/plans/` to
+  `docs/specifications/access-control/` and `docs/specifications/access-log/` (#5587).
+
+- **Capability clearances and permitted purposes.** The codes `sensitivity_clearance` and `permitted_purpose`, their terminology groups, and their caller facts are gone. A capability element named by either is an unknown code, refused at commit. Write a permit rule in the access policy instead: scope it by role or party and name the sensitivities, the purposes, or both. Party migration `0042` drops the stored rows (#5621).
+
+- **`refused-purpose-not-permitted`.** A purpose limit is a deny rule with a permit exception naming the purposes, refused `refused-policy-denied`. Step 7 refuses only a missing purpose (#5621).
+
+- **The `template` element of a `commit_composition` grant.** It no longer limits what a system client commits. Write a deny rule whose `applies_to` names the client's `AGENT`, with a permit exception listing its templates (#5624). A federation agreement's `template` elements are unchanged (#5621).
+
+- `[audit.store] retention` and `[audit.store] sgb_v_309_controller` (and their `FERROEHR__AUDIT__STORE__*` variables) are unknown keys, refused at load: the access log retention and its bounds are the controller's `ACCESS_POLICY.log_retention`. The boot check against the floors of the jurisdictions the identifier-scan rules named, and the German ceiling, go with them. The chart drops `config.audit.store.retention` and moves to 35.0.0 (#5660).
+
+- Audit migration 0040 refuses a store that holds render policies written before it, which state the removed horizon, naming each by its digest: FerroEHR 5.7.2 starts on an empty audit store. Export what you need over ITI-81 with the earlier release, then drop the audit schema and start again; nothing is in production, and a 5.7.1-rc1 store holds test data (#5660).
+
+- **The compiled Wabvpz Art. 15f check.** FerroEHR no longer refuses a federation caller under an agreement whose jurisdiction is `NL` by a built-in list of UZI roles and care provider types, and the binding outcomes `refused-wabvpz-role` and `refused-wabvpz-organisation-type` are gone. A controller states such a rule as deny rules of its access policy over the roles and facility types the caller's token attests, refused at step 4 as `403 refused-policy-denied` with the rule's legal grounds. Audit migration `0036` keeps the stored records with either code and lets no new one carry it. `scripts/vendor/nl-role-codes.sh` and the vendored Nictiz code lists are gone with the check (#5691).
+
+- **The `jurisdiction` element of a federation agreement.** No decision read it. A `federation_partner` `ROLE` whose credentials name it is refused at commit as an unknown code; the `openEHR-DEMOGRAPHIC-ROLE.federation_partner.v1.0.0` archetype drops the element (`id11`) in place (#5691).
+
+- The draft `openehr_access` terminology's `credential binding` group no longer holds `agreement condition unmet`, which no binding outcome writes since the Wabvpz Art. 15f check became controller policy content (#5691). The access log's `ACCESSOR.binding` refuses the code as outside the group (#5720).
+
+- **Breaking: `[audit] fail_mode`, `[audit] queue_capacity`, `[audit.store] enabled` and `[audit.syslog] spool_dir`, `spool_max_events` and `spool_max_size` are removed** (#5747). A configuration that still sets one refuses boot as an unknown key. No fail mode exists: an access whose record cannot be written is refused. The local store is always on while auditing is, and a `--no-default-features` build refuses `[audit] enabled = true`. The deployment gap `audit_fails_open` is removed, so `deployment.accepts` naming it is refused. The metrics `atna_audit_dropped_total` and `audit_drain_queue_depth` are removed. The Helm chart 37.0.0 drops `config.audit.fail_mode` and `config.audit.store.enabled` from its production overlay and CI values (a major bump: a values file that sets either is refused at boot).
+
+- **The national identifier scanner is removed.** The data-minimisation pass no longer reads clinical values for the shape of a national identifier: the eight checksum rules (`ch-ahvn13`, `ch-epd-pid`, `de-kvnr`, `fi-hetu`, `gb-nhs-number`, `nl-bsn`, `no-fodselsnummer`, `se-personnummer`), the custom `patterns`, the `warn` mode and its `privacy_warn` count on the validation-failure metric are gone. Every checksum accepts a share of random digit runs, so the scanner refused valid laboratory data such as a filler order number that passes the Swedish personnummer check; a clinical value is now stored as written. `[privacy.identifier_scan]` is an unknown table, and a configuration that still sets it, in the file or as `FERROEHR__PRIVACY__IDENTIFIER_SCAN__*`, is refused at boot naming the key. The subject-reference rule and the identified-party rule are unchanged (#6081).
+
+- **The national-identifier protection is removed.** A national identifier belongs in the master patient index (FerroPIX, over IHE PIX/PDQ and PIXm), and the CDR holds the subject only as a pseudonym. The server no longer seals an identifier out of a party body: a party is stored, digested, signed and served as committed. Gone with it: `[privacy.identifier_protection]` (`schemes`, `key`, `key_file`), the national-identifier scheme registry and its codes, the root key and its subkeys, the audited read `GET /ferroehr/rest/extensions/v1/admin/party/identifiers` and its `read_identifiers` grant operation, the sealed rows in the admin dump archive, and the import and load refusals of a plaintext or foreign protected value. Migration `party/0059_drop_national_identifier.sql` drops the tables `national_identifier` and `identifier_scheme`. A configuration that still sets the section, in the file or as `FERROEHR__PRIVACY__IDENTIFIER_PROTECTION__*`, is refused at boot naming the key. Encryption at rest of the database volumes and backups is now a documented deployment requirement on the go-live checklist. The care projection no longer needs the key: it digests subject references with SHA-256 and runs on every deployment, and migration `clinical/0056_access_care_unkeyed.sql` resets it so the first run rebuilds it (#6092).
+
+- **Breaking:** the issuer keys `kind = "persons"`, `"patients"` and `"machines"`, `preset`, `profile_file` and `scopeless_subjects`, the profile keys `first_party_clients`, `delegates`, `audience_delegates`, `issuer_client_is_person`, `patient_context`, `fhir_user_patient`, `representation`, `act_represents_patient`, `person_key`, `tenant_claim`, `guest` and the other vendor keys, the party table's `guests`, the `[auth.idp]` table, the per-tenant `[[authz.party_binding.provider]]` tables, the grant operations `sign_in_persons`, `act_for_persons` and `access_without_scope`, the admission condition `admit_guests`, and the client standing the CDR answered from its policy grants. Each is refused as an unknown key or code (#6432).
+
+- **Breaking:** the patient portal is removed (#6484). A patient's own access comes from their token's login bound to their `PERSON`, so no patient needs provisioning, and SCIM provisions a workforce only. Gone: the patient-portal login lookup, the `portal` columns of the binding key spaces and leases, and the SCIM portal client with its patient-template Users. A `scim_provision` grant whose `binding_issuer` is no party table's `identifier_issuer` is refused `403`. A representative still commits under their own `PERSON`, admitted on a representation the CDR stores.
+
+- **Breaking:** the access record carries no guest (#6490). `ferrohealth-smart` 0.34 reads no guest, so the `refused-guest` binding code, the `guest` field of the binding record and of its content digest, and the `audit_event.guest` column with its `access_trail` view column are removed; the `ehds-accessor` entity names no `guest` detail. The content digest moves to form 7 (`ferroehr.audit_event.v7`), and the draft `credential binding` group loses its `guest` term.
+
+- **Breaking:** `[audit] emergency_purpose_codes` and `[authz.rbac] emergency_access_role` (`FERROEHR__AUDIT__EMERGENCY_PURPOSE_CODES`, `FERROEHR__AUTHZ__RBAC__EMERGENCY_ACCESS_ROLE`) are removed; a deployment writes an emergency justification in its `ACCESS_POLICY` instead. The draft access-control `emergency_purpose` value-set binding is withdrawn with them (#6587).
+
+- **Breaking: signing with a classical OpenPGP key is removed.** The server no longer chooses a classical signing subkey or primary key, and no longer boots with an Ed25519, EdDSA or RSA signing key (with or without the RSA advisory warning); `pgp` mode signs only with ML-DSA-65+Ed25519 (RFC 9980 algorithm ID 30). Classical certificates stay readable as `retired_key_files`, so stored signatures keep verifying (#6600).
+
+- The book describes only the current release: the notes on configuration keys earlier releases read, the RabbitMQ migration steps, the release-by-release provenance history and the per-issue measurement trail are gone, PostgreSQL documentation is cited at version 19, and the steady-state access-log sizing points at the performance gate's measured bytes instead of figures from an earlier storage layout (#6676).
+
+- The book no longer cites the removed `[authz.professional]` key in the audit trail and shared-responsibility pages, and its prose drops the em-dash habit outside the compliance record's revision logs and the viewer pages (#6676).
+
+- The viewer's sealed session store is removed: the viewer keeps its sessions in its own process only, the configuration page no longer shows a session key, and the hosted sandbox viewer runs on the memory store. `session.store = "sealed"`, `session.key` and `session.key_file` refuse the start. The viewer is a demonstration of the CDR and runs as one instance: a restart signs everyone out, and more than one replica needs sticky sessions at the ingress (#6721).
+
+### Fixed
+
+- A request that cannot open a database connection answers `503` with `Retry-After` on every path. A resolver failure or a connect timeout answered `500` on the demographic API's policy-party read check, the patient portal login, the binding table refill and the import target and committer checks, because those reads took their connection from the pool directly. They, the care-team, binding and DPoP replay reads now take it through the request's one checkout, so a request no longer holds a second connection of the same pool (#5109).
+
+- The first request after a database restart, a failover or a terminated
+  session is served again: the connection pools test a connection that sat
+  idle for a second or longer before they hand it out, and replace one the
+  database closed, where that request used to fail on the dead session.
+  Two replicas over one database answer `POST /ehr` with `201`, `409` for a
+  subject another create took, or `503` while the database cannot serve it (#5109).
+
+- A Web Template keeps the `time` of a single `EVENT` that the level removal collapses. ITS-REST simplified formats master04, §"Conditionally Collapsed Wrapper Types", collapses an `EVENT` with occurrences `0..1` into its OBSERVATION, and the builder dropped the event's RM-mandatory `time` with it (RM data structures, `EVENT.time` 1..1). FLAT and STRUCTURED had no key for the event time, so a written time was lost and read back as the history origin. The OBSERVATION now carries an in-context `time` leaf at the event's own path (`…/events[at0002]/time`). It builds into that event and reads out of it, as a retained event's `time` does. In `openehr-sdt` (#5421).
+
+- The worked `[authz.party_binding]` example of the book's authentication page names only definitions that exist: its `PERSON`, `ROLE`, `GROUP`, membership and representation ids and paths are those of the shipped default set, and a test boots the example from the page against the files (#5428).
+
+- `ferroehr party-binding refill` and the first fill rebuild the client identifiers of every kind of `ACTOR`, a `PERSON`, an `ORGANISATION` and a `GROUP` included; before, only an `AGENT`'s were rebuilt, so a client carried by another kind of party held no grant after a refill (#5436).
+
+- A demographic AQL query by a caller without `[authz.rbac] admin_role` no longer returns policy parties. A query under any demographic root, alone or under `VERSION`, leaves out every version of a policy party, together with every node it reaches inside them through `CONTAINS` or a path. The rule is part of the query's one SQL statement, so `COUNT`, the other aggregates and paging count only the parties the caller may read, and no extra statement runs. An administrator's query returns them, as the Demographic API read does. The book's "Operational policy" page states the rule (#5450).
+
+- A specialised ADL 2 archetype whose differential path sits on an attribute
+  below the root (`ELEMENT[at0002] matches { /value[at9001]/defining_code
+  matches {...} }`) is read from the object that owns the attribute, as AOM2
+  `C_ATTRIBUTE.path` defines it. The upload no longer refuses such a path
+  with VDIFP when the flat parent carries it, and the flat form overlays the
+  constraint on the node the path names instead of adding it as a new
+  attribute of the owning object (#5452).
+
+- Archetype validation accepts a term binding keyed by a path that runs through
+  a `use_node` internal reference, as AOM 2 VTTBK allows ("a path that is valid
+  in the flat archetype") and ADL 2 §Paths and Proxy Objects forms it, with the
+  target's node id. The 2013 CKM `openEHR-EHR-OBSERVATION.apgar.v1` no longer
+  fails VTTBK; a CDR whose terminology server serves LOINC still refuses it
+  under VETDF, since it binds LOINC answer codes without their check digit (#5457).
+
+- **Breaking: a party's inline relationship must be sourced at that party on every write.** RM demographic `PARTY.Relationships_validity` (`relationships.for_all (r | r.source = self)`) was judged only on a `PUT` whose body carried no `uid`. A `POST /demographic/{kind}`, a demographic CONTRIBUTION version, and a `PUT` whose body `uid` named another party's container committed a relationship sourced at another party, which then showed in that party's `reverse_relationships`. Each is now refused `422` naming `PARTY.Relationships_validity` and the relationship's `source`, and commits nothing. A new party's container id is assigned by the commit, so a create that carries a relationship is refused: add the relationship with an update once the party exists. A `PUT`, or a CONTRIBUTION version that modifies a party, whose body `uid` names another container than the one it writes is refused `422` at `uid` (#5471).
+
+- **Breaking: demographic references must name a party's version container of the right kind.** RM demographic `master02-demographic_package.adoc` §Party Relationships has relationship references denote "the Version container of a Party" by `HIER_OBJECT_ID`, `role.adoc` makes `performer` the "Reference to Version container of Actor playing the role", and `actor.adoc` makes `roles` the "Identifiers of the Version container for each Role". An inline relationship whose `source` or `target` named an `OBJECT_VERSION_ID`, a `ROLE.performer` typed `ROLE` or naming a version or a party this server does not hold, an `ACTOR.roles` entry typed `PERSON` or naming a version or a missing `ROLE`, and a relationship container between parties that do not exist all committed. Each is now refused `422` on the direct routes and in a demographic CONTRIBUTION, naming the attribute and its path; a reference to a party the same CONTRIBUTION creates, or to a logically deleted one, stands. A relationship container now appears in its target's `reverse_relationships` (stable profile), as a reference to the container (#5472).
+
+- A party read of an older version, by its `OBJECT_VERSION_ID` or at a `version_at_time`, listed in `reverse_relationships` the relationships other parties hold today. It now lists them as they stood when that version was committed, and so do a `VERSION<PARTY>` read and the representation a create or update returns, which carried no `reverse_relationships` before. The reverse-relationship index keeps when each relationship held: the party migration `0033_relationship_target_validity` rebuilds it from the stored party versions, once, at startup (#5473).
+
+- A party that ever had a policy version is now hidden from a caller without `[authz.rbac] admin_role` on both read paths, every version of it. Demographic AQL judged each version on its own, so it served the ordinary versions of a party an administrator had turned from a policy party into an ordinary one, while the Demographic API refused them. The commit that stores a policy version now marks the party in the same transaction, nothing clears the mark, and the party migration marks the parties already stored; an import, an archive load and `ferroehr party-binding refill` mark from the stored versions. The Demographic API read and write rules and demographic AQL all key on that one mark, which AQL reads from the head row each query already joins, so no statement is added (#5485).
+
+- An import or export grant can reach an EHR whose `EHR_STATUS.subject` has no `external_ref`, such as an anonymous record's `PARTY_SELF`, which no grant could reach once `[authz.rbac] import_role` was removed: a `subject_namespace` element holding the `DV_CODED_TEXT` `no_subject_namespace` of `openehr_access` covers exactly those EHRs, for `import_ehr`, `import_ehr_extract` and `export_ehr_extract`. A grant naming real namespaces still does not reach them, the code reaches no EHR whose subject names a namespace, and a grant naming no `subject_namespace` is still refused at its commit. See the book's "Operational policy" page (#5530).
+
+- A former patient-portal representative is no longer admitted as the patient
+  once their representation ends or is deleted (#5532). On the own-login
+  path, a login whose `PERSON` holds or has ever held a representation of
+  the EHR's subject is judged only as a representative: admitted while a
+  representation is live, refused with `refused-representation-unrecorded`
+  once none is. FerroEHR keeps who once represented whom in the binding side
+  table, and a refill rebuilds it from every version.
+
+- **The patient archetype's care relationship is in its one version.** The care relationship node (`id32`) and the record subject element (`id36`) are in `openEHR-DEMOGRAPHIC-PERSON.patient.v1.0.0`, which `[authz.party_binding.patient] template_id` names by default. A test refuses any shipped definition whose content changes under its id without its digest in `deploy/definitions/published.sha256` (#5550).
+
+- An EHR Extract exported under an `export_ehr_extract` grant covering the
+  EHR, such as a migration export, carries the EHR's `EHR_ACCESS` again, so an
+  import elsewhere keeps the person's access directives. An extract for any
+  other caller who may not read the settings still leaves it out (#5559).
+
+- An AQL statement that projects only the EHR, with no `CONTAINS COMPOSITION` (`SELECT e/ehr_id/value FROM EHR e`), now writes one access-log entry per EHR it served, so the subject's access log shows the query. Archiving and restoring an EHR, its retention anchor and object hold, the repository dump and load, and each EHR the bulk physical delete removes now write an entry per EHR as well. The import of another system's access log (`ferroehr access-log import`) writes its entry through the same path as every other entry; its accessor is now the system identified by its login. The performance gate seeds a population (`PERF_POPULATION`, 2 000 EHRs, 20 000 in the release lane) for its population query and reports the access-log entries it wrote per statement against the base (#5564).
+
+- The book's health table said the `audit_chain` indicator reads `DOWN` for a
+  damaged chain; it reads `DEGRADED`, as the server reports it, and readiness
+  stays `200` (#5591).
+
+- A done erasure of an access-log entry (`POST /admin/access-log/erase`) no longer stores the request's operation record as an `audit.audit_event` row beside the access-log entry that records the erasure, so the erasure is stored once; the operation record still reaches syslog. A failed erasure is still stored as its `audit_event` row (#5597).
+
+- Every mounted route now carries its own audit classification, and the
+  audit layer has no fallback class. 67 extension and FHIR operations, the
+  access-log erasure among them, were recorded as an `Execute` on
+  `ApplicationActivity` in the system domain whatever they did; each now
+  names its action and resource class (the `party_relationship_*` operations
+  are recorded in the party domain, the archetype and artefact operations as
+  templates, `contribution_list` and the access-delay release as reads and
+  updates of EHR data). An operation without a classification is refused with
+  `500` before its handler runs, and a test fails the build on any mounted
+  route without one. An access-log erasure is now one record on syslog, one
+  in the store and one on the FHIR Feed, and that record names the request id
+  and the client address (#5602).
+
+- A patient, the `subject` caller kind of a SMART App Launch patient-context
+  credential, asking for an EHR other than the one its launch context names
+  is refused `403` with the new `access refusal` code `refused-not-subject`
+  in place of `refused-consent-required`, since no consent is involved. The
+  problem body, the access-log entry's `outcome.reason` and the
+  `access_decisions_total` metric carry the new code, and the access record
+  names the refusal as step 0 (subject) (#5605).
+
+- A caller confined to the EHR of its SMART launch context, a patient or any
+  caller whose grants are `patient/` grants alone, is refused `403` with
+  `refused-not-subject` on every route that names another EHR, recorded in
+  the access log as step 0 (subject). The DIRECTORY, item tag,
+  `GET /message/export/{ehr_id}`, `POST /message/import/{ehr_id}`, manifest
+  export, query and import routes answered a bare `403` from the SMART layer
+  with no refusal code and no access-log step. The access evaluator now holds
+  the launch context alone: the SMART layer checks a grant's resource family
+  and permission and no longer refuses on EHR identity, and an operation on
+  EHR data that names no EHR (an EHR create, a lookup by subject, a query
+  with no single-EHR scope, an import naming no EHR) is refused the same way (#5606).
+
+- A representative on an EHR other than the one whose subject it represents
+  is refused `403` with the new `access refusal` code
+  `refused-not-represented`, recorded in the access log as step 0
+  (representation), on every route that names an EHR, a query's or import's
+  single-EHR scope and a manifest export included, and on an operation on EHR
+  data that names no EHR. The SMART layer refused these with a bare `403`, no
+  refusal code and no access-log step. The access evaluator now confines the
+  representative alone, to the EHR of the subject its recorded representation
+  names, and the SMART layer checks only a grant's resource family and
+  permission (#5609).
+
+- A login that resolves to a representative is classed as a representative, never as the subject, so the `delegation` directives of the represented person's `EHR_ACCESS` narrow it (#5613).
+
+- A replica no longer holds every patient's care relationships in its copy of
+  the caller facts, which grew to about 1.6 GB and a 4 s reload at one million
+  patients in care. A subject's care relationships, and the patients of a care
+  team, are read on a miss and held in two caches of a fixed bound (4096
+  subjects, and care teams holding 262 144 patients together), which the facts
+  notification drops by the parties it stamps. Party migration 0041 indexes the
+  care relationships by care team. A care relationship that cannot be read
+  answers `503` (#5615).
+
+- An OpenPGP signing key protected by a passphrase is unlocked once, when the
+  server loads it, and every version and access-log link is signed without
+  deriving the key again. Each signature used to run the key's deliberately
+  slow string-to-key derivation (RFC 9580 §3.7), which with signed access-log
+  links cost about 75 ms of CPU per signature, inside the audit writer's
+  transaction. The server no longer keeps the passphrase (#5616).
+
+- A client holding `write_care_relationship`, such as a hospital's ADT system, now rosters a SCIM User: a version of the User's `PERSON` whose only change is to its membership (`MBR`) and `under_care_of` relationships passes the party protection, and any other change stays `403` (#5617).
+
+- A SCIM client can now remove a member from a Group, or add one, while the member's `PERSON` holds a care relationship the ADT system wrote. The care check compares what each care relationship says and no longer its position in `relationships` (#5640) (#5617).
+
+- An EHR id that names no EHR answers `404` before any access-evaluator step refuses, for every caller under every disposition, so a restricted EHR is never told apart from an unknown one (EHDS Art. 8). A confined caller asking for an EHR that does not exist now gets that `404` in place of `403 refused-not-subject` (#5623).
+
+- A write that the subject's directives refuse by its template, root archetype, origin or commit instant is refused before any version is stored, with `403` and its refusal code, or `404` naming no uid under a restriction, and its access-log entry records the refusal. Before, a create whose content a deny covered was stored and answered `404` naming the new uid (#5626).
+
+- **A named or written datum gets the refusal of its own first refusing step.** When the route names an object, the evaluator judges that object before any step about the EHR alone, so an uncleared read of a classified result answers `refused-sensitivity`, not `refused-no-care-relationship` or a purpose refusal. A create is judged by the version it writes at its commit. Queries keep the same rows (#5627).
+
+- A SCIM client deactivates, reactivates and deletes a professional who belongs to a care team without the `write_care_relationship` grant, where both were refused `403`. The care check compares what each care relationship of the new version says with the last version that holds a body, so a lifecycle state or a logical deletion changes none. A deactivation keeps every care relationship and drops only plain Group memberships, a reactivated User holds its care relationships as before, and the login is refused on its next request on every replica (`refused-inactive`, `refused-deprovisioned`). A roster the ADT system writes over a deactivated professional is refused `403` and the professional stays inactive, so it can no longer reactivate the login; a leaver's roster is cleaned up by the SCIM deletion or after reactivation (#5628).
+
+- `EHR_ACCESS` settings and the access policy refuse with `400 DV_DATE_TIME.Value_valid` (or `DV_DURATION.Value_valid`) a date-time or duration that is no ISO 8601 value, at every write (#5629).
+
+- The `emergency` grounds of an access-log entry name only the directives whose data scope covers an object the entry delivered, beside the `ACCESS_POLICY` of the lifted steps; before, every lifted deny of the EHR was named, whichever data was read (#5630).
+
+- The record's person and their representative pass the RBAC role gate's Clinical class with no role: they reach the access evaluator, which decides from who they are and confines them to their EHRs. The read-only role still refuses their writes (#5633).
+
+- An EHR Extract export's access-log entry names the request id, the bound `PERSON` and the provider, as every other access entry does (#5638).
+
+- Every EHR a query touches gets an access-log entry: an EHR the query names by its scope, whatever its rows hold (a `COUNT`, an empty or a past-the-end page), each EHR whose data an aggregate projection read (one entry per contributing EHR of a population `COUNT`), and, for a refused query, the EHR it asked for (#5639).
+
+- An AQL query under a policy that requires a care relationship plans in a
+  time that no longer grows with the number of subjects the caller cares for:
+  the census is bound once per statement as a `jsonb` object that the care
+  probes look up, instead of six arrays that the planner walked element by
+  element. The query returns the same rows, counts and pages (#5645).
+
+- The ITI-81 `AuditEvent` search reads a page from the first records of each
+  chain through their `recorded_at` index. It no longer joins and sorts the
+  whole access log, and the cost of a page no longer grows with the log. The
+  exact `total` counts the access log on its search index alone. Pages, totals
+  and the access record of the read are unchanged. (#5646)
+
+- After a PIX merge, an EHR index lookup (a subject cohort, a contact point's TRC patient) finds the merged patient's EHR beside the survivor's, once the merge contribution has moved the merged patient's `record_subject` reference onto the survivor's `PERSON`. FerroPIX answers the survivor's pseudonym for the merged identifier, and the lookup now answers the EHR of every record subject of the `PERSON` that declares it (#5649).
+
+- With an RSA signing key, requests no longer wait behind the audit drain
+  while it signs access-log links. Each RSA signature takes milliseconds, and
+  the drain made them on a runtime worker, so a template upload took about
+  three times as long under load. The links are now signed on the blocking
+  pool. What is signed and stored is unchanged (#5656).
+
+- The OTLP trace export carries every request span again. The
+  `ferrohealth-telemetry` 0.4.0 and 0.4.1 export filter skipped the next
+  request span on a worker thread after a dependency checked a `log` record
+  it then did not write, so most request traces never reached the
+  collector while the console still logged each request. The pin moves to
+  `ferrohealth-telemetry` 0.4.2, which re-evaluates the export filter for
+  every span (#5662).
+
+- An access-log entry imported with an EHR from another system is now replaced by its tombstone once the `retain_until` it states has passed, as a local entry is; before, it was kept with its content for ever. Its tombstone is kept as long again, and then the hourly run folds, per exporting system and within each span between two imported checkpoints, the positions before the first imported record still kept (tombstones past their end and the other EHRs' links) into `audit.access_log_imported_gap` (migration `audit/0034`), so every kept imported record stays hash-chained to its checkpoint with or without link signatures. `ferroehr access-log verify` and `POST /admin/access-log/verify` now also verify every imported log against each of its checkpoints and report what fails under `imported`. An import refuses a link or gap that ends where a stored one ends with another digest, and does not bring back a tombstone or expired entry a gap already holds. The metrics `access_log_tombstones_total`, `access_log_folded_total` and `access_log_gaps_total` carry `chain` = `local` or `imported`. No configuration key was added or removed (#5664).
+
+- An AQL query under the access path plans fewer subqueries. Before it renders
+  the condition, the emitter folds three kinds of scope: one that stands
+  beside its own negation, one that repeats, and one that names an empty list.
+  The care census is written without building a map first. The rows, counts,
+  pages and access-log entries are unchanged (#5667).
+
+- The console writes the request line of every request again under a
+  `[telemetry] filter` that lets a target through above its default level,
+  such as `info,ferrohealth_smart=debug`. A query's `log` check at `debug`
+  left the console filter's "no" on the thread, and the line the request
+  wrote next was dropped, for every request that ran a query. The server now
+  installs its subscriber with the `log` bridge of ferrohealth-telemetry
+  0.5.0, which leaves no decision behind (#5696).
+
+- A clinical AQL query under the access evaluator reads each EHR's settings row once, by its key,
+  instead of PostgreSQL hashing every settings row before the first result. A population query
+  at 20 000 EHRs with settings no longer scans them all; rows, counts and pages are unchanged (#5701).
+
+- `GET /management/flamegraph` no longer ends the server when it samples while the server signs.
+  The profiler walks the frame-pointer chain from its signal handler, checking each read,
+  instead of the platform unwinder, which trapped on a sample inside SHA-512 during an Ed25519
+  signature. Every build keeps frame pointers (`.cargo/config.toml`) (#5723).
+
+- A checkpoint published outside the database now keeps verifying after retention folds the run of tombstones it sealed. The publication marks each checkpoint it writes (`audit.access_log_checkpoint.published_at`), and the fold keeps a published checkpoint inside the run and records in the gap (`seals`) the position, the link it sealed and the SHA-256 of its proof, so `ferroehr access-log verify --checkpoint <file>` and `POST /admin/access-log/verify` check an old published checkpoint through the gap. An unpublished checkpoint inside a run still leaves with it (#5727).
+
+- Access records are no longer dropped under load or lost when the server stops or crashes (#5747). Every audit record of a request, the access-log entry of an access to EHR data included, is written into the audit store in one transaction before the response leaves. A request whose records cannot be written is refused with `503 Service Unavailable` and `Retry-After: 1`. Under load this is back-pressure, never silent loss: at 2000 mix requests per second the old in-memory queue dropped 40 % of the records. The same holds for the records the service writes itself (subject resolutions, EHR-Extract transfers, the access-log erasure, the access-policy write), and a server whose audit subsystem does not start now refuses to boot. See the book's "Audit trail" page, "How a record is written".
+
+- A `uid/value` standard predicate in a class expression (`COMPOSITION c[uid/value=$uid]`) selects the composition whose version it names, as the same comparison in `WHERE` does; it matched no composition before. Under `OR` or `NOT CONTAINS`, where no version is bound, it is refused with a 400 (#5749).
+
+- An AQL comparison of a Boolean with a number, such as `…/value/magnitude = false`, or of a number with a Boolean path, is refused with a 400 naming the two kinds; it answered a 500 from the database before (#5750).
+
+- AQL compares and orders a whole data value by its own kind, never by its serialized JSON: a number by the magnitude or value of a whole `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE` or `DV_DURATION`, an ISO 8601 date or date-time by the instant of a whole `DV_DATE` or `DV_DATE_TIME`, and a time by that of a whole `DV_TIME`; any other pair keeps no row. Before, `> '9999-12-31'` kept every `DV_DATE`, `= '2022-03-03'` kept none, and an `ORDER BY` sorted `400` before `42` (#5751).
+
+- `ORDER BY` on a `DV_DURATION`'s `value` sorts the ISO 8601 string as text, as AQL 1.1.0 orders a String, and the whole `DV_DURATION` sorts by the duration it names; before, the string sorted as a duration and the whole value in no defined order (#5752).
+
+- An AQL Real literal or parameter compares as the decimal written: a magnitude of 17 significant digits now equals the same literal, which PostgreSQL's 15-digit `float8` conversion missed before (#5753).
+
+- A JSON read of a locally committed COMPOSITION serves its stored canonical body as stored again. The check that decides the passthrough looked for a spaced uid prefix the compact stored body never carries, so every read parsed the body and serialised it back. The bytes served are unchanged (#5755).
+
+- An AQL `RESULT_SET` whose envelope does not serialise is refused with a
+  `500` rather than served as a `null` body (#5758).
+
+- The care relationship copy's bound now weighs the record subjects a team's patients declare, which it left out (#5760). A census used to count only its patients, so a team whose patients declare identity-source subjects could take four to five times more memory than the bound allowed. The bound is now 64 MiB of censuses, about 270 000 patients that each declare one subject. `access_copy_entries` adds `care_subjects`, `care_teams`, `care_patients`, `care_declared` and `caller_facts`, and the new `access_copy_size_bytes` reports the bytes the care teams take.
+
+- A write's access record is no longer lost when a server stops between the write's commit and its record (#5762). The audit store lives in its own cluster, so a write's records are written first, held under a reservation that the write's own transaction commits, and released by the chainer's next round in the transaction that chains them, so a write costs two commits. When a replica stops in between, the reconciler of any other replica releases those records two minutes later, exactly as they were written and once, and discards the held records of a write that never committed. The `audit_sender` health indicator and the new `audit_reservations_held`, `audit_reservation_age_seconds` and `audit_reservations_reconciled_total` metrics show reservations waiting for it. See the book's "Audit trail" page, "How a record is written".
+
+- A FLAT or STRUCTURED write that gives a value on a node with no value of its own is refused with `422` instead of losing the value. A key such as `…/choice: 5` on an ELEMENT whose template allows several value types was dropped: alone it failed later with an RM invariant at a canonical path, and beside a `…/choice/_null_flavour` it was stored with `201` as null-flavoured. ITS-REST simplified formats master05 puts a value on a data value node and master04 §Validation checks field identifiers against the Web Template, so the refusal now names the key and, for such an ELEMENT, the alternatives the value belongs on (`…/choice/quantity_value`, `…/choice/coded_text_value`). A structural node given a bare value is refused the same way. A bare `DV_PROPORTION` value, its magnitude (master05 §DV_PROPORTION, "calculated on output"), is refused when it disagrees with `numerator / denominator` at the decimals it is written with, where it was ignored before. In `openehr-sdt` (#5768).
+
+- A Web Template no longer presents an ELEMENT's `null_flavour` constraint as a value alternative. RM data structures §ELEMENT makes `null_flavour` an attribute beside `value`, and ITS-REST simplified formats master05 §ELEMENT addresses it as `/_null_flavour`. The builder turned the constraint into a `coded_text_value` child at `…/null_flavour`, so an ELEMENT with one value type was not promoted (`…/boolean` was refused and `…/boolean/boolean_value` expected), a FLAT or STRUCTURED read showed a stored null flavour a second time as a coded value, and a write to that key stored a null flavour. The ELEMENT now promotes to its one value, the null flavour reads and writes only as `…/_null_flavour`, and the template's list of null flavour codes is still enforced on commit. In `openehr-sdt` (#5769).
+
+- An instance restarted under load no longer refuses its first requests
+  `503`: it opens every pool connection and waits for its policy listeners
+  to connect before it answers ready, so no request after ready waits for a
+  connection to open. Restarted under 3,000 reads a second, it refused 122
+  to 252 of them while its pools grew (#5774).
+
+- A read of a COMPOSITION by its version id on one instance no longer serves a version another instance restricted, erased or superseded until a notification arrived: every read confirms the object's head, its restriction and access delay marks, its EHR's settings revision and the version's content digest in one indexed statement before it serves the copy, so the change takes effect at its commit (#5891). The copy's notification trigger `clinical/0051_object_version_notify.sql` is removed, and the access revision view takes migration number 0051 (#5778).
+
+- The scheduled verification of the audit chains catches up with any backlog. It walks the system chain and the access log from their cursors in bounded steps, one statement each, and every intact step moves the cursor, so a backlog that once outlasted the `[database] statement_timeout` and was reported `unverifiable` on every run is now verified and shows as a falling lag. Damage inside the backlog is still reported at its position. The new `audit_chain_verification_lag` and `audit_chain_unverified_age_seconds` gauges by `chain` give the lag, and the new `[audit.store] max_verify_lag` (default `"4h"`, `"0s"` for metrics only) makes the `audit_chain` indicator read `DEGRADED` when the oldest unverified record waited longer. The database functions `audit.verify_audit_chain_incremental()` and `audit.verify_access_log_chain_incremental()` are replaced by `audit.verify_audit_chain_step()` and `audit.verify_access_log_chain_step()` (audit migration 0041) (#5779).
+
+- An AQL query judged on a copy of the access settings older than the store no longer answers
+  with no rows (a query pinned to one EHR) or without the EHRs of a settings class the copy does
+  not hold (any other query). The statement fails instead; the server reads its copy again and
+  answers from the settings in force, and when the copy has not caught up within 100 ms it
+  refuses with `503`, `Retry-After` and the problem type `access-refreshing`. The new counter
+  `aql_stale_access_total{copy, outcome}` counts each case (#5794).
+
+- A catch-up of the audit chain verification no longer starves the requests or nears the statement timeout under load. Each step is sized to take about half a second, from how long the step before it took. The run then pauses at least as long as the step took, and longer the more the step's cost per record rose above the lowest the server has measured for that chain (four times as long at twice the cost, up to sixteen times), so it takes about half a core of a quiet database and yields to the requests under load (#5804).
+
+- A read or an AQL query that a care relationship admitted could still be admitted on another
+  instance after the care relationship ended, the caller left the care team or the patient's
+  `PERSON` was erased, until that instance heard of the change. A decision that care admits now
+  first checks that the instance's copy of the care relationships holds the revision in the
+  database. When the copy is older, the server reads it again and judges care once more; when it
+  does not catch up within 100 ms, it refuses with `503`, `Retry-After` and the problem type
+  `access-refreshing`. The new counter `access_care_stale_total{outcome}` counts each case (#5806).
+
+- An ODIN terminology code in an ADL2 `_default`, such as `defining_code = <[snomed_ct::163033001]>`, is read as the RM `CODE_PHRASE` it denotes (`terminology_id` a `TERMINOLOGY_ID`, with a stated version as `name(version)`, and `code_string`) instead of the string `"snomed_ct::163033001"`. The ADL2 printer writes such a `CODE_PHRASE`, or a list of them, back as ODIN term codes. A `(json)` default is kept as written (#5817).
+
+- A template whose archetype slot cannot be evaluated is refused when its Web Template is built: an include or exclude pattern that no regex engine compiles, or a slot type the reference model does not define, fails with an error naming the slot's attribute path. `WebTemplateArchetypeSlot::admits` fails closed on such a slot: before, an unreadable include admitted every archetype id and an unknown slot type admitted every filler type (#5837).
+
+- A template whose text value is constrained by a `C_STRING` pattern that no regex engine compiles is refused when its Web Template is built, with an error naming the node's path and the pattern. Composition validation refuses a value checked against such a pattern; before, the pattern was skipped and every value passed (#5841).
+
+- The shipped patient `PERSON` archetype, `openEHR-DEMOGRAPHIC-PERSON.patient.v1.0.0`, gains a slot for a representation. An administrator can now record a representation inline on the `PERSON` that a patient portal's SCIM client provisioned for a representative. Before, that write was refused `422` (#5852).
+
+- A query, an EHR Extract export or a subject lookup that a restriction or an opt-out answers as absent now writes its access-log entry, with the refusal and its step. The answer is unchanged: the one an unknown EHR gets (EHDS Art. 8, Art. 9(1)) (#5853).
+
+- A `COUNT` query that the access evaluator refuses on its scoped EHR writes one access-log entry for its one access (#5854).
+
+- A deployment that trusts only `machines` issuers serves the SMART Backend Services discovery document for its one `machines` issuer: the token endpoint, the client credentials grant, `private_key_jwt` and the `system/` scopes, with no `authorization_endpoint` and no launch capability (SMART App Launch 2.2.0, Backend Services, Retrieve `.well-known/smart-configuration`). FerroEHR takes `ferrohealth-smart` 0.28, whose shared `describe` rule now describes such a deployment and returns the purpose with the issuer; the server builds the document under that purpose instead of an app-launch document from a `machines` issuer (#5871).
+
+- A request that has to wait for a connection of one database first gives back the connections it keeps of the other databases. Before, two requests that took the clinical and the party database in opposite orders could each hold what the other waited for, and every request behind them waited until its client gave up, about ten seconds after a restart under load. A request that asks a database for a second connection while it holds one of it counts `db_pool_nested_acquires`, and a debug build refuses it (#5879).
+
+- A request whose access-log entries are gathered into one intake statement with other requests' is answered by its own outcome. A statement the database refuses as a deadlock or serialization failure runs again, up to three times. Any other refusal writes each request on its own, so one bad entry refuses only its own request. A failure the database did not answer still refuses every request it gathered. The intake statement inserts the search tokens, shared sets and shared parts in the order of their keys (#5881).
+
+- A write's audit records no longer wait for a second audit connection while they hold one. The first record written under a new render policy registered that policy on a connection of its own while the write held another, so after a start or a render-policy change a burst of concurrent writes could fill the audit pool and each wait for a connection none would give back, until the pool's acquire timeout. The store now registers the policy before the write takes its connection, in a transaction of its own, so a write that rolls back leaves it stored (#5906).
+
+- A composition whose template makes a container mandatory (existence 1..1) and lets it be empty (cardinality 0..*) commits with `"items": []`. The validator counted an empty list as a missing attribute and refused it `422` "mandatory attribute 'items' is missing", so no document could satisfy such a template and FerroEHR's own `medium` example of it was refused. A container left out entirely is still refused, and the cardinality check alone decides how many members it needs (#5909).
+
+- A comparison in an AQL class-expression or node predicate answers as the same comparison in `WHERE`. `CONTAINS ELEMENT el[value/magnitude > 1000]` compared the stored value and the operand as text, so it kept 120, 80 and 5 and `el[value/magnitude < 100]` kept none, with no warning. A predicate now reads its leaf with the type the RM gives it: numbers compare as numbers, a date/time as the instant it names and a whole data value with a value of its own kind. A value the leaf cannot compare with, and a predicate path the RM does not define on the node, are refused with `400` (#5910).
+
+- A composition built from FLAT, STRUCTURED or an example gives an event's `data`, and an activity's `description`, the node id and type the template constrains. Since the single-event `time` fix of 5.7.1-rc1, an OBSERVATION whose one event holds only an archetype slot got its event `data` as an `ITEM_TREE` with the placeholder `at0001`, so FerroEHR's own `medium` and `complete` examples of such templates were refused "unexpected node 'at0001' under 'data'". The placeholder now stays only where the template leaves the attribute unconstrained (#5911).
+
+- A node whose template constrains its `name` to a `DV_CODED_TEXT` refuses a `DV_TEXT` name with `422`. The type of a `name` was never checked, so FerroEHR's own examples of `Referral Request.v1` wrote a `DV_TEXT` name where the template asks for a coded one and committed. The example generator now leaves out an optional node whose coded name comes from a value set it names no code of, rather than inventing a code (#5912).
+
+- A template's pattern on `ACTIVITY.action_archetype_id` is enforced: a value the pattern does not match is refused with `422`, and the example of such a template writes a value that matches (the archetype id the pattern names) instead of `/.*/`. The constraint was dropped from the Web Template, so any value committed (#5913).
+
+- An ordinal or scale symbol is checked by its terminology as well as its code. Where the template lists `local::at0003`, a symbol `external::at0003` or `SNOMED-CT::at0003` committed `201`; it is now refused `422` naming the code phrase, because a code means something only inside its terminology (#5914).
+
+- The example of a template that makes `context/participations` mandatory carries one participation, so its `required` example commits. Its `medium` example gives both limits of a quantity interval one unit and one magnitude that every constraint on them admits, and keeps a date, time or date-time inside the template's range. Before, these examples were refused by FerroEHR's own validation (`Participations_validity`, `Limits_consistent`, "outside the constrained range") (#5915).
+
+- An OPT or archetype XML document whose `<original_author>`, `<other_details>` or other string dictionary item lacks its `id` is refused naming that element, its line and its path. The `400` named the element closed just before it, such as `<language>` at line 4 for an `<original_author>` on line 11 (#5916).
+
+- `SUM` and `AVG` over a whole data value add only numbers and amounts (`DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_DURATION`). Over a `DV_DATE_TIME`, `DV_DATE`, `DV_TIME` or `DV_ORDINAL` they answered seconds, days or the ordinal value, while the same functions over a typed temporal path were refused; such a value is now refused with `400`, as the RM defines `+` for relative amounts and not for dates, times or ordinals (#5917).
+
+- An audit record now always names the patient subject its act looked up (#5926). The sender read each subject from its memo a second time when it rendered the records, so a subject the memo's cap evicted in between was left out of the record without marking the lookup failed.
+
+- The audit reservation reconciler holds one database connection at a time. It kept the connection of its lease for the whole pass while it asked the audit pool for more and the clinical and party pools for theirs, so on a full pool it could wait for a connection only it would give back, or for one a write held while that write waited for the reconciler's. It now reads the held reservations and the domains first, resolves them under the lease on the lease's own connection, and removes the spent domain reservations after (#5929).
+
+- A burst of audited writes no longer waits out the request timeout on the patient-subject lookup of its audit records. Each write looked up the subject of the EHR its records name on a second clinical connection while its own transaction held one, so writes that filled the clinical pool were answered `408` after 30 s, and the record of an EHR creation never named its subject. The write now reads the subjects on its own transaction (#5947).
+
+- **A template or ADL2 artefact changed on one instance decides the next request on every instance.** After a template was deleted or replaced on one instance, the other instances validated FLAT and STRUCTURED commits and served `wt+json` from the Web Template they had built before, until a restart. An ADL2 artefact written on one instance reached AQL archetype predicates on the others only after a one-minute time-to-live. Each request now reads a definition revision in the read of the policy heads it already makes, and drops the copies built before a change, with no added statement. A failed read of the archetype lineage now refuses the query with `503` instead of answering it with fewer matches (#5948).
+
+- A COMPOSITION read by its version or its latest, and a read of an EHR, no longer wait for the care check before they read the store. When the caller's care for the patient decides the verdict, the check's read of the party store's revisions and the request's own read of the clinical store now run at the same time, each on its own pool, so the request takes the longer of the two instead of their sum. The check still decides: a refusal is the whole answer, and nothing of the read leaves the server before the request is admitted (#5959).
+
+- A write takes its audit connection before the connection of its own domain. It used to keep its clinical or party transaction open while it waited for the audit pool to write its records, so under load the transaction sat idle while the clinical pool ran short. Now the write waits for the audit pool before it opens its transaction. The only audit work inside the transaction is the intake insert. A request that asks for the pools the other way round is refused in a debug build (#5964).
+
+- An AQL query whose access condition reads the caller's care no longer asks the party pool for a second connection while it holds one. On a cold care copy, the care read and the read-ahead of the store's revisions each took a party connection at the same time. Now the read-ahead runs beside the clinical read of a pinned query's entries, and the party reads run one after the other on one connection (#5967).
+
+- Autovacuum no longer truncates the audit intakes (`access_log_intake`, `audit_event_intake`). A truncate took an `ACCESS EXCLUSIVE` lock that every request's intake write waited behind, which stalled requests for 110 to 150 ms under load. Migration `audit/0047` sets `vacuum_truncate = off` on both. The operations chapter now recommends `wal_compression = lz4`, and the capacity harness runs with it (#5970).
+
+- The pool metrics name the pool they measure. `db_pool_connections` sampled only the clinical pool. Now it has a series for each of the clinical, party and audit pools and for the audit runtime's own pool. `db_pool_acquire_duration_seconds`, `db_pool_hold_duration_seconds` and `db_pool_nested_acquires_total` carry the same `pool` label, so a wait on the audit pool can be told from one on the clinical pool (#5972).
+
+- The access record of a read now names the EHR subject that the request's
+  own read found in the store. Before, after a subject changed, a read record
+  could keep naming the old subject the audit memo still held. The read no
+  longer looks the subject up a second time, and concurrent lookups of one
+  EHR share a single read (#5985).
+
+- The hardening pages of the book name the multimedia store's S3 keys where they now live, `config.record.multimedia.s3.url` and `config.record.multimedia.s3.secret_access_key_file`, instead of the keys under `[record.multimedia]` that 6.0.0 removed (#5989).
+
+- The first access records of a replica that has just started no longer hold its audit connections while they wait for the access-log intake writer. Under a burst on a small audit pool those requests held every connection until the acquire timeout, so their accesses were refused with `503` and ITI-81 searches failed with `500`. A request now gives back the audit connection it keeps before it waits for the writer (#6008).
+
+- A server under more load than its pools serve no longer stops for ten seconds at a time. A request whose access decision reads the party store beside the request's own clinical read kept the connection of whichever read finished first while the other still waited for its pool. Once every connection of both pools was kept so, each request waited for a connection only another waiting request could give back, PostgreSQL sat idle, and every other request was refused with `503` until the acquire timeout. A request now keeps no connection while it waits for a pool, for a copy another request is loading or for a lock another holds. `db_pool_nested_acquires_total{order="kept_while_waiting"}` counts a request that does, and stays at 0 (#6027).
+
+- A CONTRIBUTION whose body writes a member name twice in one JSON object is refused `400`, in the envelope, in an audit and inside a member's `data`, on `POST /ehr/{ehr_id}/contribution` in canonical JSON, FLAT and STRUCTURED and on `POST /demographic/contribution`. The direct commit routes already refused it; the CONTRIBUTION routes read such a body through a parsed value, which kept the last occurrence and committed it. An object with a repeated name is ambiguous (RFC 8259 §4) and has no canonical form (RFC 8785 §3.1), so a client that sent one has to send each member once (#6043).
+
+- The committer of a commit audit is validated whole. Its `external_ref`, its `identifiers` and every value below them are judged by the RM invariants a committed body is judged by, where only the committer itself was: a `PARTY_REF` with an empty namespace or a type outside the demographic classes, a `DV_IDENTIFIER` with an empty `id`, or a relationship with an empty value or code is refused `422` with the path of the defect, on the `openehr-audit-details` header, on a CONTRIBUTION's `audit` and on each member's `commit_audit`. Such a committer used to reach the audit row (#6044).
+
+- The head of the access log is sealed whenever the log rests. A replica that stopped after it chained records under load and before it signed their checkpoint left those records without one until the next access was recorded, and a chainer that found the head held by another replica waited two seconds to seal. A chainer now seals an unsealed head on its poll and when it stops, and asks again at once when another replica holds the head. No record was lost or left out of the chain; the records only waited for their checkpoint (#6050).
+
+- An AQL `matches` over a list of strings now reads through the same index as `=` on the same path. Before, it read every node of the queried class and tested each value. A `WHERE p/details/items[at0001]/items[at0010]/value/value matches {'1950-01-01', '1950-01-02'}` on `PERSON` took as long as a scan of all persons, while the same path under `=` took under a millisecond; now both forms take the index. This holds for text leaves of an `ELEMENT` value (`value/value`, `value/id`, `value/units`, `value/symbol/value`) and for codes (`value/defining_code/code_string`, also after a `TERMINOLOGY('expand')`), for literals and string parameters. A list with a member that looks like a number on `value/value`, or with a number literal, reads as before, as `=` with that member does. The answers are unchanged (#6084).
+
+- An AQL query rooted at a demographic class (`PERSON`, `ORGANISATION`, `ROLE` and the others) answers its rows again when the request goes through the access evaluator, which every authenticated request does. It answered `500`, because the statement carried the per-EHR access condition, whose settings table the party store does not hold. A demographic query now reads each party under the Demographic API's rules: a caller who is no administrator gets no row of a policy party, as a `GET` of that party answers `403`, and every other party is answered as its read would be (#6087).
+
+- An AQL equality on an ELEMENT value's `value/value` with a text that reads as a number (`= '19500101'`, or `matches {'19500101', '1950-01-01'}`) now enters through an index on the number of a `DV_ORDINAL` or `DV_SCALE` value, instead of reading every node of the archetype. The answers are unchanged. The new index adds 72 bytes of write-ahead log per ordinal or scale value a commit writes, and nothing to a commit without one. The migrations `ext/0016`, `clinical/0057` and `party/0060` create the function and the index and analyze `node_hot`; on a large store the index build takes its time at upgrade (#6090).
+
+- A demographic AQL query filtered on a party's relationship target (`WHERE p/relationships/target/id/value = '<party id>'`, or `matches` over a list of party ids) now reads the parties whose current version names that target from the reverse-relationship index, instead of reading every party of the class. The answers are unchanged: the comparison still holds the exact text, and a query over `ALL_VERSIONS` or a version predicate reads as before (#6090).
+
+- The EHDS Art. 3(3) access delay follows the party binding. A caller whose authenticated identity is bound to the `PERSON` an EHR's `EHR_STATUS.subject` names reads a held composition of that EHR as absent until a professional releases it: a read answers `404`, a query (pinned to the EHR or across the population) and an export leave it out, a CONTRIBUTION lists none of its versions, and a write to it is refused as a write to an unknown target. This holds whatever roles the caller holds, so a professional reading their own record no longer sees what the delay withholds from them as its person. On every other EHR the caller reads as before. The read of the caller's own subject references for that check is a subject-resolution access record, and every subject-resolution record now names its request (#6108).
+
+- An AQL query rooted at a demographic class no longer answers `503` when the EHR access settings store is unavailable. The server judged the request's per-EHR access condition before it planned the query, although a demographic query never applies it. The condition is now judged only for a query that reads EHR data, so a demographic query reads no access settings and depends only on the reads it makes; a clinical query still answers `503` while the settings cannot be read (#6110).
+
+- An archive load (`load_ehrs`) judges each care relationship it lands against the access policy in force, as a write does: one without an end takes the default period of the covering `relationship_validity` entry, counted from its start or its commit date, and its caller fact ends there. One the policy refuses, such as an open relationship no entry covers, is a per-entity failure report and is not loaded, while the rest of the archive loads. Before, a loaded open relationship stayed open (#6123).
+
+- A COMPOSITION request refused `403` because the caller's SMART on openEHR grants do not cover its template now carries the RFC 6750 §3.1 `WWW-Authenticate` challenge with `error="insufficient_scope"`, as a route's scope refusal does. It carried no challenge (#6146).
+
+- A patient's login through a SMART app the CDR grants `act_for_persons`, as an openEHR launch through FerroSMART is, binds as the person themself when their `PERSON` carries no professional `ROLE` and no representation: they read their own EHR and write its `EHR_ACCESS` with no role, and any other EHR answers `403` `refused-not-subject`. Such a login was refused `403` `refused-wrong-marker` on every request. A delegation through an RFC 8693 actor stays refused (#6146).
+
+- A representative's login at a `persons` issuer, such as FerroSMART's picker or a SMART app the CDR grants `act_for_persons`, binds as a representative when their `PERSON` carries the representative marker alone. They hold no role and reach a subject's record only while a representation the CDR stores names them for that subject: the subject of the token's launch EHR, else of the EHR the request names, else the subject an EHR lookup by subject names. Any other request answers `403` `refused-representation-unrecorded`. Such a login was refused `403` `refused-wrong-marker` on every request, so FerroSMART's picker failed for a representative (#6147).
+
+- A representative who is also a patient now reaches their own record behind a `persons` issuer, such as FerroSMART's picker. When the subject a request reaches (the launch EHR's, the named EHR's, or the subject an EHR lookup names) is the login's own `PERSON`, FerroEHR admits it as the person themself, with no stored representation of themselves: its commits name `PARTY_SELF`, the access log records the subject of care, and the EHDS Art. 3(3) access delay holds. Such a request was refused `403` `refused-representation-unrecorded`. Another subject's record still needs a live stored representation, and a launch context still holds the caller to its launch EHR (#6167).
+
+- An EHR create no longer waits for a party connection while it holds its audit and clinical connections. The access decision on the new EHR reads the subject's `PERSON` and the caller's care before the create takes its write connections, so concurrent creates naming subjects in another namespace no longer stack up on the pools until they are refused `503`. `db_pool_nested_acquires_total` now also counts, with `order="inside_a_write"`, a write that asks the other domain's pool for a connection, which a debug build refuses (#6186).
+
+- The care projector no longer holds a clinical connection while it waits for a party connection. It reads the party store in one snapshot and gives that connection back before it opens its clinical transaction, which writes the projection only while the projection's state still holds what the read started from, and reads again otherwise. An exhausted party pool no longer pins a clinical connection for the projector (#6187).
+
+- Two access-log writes that named the same shared part, both read its passed retention end and both raised it no longer refuse the second write. The second write waited on the first one's raise, then wrote the same end again, which the shared-part table refuses as a rewrite (`23001`), and the request whose access it recorded failed. The intake now judges the raise on the part's row as it stands after the wait, so the second write stores its entry and leaves the part as the first left it (#6192).
+
+- Retention no longer deletes a search token a live access-log entry names. Reaping the last system audit record that named a token deleted it, although access-log entries still named its id, so an ITI-81 search on that token (an `agent.identifier`, an `address`) stopped finding those entries. The retention check and the trigger that guards `audit.audit_search_token` now read the access log's token index as well (#6209).
+
+- Two concurrent stores of case variants of one qualified query name at one version (`PUT /definition/query/{name}/{version}`) no longer both store: a unique index on the case-folded name and version decides the store, so one stores and the other answers `409`. A store now sends one statement where it sent two (#6233).
+
+- An `EHR_STATUS` update that moves only the subject's namespace now tells
+  every other replica to drop its copy of the EHR's access settings, as a
+  moved subject id always did. Each decision already confirmed the subject
+  against the stored row, so no access was decided on the old subject; the
+  other replica now skips the one refused request it answered before (#6238).
+
+- The book names the issuer of a Basic user's placeholder committer as the
+  deployment's `[api] basic_issuer`, which defaults to `[api] system_id`
+  (`localhost` on the quickstart), where it still showed `ferroehr`, the
+  issuer #6143 retired (#6240).
+
+- A population AQL query with a value filter that it also projects, such as cdr-benchmark's `bp_data_filtered` (`SELECT …/magnitude … WHERE …/magnitude >= 140 ORDER BY … DESC`), no longer runs into the request timeout on a store that fills from empty before autovacuum first analyses it. With no statistics PostgreSQL estimated both the archetype's OBSERVATIONs and the filter's index rows at one row, and walked the archetype index once per filtered row: 30 M buffers for 2,400 compositions. Every statement with a value filter an index serves now reads its contained nodes inside their composition, so the filter's index is its one entry from the population, as it already was when only the WHERE clause read the filtered value. The rows a query answers do not change (#6243).
+
+- A population AQL query with a range filter on an event's time, a history's origin or a magnitude no longer slows down by orders of magnitude when the store has grown since its last `ANALYZE`, as it does while a store fills or after a new template's first compositions. cdr-benchmark's `bp_data_filtered` (`WHERE …/value/magnitude >= 140 ORDER BY … DESC`) ran for up to 23 s against 84 ms on fresh statistics, and the same filter without the `ORDER BY` read 2.3 M buffers for 500 rows where it now reads about 27,000. In a statement that does not stream, the filter's index entry is now the first matching row of each version, which PostgreSQL can probe per version. The check for an earlier matching row reads that version through its primary key, whatever the statistics say. The rows a query answers do not change (#6243).
+
+- A population AQL query whose value filter sits only in the WHERE clause no longer runs into the statement timeout on a store that has grown since its last `ANALYZE`. On such a store the planner estimated the contained OBSERVATION at one row and rescanned it, with the WHERE clause's `EXISTS`, once per matching version: 32.7 M buffers for 500 rows. When the WHERE clause filters on a leaf that the SELECT does not read, each node a CONTAINS step finds is now read inside its own object, as a query scoped to named EHRs already does. The rows a query answers do not change (#6263).
+
+- A care relationship or `PERSON` commit that changes no login-binding row
+  no longer moves the binding revision or notifies `ferroehr_party_binding`,
+  so replicas stop dropping and re-reading their binding lookups after each
+  one. Only a statement that changes a key row, a membership, a
+  representation or a key space's state moves the revision and notifies, once
+  per transaction (#6284).
+
+- Two directory creates sent at once to one EHR answered `500` for the one
+  that lost; it now answers `409`, as a second create always did. A
+  directory update or delete that raced an `EHR_STATUS` update making the EHR
+  not modifiable could still commit; it now answers `409` (#6296).
+
+- Two concurrent `POST /ehr/{ehr_id}/directory` requests no longer both
+  commit when one's check for an existing directory runs before the other
+  commits and its write runs after: the new hierarchy takes the rank after
+  the highest its check found, so the later create answers `409` (#6318).
+
+- A `PUT /ehr/{ehr_id}/directory` on a logically deleted directory and a
+  concurrent `POST /ehr/{ehr_id}/directory` no longer both commit, which left
+  the EHR with two live directories: each write requires the directory slot
+  its check found to be unchanged when it commits, so the later update answers
+  `412` and the later create answers `409` (#6337).
+
+- The connections of each database pool no longer all retire in the same second 30 minutes after a start: a connection past its 30-minute lifetime retires on a release one at a time, paced so a full pool's connections retire across 10 minutes, and every connection retires by 50 minutes. The requests after the 30-minute mark no longer each wait for a new connection to open (#6341).
+
+- A `POST /ehr/{ehr_id}/directory` and a `PUT /ehr/{ehr_id}/directory` that
+  brings a logically deleted directory back, sent at the same moment, no
+  longer both commit and leave the EHR with two live directories: the writes
+  of the directory endpoint take turns per EHR, so the later create answers
+  `409` and the later update `412`. A CONTRIBUTION that adds a folder
+  hierarchy does not wait on them (#6354).
+
+- The syslog and FHIR Feed sinks read their next system record through the
+  index range between their cursor and the delivery frontier, and a retried
+  parked record by its key. A delivery round no longer reads the whole
+  `audit.audit_event` table: on 500,000 records it touches 61 pages instead of
+  about 21,000, and takes 1 ms instead of 120 ms (#6427).
+
+- A request's scopes (the connection scope, the access evaluator, the handed read, the party
+  revisions read, the capabilities and the binding guards) wrap the request's future once each
+  instead of copying it into every layer, so a care-decided composition read no longer overflows
+  a 2 MiB stack in a debug build: it needed about 2,000 KiB and now needs about 860 KiB (#6428).
+
+- An EHR Extract import into an existing EHR reads the EHR's `EHR_STATUS` and `EHR_ACCESS` on its own transaction, so it no longer asks the clinical pool for a second connection while it holds one (#6432).
+
+- A path predicate reads a quoted literal as one value, so
+  `[name/value='Blood and urine']` and a name holding a comma, a `/` or a
+  bracket now parse (#6465).
+
+- The party migration set rebuilds over the `party_door` schema that a drop
+  of the party schema alone leaves behind, as the hosted sandbox wipe does (#6479).
+
+- **Breaking: a care-team membership is coded `openehr_access::member_of`.** FerroEHR read a membership from any party relationship coded `HL7_RoleClass::MBR`, so a deployment's own archetype that used the generic HL7 code got FerroEHR's membership rules: a standalone relationship, a membership held by an `AGENT`, a `GROUP`'s membership of anything but an `ORGANISATION`, or a target outside the store was refused `422`, and writing one needed the `write_care_relationship` grant. A relationship coded `HL7_RoleClass::MBR` is now the client's own content and takes no access meaning. FerroEHR's membership is the new `member_of` term of the draft `openehr_access` terminology, with `HL7_RoleClass::MBR` as its broader mapping on the draft Terminology page, and keeps every rule. The shipped `membership`, `member_of` and `care_team` definitions, the SCIM care-team writer and the party baseline's `binding_caller_fact.kind` use the new code (#6504).
+
+- **Breaking: draft access settings and the access policy answer `422` for content that breaks a rule.** `EHR_ACCESS.settings` and `PUT /admin/access_policy` answered `400` for a body that reads but breaks an invariant of the draft access control model or another rule, where every other write answers `422` (RFC 9110 §15.5.21; the ITS-REST `422` response is content that "could be converted to a resource, but there are semantic validation errors"). They now answer `400` only for a body that does not read as the class (another scheme, an undeclared member, no canonical-JSON `ACCESS_POLICY`) and `422` for a broken invariant, a code outside its terminology, a controller that is not the policy's, an unknown time zone, and an `opt_out` directive while `[authz.grants] allowed` does not allow `access_service`. The served OpenAPI document lists the `422` on the admin access policy and EHR_ACCESS routes (#6505).
+
+- An aggregated AQL query, such as a `COUNT` over a large caseload, no longer spends time quadratic in the EHRs it counted before it answers: the EHRs one result row names are counted in constant time each. A count over the compositions of a 50,000-patient caseload fell from 4.6 to 7.8 s to 1.2 s in a local debug build, now about the time of its SQL statement (#6522).
+
+- A read or query that care admits, on a replica whose caller facts copy is
+  catching up, no longer answers `500`. The copy is done catching up once a
+  fresh read of the store finds it current, and a refusal while the store
+  keeps moving answers `503 access-refreshing` with `Retry-After` (#6527).
+
+- An AQL `matches` over a value list now settles on PostgreSQL's generic
+  plan. The list is bound as one array read through an initplan, so the
+  statement is no longer planned again on every request when the planner's
+  statistics favour its custom plans (#6544).
+
+- An AQL query judged on an access copy older than the store is refused
+  with `503 access-refreshing` only while the store keeps moving past each
+  fresh read. A slow read of the copies on a store that holds still now
+  answers the query (#6546).
+
+- A read or query that care admits, on a replica whose caller facts copy is
+  catching up, reads the party store's revisions again on each round of its
+  wait. A replica whose copy is already current no longer answers
+  `503 access-refreshing` on its first request (#6561).
+
+- The Web Template now carries an in-context `time` (`DV_DATE_TIME`, 1..1) under every ACTION and an in-context `history_origin` (`DV_DATE_TIME`, 1..1) under every OBSERVATION, at `<observation>/data[<history node id>]/origin`. A client that places paths against the Web Template can now address `ACTION.time` and `HISTORY.origin`, with the same keys the FLAT format has always accepted (`<action>/time`, `<observation>/history_origin`). An example composition writes `history_origin` only when its HISTORY also holds an event (#6566).
+
+- `GET /definition/archetype/adl1.4/{archetype_id}/adl2` reduces a specialised ADL 1.4 archetype to its ADL 2 differential form against the conversion of its stored parent. Before, the result kept every inherited node and term, so storing it failed with VTSD. A specialised archetype whose parent is not stored now answers 422 naming the parent (#6594).
+
+- A composition commit now refuses a coded `name` outside the code list its template constrains it to, at the node's `/name` path. For example, the CKM `exclusion_global` statement's name must be one of `local::at0003` to `at0007`. Before, only the name's RM type was checked, and only for ADL 1.4 templates. An ADL 2 template now checks the name's RM type too (#6597).
+
+- A care-gated query right after a large care projection write (1,000 relationships or more, such as a first projection or an import) no longer plans on stale statistics. The projector analyzes `clinical.access_care` after such a write, and autovacuum re-analyzes the table once 2% of its rows changed. On PostgreSQL 19 a population query over a caseload of 5,000 read 300 times the buffers before (#6630).
+
+- A care-gated request no longer reads every stamped party to check its facts copy. The check (`party.facts_behind`) now reads the stamp index from the snapshot's oldest transaction upward on the generic plan PostgreSQL settles on: 2 buffers and 0.01 ms a call with 20,000 stamped parties, where it read 128 buffers and took 0.9 ms. In the capacity harness it was a quarter to a third of PostgreSQL's statement time (#6635).
+
+- A care relationship refused for having no end now says it "must be written with an end", where the `422` text read "is written with an end" (#6646).
+
+- The book no longer contradicts the server: emergency access is described as a justification of the access policy (never a configuration key or a role), the audit category map's `shipped_map` as a field of the `audit-categories` register, the go-live checklist sets only keys `[audit]` has and points audit retention at `ACCESS_POLICY.log_retention`, the Codespaces sandbox names PostgreSQL 19, and the party-binding breaking-changes page, which described an issuer table shape the server refuses, is gone (its address lands on the party-binding page) (#6670).
+
+- The Kubernetes chapter, the configuration reference and the chart's value descriptions name the migration posture key as `config.database.migrations` (the TOML `[database] migrations`); they named `db.migrate` or `migrate`, which the server refuses. The Kubernetes chapter also says that its first install command is refused at render until an authentication mechanism is configured, and that a Basic user answers `403` `refused-unbound` until its `PERSON` exists, with the first grant to run (#6744).
+
+- The Helm chart's migration Job (`migrations.job.enabled`, which the production overlay sets) installs again. It runs `ferroehr db migrate` with the migrator DSN and no configuration file, and the command validated the whole configuration, so it refused for `record.subject_index` and every Job failed before the release was created. `ferroehr db migrate` and `ferroehr db verify` now validate the `[database]` table alone; `db erase` and `db sweep-blobs` still validate the whole tree (#6744).
+
+- The `migrate_on_runtime_credential` remedy the server prints names the key it reads, `[database] migrations = "verify"`. It named `migrate`, which the server refuses as an unknown key (#6744).
+
+- Replicas that start together against an empty database no longer race each other. Two servers creating the schemas at once failed with `duplicate key value violates unique constraint "pg_namespace_nspname_index"` and the loser restarted; on Kubernetes one of the chart's two default replicas restarted on most fresh installs. The whole schema preparation of a database now holds one PostgreSQL advisory lock, so the later replicas wait and find every migration applied (#6744).
+
+- The committed openEHR conformance record, and the counts the book and the landing page read from it, now hold a released-profile run of the current server: the four committer-deviation rows are red there as they are in every run and on the badges, where the record had kept a run from before party binding that showed none. The README and the book name the deviation and its grounds beside the badges, and the record can no longer go stale: CI fails when its red rows are not exactly the listed deviations or it was judged by another Veredictum than the pin, and the Conformance workflow fails a change whose run gives any row another status than the record (#6747).
+
+- The viewer's list of an EHR's compositions orders compositions with the same start time by their id, so a page no longer repeats or skips one of them (#6759).
+
+- A cohort predicate (`[privacy.cohort.predicates.<name>] node`) binds an ADL 2 id-code (`id5`) as well as an ADL 1.4 at-code (`at0012`), so a deployment can select a cohort on an ELEMENT of the ADL 2 archetypes it serves. The server refused an id-code at boot before (#6775).
+
+- A system audit write that returns no record id now reports that (`AuditError::NoRecordId`), where it reported an unreadable search token (#6818).
+
+- Under `trust_roots_file`, the viewer clears every origin it calls for revocation before it connects, not only the configured URL: a management surface on another host for `[cdr.tls]`, and FerroSMART's registration endpoint and the facade's FHIR base for `[launch.tls]`. Before this fix, those calls failed closed. A viewer call is sent once and never retried (#6822).
+
+### Security
+
+Shipped with functional changes because: the fix of `[[auth.attributes]]`, `[[auth.federation]]`, `[[auth.party]]` and `auth.scopeless_subjects` comes only with `ferrohealth-smart` 0.19, which has no security-only release and changes the public API FerroEHR's authentication is written against, and three of the FerroEHR keys the fix covers (`[[authz.system_client]]`, `[[authz.federation.agreement]]` and `[[auth.scim.client]]`) were already replaced on main by grants the CDR holds, so a security-only patch of 5.7.0 would change code that no later release carries.
+
+- An issuer written with a user name and password in its URL userinfo
+  (RFC 3986 §3.2.1) showed that password wherever 5.7.0 renders its
+  configuration: `ferroehr config check`, `GET /management/env`, `GET
+  /ferroehr/rest/extensions/v1/admin/config`, `ferroehr report`, the binding
+  posture and the refusals at start-up (GHSA-gwh2-7hjm-4pj4, CWE-532,
+  CWE-200). The keys that held the issuer as a plain string were
+  `[[authz.federation.agreement]] issuer`,
+  `[[authz.party_binding.issuer]] issuer`, `[[authz.system_client]] issuer`,
+  `[[auth.scim.client]] issuer`, `authz.rbac.role_issuers` and
+  `auth.smart.patient_issuers`, and, through `ferrohealth-smart` 0.18,
+  `[[auth.attributes]]`, `[[auth.federation]]`, `[[auth.party]]` and
+  `auth.scopeless_subjects`. Each of these keys that 5.7.1 still reads holds
+  the issuer as a `SecretUrl` and renders it as `https://***@host/...`, as
+  `[[auth.issuer]]` already did; the others are removed with the move of
+  policy into the CDR. Only a deployment that wrote credentials into an issuer
+  identifier is affected: remove them from every key that names the issuer
+  and rotate the credential (#5418).
+
+- The `ferroehr` and `ferroehr-viewer` images build on the distroless base of 2026-11-26, whose `libzstd1` carries Debian's fix for CVE-2026-124851 (DSA-6657-1). Every unfixed Debian finding of the three images now carries an OpenVEX judgement: the OpenSSL findings of the advisories of 2026-11-17 and 2026-11-24, four glibc findings, one libstdc++ finding and, in the `ferroehr-postgres` image, the Cyrus SASL, Perl, dpkg and libseccomp findings. Three are `affected` in `ferroehr-postgres` with an action statement: two glibc character-set converters (CVE-2026-121758, CVE-2026-124024), which a database session is taken to reach through PostgreSQL's XML functions, and CVE-2026-35190, which an `ssl_ciphers` value beginning with a `SUITEB` keyword reaches. The judgements are in `security/vex/ferroehr-os.openvex.json` and `security/vex/postgres-os.openvex.json` (#6068).
+
+- FerroEHR takes `url` 2.5.9. In 2.5.8, `Url::origin()` called itself once
+  for each `blob:` prefix of a URL with no depth limit, so a URL of a few
+  tens of kilobytes overflowed the stack and aborted the process
+  (RUSTSEC-2026-0592, GHSA-hrj5-67jp-wqp9, CWE-674). FerroEHR calls it only
+  in the viewer, on configured URLs and on URLs that already start with a
+  configured `http(s)` root, so no path reached a nested `blob:` URL; the
+  upgrade closes the advisory (#6281).
+
+- FerroEHR takes `rustix` 1.1.6. In 1.1.4 the extended-attribute functions
+  of `rustix::fs` marked as initialized the size the kernel reported for a
+  zero-length buffer, which it never wrote, so a caller could read
+  uninitialized memory from safe code (RUSTSEC-2026-0486,
+  GHSA-jh2m-fhpj-3vr7). No shipped build calls those functions: their one
+  caller is the test harness's container tooling; the upgrade closes the
+  advisory (#6331).
+
+- FerroEHR takes `cookie` 0.18.3. In 0.18.2 a private cookie added in more
+  than one process after a `fork()` could reuse an AES-GCM nonce
+  (RUSTSEC-2026-0594, GHSA-8wcq-xq25-7fhm). FerroEHR does not fork, so no
+  shipped build meets the conditions; the upgrade closes the advisory (#6397).
+
+- The server binary links Zstandard 1.6.0 through `zstd-sys` 2.2.0. Releases 3.0.0 to 5.7.0 compiled in Zstandard 1.5.7, whose decoder could expose its internal buffer (up to 64 KiB of uninitialised memory or earlier decompressed data) through the output of crafted compressed data (CVE-2026-124851, GHSA-65wm-j22v-56c3). FerroEHR reached that decoder when its outbound HTTP clients decompressed a `zstd`-encoded response, so a server it calls could send such data. The judgement per release is in `security/vex/rust-releases.openvex.json`. The `libzstd1` package of the distroless base is never loaded by either program (`security/vex/ferroehr-os.openvex.json`) (#6611).
+
+- Every finding of the `ferroehr-postgres` image now carries an OpenVEX judgement. The eight libxml2 findings CVE-2026-137067 to CVE-2026-137082, which Debian has not fixed for trixie, are `not_affected`: five are in the xmlTextReader, which no program in the image calls, one needs a parser context reused after a SAX1 parse, which no program in the image makes, and two are code that the image's libxml2 (upstream 2.9.14) does not contain (`security/vex/postgres-os.openvex.json`). The `ferroehr-postgres` image of 5.7.0 carries 34 krb5, glibc, libzstd and shadow findings that Debian has since fixed for trixie; the image of 6.0.0 installs those fixes at build time, and each finding is `affected` in 5.7.0 with the upgrade to 6.0.0 as its action (`security/vex/postgres-releases.openvex.json`) (#6711).
+
 ## [5.7.1-rc1] - 2026-11-13
 
 5.7.1-rc1 is the first release candidate of 5.7.1, published for testing. 5.7.0 stays the stable release: this pre-release moves neither the `latest` image tags, the book under `/docs/latest/` nor the hosted sandbox, it publishes no crates, and it receives no fixes; the next release candidate or 5.7.1 itself replaces it. Operational policy moves out of `ferroehr.toml` into the CDR as openEHR demographic data. Who may do what is coded content of parties written through the Demographic API, read on every request with no restart and capped by the grant ceiling `[authz.grants] allowed`: system clients with their imports and exports, the clients persons sign in through and the delegates that act for them, Basic users' roles and scopes, trusted import systems, data origins, change-feed readers, SCIM clients, federation agreements, just-in-time admission and the privileges beyond clinical access. The audit category map, the access delay and the Cedar policy set become admin registers. The configuration shrinks from 920 keys in 5.7.0 to 855, and the reference names the 10 keys a deployment must set, where 5.7.0 named none; a removed key refuses the start as an unknown key, with no removal aid. Before you try it: run `ferroehr config check` on your file; name the Basic user who writes the first policy parties in `[authz.rbac] first_admin`, or give an administrator through a token issuer in `role_issuers`; then write each client, agreement and grant your file held through the Demographic API or `ferroehr party-binding grant`, and list each operation in `[authz.grants] allowed`, as the book's Operational policy page shows. Representatives of a patient sign in through the patient portal under the representations the deployment records. FerroEHR runs on `ferrohealth-smart` 0.24.1, `ferrohealth-authz` 0.17.0, `ferrohealth-session` 0.19.0, `ihe-atna` and `ehds-logging` 0.18.0, `ihe-iti` 0.9.0 and `ferrobridge-term` 0.10.0. Party migrations 0033 to 0038 add the reverse-relationship validity, the policy party mark, the grant and client-provider rows, the standalone representations and who once represented whom, and clinical migration 0036 the admin registers. Helm chart 32.0.0-rc1 carries `appVersion` 5.7.1-rc1. Security carries one advisory, GHSA-gwh2-7hjm-4pj4: an issuer written with credentials in its URL rendered them unmasked.
@@ -26467,6 +28426,7 @@ but has not yet run in production.
 
 
 [unreleased]: https://github.com/FerroHEALTH/FerroEHR/compare/v5.7.0...HEAD
+[6.0.0-rc1]: https://github.com/FerroHEALTH/FerroEHR/compare/v5.7.0...v6.0.0-rc1
 [5.7.1-rc1]: https://github.com/FerroHEALTH/FerroEHR/compare/v5.7.0...v5.7.1-rc1
 [5.7.0]: https://github.com/FerroHEALTH/FerroEHR/compare/v5.6.3...v5.7.0
 [5.7.0-rc4]: https://github.com/FerroHEALTH/FerroEHR/compare/v5.6.3...v5.7.0-rc4
