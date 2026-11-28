@@ -83,6 +83,42 @@ async fn versionless_store_updates_in_place() {
     assert!(location(&headers).ends_with("/1.0.0"));
 }
 
+/// A version-less store of a case variant of a stored name replaces the
+/// stored text, and the stored name takes the case of the later store
+/// (BASE base_types master05 §Composite Identifiers and Case).
+#[tokio::test]
+async fn versionless_store_of_a_case_variant_replaces_text_and_case() {
+    let (_pg, app) = common::app(common::api_config(false)).await;
+    let (status, _h, body) =
+        send(&app, put(format!("{BASE}/definition/query/org.test::Case"))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let later = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let (status, _h, body) = send(
+        &app,
+        common::req("PUT", format!("{BASE}/definition/query/org.TEST::case"))
+            .header(header::CONTENT_TYPE, "text/plain")
+            .body(later)
+            .build(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let get = common::req(
+        "GET",
+        format!("{BASE}/definition/query/org.test::case/1.0.0"),
+    )
+    .accept("application/json")
+    .build();
+    let (status, _h, body) = send(&app, get).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v.get("q").and_then(|x| x.as_str()), Some(later), "{body}");
+    assert_eq!(
+        v.get("name").and_then(|x| x.as_str()),
+        Some("org.TEST::case"),
+        "{body}"
+    );
+}
+
 // ── the versioned store requires an exact numeric SEMVER triple ─────────────
 
 #[tokio::test]
