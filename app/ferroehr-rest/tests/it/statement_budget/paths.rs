@@ -145,6 +145,7 @@ pub(super) enum Path {
     /// The IPS commit placed in one episode of care (#6413).
     CommitPlaced,
     EhrCreate,
+    EhrDelete,
     TemplateRead,
     TemplateExample,
     QueryStore,
@@ -154,7 +155,7 @@ pub(super) enum Path {
 }
 
 impl Path {
-    pub(super) const ALL: [Self; 38] = [
+    pub(super) const ALL: [Self; 39] = [
         Self::CommitJson,
         Self::CommitXml,
         Self::CommitFlat,
@@ -187,6 +188,7 @@ impl Path {
         Self::CommitRole,
         Self::CommitAgent,
         Self::EhrCreate,
+        Self::EhrDelete,
         Self::TemplateRead,
         Self::TemplateExample,
         Self::QueryStore,
@@ -257,6 +259,7 @@ impl Path {
             Self::CommitTwin => "commit JSON, unplaced twin",
             Self::CommitPlaced => "commit JSON, placed",
             Self::EhrCreate => "EHR create",
+            Self::EhrDelete => "EHR delete (admin)",
             Self::TemplateRead => "template read",
             Self::TemplateExample => "template example",
             Self::QueryStore => "stored query store",
@@ -292,7 +295,7 @@ struct Budget {
 /// the WAL 16 bytes.
 // NOTE: our own design (#6736), the least request of an aligned window is the gate; the window
 // average is a coarse guard (#6238).
-const BUDGETS: [Budget; 38] = [
+const BUDGETS: [Budget; 39] = [
     Budget {
         path: Path::CommitJson,
         conversions: 5,
@@ -683,6 +686,18 @@ const BUDGETS: [Budget; 38] = [
         wire: 6821,
     },
     Budget {
+        path: Path::EhrDelete,
+        conversions: 0,
+        least: 743,
+        allocations: 790,
+        peak_bytes: 103_000,
+        round_trips: 8,
+        nested: 23,
+        notifies: 0,
+        wal: 24_382,
+        wire: 2407,
+    },
+    Budget {
         path: Path::TemplateRead,
         conversions: 0,
         least: 757,
@@ -984,6 +999,9 @@ pub(super) struct World {
     /// The PERSONs the party updates and deletes write, one per request, each
     /// with its current version uid; built right before their paths.
     parties: Mutex<Vec<String>>,
+    /// The EHRs the administrative deletes remove, one per request, each
+    /// with a composition; built right before their path.
+    doomed: Mutex<Vec<String>>,
 }
 
 /// The stored query the stored-query paths store, read, list and run.
@@ -1097,6 +1115,7 @@ impl World {
             deletable: Mutex::new(Vec::new()),
             directories: Mutex::new(Vec::new()),
             parties: Mutex::new(Vec::new()),
+            doomed: Mutex::new(Vec::new()),
         }
     }
 
@@ -1182,6 +1201,7 @@ impl World {
             Path::CommitDelete => self.deletable(app).await,
             Path::DirectoryCreate => self.directories(app).await,
             Path::PartyUpdate => self.parties(app).await,
+            Path::EhrDelete => self.doomed(app).await,
             Path::QueryStore => {
                 let (status, _, body) = plain(app, &self.call(Path::QueryStore, 0)).await;
                 assert!(status.is_success(), "the stored query: {body}");
@@ -1499,8 +1519,8 @@ impl World {
     }
 
     /// The `n`th request of a path of the mix beyond the compositions: an EHR
-    /// create, a template read, or a stored query.
-    fn mix_call(&self, path: Path, ehr: &str) -> Call {
+    /// create or administrative delete, a template read, or a stored query.
+    fn mix_call(&self, path: Path, ehr: &str, n: usize) -> Call {
         let get = |uri: String, accept| Call {
             method: "GET",
             uri,
@@ -1522,6 +1542,14 @@ impl World {
                 headers: vec![("Prefer", "return=minimal".to_owned())],
                 body: None,
             },
+            Path::EhrDelete => Call {
+                method: "DELETE",
+                uri: format!("{BASE}/admin/ehr/{}", self.doomed.lock().unwrap()[n]),
+                user: "root",
+                accept: JSON,
+                headers: Vec::new(),
+                body: None,
+            },
             Path::TemplateRead => get(template, XML),
             Path::TemplateExample => get(format!("{template}/example"), JSON),
             Path::QueryStore => Call {
@@ -1541,17 +1569,28 @@ impl World {
         }
     }
 
+    /// Builds the EHRs [`Path::EhrDelete`] removes, one per request, each
+    /// with a composition.
+    async fn doomed(&self, app: &Router) {
+        let mut doomed = Vec::new();
+        for _ in 0..FIXTURES {
+            doomed.push(ehr_with_composition(app).await.0);
+        }
+        *self.doomed.lock().unwrap() = doomed;
+    }
+
     /// The `n`th request of a party path, or of a path of the mix
     /// [`Self::mix_call`] builds.
     fn party_call(&self, path: Path, ehr: &str, n: usize) -> Call {
         match path {
             Path::EhrCreate
+            | Path::EhrDelete
             | Path::TemplateRead
             | Path::TemplateExample
             | Path::QueryStore
             | Path::QueryGet
             | Path::QueryList
-            | Path::QueryRun => self.mix_call(path, ehr),
+            | Path::QueryRun => self.mix_call(path, ehr, n),
             Path::CommitParty => Self::party_commit(self.person.clone()),
             Path::CommitPartyScored => Self::party_commit(self.scored.clone()),
             Path::PartyUpdate | Path::PartyDelete => self.party_write(path, n),
