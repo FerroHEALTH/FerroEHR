@@ -96,9 +96,10 @@ algorithms. What it accepts on a verification is the list it is given:
 - **Client assertions:** a key signs with the algorithm of its kind, an
   ML-DSA key (RFC 9881 §6) with its parameter set and an RSA key with RS384.
 
-`[auth] post_quantum_only = true` in `ferroehr.toml` narrows every
-algorithm list of a JWT issuer and of `[auth.dpop]` left at its default to
-the three ML-DSA parameter sets, and stops the start when a list names
+`[auth] post_quantum_only = true` in `ferroehr.toml`, a key of the
+`ferrohealth-smart` section, narrows every algorithm list of a JWT issuer
+and of `[auth.dpop]` left at its default to the three ML-DSA parameter
+sets when the section resolves, and stops the start when a list names
 another algorithm. The viewer's own `[auth] post_quantum_only = true`
 accepts an ID Token signed with ML-DSA alone. Both are off by default, for
 the issuers that still sign classically. The viewer signs its SMART launch
@@ -148,7 +149,7 @@ ML-DSA key.
 | Licence token verification | OpenPGP cleartext signature by the Licensor's key: the Ed25519 anchors in use; ML-DSA-65+Ed25519 anchors verified the same way | no | RFC 9980 | `app/ferroehr/src/licence/verify.rs, app/ferroehr/src/openpgp.rs, app/ferroehr/src/licence/token.rs` |
 | Licence stamp | HMAC-SHA-256 | yes | NIST IR 8547 4.1.3 | `app/ferroehr/src/licence/stamp.rs` |
 | Basic password hashing | Argon2id | yes | NIST IR 8547 4.1.3 | `ferrohealth-smart basic, app/ferroehr-rest/src/extensions/access/authn` |
-| Access token and DPoP proof verification with [auth] post_quantum_only = true | ML-DSA-44, ML-DSA-65 or ML-DSA-87 (AKP) alone; off (the default), RS256, RS384, PS256, PS384, ES256 and ES384, and an ML-DSA parameter set where an algorithms list names it | yes | RFC 9964 | `ferrohealth-smart resource, app/ferroehr/src/config/auth_section.rs, app/ferroehr-rest/src/extensions/access/authn` |
+| Access token and DPoP proof verification with [auth] post_quantum_only = true | ML-DSA-44, ML-DSA-65 or ML-DSA-87 (AKP) alone; off (the default), RS256, RS384, PS256, PS384, ES256 and ES384, and an ML-DSA parameter set where an algorithms list names it | yes | RFC 9964 | `ferrohealth-smart config and resource, app/ferroehr-rest/src/extensions/access/authn` |
 | Client assertions of the outbound client credentials grant (private_key_jwt) with an ML-DSA key | ML-DSA-44, ML-DSA-65 or ML-DSA-87, the parameter set of the key; with a classical key RS384 (RSA) by default, RS256 to PS512, ES256, ES384 or EdDSA | yes | RFC 9964 | `ferrohealth-smart client assertion, app/ferroehr/src/outbound.rs, app/ferroehr/tests/it/outbound_ml_dsa.rs` |
 | Viewer SMART launch client assertions with an ML-DSA key, as the FerroSMART overlay makes it | ML-DSA-44, ML-DSA-65 or ML-DSA-87, the parameter set of the key (ML-DSA-65 in the overlay); with a classical key RS384 or ES384 | yes | RFC 9964 | `app/ferroehr-viewer/src/launch.rs, docker/ferrosmart/secrets.sh` |
 | Viewer sign-in ID token verification with the viewer's [auth] post_quantum_only = true | ML-DSA-44, ML-DSA-65 or ML-DSA-87 alone; off (the default), those beside RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384 and EdDSA | yes | RFC 9964 | `ferrohealth-smart oidc, app/ferroehr-viewer/src/config.rs, app/ferroehr-viewer/src/cli.rs` |
