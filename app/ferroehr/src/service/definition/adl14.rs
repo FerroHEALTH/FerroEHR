@@ -213,8 +213,13 @@ impl FerroEhrService {
         &self,
         template_id: String,
     ) -> Result<OptConversion, ServiceError> {
-        let xml = self.template_adl14_get(&template_id).await?;
-        let opt = openehr_its::opt14::from_xml(&xml).map_err(|e| {
+        let text = self.template_adl14_get(&template_id).await?;
+        let xml = std::str::from_utf8(&text).map_err(|e| {
+            ServiceError::content_invalid(
+                Violation::new(format!("stored OPT is not UTF-8: {e}")).with_source(e),
+            )
+        })?;
+        let opt = openehr_its::opt14::from_xml(xml).map_err(|e| {
             ServiceError::content_invalid(
                 Violation::new(format!("stored OPT no longer parses: {e:?}")).with_source(e),
             )
