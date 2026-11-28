@@ -261,8 +261,9 @@ impl FerroEhrService {
         &self,
         qualified_name: &QualifiedQueryName,
         version: Option<&VersionPattern>,
+        confirms: stored_query_repo::Confirms,
     ) -> Result<Value, ServiceError> {
-        let row = stored_query_repo::find(&self.pool, qualified_name, version)
+        let row = stored_query_repo::find(&self.pool, qualified_name, version, confirms)
             .await?
             .ok_or_else(|| {
                 ServiceError::not_found(Missing::Artefact, format!("stored query {qualified_name}"))

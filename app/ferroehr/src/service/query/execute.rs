@@ -64,7 +64,11 @@ impl FerroEhrService {
         // The stored AQL text resolves through the DEFINITION store by
         // exact/partial SEMVER, or the latest.
         let stored = self
-            .get_stored_query(&qualified_query_name, version.as_ref())
+            .get_stored_query(
+                &qualified_query_name,
+                version.as_ref(),
+                crate::storage::stored_query_repo::Confirms::Later,
+            )
             .await?;
         let aql = stored
             .get("q")

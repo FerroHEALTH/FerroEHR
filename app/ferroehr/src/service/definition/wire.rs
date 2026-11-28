@@ -224,8 +224,12 @@ impl FerroEhrService {
         qualified_query_name: &QualifiedQueryName,
         version: &VersionPattern,
     ) -> Result<Value, ServiceError> {
-        self.get_stored_query(qualified_query_name, Some(version))
-            .await
+        self.get_stored_query(
+            qualified_query_name,
+            Some(version),
+            crate::storage::stored_query_repo::Confirms::Here,
+        )
+        .await
     }
 
     /// `PUT /definition/query/{qualified_query_name}[/{version}]`: stores a

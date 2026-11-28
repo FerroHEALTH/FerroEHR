@@ -181,6 +181,16 @@ macro_rules! find_latest {
     };
 }
 
+/// Where a stored-query read's request confirms its copies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Confirms {
+    /// On the read's own statement, when the request rides (#6837).
+    Here,
+    /// On a later statement of the request, which reads the revisions itself:
+    /// a stored query's run confirms them on its query.
+    Later,
+}
+
 /// The stored query of `name` at the highest version `version` selects, or
 /// at the highest stored version when `version` is `None`.
 ///
@@ -191,9 +201,10 @@ pub async fn find(
     pool: &PgPool,
     name: &QualifiedQueryName,
     version: Option<&VersionPattern>,
+    confirms: Confirms,
 ) -> Result<Option<StoredQueryRow>, StorageError> {
     let (reverse_domain_name, semantic_id) = key(name);
-    let ride = crate::party_binding::request::reads_door();
+    let ride = confirms == Confirms::Here && crate::party_binding::request::reads_door();
     let (statement, third) = match (version, ride) {
         (Some(VersionPattern::Exact(exact)), false) => (
             stored_query_select!(""; find_exact!()),
