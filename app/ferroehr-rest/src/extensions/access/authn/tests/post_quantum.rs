@@ -52,18 +52,14 @@ fn ml_dsa_token(claims: &Value) -> String {
     encode(&header, claims, &ml_dsa_key()).expect("the token signs")
 }
 
-/// An authenticator trusting the test issuer from [`jwks_file`], with its
-/// algorithms narrowed as `post_quantum_only` narrows them when `on`.
+/// An authenticator trusting the test issuer from [`jwks_file`], with
+/// `[auth] post_quantum_only` set to `on`.
 async fn authenticator(on: bool) -> Arc<Authenticator> {
     let mut auth = test_support::trusting(IssuerEntry {
         jwks_file: jwks_file(),
         ..test_support::entry(ISSUER)
     });
-    if on {
-        ferroehr::config::auth_section::post_quantum(&mut auth.shared)
-            .expect("the default lists narrow");
-        auth.post_quantum_only = true;
-    }
+    auth.shared.post_quantum_only = on;
     Authenticator::new(
         &AppConfig {
             auth,

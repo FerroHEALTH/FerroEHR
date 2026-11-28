@@ -261,6 +261,24 @@ write_files:
       # hand.
       docker compose -f docker-compose.yml.candidate config --quiet
 
+      # Compose reads a secret's file only at `up`, after the running CDR is
+      # removed, so a secret file missing from the box stops the deploy here,
+      # before anything is installed or stopped. The resolved file lists each
+      # one as a `file:` line under the top-level `secrets:` key.
+      secret_files="$(docker compose -f docker-compose.yml.candidate config \
+        | awk '/^[^[:space:]]/ { top = $0; next }
+          top == "secrets:" && $1 == "file:" { sub(/^[[:space:]]*file:[[:space:]]*/, ""); print }')"
+      missing=0
+      while IFS= read -r secret_file; do
+        if [[ -n "$secret_file" && ! -f "$secret_file" ]]; then
+          echo "deploy: the secret file $secret_file is not on the box; make it before deploying" >&2
+          missing=1
+        fi
+      done <<< "$secret_files"
+      if [[ "$missing" -ne 0 ]]; then
+        exit 1
+      fi
+
       caddy_changed=0
       cmp -s Caddyfile.candidate Caddyfile || caddy_changed=1
 

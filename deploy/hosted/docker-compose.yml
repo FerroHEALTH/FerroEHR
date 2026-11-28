@@ -523,8 +523,8 @@ configs:
 # The sandbox's signing key and its passphrase, generated on the box and kept
 # beside `.env`, never in the repository or the image (deploy/hosted/README.md,
 # "The signing key"). `.env` names the two files. Unset, `docker compose config`
-# fails, so deploy.sh refuses the posture before it installs it or stops the
-# running CDR.
+# fails, and a named file missing from the box stops deploy.sh, in both cases
+# before it installs the posture or stops the running CDR.
 secrets:
   ferroehr-signing-key:
     file: ${FERROEHR_SIGNING_KEY_FILE:?FERROEHR_SIGNING_KEY_FILE must name the signing key in /opt/ferroehr-sandbox/.env}

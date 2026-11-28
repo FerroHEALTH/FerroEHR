@@ -1,0 +1,1 @@
+- Under `trust_roots_file`, the viewer clears every origin it calls for revocation before it connects, not only the configured URL: a management surface on another host for `[cdr.tls]`, and FerroSMART's registration endpoint and the facade's FHIR base for `[launch.tls]`. Before this fix, those calls failed closed. A viewer call is sent once and never retried.

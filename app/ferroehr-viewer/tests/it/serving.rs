@@ -22,7 +22,10 @@ use ferrohealth_server::health::Health;
 use ferrohealth_server::healthcheck::Outcome;
 use ferrohealth_server::section::{ServerSection, TlsSection};
 use ferrohealth_session::config::OidcSection;
-use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
+use rcgen::{
+    BasicConstraints, CertificateParams, CertificateRevocationListParams, CrlDistributionPoint,
+    ExtendedKeyUsagePurpose, IsCa, Issuer, KeyIdMethod, KeyPair, KeyUsagePurpose, SerialNumber,
+};
 
 /// A directory of its own for `name` under the test target's scratch.
 fn scratch(name: &str) -> PathBuf {
@@ -47,6 +50,43 @@ fn private_pki(dir: &Path) {
         .expect("a server certificate");
     std::fs::write(dir.join("server.pem"), certificate.pem()).expect("the certificate file");
     std::fs::write(dir.join("server.key"), key.serialize_pem()).expect("the key file");
+}
+
+/// A test CA whose CRL, revoking nothing, `crl_url` serves, and a
+/// certificate for `localhost` and `127.0.0.1` it signed that names that CRL,
+/// written to `dir` as `ca.pem`, `server.pem` and `server.key`; the CRL, DER.
+fn crl_pki(dir: &Path, crl_url: &str) -> Vec<u8> {
+    let ca_key = KeyPair::generate().expect("a CA key");
+    let mut ca_params = CertificateParams::new(Vec::<String>::new()).expect("CA parameters");
+    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    let ca = ca_params.self_signed(&ca_key).expect("a CA certificate");
+    std::fs::write(dir.join("ca.pem"), ca.pem()).expect("the CA file");
+    let issuer = Issuer::new(ca_params, ca_key);
+    let key = KeyPair::generate().expect("a server key");
+    let mut server = CertificateParams::new(vec!["localhost".to_owned(), "127.0.0.1".to_owned()])
+        .expect("server parameters");
+    server.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+    server.crl_distribution_points = vec![CrlDistributionPoint {
+        uris: vec![crl_url.to_owned()],
+    }];
+    let certificate = server
+        .signed_by(&key, &issuer)
+        .expect("a server certificate");
+    std::fs::write(dir.join("server.pem"), certificate.pem()).expect("the certificate file");
+    std::fs::write(dir.join("server.key"), key.serialize_pem()).expect("the key file");
+    CertificateRevocationListParams {
+        this_update: rcgen::date_time_ymd(2000, 1, 1),
+        next_update: rcgen::date_time_ymd(4000, 1, 1),
+        crl_number: SerialNumber::from(1_u64),
+        issuing_distribution_point: None,
+        revoked_certs: Vec::new(),
+        key_identifier_method: KeyIdMethod::Sha256,
+    }
+    .signed_by(&issuer)
+    .expect("the CRL")
+    .der()
+    .to_vec()
 }
 
 /// Serves `app` on a loopback port as the binary does, over the TLS `tls`
@@ -210,6 +250,61 @@ async fn the_cdr_client_trusts_the_ca_its_tls_table_names() {
         ),
         "a private CA is not among the platform's roots"
     );
+}
+
+/// Under `[cdr.tls] trust_roots_file`, every origin the CDR client calls is
+/// cleared for revocation before it connects: the configured base and a
+/// management surface on another host, both under a CA whose CRL a stub
+/// serves.
+#[tokio::test]
+async fn the_cdr_client_clears_every_origin_it_calls() {
+    let dir = scratch("cleared");
+    let crl = std::sync::Arc::new(std::sync::OnceLock::<Vec<u8>>::new());
+    let served = std::sync::Arc::clone(&crl);
+    let crl_address = serve(
+        axum::Router::new().route(
+            "/ca.crl",
+            axum::routing::get(move || {
+                let der = served.get().cloned().unwrap_or_default();
+                async move { der }
+            }),
+        ),
+        None,
+        Lifecycle::default(),
+    )
+    .await;
+    crl.set(crl_pki(&dir, &format!("http://{crl_address}/ca.crl")))
+        .expect("set once");
+    let address = serve(
+        axum::Router::new().fallback(|| async { "{}" }),
+        Some(TlsSection::new(
+            dir.join("server.pem"),
+            dir.join("server.key"),
+        )),
+        Lifecycle::default(),
+    )
+    .await;
+    let client = ferroehr_viewer::cdr::CdrClient::new(&ferroehr_viewer::config::CdrConfig {
+        base_url: format!("https://localhost:{}", address.port()),
+        management_base_url: format!("https://127.0.0.1:{}/management", address.port()),
+        tls: TlsClientSection {
+            trust_roots_file: Some(dir.join("ca.pem")),
+            ..TlsClientSection::default()
+        },
+        ..ferroehr_viewer::config::CdrConfig::default()
+    })
+    .expect("the client builds over the CA file");
+    for url in [
+        client.rest_root_url("status"),
+        client.management_url("status"),
+    ] {
+        let answered = client
+            .public(http::Method::GET, &url)
+            .send()
+            .await
+            .unwrap_or_else(|error| panic!("{url}: {error}"));
+        assert!(answered.is(http::StatusCode::OK), "{url}");
+    }
 }
 
 /// The provider client takes `[oidc.tls] trust_roots_without_revocation_file`

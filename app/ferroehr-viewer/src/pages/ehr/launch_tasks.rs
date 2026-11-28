@@ -101,7 +101,7 @@ pub async fn read(status: &EhrStatusState) -> Option<Panel> {
         Err(TaskLaunchError::NoToken) => return Some(Panel::NoToken),
         Err(error) => return Some(Panel::Failed(error.to_string())),
     };
-    match crate::launch_tasks::search(launcher.http(), &base, &token, &patient).await {
+    match crate::launch_tasks::search(launcher.outbound(), &base, &token, &patient).await {
         Ok(found) => Some(Panel::Listed(
             found
                 .into_iter()
@@ -203,7 +203,7 @@ pub async fn launch(ehr_id: &str, status: &EhrStatusState, task_id: &str) -> Opt
         Ok(token) => token,
         Err(error) => return refused(error),
     };
-    let task = match crate::launch_tasks::read(launcher.http(), &base, &token, task_id).await {
+    let task = match crate::launch_tasks::read(launcher.outbound(), &base, &token, task_id).await {
         Ok(Ok(task)) => task,
         Ok(Err(error)) => return refused(TaskLaunchError::Profile(error)),
         Err(error) => {

@@ -21,7 +21,7 @@ use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_session::record::Credential;
 use ferrohealth_smart::client::outbound::{OutboundClient, OutboundError};
 use ferrohealth_smart::config::ServerTls;
-use ferrohealth_smart::config::endpoint::EndpointSection;
+use ferrohealth_smart::config::endpoint::{EndpointSection, RetrySection};
 use openehr_its::rest::etag::EntityTag;
 
 /// How many CDR requests one screen's fan-out has in flight at once.
@@ -155,10 +155,9 @@ pub enum CdrClientError {
 /// The one outbound HTTP client to the CDR.
 #[derive(Debug, Clone)]
 pub struct CdrClient {
-    http: reqwest::Client,
-    /// The client `http` comes from, held so that under `trust_roots_file`
-    /// the CDR stays cleared for revocation while this client lives.
-    _outbound: OutboundClient,
+    /// Sends every request, clearing its origin for revocation first when
+    /// `[cdr.tls]` names `trust_roots_file`.
+    outbound: OutboundClient,
     /// scheme://host:port — no trailing slash.
     origin: String,
     /// The CDR's ITS-REST base path — leading slash, no trailing slash
@@ -196,10 +195,10 @@ impl CdrClient {
             url: SecretUrl::new(cfg.base_url.as_str()),
             timeout: cfg.timeout,
             tls: cfg.tls.clone(),
+            retry: single_try(),
             ..EndpointSection::default()
         };
         let outbound = OutboundClient::build(&endpoint, "cdr", &ServerTls)?;
-        let http = outbound.http().clone();
         let origin = cfg.base_url.trim_end_matches('/').to_owned();
         let rest_root = cfg.rest_root().to_owned();
         let management_base = cfg.management_base();
@@ -209,13 +208,12 @@ impl CdrClient {
             ("cdr.base_url", format!("{origin}/{HEALTH_FAMILY}")),
         ])?;
         let purposes = crate::purpose::Purposes::new(
-            http.clone(),
+            outbound.clone(),
             format!("{origin}{rest_root}/extensions/v1/access/purposes"),
             cfg.purpose_of_use.clone(),
         );
         Ok(Self {
-            http,
-            _outbound: outbound,
+            outbound,
             origin,
             base_path: cfg.rest_base_path().to_owned(),
             rest_root,
@@ -307,7 +305,7 @@ impl CdrClient {
     /// until [`CdrCall::accept`] says otherwise.
     pub fn call(&self, method: http::Method, url: &str, credential: &Credential) -> CdrCall {
         let mut call = CdrCall::new(
-            self.http.clone(),
+            self.outbound.clone(),
             method,
             self.roots.admit(url),
             Some(credential.clone()),
@@ -322,7 +320,7 @@ impl CdrClient {
     /// document and the System API's conformance manifest (ITS-REST System
     /// API, `security: []`).
     pub fn public(&self, method: http::Method, url: &str) -> CdrCall {
-        CdrCall::new(self.http.clone(), method, self.roots.admit(url), None)
+        CdrCall::new(self.outbound.clone(), method, self.roots.admit(url), None)
     }
 
     /// The auth schemes the CDR advertises, as `(basic, bearer)`.
@@ -337,12 +335,13 @@ impl CdrClient {
     /// # Errors
     /// [`ViewerError::CdrUnreachable`] on transport failure.
     pub async fn advertised_schemes(&self) -> Result<(bool, bool), ViewerError> {
-        let url = self.rest_v1("definition/template/adl1.4");
+        let url = url::Url::parse(&self.rest_v1("definition/template/adl1.4"))
+            .map_err(ViewerError::unreachable)?;
         let response = self
-            .http
-            .get(&url)
-            .header(http::header::ACCEPT, "application/json")
-            .send()
+            .outbound
+            .send(&http::Method::GET, &url, |request| {
+                request.header(http::header::ACCEPT, "application/json")
+            })
             .await
             .map_err(ViewerError::unreachable)?;
         if response.status() != http::StatusCode::UNAUTHORIZED {
@@ -354,6 +353,15 @@ impl CdrClient {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default();
         Ok((challenge.contains("Basic"), challenge.contains("Bearer")))
+    }
+}
+
+/// One try per request: a viewer call carries commits, which are never
+/// repeated. No specification governs this: our own design.
+pub(crate) fn single_try() -> RetrySection {
+    RetrySection {
+        max_attempts: 1,
+        ..RetrySection::default()
     }
 }
 
@@ -379,7 +387,7 @@ pub(crate) fn authorize(
 #[derive(Debug)]
 #[must_use]
 pub struct CdrCall {
-    http: reqwest::Client,
+    outbound: OutboundClient,
     method: http::Method,
     url: Result<url::Url, ViewerError>,
     credential: Option<Credential>,
@@ -395,13 +403,13 @@ pub struct CdrCall {
 
 impl CdrCall {
     fn new(
-        http: reqwest::Client,
+        outbound: OutboundClient,
         method: http::Method,
         url: Result<url::Url, ViewerError>,
         credential: Option<Credential>,
     ) -> Self {
         Self {
-            http,
+            outbound,
             method,
             url,
             credential,
@@ -444,33 +452,34 @@ impl CdrCall {
     /// [`ViewerError::CdrUnreachable`] when the CDR does not answer or its
     /// body does not read.
     pub async fn send(self) -> Result<CdrResponse, ViewerError> {
-        let mut request = self
-            .http
-            .request(self.method, self.url?)
-            .header(http::header::ACCEPT, self.accept);
-        for (name, value) in &self.headers {
-            request = request.header(name, value);
-        }
+        let url = self.url?;
+        let mut headers = self.headers;
         if let (Some(purposes), Some(credential)) = (&self.purposes, &self.credential) {
             let justified = match self.justifiable.then(crate::justified::of_page).flatten() {
                 Some(justification) => purposes.justified(credential, &justification).await?,
                 None => None,
             };
-            if let Some(headers) = justified {
-                for (name, value) in headers {
-                    request = request.header(name, value);
-                }
-            } else if let Some((header, code)) = purposes.declared(credential).await? {
-                request = request.header(header, code);
+            if let Some(justification) = justified {
+                headers.extend(justification);
+            } else if let Some(declared) = purposes.declared(credential).await? {
+                headers.push(declared);
             }
         }
-        if let Some((content_type, body)) = self.body {
-            request = request
-                .header(http::header::CONTENT_TYPE, content_type)
-                .body(body);
-        }
-        let response = authorize(request, self.credential.as_ref())
-            .send()
+        let (accept, body, credential) = (self.accept, self.body, self.credential);
+        let response = self
+            .outbound
+            .send(&self.method, &url, |request| {
+                let mut request = request.header(http::header::ACCEPT, &accept);
+                for (name, value) in &headers {
+                    request = request.header(name, value);
+                }
+                if let Some((content_type, body)) = &body {
+                    request = request
+                        .header(http::header::CONTENT_TYPE, content_type)
+                        .body(body.clone());
+                }
+                authorize(request, credential.as_ref())
+            })
             .await
             .map_err(ViewerError::unreachable)?;
         let status = response.status();

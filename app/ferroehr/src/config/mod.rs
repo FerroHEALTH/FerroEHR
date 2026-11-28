@@ -656,7 +656,7 @@ mod tests {
             ]),
             &[],
         );
-        assert!(c.auth.post_quantum_only);
+        assert!(c.auth.shared.post_quantum_only);
         let [("idp", issuer)] = c.auth.shared.issuers().collect::<Vec<_>>()[..] else {
             panic!("one issuer table named idp from the env");
         };
@@ -664,12 +664,19 @@ mod tests {
             issuer.clock_skew,
             ferrohealth_config::units::Duration::from_mins(2)
         );
-        assert_eq!(issuer.algorithms, auth_section::ML_DSA);
+        let resolved = c.resolve_auth().expect("the env section resolves");
+        let [settings] = resolved.issuers.as_slice() else {
+            panic!("one resolved issuer");
+        };
+        assert_eq!(
+            settings.algorithms,
+            ferrohealth_smart::jws::algorithm::ML_DSA
+        );
 
         // Unset, the issuers carry their documented defaults.
         let d = assemble_ok(None, &env(&[]), &[]);
         assert_eq!(d.auth.shared.issuers().count(), 0);
-        assert!(!d.auth.post_quantum_only);
+        assert!(!d.auth.shared.post_quantum_only);
         let entry = ferrohealth_smart::config::IssuerEntry::default();
         assert_eq!(
             entry.clock_skew,
@@ -1146,8 +1153,23 @@ mod tests {
         let err = c.validate().expect_err("no audience must refuse");
         assert!(err.to_string().contains("audience"), "{err}");
 
-        c.auth.shared.issuer = auth_section::machines("https://idp.example.test");
+        let mut issuer = auth_section::machines("https://idp.example.test");
+        issuer.get_mut("machines").expect("one issuer").algorithms =
+            vec![ferrohealth_smart::jws::algorithm::Algorithm::Es256];
+        c.auth.shared.issuer = issuer;
+        c.auth.shared.post_quantum_only = true;
         c.authz.party_binding.provider = Some(binding::one_provider());
+        let err = c
+            .validate()
+            .expect_err("a classical list under post_quantum_only must refuse");
+        assert!(
+            err.to_string()
+                .contains("auth.issuer.machines.algorithms names ES256"),
+            "{err}"
+        );
+
+        c.auth.shared.post_quantum_only = false;
+        c.auth.shared.issuer = auth_section::machines("https://idp.example.test");
         assert!(c.validate().is_ok(), "{:?}", c.validate());
     }
 

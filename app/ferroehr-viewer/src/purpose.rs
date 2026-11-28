@@ -78,20 +78,24 @@ struct Held(Option<Offered>);
 
 #[derive(Debug)]
 struct Inner {
-    http: reqwest::Client,
+    outbound: ferrohealth_smart::client::outbound::OutboundClient,
     url: String,
     default: Option<String>,
     held: Mutex<Option<(Instant, Option<Offered>)>>,
 }
 
 impl Purposes {
-    /// The purposes read from `url` with `http`, declaring `default` when the
-    /// reader chose none.
+    /// The purposes read from `url` through `outbound`, declaring `default`
+    /// when the reader chose none.
     #[must_use]
-    pub fn new(http: reqwest::Client, url: String, default: Option<String>) -> Self {
+    pub fn new(
+        outbound: ferrohealth_smart::client::outbound::OutboundClient,
+        url: String,
+        default: Option<String>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
-                http,
+                outbound,
                 url,
                 default,
                 held: Mutex::new(None),
@@ -110,13 +114,16 @@ impl Purposes {
         if let Some(Held(held)) = self.held() {
             return Ok(held);
         }
-        let request = self
+        let url = url::Url::parse(&self.inner.url).map_err(ViewerError::unreachable)?;
+        let response = self
             .inner
-            .http
-            .get(&self.inner.url)
-            .header(http::header::ACCEPT, "application/json");
-        let response = crate::cdr::authorize(request, Some(credential))
-            .send()
+            .outbound
+            .send(&http::Method::GET, &url, |request| {
+                crate::cdr::authorize(
+                    request.header(http::header::ACCEPT, "application/json"),
+                    Some(credential),
+                )
+            })
             .await
             .map_err(ViewerError::unreachable)?;
         let status = response.status();

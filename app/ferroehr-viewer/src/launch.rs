@@ -27,7 +27,7 @@ use ferrohealth_config::tls::TlsClientSection;
 use ferrohealth_config::units::Duration;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_smart::client::assertion::{ASSERTION_TYPE, AssertionError, AssertionKey};
-use ferrohealth_smart::client::outbound::{OutboundClient, OutboundError};
+use ferrohealth_smart::client::outbound::{OutboundClient, OutboundError, SendError};
 use ferrohealth_smart::config::ServerTls;
 use ferrohealth_smart::config::endpoint::EndpointSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
@@ -158,9 +158,12 @@ pub enum LaunchError {
     /// The client assertion could not be signed.
     #[error("the client assertion could not be signed")]
     Assertion(#[source] AssertionError),
+    /// FerroSMART's answer could not be read.
+    #[error("FerroSMART's answer could not be read")]
+    Unreachable(#[source] reqwest::Error),
     /// FerroSMART could not be reached.
     #[error("FerroSMART could not be reached")]
-    Unreachable(#[source] reqwest::Error),
+    Unsent(#[source] SendError),
     /// FerroSMART refused the launch with an RFC 6749 §5.2 error.
     #[error("FerroSMART answered {status} {error}: {description}")]
     Refused {
@@ -302,11 +305,9 @@ pub struct Context<'a> {
 /// The viewer's EHR client at FerroSMART, built once from `[launch]`.
 #[derive(Clone)]
 pub struct Launcher {
-    /// The connection to FerroSMART.
-    http: reqwest::Client,
-    /// The client `http` comes from, held so that under `trust_roots_file`
-    /// FerroSMART stays cleared for revocation while the launcher lives.
-    _outbound: OutboundClient,
+    /// Sends to FerroSMART and the facade, clearing each origin for
+    /// revocation first when `[launch.tls]` names `trust_roots_file`.
+    outbound: OutboundClient,
     /// The key that signs the client assertion.
     key: AssertionKey,
     /// The issuer identifier, the assertion's `aud`.
@@ -427,14 +428,13 @@ impl Launcher {
             url: SecretUrl::new(discovery.as_str()),
             timeout: section.timeout,
             tls: section.tls.clone(),
+            retry: crate::cdr::single_try(),
             ..EndpointSection::default()
         };
         let outbound = OutboundClient::build(&connection, "launch", &ServerTls)
             .map_err(LaunchConfigError::Client)?;
-        let http = outbound.http().clone();
         Ok(Some(Self {
-            http,
-            _outbound: outbound,
+            outbound,
             key,
             issuer: section.issuer.clone(),
             discovery,
@@ -462,10 +462,10 @@ impl Launcher {
             .any(|configured| configured == namespace)
     }
 
-    /// The connection to FerroSMART and the facade.
+    /// The client of FerroSMART and the facade.
     #[must_use]
-    pub const fn http(&self) -> &reqwest::Client {
-        &self.http
+    pub const fn outbound(&self) -> &OutboundClient {
+        &self.outbound
     }
 
     /// The configured app whose launch URL is `launch_url`, compared after
@@ -620,12 +620,12 @@ impl Launcher {
         self.endpoint
             .get_or_try_init(|| async {
                 let response = self
-                    .http
-                    .get(self.discovery.clone())
-                    .header(http::header::ACCEPT, "application/json")
-                    .send()
+                    .outbound
+                    .send(&http::Method::GET, &self.discovery, |request| {
+                        request.header(http::header::ACCEPT, "application/json")
+                    })
                     .await
-                    .map_err(LaunchError::Unreachable)?;
+                    .map_err(LaunchError::Unsent)?;
                 if response.status() != http::StatusCode::OK {
                     return Err(LaunchError::NoEndpoint);
                 }
@@ -645,13 +645,14 @@ impl Launcher {
     async fn register<F: Serialize>(&self, form: &F) -> Result<String, LaunchError> {
         let endpoint = self.endpoint().await?;
         let response = self
-            .http
-            .post(endpoint.clone())
-            .header(http::header::ACCEPT, "application/json")
-            .form(form)
-            .send()
+            .outbound
+            .send(&http::Method::POST, endpoint, |request| {
+                request
+                    .header(http::header::ACCEPT, "application/json")
+                    .form(form)
+            })
             .await
-            .map_err(LaunchError::Unreachable)?;
+            .map_err(LaunchError::Unsent)?;
         let status = response.status();
         let body = response.bytes().await.map_err(LaunchError::Unreachable)?;
         if status != http::StatusCode::CREATED {
