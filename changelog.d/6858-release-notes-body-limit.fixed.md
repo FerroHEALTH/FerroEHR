@@ -1,0 +1,1 @@
+- A release whose changelog section is too long for GitHub's 125,000-character release body publishes again. Its notes carry the section's opening paragraph, its Security section in full and a link to the whole section in the tag's `CHANGELOG.md`, and the release plan refuses a tag whose composed notes would not fit. The v6.0.0-rc1 draft, at 124,999 characters, stopped the run.
