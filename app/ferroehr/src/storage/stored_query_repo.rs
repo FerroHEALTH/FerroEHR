@@ -63,6 +63,10 @@ fn stored_query_row(row: &sqlx::postgres::PgRow) -> Result<StoredQueryRow, Stora
 /// case-variant of the name holds at that version, on `tx`, the caller's
 /// transaction.
 ///
+/// One statement, race-safe: the case-insensitive
+/// `ux_stored_query_name_version_ci` arbitrates, and the stored row takes the
+/// name's case of this store and its time (#6835).
+///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn replace(
@@ -72,25 +76,18 @@ pub async fn replace(
     query_text: &str,
 ) -> Result<(), StorageError> {
     let (reverse_domain_name, semantic_id) = key(name);
-    let version = version.to_string();
-    sqlx::query(
-        "DELETE FROM stored_query \
-         WHERE lower(reverse_domain_name) = lower($1) \
-         AND lower(semantic_id) = lower($2) AND semver = $3",
-    )
-    .bind(reverse_domain_name)
-    .bind(semantic_id)
-    .bind(&version)
-    .execute(&mut *tx)
-    .await?;
     sqlx::query(
         "INSERT INTO stored_query \
          (reverse_domain_name, semantic_id, semver, query_type, query_text) \
-         VALUES ($1, $2, $3, 'AQL', $4)",
+         VALUES ($1, $2, $3, 'AQL', $4) \
+         ON CONFLICT (lower(reverse_domain_name), lower(semantic_id), semver) DO UPDATE \
+         SET reverse_domain_name = EXCLUDED.reverse_domain_name, \
+             semantic_id = EXCLUDED.semantic_id, query_type = EXCLUDED.query_type, \
+             query_text = EXCLUDED.query_text, created_at = EXCLUDED.created_at",
     )
     .bind(reverse_domain_name)
     .bind(semantic_id)
-    .bind(&version)
+    .bind(version.to_string())
     .bind(query_text)
     .execute(&mut *tx)
     .await?;

@@ -1,0 +1,1 @@
+- Storing a query under a version-less name is one statement, so two concurrent stores of case variants of one name no longer race into a database error.
