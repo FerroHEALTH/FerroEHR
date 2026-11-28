@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-11-27T00:00:00Z",
-  "version": 15,
+  "timestamp": "2026-11-28T00:00:00Z",
+  "version": 16,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3099,6 +3099,33 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "The NULL dereference needs a parser context that parsed attributes with XML_PARSE_SAX1 and is then reused without it. No program in the image parses with SAX1. Five ELF files link libxml2.so.2 (objdump -p over every ELF file of the :main image of 2026-11-26, both architectures), and none imports xmlSAXVersion or xmlSAXDefaultVersion (llvm-nm -D). PostgreSQL 19.0's xml.c gives its parser contexts the options XML_PARSE_NOENT and XML_PARSE_DTDATTR, with XML_PARSE_NOBLANKS, or no options at all, and its xmlParseBalancedChunkMemory makes and frees a context of its own; contrib's xml2 (xpath.c, xslt_proc.c) and libLLVM parse with xmlReadMemory, which makes and frees a new context for each document; and libxslt and libexslt 1.1.35 never name XML_PARSE_SAX1."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137898"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libpam-modules"
+            },
+            {
+              "@id": "pkg:deb/debian/libpam-modules-bin"
+            },
+            {
+              "@id": "pkg:deb/debian/libpam-runtime"
+            },
+            {
+              "@id": "pkg:deb/debian/libpam0g"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the pam_econf configuration handler, which Linux-PAM compiles only when it is built with libeconf. Debian's Linux-PAM 1.7.0-5 in the image is built without it: libpam0g depends on libaudit1, libc6 and debconf alone, libeconf0 is not installed, and neither libpam.so.0 nor security/pam_env.so links libeconf (ldd in the :main image of 2026-11-28, amd64 and arm64). The image also runs PostgreSQL as a non-root user, and no administrator runs a privileged PAM program inside it."
     }
   ]
 }
