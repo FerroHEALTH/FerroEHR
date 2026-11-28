@@ -34,6 +34,10 @@ green() { printf '\033[32m%s\033[0m\n' "$*"; }
 bold()  { printf '\033[1m%s\033[0m\n' "$*"; }
 dim()   { printf '\033[2m%s\033[0m\n' "$*"; }
 
+# The curl image every family runs a one-shot request from, pinned by digest.
+# shellcheck disable=SC2034 # read by the probe families, which the entry scripts source after this file
+readonly PROBE_CURL_IMAGE="docker.io/curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
+
 # The three states a probe exercises.
 # shellcheck disable=SC2034 # read by the probe families, which the entry scripts source after this file
 readonly PROBE_OFF=off PROBE_WORKING=working PROBE_BROKEN=broken

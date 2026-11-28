@@ -500,7 +500,7 @@ services:
     environment:
       FERROEHR__MANAGEMENT__LISTEN: "0.0.0.0:9090"
   mgmt-probe:
-    image: curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777
+    image: $PROBE_CURL_IMAGE
     network_mode: service:identity-issuer
     profiles: [probe]
 YAML
