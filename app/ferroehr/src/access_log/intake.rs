@@ -159,100 +159,61 @@ impl IntakeEntry {
     }
 }
 
-/// The intake rows of a batch, one element per entry, as the `unnest` of
-/// [`PLAIN`] reads them, borrowed from the entries.
+/// The intake rows of a batch as [`PLAIN`] reads them, borrowed from the
+/// entries: the [`TEXTS`] text columns of every entry in one array, entry
+/// after entry, and the outcome and render policy of each in one array each,
+/// so each array's framing is paid once a batch, not once a column (#6862).
 #[derive(Debug, Default)]
 struct Columns<'e> {
-    record_types: Vec<Option<&'e str>>,
-    uids: Vec<Option<&'e str>>,
-    times: Vec<Option<&'e str>>,
-    contents: Vec<&'e str>,
-    shared: Vec<Option<&'e str>>,
-    digests: Vec<&'e str>,
-    ehr_ids: Vec<Option<&'e str>>,
-    party_ids: Vec<Option<&'e str>>,
-    retain_until: Vec<Option<&'e str>>,
-    action_terminologies: Vec<Option<&'e str>>,
-    action_codes: Vec<Option<&'e str>>,
-    result_terminologies: Vec<Option<&'e str>>,
-    result_codes: Vec<Option<&'e str>>,
-    actions: Vec<Option<&'static str>>,
+    texts: Vec<Option<&'e str>>,
     outcomes: Vec<Option<i16>>,
-    principals: Vec<Option<&'e str>>,
-    patient_ids: Vec<Option<&'e str>>,
-    resource_ids: Vec<Option<&'e str>>,
-    request_ids: Vec<Option<&'e str>>,
-    client_ips: Vec<Option<&'e str>>,
-    index_ehr_ids: Vec<Option<&'e str>>,
     policies: Vec<Option<&'e [u8]>>,
 }
 
+/// The text columns of one entry in [`Columns::texts`].
+const TEXTS: usize = 20;
+
 impl<'e> Columns<'e> {
-    /// `query` with the rows bound as its first 22 parameters, in the order
-    /// the insert reads them.
+    /// `query` with the rows bound as its first three parameters, in the
+    /// order the insert reads them.
     fn bound(
         self,
         query: sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments>,
     ) -> sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments> {
         query
-            .bind(self.record_types)
-            .bind(self.uids)
-            .bind(self.times)
-            .bind(self.contents)
-            .bind(self.shared)
-            .bind(self.digests)
-            .bind(self.ehr_ids)
-            .bind(self.party_ids)
-            .bind(self.retain_until)
-            .bind(self.action_terminologies)
-            .bind(self.action_codes)
-            .bind(self.result_terminologies)
-            .bind(self.result_codes)
-            .bind(self.actions)
+            .bind(self.texts)
             .bind(self.outcomes)
-            .bind(self.principals)
-            .bind(self.patient_ids)
-            .bind(self.resource_ids)
-            .bind(self.request_ids)
-            .bind(self.client_ips)
-            .bind(self.index_ehr_ids)
             .bind(self.policies)
     }
 
     /// Adds `entry`'s row.
     fn push(&mut self, entry: &'e IntakeEntry) {
         let derived = &entry.derived;
-        self.record_types.push(derived.record_type.as_deref());
-        self.uids.push(derived.uid.as_deref());
-        self.times.push(derived.time_recorded.as_deref());
-        self.contents.push(&entry.row);
-        self.shared
-            .push(entry.shared.as_ref().map(|(digest, _)| digest.as_str()));
-        self.digests.push(&entry.content_digest);
-        self.ehr_ids.push(derived.ehr_id.as_deref());
-        self.party_ids.push(derived.party_id.as_deref());
-        self.retain_until.push(derived.retain_until.as_deref());
-        self.action_terminologies
-            .push(derived.action_terminology.as_deref());
-        self.action_codes.push(derived.action_code.as_deref());
-        self.result_terminologies
-            .push(derived.result_terminology.as_deref());
-        self.result_codes.push(derived.result_code.as_deref());
         let index = entry.index.as_ref();
-        self.actions.push(index.map(|index| index.action));
+        let texts: [Option<&'e str>; TEXTS] = [
+            derived.record_type.as_deref(),
+            derived.uid.as_deref(),
+            derived.time_recorded.as_deref(),
+            Some(&entry.row),
+            entry.shared.as_ref().map(|(digest, _)| digest.as_str()),
+            Some(&entry.content_digest),
+            derived.ehr_id.as_deref(),
+            derived.party_id.as_deref(),
+            derived.retain_until.as_deref(),
+            derived.action_terminology.as_deref(),
+            derived.action_code.as_deref(),
+            derived.result_terminology.as_deref(),
+            derived.result_code.as_deref(),
+            index.map(|index| index.action),
+            index.and_then(|index| index.principal.as_deref()),
+            index.and_then(|index| index.patient_id.as_deref()),
+            index.and_then(|index| index.resource_id.as_deref()),
+            index.and_then(|index| index.request_id.as_deref()),
+            index.and_then(|index| index.client_ip.as_deref()),
+            index.and_then(|index| index.ehr_id.as_deref()),
+        ];
+        self.texts.extend(texts);
         self.outcomes.push(index.map(|index| index.outcome));
-        self.principals
-            .push(index.and_then(|index| index.principal.as_deref()));
-        self.patient_ids
-            .push(index.and_then(|index| index.patient_id.as_deref()));
-        self.resource_ids
-            .push(index.and_then(|index| index.resource_id.as_deref()));
-        self.request_ids
-            .push(index.and_then(|index| index.request_id.as_deref()));
-        self.client_ips
-            .push(index.and_then(|index| index.client_ip.as_deref()));
-        self.index_ehr_ids
-            .push(index.and_then(|index| index.ehr_id.as_deref()));
         self.policies
             .push(index.map(|index| index.render_policy.as_slice()));
     }
@@ -261,22 +222,24 @@ impl<'e> Columns<'e> {
 /// The write of a batch, its entries' rows and shared parts in one statement.
 ///
 /// Its shared parts, one the store already holds or one
-/// the batch carries (`$24`, `$25`), stored or raised in the same statement,
+/// the batch carries (`$5`, `$6`), stored or raised in the same statement,
 /// its entries' rows with their render policy by digest, and a hold of each
-/// under `$23` when it names a reservation (#6242). A part an entry outlives
+/// under `$4` when it names a reservation (#6242). A part an entry outlives
 /// is raised under its row lock, and a part or policy the store does not
 /// hold, or a part removed while it was raised, is refused. The entry carries
 /// no search token: the frontier round renders them from the stored entry
 /// (#6322).
 pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
      u AS MATERIALIZED ( \
-       SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], \
-                            $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], \
-                            $11::text[], $12::text[], $13::text[], $14::text[], $15::smallint[], \
-                            $16::text[], $17::text[], $18::text[], $19::text[], $20::text[], \
-                            $21::text[], $22::bytea[]) WITH ORDINALITY \
-         AS u(c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, \
-              c19, c20, c21, c23, n)), \
+       SELECT t[k + 1] AS c1, t[k + 2] AS c2, t[k + 3] AS c3, t[k + 4] AS c4, t[k + 5] AS c5, \
+              t[k + 6] AS c6, t[k + 7] AS c7, t[k + 8] AS c8, t[k + 9] AS c9, t[k + 10] AS c10, \
+              t[k + 11] AS c11, t[k + 12] AS c12, t[k + 13] AS c13, t[k + 14] AS c14, \
+              ($2::smallint[])[n] AS c15, t[k + 15] AS c16, t[k + 16] AS c17, \
+              t[k + 17] AS c18, t[k + 18] AS c19, t[k + 19] AS c20, t[k + 20] AS c21, \
+              ($3::bytea[])[n] AS c23, n \
+         FROM (SELECT $1::text[] AS t) a, \
+              LATERAL (SELECT g.n, (g.n - 1) * 20 AS k \
+                         FROM generate_subscripts($2::smallint[], 1) AS g (n)) e), \
      held AS ( \
        SELECT s.digest, s.retain_until FROM audit.access_log_shared s \
         WHERE s.digest IN (SELECT DISTINCT decode(u.c5, 'hex') FROM u WHERE u.c5 IS NOT NULL)), \
@@ -285,7 +248,7 @@ pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_curr
               greatest(max(coalesce(u.c9::date, 'infinity'::date)), current_date) AS until \
          FROM u WHERE u.c5 IS NOT NULL GROUP BY u.c5), \
      batch AS (SELECT decode(b.digest, 'hex') AS digest, b.content \
-                 FROM unnest($24::text[], $25::text[]) AS b(digest, content)), \
+                 FROM unnest($5::text[], $6::text[]) AS b(digest, content)), \
      carried AS ( \
        INSERT INTO audit.access_log_shared (digest, content, retain_until) \
        SELECT b.digest, b.content, n.until FROM batch b JOIN needed n ON n.digest = b.digest \
@@ -328,7 +291,7 @@ pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_curr
         ORDER BY u.n \
        RETURNING id) \
      INSERT INTO audit.access_log_hold (entry_id, reserved_by) \
-     SELECT w.id, $23::uuid FROM written w WHERE $23::uuid IS NOT NULL ORDER BY w.id";
+     SELECT w.id, $4::uuid FROM written w WHERE $4::uuid IS NOT NULL ORDER BY w.id";
 
 /// Write `entries` into the intake on `conn`, in their order, in one
 /// statement ([`PLAIN`]).

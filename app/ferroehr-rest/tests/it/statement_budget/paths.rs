@@ -304,7 +304,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 176_605,
-        wire: 201_274,
+        wire: 200_818,
     },
     Budget {
         path: Path::CommitXml,
@@ -316,7 +316,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 176_617,
-        wire: 201_274,
+        wire: 200_818,
     },
     Budget {
         path: Path::CommitFlat,
@@ -328,7 +328,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 176_500,
-        wire: 201_270,
+        wire: 200_814,
     },
     Budget {
         path: Path::ReadJson,
@@ -341,7 +341,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 775,
-        wire: 130_834,
+        wire: 130_378,
     },
     Budget {
         path: Path::ReadXml,
@@ -354,7 +354,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 775,
-        wire: 130_834,
+        wire: 130_378,
     },
     Budget {
         path: Path::ReadFlat,
@@ -367,7 +367,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 775,
-        wire: 130_834,
+        wire: 130_378,
     },
     Budget {
         path: Path::EhrRead,
@@ -379,7 +379,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 575,
-        wire: 1555,
+        wire: 1099,
     },
     Budget {
         path: Path::AqlSingle,
@@ -391,7 +391,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 1758,
-        wire: 4526,
+        wire: 4070,
     },
     Budget {
         path: Path::AqlPopulation,
@@ -403,7 +403,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 4762,
-        wire: 6034,
+        wire: 5578,
     },
     Budget {
         path: Path::Iti81,
@@ -415,7 +415,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 567,
-        wire: 26_759,
+        wire: 26_303,
     },
     Budget {
         path: Path::PartyRead,
@@ -439,7 +439,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 176_992,
-        wire: 201_500,
+        wire: 201_044,
     },
     Budget {
         path: Path::ReadAtTime,
@@ -451,7 +451,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 775,
-        wire: 130_865,
+        wire: 130_409,
     },
     Budget {
         path: Path::CommitStatus,
@@ -463,7 +463,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 1,
         wal: 4186,
-        wire: 4171,
+        wire: 3715,
     },
     Budget {
         path: Path::ReadStatus,
@@ -475,7 +475,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 703,
-        wire: 2760,
+        wire: 2304,
     },
     Budget {
         path: Path::CommitParty,
@@ -500,7 +500,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 5274,
-        wire: 15_637,
+        wire: 15_181,
     },
     Budget {
         path: Path::AqlParty,
@@ -536,7 +536,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 775,
-        wire: 1684,
+        wire: 1228,
     },
     Budget {
         path: Path::CommitUpdate,
@@ -548,7 +548,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 176_429,
-        wire: 201_557,
+        wire: 201_101,
     },
     Budget {
         path: Path::CommitDelete,
@@ -560,7 +560,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 3613,
-        wire: 3748,
+        wire: 3292,
     },
     Budget {
         path: Path::DirectoryCreate,
@@ -572,7 +572,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 5197,
-        wire: 4455,
+        wire: 3999,
     },
     Budget {
         path: Path::DirectoryUpdate,
@@ -584,7 +584,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 4155,
-        wire: 4268,
+        wire: 3812,
     },
     Budget {
         path: Path::DirectoryDelete,
@@ -596,7 +596,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 3569,
-        wire: 3625,
+        wire: 3169,
     },
     Budget {
         path: Path::PartyUpdate,
@@ -680,7 +680,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 8074,
-        wire: 6821,
+        wire: 6365,
     },
     Budget {
         path: Path::TemplateRead,
@@ -716,7 +716,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 1322,
-        wire: 2073,
+        wire: 1617,
     },
     Budget {
         path: Path::QueryGet,
@@ -728,7 +728,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 767,
-        wire: 1837,
+        wire: 1381,
     },
     Budget {
         path: Path::QueryList,
@@ -740,7 +740,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 0,
         notifies: 0,
         wal: 535,
-        wire: 1579,
+        wire: 1123,
     },
     Budget {
         path: Path::QueryRun,
@@ -752,7 +752,7 @@ const BUDGETS: [Budget; 38] = [
         nested: 1,
         notifies: 0,
         wal: 1974,
-        wire: 5842,
+        wire: 5386,
     },
 ];
 

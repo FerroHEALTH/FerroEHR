@@ -12,7 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ferroehr::access_log::frontier::Frontier;
-use ferroehr::access_log::intake::{IntakeEntry, take_in};
+use ferroehr::access_log::intake::{IndexRow, IntakeEntry, take_in};
+use ferroehr::access_log::store::{AccessLogStore, canonical_form};
+use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 use sqlx::{Connection, PgPool};
 
 use crate::access_log_checkpoint::{checkpoints, entry, generate_key, keyring};
@@ -233,4 +235,53 @@ async fn a_seal_written_past_the_sealer_is_found() {
         .await
         .expect("the verifier");
     assert!(!findings.is_empty(), "the stray seal is found");
+}
+
+/// An entry the intake writes with every column of its index row reads back
+/// as the canonical text it was written as, byte for byte, from the one text
+/// array, the outcome array and the policy array the statement takes (#6862).
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn an_entry_reads_back_as_the_text_it_was_written_as() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let policy: Vec<u8> =
+        sqlx::query_scalar("SELECT audit.register_render_policy('{\"intake\": true}'::jsonb)")
+            .fetch_one(&pool)
+            .await
+            .expect("the render policy");
+    let mut written = entry(1, SYSTEM, EHR);
+    let index = IndexRow {
+        action: "R",
+        outcome: 4,
+        principal: Some("dr-intake".to_owned()),
+        patient_id: Some("patient-intake".to_owned()),
+        resource_id: Some("0193f1a2-7c1e-7b4a-9f00-0000000000aa".to_owned()),
+        request_id: Some("request-intake".to_owned()),
+        client_ip: Some("192.0.2.7".to_owned()),
+        ehr_id: Some(EHR.to_owned()),
+        render_policy: policy,
+    };
+    let intake = IntakeEntry::of(&mut written, Some(index)).expect("a stored form");
+    let mut conn = pool.acquire().await.expect("a connection");
+    take_in(&mut conn, &[intake], None, &BTreeSet::new())
+        .await
+        .expect("the intake write");
+    let uid = "0193f1a2-7c1e-7b4a-9f00-000000000001";
+    let read = AccessLogStore::new(pool.clone())
+        .read(uid)
+        .await
+        .expect("the store reads")
+        .expect("the entry is stored");
+    let AccessLogRecord::AccessLogEntry(read) = read else {
+        panic!("the stored record is an entry");
+    };
+    assert_eq!(
+        canonical_form(&read).expect("the read entry's canonical form"),
+        canonical_form(&written).expect("the written entry's canonical form"),
+        "the stored entry reads back byte for byte"
+    );
 }
