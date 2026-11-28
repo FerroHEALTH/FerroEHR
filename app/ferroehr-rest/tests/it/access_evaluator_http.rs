@@ -124,6 +124,12 @@ pub(crate) async fn app_over_pools(
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
         ..common::local_audit()
     };
+    // The audit sender and store run on `pool`, so its connections are labelled the audit
+    // pool's in the hold harness (#6869).
+    ferroehr::db::pool_name::name(
+        &pool,
+        ferroehr::db::pool_name::PoolName::Domain(ferroehr::db::domain::Domain::Audit),
+    );
     let (sender, _handle): (_, AuditHandle) = start(audit, None, pool.clone())
         .await
         .expect("the audit sender");
