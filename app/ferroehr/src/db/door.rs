@@ -61,7 +61,7 @@ const BREACH_SQL: &str = "SELECT object, problem FROM (
 /// clinical roles may enter, holds exactly the function
 /// `party_revisions(pg_snapshot)`, and the schema `clinical_door`, which the
 /// party roles may enter, exactly `policy_revisions()` and
-/// `raise_fences(bytea[], bigint[], xid8[])`, each running as its owner with a fixed
+/// `raise_fences(bytea[], bigint[], xid8[], bigint)`, each running as its owner with a fixed
 /// `search_path`, and nothing else. A database without a door passes.
 ///
 /// # Errors
@@ -78,7 +78,7 @@ pub(super) async fn verify_doors(pool: &PgPool) -> Result<(), DbError> {
         CLINICAL_DOOR,
         &[
             "policy_revisions()",
-            "raise_fences(bytea[], bigint[], xid8[])",
+            "raise_fences(bytea[], bigint[], xid8[], bigint)",
         ],
     )
     .await?

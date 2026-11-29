@@ -163,9 +163,6 @@ impl FerroEhrService {
         // Boxed, as `commit_one`.
         Box::pin(async move {
             let signing_ctx = self.signing_ctx();
-            // NOTE: our own design (#5879), the key is read on the party pool before a clinical
-            // connection is held.
-            let key = self.fence_key().await?;
             for _ in 0..ATTEMPTS {
                 let mut conn = self.recorded_conn(pool).await?;
                 let write = judge()(&mut conn).await?;
@@ -174,7 +171,13 @@ impl FerroEhrService {
                     ServiceError::exception("a COMPOSITION write reached its commit unguarded")
                 })?;
                 if guard.party.is_none() {
-                    guard.fence = Self::fenced(&key);
+                    guard.fence = match self.fenced() {
+                        super::access_fence::Fenced::Unchecked => None,
+                        super::access_fence::Fenced::Refused => {
+                            return Err(ServiceError::access_refreshing());
+                        }
+                        super::access_fence::Fenced::Held(held) => Some(held),
+                    };
                 }
                 self.seams.after_gate().await;
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
@@ -223,6 +226,13 @@ impl FerroEhrService {
         held: Option<crate::system_log::reservation::Held>,
         outcome: Result<T, ServiceError>,
     ) -> Result<Option<T>, ServiceError> {
+        // NOTE: our own design (#6851), a refusing fence may mean a new epoch, so the next
+        // writing request reads the key and epoch again.
+        if let Err(ServiceError::Storage(StorageError::GuardMoved(flags))) = &outcome
+            && !flags.fence
+        {
+            self.grants.forget_fence();
+        }
         match (outcome, held) {
             (Ok(written), held) => {
                 if let Some(held) = held {

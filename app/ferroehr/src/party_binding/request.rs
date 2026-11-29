@@ -319,7 +319,7 @@ pub fn scope<F: Future>(writes: bool, fut: F) -> impl Future<Output = F::Output>
 
 /// Whether a read of the store's revisions takes the fence revision: inside
 /// a request that may write, and outside every request.
-fn writing() -> bool {
+pub(crate) fn writing() -> bool {
     WRITES.try_with(|writes| *writes).unwrap_or(true)
 }
 
@@ -370,26 +370,43 @@ pub(crate) fn consulted_all(parties: impl IntoIterator<Item = uuid::Uuid>) {
 
 /// What the running request's decisions rest on (#6851).
 ///
-/// It is the snapshot of the first read of the party store its copies were
-/// confirmed at, and the parties it read them by; `None` outside a request,
-/// or in one that confirmed no copy.
+/// A request that confirmed its copies decided on the snapshot of the first
+/// read of the party store they were confirmed at, and the parties it read
+/// them by. One that read a copy and confirmed none is unconfirmed, and its
+/// writes are refused; one that read none, and every caller outside a
+/// request, decided on no party copy.
 #[must_use]
-pub fn decided_on() -> Option<DecidedOn> {
+pub fn decision() -> Decision {
     DECIDED
         .try_with(|decided| {
             let decided = decided
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            decided.fence.as_ref().map(|fence| DecidedOn {
-                fence: Arc::clone(fence),
-                parties: decided.parties.iter().copied().collect(),
-            })
+            match &decided.fence {
+                Some(fence) => Decision::On(DecidedOn {
+                    fence: Arc::clone(fence),
+                    parties: decided.parties.iter().copied().collect(),
+                }),
+                None if decided.parties.is_empty() => Decision::Unchecked,
+                None => Decision::Unconfirmed,
+            }
         })
-        .ok()
-        .flatten()
+        .unwrap_or(Decision::Unchecked)
 }
 
-/// What a request's decisions rest on ([`decided_on`]).
+/// What a request's decisions rest on ([`decision`]).
+#[derive(Debug, Clone)]
+pub enum Decision {
+    /// It decided on no party copy.
+    Unchecked,
+    /// It read a party copy that no read of the store confirmed.
+    Unconfirmed,
+    /// It decided on copies confirmed at a snapshot of the store.
+    On(DecidedOn),
+}
+
+/// The party store snapshot a request's copies were confirmed at, and the
+/// parties it read them by.
 #[derive(Debug, Clone)]
 pub struct DecidedOn {
     /// The party store snapshot every copy it decided on holds the changes

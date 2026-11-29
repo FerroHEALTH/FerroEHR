@@ -170,7 +170,8 @@ impl LiveGrants {
     /// stale, the listener is down, or the store's revisions are past the
     /// copy's; otherwise the copy stands at the revisions just read. The
     /// snapshot of the read that confirmed it is what the request's writes
-    /// are judged against (#6851).
+    /// are judged against, with the fence key and epoch a writing request
+    /// reads here when none is held (#6851).
     ///
     /// # Errors
     /// As [`Self::refresh`].
@@ -181,6 +182,9 @@ impl LiveGrants {
             }
         } else if self.behind().await?.is_some() {
             self.refresh().await?;
+        }
+        if crate::party_binding::request::writing() {
+            self.load_fence().await?;
         }
         Ok(())
     }

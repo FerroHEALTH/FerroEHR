@@ -54,6 +54,7 @@ use crate::policy_register::listen::{Listened, Subscriber};
 use crate::storage::error::StorageError;
 
 mod episodic;
+mod fence;
 mod held;
 mod resolved;
 pub mod revisions;
@@ -221,6 +222,8 @@ pub struct LiveGrants {
     care: Arc<CareCopy>,
     /// The capabilities resolved from the copy, by actor.
     resolved: RwLock<resolved::Resolved>,
+    /// The access fence key and epoch, read on first use ([`fence`]).
+    fence: RwLock<Option<Arc<crate::party_binding::fence::FenceState>>>,
 }
 
 impl fmt::Debug for LiveGrants {
@@ -258,6 +261,7 @@ impl LiveGrants {
             #[cfg(test)]
             loads: std::sync::atomic::AtomicUsize::new(0),
             resolved: RwLock::default(),
+            fence: RwLock::default(),
         }
     }
 

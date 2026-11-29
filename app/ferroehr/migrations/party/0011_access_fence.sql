@@ -24,8 +24,8 @@
 
 -- The key of the fence digests, as HMAC-SHA256 (RFC 2104) takes it: the
 -- 32-byte key and the key padded to the 64-byte block XORed with the inner
--- and outer pads, written once by the service from the operating system's
--- random source. The newest generation is in force.
+-- and outer pads, drawn from the operating system's random source by the
+-- schema-preparation credential. The newest generation is in force.
 CREATE TABLE access_fence_key (
     generation integer PRIMARY KEY CHECK (generation > 0),
     key        bytea NOT NULL CHECK (length(key) = 32),
@@ -40,10 +40,27 @@ COMMENT ON TABLE access_fence_key IS 'The HMAC-SHA256 key of the access fence di
 -- and clinical pools serve one database; otherwise the service copies them.
 CREATE TABLE access_fence_mode (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-    door      boolean NOT NULL DEFAULT false
+    door      boolean NOT NULL DEFAULT false,
+    epoch     bigint NOT NULL DEFAULT 0
 );
 INSERT INTO access_fence_mode (singleton) VALUES (true);
-COMMENT ON TABLE access_fence_mode IS 'Whether party changes raise their access fences through clinical_door.raise_fences in their own transaction (one database) or leave them for the service to copy. Our own design (#6851).';
+COMMENT ON TABLE access_fence_mode IS 'Whether party changes raise their access fences through clinical_door.raise_fences in their own transaction (one database) or leave them for the service to copy, and the fence epoch in force. Our own design (#6851).';
+COMMENT ON COLUMN access_fence_mode.epoch IS 'The fence epoch: a digest of this store''s cluster, timeline, database and key generation, so a restored store or a new key starts fences no earlier fence row can shadow (#6851).';
+
+-- The fence epoch of this store as it is now: its cluster's system
+-- identifier, its timeline (a point-in-time recovery starts a new one), its
+-- database and the key generation in force (PostgreSQL 19, "System
+-- Information Functions", pg_control_system and pg_control_checkpoint).
+CREATE FUNCTION access_fence_epoch() RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, party
+    RETURN hashtextextended(
+        (SELECT s.system_identifier::text FROM pg_control_system() s) || ':'
+        || (SELECT c.timeline_id::text FROM pg_control_checkpoint() c) || ':'
+        || (SELECT d.oid::text FROM pg_database d WHERE d.datname = current_database()) || ':'
+        || coalesce((SELECT max(k.generation)::text FROM party.access_fence_key k), '0'),
+        0);
+COMMENT ON FUNCTION access_fence_epoch() IS 'The fence epoch of this store now: a digest of its system identifier, timeline, database and key generation (#6851).';
 
 -- Sets the mode from the database the clinical pool serves, as the service
 -- read it there at boot: the door only when it is this database. The party
@@ -55,11 +72,12 @@ CREATE FUNCTION access_fence_set_mode(clinical_system text, clinical_database te
         UPDATE party.access_fence_mode
            SET door = (SELECT s.system_identifier::text = clinical_system
                               AND current_database()::text = clinical_database
-                         FROM pg_control_system() s)
+                         FROM pg_control_system() s),
+               epoch = party.access_fence_epoch()
          WHERE singleton
         RETURNING door;
     END;
-COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database; the only writer of the row (#6851).';
+COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database, and the epoch to this store''s epoch now; the only writer of the row besides a new key (#6851).';
 
 -- The fence of each party: how many changes raised it, the transaction of
 -- the newest, and the revision the clinical database holds. The nil UUID is
@@ -116,7 +134,8 @@ BEGIN
       INTO keys, revisions, xacts
       FROM raised r WHERE r.door;
     IF keys IS NOT NULL THEN
-        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3)' USING keys, revisions, xacts;
+        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3, (SELECT m.epoch FROM party.access_fence_mode m))'
+          USING keys, revisions, xacts;
     END IF;
 END;
 $$;
@@ -158,12 +177,30 @@ BEGIN
       INTO keys, revisions, xacts
       FROM raised r WHERE r.door;
     IF keys IS NOT NULL THEN
-        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3)' USING keys, revisions, xacts;
+        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3, (SELECT m.epoch FROM party.access_fence_mode m))'
+          USING keys, revisions, xacts;
     END IF;
     RETURN NULL;
 END;
 $$;
 COMMENT ON FUNCTION access_fence_noted() IS 'Raises the access fences of the parties the named columns of the changed row hold before and after the change, or the sentinel for a TRUNCATE or a key space change (#6851).';
+
+-- A new key generation starts a new epoch and raises the sentinel, so no
+-- decision taken under the old key passes, and a service still holding the
+-- old key is refused until it reads the new one.
+CREATE FUNCTION access_fence_rekeyed() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = party, pg_catalog
+    AS $$
+BEGIN
+    UPDATE access_fence_mode SET epoch = access_fence_epoch() WHERE singleton;
+    PERFORM access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]);
+    RETURN NULL;
+END;
+$$;
+COMMENT ON FUNCTION access_fence_rekeyed() IS 'On a new access fence key, moves the epoch and raises the sentinel (#6851).';
+CREATE TRIGGER access_fence_key_inserted AFTER INSERT ON access_fence_key
+    FOR EACH STATEMENT EXECUTE FUNCTION access_fence_rekeyed();
 
 -- The columns each binding table's copies are read by. A caller facts stamp
 -- (binding_caller_fact_party) accompanies a change of the fact, record
@@ -206,6 +243,8 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION
+    access_fence_epoch(),
+    access_fence_rekeyed(),
     access_fence_digest(party uuid),
     access_fence_raise(parties uuid[]),
     access_fence_noted(),
@@ -220,9 +259,10 @@ BEGIN
             access_fence_raise(parties uuid[]),
             access_fence_set_mode(clinical_system text, clinical_database text)
             TO ferroehr_party;
-        -- The mode is written only by access_fence_set_mode, and a key is never changed.
+        -- The mode is written only by access_fence_set_mode, and a key only by the
+        -- schema-preparation credential.
         REVOKE INSERT, UPDATE, DELETE ON TABLE access_fence_mode FROM ferroehr_party;
-        REVOKE UPDATE, DELETE ON TABLE access_fence_key FROM ferroehr_party;
+        REVOKE INSERT, UPDATE, DELETE ON TABLE access_fence_key FROM ferroehr_party;
     ELSE
         RAISE NOTICE 'skipping the access fence grants (roles absent: see the role block NOTICE of ext)';
     END IF;

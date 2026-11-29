@@ -20,6 +20,7 @@ type Step = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sy
 pub(crate) struct Seams {
     after_gate: Option<Step>,
     after_fence_copy: Option<Step>,
+    before_fence_check: Option<Step>,
 }
 
 impl std::fmt::Debug for Seams {
@@ -27,6 +28,7 @@ impl std::fmt::Debug for Seams {
         f.debug_struct("Seams")
             .field("after_gate", &self.after_gate.is_some())
             .field("after_fence_copy", &self.after_fence_copy.is_some())
+            .field("before_fence_check", &self.before_fence_check.is_some())
             .finish()
     }
 }
@@ -36,6 +38,14 @@ impl Seams {
     /// statement, when one is installed.
     pub(crate) async fn after_gate(&self) {
         if let Some(step) = &self.after_gate {
+            step().await;
+        }
+    }
+
+    /// Runs the seam before a recorded clinical write checks the access
+    /// fences, after its last write, when one is installed.
+    pub(crate) async fn before_fence_check(&self) {
+        if let Some(step) = &self.before_fence_check {
             step().await;
         }
     }
@@ -73,6 +83,19 @@ impl FerroEhrService {
         Fut: Future<Output = ()> + Send + 'static,
     {
         self.seams.after_fence_copy = Some(Arc::new(move || Box::pin(step())));
+        self
+    }
+
+    /// The same service, running `step` before each recorded clinical write
+    /// checks the access fences, after its last write (#6851): a test
+    /// withdraws a grant there to hold that the write is refused.
+    #[must_use]
+    pub fn with_before_fence_check_seam<F, Fut>(mut self, step: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.seams.before_fence_check = Some(Arc::new(move || Box::pin(step())));
         self
     }
 }

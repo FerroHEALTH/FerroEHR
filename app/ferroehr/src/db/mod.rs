@@ -171,7 +171,8 @@ pub struct DbConfig {
     /// How long to wait for a free connection before failing.
     pub acquire_timeout: units::Duration,
     /// `statement_timeout` and `idle_in_transaction_session_timeout` applied
-    /// to every pooled connection; `"0s"` leaves the server defaults.
+    /// to every pooled connection, and twice it as `transaction_timeout` on
+    /// the clinical pool; `"0s"` leaves the server defaults.
     ///
     /// The backstop the request timeout cannot be: a request over the HTTP
     /// timeout is answered `408` by dropping the handler future, which does not
@@ -407,7 +408,7 @@ pub enum DbError {
     /// `search_path` (#6320, #6851).
     #[error(
         "the clinical door is not the two functions it must be: `{object}` {problem}. The schema \
-         `clinical_door` may hold only `policy_revisions()` and `raise_fences(bytea[], bigint[], xid8[])`, \
+         `clinical_door` may hold only `policy_revisions()` and `raise_fences(bytea[], bigint[], xid8[], bigint)`, \
          each SECURITY DEFINER with a fixed search_path, since the party roles may run what it holds (no openEHR spec governs \
          database roles: our own design). Remedy: drop the object, or recreate the function \
          from the clinical migrations"
@@ -1563,7 +1564,7 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
         if *domain == Domain::Party {
             // NOTE: our own design (#6851), the party store holds its fence key before any party
             // commit raises a fence through the clinical door.
-            crate::party_binding::fence::key(&mut *conn)
+            crate::party_binding::fence::draw_key(&mut *conn)
                 .await
                 .map_err(DbError::FenceKey)?;
         }

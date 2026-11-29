@@ -88,12 +88,13 @@ const PROBE: &str = "(idle probe)";
 /// transaction (or a statement outside one) that runs any of them falls into
 /// a request's window by timing, so its bytes are kept apart from the
 /// requests' own ([`Ledger::background`]).
-const BACKGROUND: [&str; 17] = [
+const BACKGROUND: [&str; 18] = [
     STARTUP,
     "SELECT pg_advisory_xact_lock(hashtext('audit.access_log_index'), 0)",
     "SET search_path ",
     "SET statement_timeout ",
     "SET idle_in_transaction_session_timeout ",
+    "SET transaction_timeout ",
     "SET client_connection_check_interval ",
     "SELECT last_id, window_no, encode(digest, 'hex') FROM audit.",
     "INSERT INTO audit.audit_event_seal ",

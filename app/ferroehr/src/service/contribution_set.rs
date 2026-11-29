@@ -104,9 +104,11 @@ impl FerroEhrService {
         let named: Vec<_> = changes.iter().map(|(_, change)| target(change)).collect();
         let materials = Materials::once(changes);
         let signing_ctx = self.signing_ctx();
-        // NOTE: our own design (#5879), the key is read on the party pool before a clinical
-        // connection is held.
-        let key = self.fence_key().await?;
+        let fence = match self.fenced() {
+            super::access_fence::Fenced::Unchecked => None,
+            super::access_fence::Fenced::Refused => return Err(ServiceError::access_refreshing()),
+            super::access_fence::Fenced::Held(held) => Some(held),
+        };
         for attempt in 0..ATTEMPTS {
             let mut conn = self.recorded_conn(&self.pool).await?;
             // The first attempt commits on the gate read the set's planning made.
@@ -147,7 +149,7 @@ impl FerroEhrService {
                 guard: Guard {
                     policy: gate.policy,
                     definitions: gate.definitions,
-                    fence: Self::fenced(&key),
+                    fence: fence.clone(),
                     ..Guard::default()
                 },
             };

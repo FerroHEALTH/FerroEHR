@@ -379,6 +379,7 @@ impl FerroEhrService {
             .await?;
 
         self.commit_act_recorded(tx, Vec::new()).await?;
+        self.erase_fences(&vo_ids).await;
 
         // The erased PERSON's care goes from the clinical care projection in
         // this flow; should the delete fail, the stamp the erasure wrote keeps

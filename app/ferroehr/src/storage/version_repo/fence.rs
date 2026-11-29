@@ -14,22 +14,29 @@
 use std::sync::Arc;
 
 use crate::db::snapshot::Snapshot;
+use crate::storage::error::StorageError;
 
-/// What a write's decision rested on: the party store snapshot every copy it
-/// read holds the changes visible in, and the digests of the parties it read
-/// them by.
+/// What a write's decision rested on.
+///
+/// It is the party store snapshot every copy it read holds the changes
+/// visible in, the digests of the parties it read them by, and the party
+/// store's fence epoch of the key that digested them.
 #[derive(Debug, Clone)]
 pub struct FenceHeld {
     /// The party store snapshot the decision rested on.
     pub snapshot: Arc<Snapshot>,
     /// The digests whose fences the statement reads.
     pub keys: Vec<Vec<u8>>,
+    /// The party store's fence epoch the digests were taken in.
+    pub epoch: i64,
 }
 
-/// Whether every fence of the digests at parameter `at`, and of the sentinel
-/// (16 zero bytes), was raised by a transaction the snapshot at `at + 1`
-/// sees, read from `access_fence` by its primary key; `true` when the
-/// statement checks none.
+/// Whether the fences of the digests at parameter `at` hold for the snapshot
+/// at `at + 1` in the epoch at `at + 2`, read from `access_fence` by its
+/// primary key: no fence of that epoch was raised by a transaction the
+/// snapshot does not see, and the sentinel (16 zero bytes) names no other
+/// epoch, which a store restored or rekeyed since the decision does; `true`
+/// when the statement checks none.
 pub(super) fn held(fence: Option<usize>) -> String {
     fence.map_or_else(
         || "true".to_owned(),
@@ -38,23 +45,48 @@ pub(super) fn held(fence: Option<usize>) -> String {
                 "NOT EXISTS (SELECT 1 FROM access_fence f \
                              WHERE f.key = ANY(${at}::bytea[] || \
                                                '\\x00000000000000000000000000000000'::bytea) \
-                               AND NOT pg_visible_in_snapshot(f.xact, ${}::pg_snapshot))",
-                at + 1
+                               AND CASE WHEN f.epoch = ${e}::bigint \
+                                        THEN NOT pg_visible_in_snapshot(f.xact, ${s}::pg_snapshot) \
+                                        ELSE f.key = '\\x00000000000000000000000000000000'::bytea \
+                                   END)",
+                s = at + 1,
+                e = at + 2
             )
         },
     )
 }
 
-/// Bind the digests and the snapshot a guarded statement checks, after every
-/// other parameter, when `fence` holds them.
+/// Bind the digests, the snapshot and the epoch a guarded statement checks,
+/// after every other parameter, when `fence` holds them.
 pub(super) fn bind<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     fence: Option<&'q FenceHeld>,
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
     match fence {
-        Some(held) => query.bind(&held.keys).bind(held.snapshot.as_ref()),
+        Some(held) => query
+            .bind(&held.keys)
+            .bind(held.snapshot.as_ref())
+            .bind(held.epoch),
         None => query,
     }
+}
+
+/// The statement of [`check`].
+static CHECK: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| ["SELECT ", &held(Some(1))].concat());
+
+/// Whether the fences `held` hold, on the write's transaction `tx`, read at
+/// its own snapshot after its last write ([`held`]).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn check(tx: &mut sqlx::PgConnection, held: &FenceHeld) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(CHECK.as_str()))
+        .bind(&held.keys)
+        .bind(held.snapshot.as_ref())
+        .bind(held.epoch)
+        .fetch_one(&mut *tx)
+        .await?)
 }
 
 #[cfg(test)]
@@ -74,7 +106,7 @@ mod tests {
         let far = 1_u64 << 40;
         let key = vec![7_u8; 16];
         sqlx::query(
-            "INSERT INTO access_fence (key, revision, xact) VALUES ($1, 1, $2::text::xid8)",
+            "INSERT INTO access_fence (key, revision, xact, epoch) VALUES ($1, 1, $2::text::xid8, 9)",
         )
         .bind(&key)
         .bind((far + 50).to_string())
@@ -89,6 +121,7 @@ mod tests {
                 ))
                 .bind(vec![key])
                 .bind(snapshot)
+                .bind(9_i64)
                 .fetch_one(&clinical)
                 .await
                 .expect("the guard's predicate")

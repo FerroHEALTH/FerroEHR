@@ -223,3 +223,200 @@ async fn a_grant_withdrawn_between_the_gate_and_the_commit_refuses_it_across_dat
     }))
     .await;
 }
+
+/// A grant withdrawn after a recorded clinical write's decision and before
+/// its fence check refuses the write, here a stored query, and nothing of it
+/// is written; a grant given after the fence admits the next one.
+async fn withdrawn_before_a_recorded_write(pools: &DomainPools) {
+    let armed = Arc::new(AtomicBool::new(false));
+    let role: Arc<std::sync::Mutex<Option<VoId>>> = Arc::default();
+    let copier: Arc<OnceLock<Arc<FerroEhrService>>> = Arc::default();
+    let party = pools.party.clone();
+    let seam = {
+        let (armed, role, copier) = (Arc::clone(&armed), Arc::clone(&role), Arc::clone(&copier));
+        move || {
+            let (party, armed, role, copier) = (
+                party.clone(),
+                Arc::clone(&armed),
+                Arc::clone(&role),
+                Arc::clone(&copier),
+            );
+            async move {
+                let withdrawn = if armed.swap(false, Ordering::AcqRel) {
+                    role.lock().expect("the role").take()
+                } else {
+                    None
+                };
+                if let Some(role) = withdrawn {
+                    // NOTE: our own design (#6851), the withdrawal's answer would wait for this
+                    // write's transaction, so the seam raises the fence without waiting.
+                    tokio::spawn(async move {
+                        scopes::withdraw(&party, role).await;
+                        copier
+                            .get()
+                            .expect("the replica")
+                            .raise_fences()
+                            .await
+                            .expect("the fences are copied");
+                    })
+                    .await
+                    .expect("the withdrawal runs");
+                }
+            }
+        }
+    };
+    let svc = Arc::new(
+        FerroEhrService::new(pools)
+            .with_binding_mapping(crate::party_binding_http::mapping())
+            .with_before_fence_check_seam(seam),
+    );
+    copier.set(Arc::clone(&svc)).expect("set once");
+    svc.prepare_fences().await.expect("the fences prepare");
+    common::grant_basic_users(&svc, &pools.party, GRANTED).await;
+    let mut config = AppConfig {
+        server: common::server(),
+        ..Default::default()
+    };
+    common::basic_users(&mut config, USERS);
+    config.auth.shared.enabled = true;
+    let mut authz = AuthzConfig::default();
+    authz.rbac.enabled = true;
+    let authz = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
+    let app = common::build_full(config, Arc::clone(&svc), authz, Observability::default()).await;
+    let person = scopes::bound(&pools.party, "bob").await;
+    scopes::grant_role(&pools.party, person, "ADMIN").await;
+    let granted = scopes::grant(&pools.party, person).await;
+    let store = |app: Router, name: &'static str| async move {
+        common::send_body(
+            &app,
+            Request::put(format!("{BASE}/definition/query/org.example::{name}"))
+                .header(header::AUTHORIZATION, common::basic_credential("bob"))
+                .header(header::CONTENT_TYPE, "text/plain")
+                .body(Body::from("SELECT e/ehr_id/value FROM EHR e"))
+                .expect("a request"),
+        )
+        .await
+    };
+    let stored = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM stored_query")
+            .fetch_one(&pools.clinical)
+            .await
+            .expect("the stored query count")
+    };
+    let (status, body) = store(app.clone(), "first").await;
+    assert_eq!(status, StatusCode::OK, "bob stores a query: {body}");
+    let before = stored().await;
+    *role.lock().expect("the role") = Some(granted);
+    armed.store(true, Ordering::Release);
+    let (status, body) = store(app.clone(), "second").await;
+    assert!(
+        !armed.load(Ordering::Acquire),
+        "the seam ran before the fence check"
+    );
+    assert_eq!(
+        status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "a stored query whose grant was withdrawn before its commit is refused: {body}"
+    );
+    assert_eq!(stored().await, before, "the refused write stored nothing");
+    scopes::grant(&pools.party, person).await;
+    let (status, body) = store(app, "third").await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "decided after the fence, the next write passes it: {body}"
+    );
+}
+
+/// One database: the fence check of a recorded write refuses it.
+#[tokio::test]
+async fn a_grant_withdrawn_before_a_recorded_write_refuses_it() {
+    let (_db, pool) = common::migrated_pool().await;
+    Box::pin(withdrawn_before_a_recorded_write(
+        &DomainPools::from_shared(&pool),
+    ))
+    .await;
+}
+
+/// Separate databases: the fence check of a recorded write refuses it.
+#[tokio::test]
+async fn a_grant_withdrawn_before_a_recorded_write_refuses_it_across_databases() {
+    let (_clinical_db, clinical) = common::migrated_pool().await;
+    let (_party_db, party) = common::migrated_pool().await;
+    Box::pin(withdrawn_before_a_recorded_write(&DomainPools {
+        clinical: ferroehr::db::domain_pool_from(&clinical, Domain::Clinical),
+        party: ferroehr::db::domain_pool_from(&party, Domain::Party),
+        audit: ferroehr::db::domain_pool_from(&clinical, Domain::Audit),
+    }))
+    .await;
+}
+
+/// Whether `change`, run on the party pool `party`, raised an access fence,
+/// and whether it noted the change for its request's answer
+/// ([`ferroehr::party_binding::fence::tracking`]).
+async fn raised_and_noted<F: Future>(party: &PgPool, change: F) -> (bool, bool) {
+    let raised = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT coalesce(sum(revision), 0)::bigint FROM access_fence_party",
+        )
+        .fetch_one(party)
+        .await
+        .expect("the fence revisions")
+    };
+    let before = raised().await;
+    let (_, noted) = ferroehr::party_binding::fence::tracking(change).await;
+    (raised().await > before, noted)
+}
+
+/// Every binding write path that raises an access fence notes the change,
+/// so its request answers only once the fence holds: a forgotten note fails
+/// here.
+#[tokio::test]
+async fn every_path_that_raises_a_fence_notes_its_change() {
+    let (_db, pool) = common::migrated_pool().await;
+    let party = DomainPools::from_shared(&pool).party;
+    let mut person = None;
+    let (raised, noted) = raised_and_noted(&party, async {
+        person = Some(scopes::bound(&pool, "carol").await);
+    })
+    .await;
+    assert!(
+        raised && noted,
+        "a PERSON bound to a login: raised {raised}, noted {noted}"
+    );
+    let person = person.expect("the PERSON");
+    let mut role = None;
+    let (raised, noted) = raised_and_noted(&party, async {
+        role = Some(scopes::grant(&pool, person).await);
+    })
+    .await;
+    assert!(
+        raised && noted,
+        "a ROLE granting scopes: raised {raised}, noted {noted}"
+    );
+    let (raised, noted) = raised_and_noted(&party, async {
+        scopes::grant_role(&pool, person, "USER").await;
+    })
+    .await;
+    assert!(
+        raised && noted,
+        "a ROLE granting a role: raised {raised}, noted {noted}"
+    );
+    let role = role.expect("the ROLE");
+    let (raised, noted) = raised_and_noted(&party, scopes::withdraw(&pool, role)).await;
+    assert!(
+        raised && noted,
+        "a ROLE withdrawn: raised {raised}, noted {noted}"
+    );
+    let (raised, noted) = raised_and_noted(&party, async {
+        ferroehr::party_binding::fill::refill(
+            &party,
+            &crate::party_binding_http::mapping(),
+            std::time::Duration::from_secs(1),
+        )
+        .await
+        .expect("the refill");
+    })
+    .await;
+    assert!(raised && noted, "a refill: raised {raised}, noted {noted}");
+}

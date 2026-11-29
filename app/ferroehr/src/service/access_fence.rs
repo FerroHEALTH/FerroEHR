@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::party_binding::fence::{self, FenceKey};
+use crate::party_binding::fence;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
 
@@ -52,38 +52,30 @@ const UNRAISED: &str = "the change is stored, and the access state it moves is s
                         raised; ask again shortly";
 
 impl FerroEhrService {
-    /// The key of the fence digests, read once on the party pool, a first
-    /// one drawn when the store holds none.
-    ///
-    /// # Errors
-    /// [`StorageError`] when the party store does not answer or the key
-    /// cannot be drawn; a failed read is not kept.
-    pub async fn fence_key(&self) -> Result<FenceKey, StorageError> {
-        // NOTE: our own design (#6027), a request waiting on another's first read keeps no
-        // connection meanwhile.
-        crate::db::acquire::awaiting(self.fence_key.get_or_try_init(|| async {
-            fence::key(&mut *acquire(&self.demographic_pool).await?).await
-        }))
-        .await
-        .cloned()
-    }
-
-    /// Prepares the fences at boot: reads the key, sets whether party changes
-    /// raise their fences through the clinical door, from the database the
-    /// clinical pool serves, and copies what a crash left uncopied. A boot that cannot
+    /// Prepares the fences at boot: reads the key and the epoch, sets whether
+    /// party changes raise their fences through the clinical door, from the
+    /// database the clinical pool serves, raises the sentinel in the epoch in
+    /// force, so no decision taken before this boot or under another epoch
+    /// passes, and copies what a crash left uncopied. A boot that cannot
     /// read the key refuses to start.
     ///
     /// # Errors
-    /// [`StorageError`] when either pool does not answer or the key cannot be
-    /// read or drawn.
+    /// [`StorageError`] when either pool does not answer or the party store
+    /// holds no key.
     pub async fn prepare_fences(&self) -> Result<(), StorageError> {
-        self.fence_key().await?;
         let clinical: (String, String) = sqlx::query_as(
             "SELECT s.system_identifier::text, current_database()::text FROM pg_control_system() s",
         )
         .fetch_one(&mut *acquire(&self.pool).await?)
         .await?;
         let door = fence::set_mode(&mut *acquire(&self.demographic_pool).await?, &clinical).await?;
+        self.grants.forget_fence();
+        self.grants.load_fence().await?;
+        sqlx::query(
+            "SELECT party.access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid])",
+        )
+        .execute(&mut *acquire(&self.demographic_pool).await?)
+        .await?;
         // NOTE: tokio OnceCell::set, a second boot of one service keeps the mode it read first.
         match self.fence_door.set(door) {
             Ok(()) | Err(_) => {}
@@ -106,15 +98,17 @@ impl FerroEhrService {
             }
             let full = i64::try_from(uncopied.parties.len()).is_ok_and(|n| n >= fence::PAGE);
             sqlx::query(
-                "INSERT INTO access_fence AS f (key, revision, xact) \
-                 SELECT t.key, t.revision, t.xact::xid8 \
+                "INSERT INTO access_fence AS f (key, revision, xact, epoch) \
+                 SELECT t.key, t.revision, t.xact::xid8, $4 \
                  FROM unnest($1::bytea[], $2::bigint[], $3::text[]) AS t (key, revision, xact) \
-                 ON CONFLICT (key) DO UPDATE SET revision = EXCLUDED.revision, xact = EXCLUDED.xact \
-                  WHERE EXCLUDED.revision > f.revision",
+                 ON CONFLICT (key) DO UPDATE \
+                    SET revision = EXCLUDED.revision, xact = EXCLUDED.xact, epoch = EXCLUDED.epoch \
+                  WHERE EXCLUDED.epoch <> f.epoch OR EXCLUDED.revision > f.revision",
             )
             .bind(&uncopied.keys)
             .bind(&uncopied.revisions)
             .bind(&uncopied.xacts)
+            .bind(uncopied.epoch)
             .execute(&mut *acquire(&self.pool).await?)
             .await?;
             self.seams.after_fence_copy().await;
@@ -142,16 +136,19 @@ impl FerroEhrService {
         self.drain_in_flight().await
     }
 
-    /// Waits until every statement of the clinical role that holds a snapshot
-    /// taken before now has ended, at most the clinical session's
-    /// `statement_timeout` (a commit statement cannot run longer), holding no
-    /// connection between two looks.
+    /// Waits until every transaction of the clinical role that may land a
+    /// write without seeing the fences has ended, at most the clinical
+    /// session's `transaction_timeout` (a clinical transaction cannot run
+    /// longer), and gives its connection back between two looks
+    /// ([`crate::db::acquire::handoff`]).
     ///
-    /// A transaction id taken now is above the fence's, and a session whose
-    /// snapshot could miss the fence holds an `xmin` at or below it
-    /// (PostgreSQL 19, "The Cumulative Statistics System",
-    /// `pg_stat_activity.backend_xmin`); a session of the clinical role sees
-    /// the others' `backend_xmin`, and the guarded commits run as that role.
+    /// A transaction id taken now is above the fences'. A session that could
+    /// miss them holds a snapshot horizon at or below it while a statement
+    /// runs, or, between the statements of a transaction that has written, a
+    /// transaction id below it (PostgreSQL 19, "The Cumulative Statistics
+    /// System", `pg_stat_activity.backend_xmin` and `backend_xid`); a session
+    /// of the clinical role sees the others' of its role, and the clinical
+    /// writes run as that role.
     ///
     /// # Errors
     /// A retryable `503` when a look fails or the bound passes.
@@ -161,8 +158,11 @@ impl FerroEhrService {
             "SELECT pg_current_xact_id()::text, \
                     (SELECT count(*) FROM pg_stat_activity a \
                       WHERE a.datname = current_database() AND a.usename = current_user \
-                        AND a.pid <> pg_backend_pid() AND a.backend_xmin IS NOT NULL), \
-                    EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8",
+                        AND a.pid <> pg_backend_pid() \
+                        AND (a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL)), \
+                    EXTRACT(EPOCH FROM greatest( \
+                        current_setting('statement_timeout')::interval, \
+                        current_setting('transaction_timeout')::interval))::float8",
         )
         .fetch_one(
             &mut *acquire(&self.pool)
@@ -184,13 +184,14 @@ impl FerroEhrService {
             if tokio::time::Instant::now() >= deadline {
                 return Err(ServiceError::overloaded(UNRAISED, InFlight));
             }
-            tokio::time::sleep(pause).await;
+            crate::db::acquire::handoff(tokio::time::sleep(pause)).await;
             pause = (pause * 2).min(LONGEST_PAUSE);
             running = sqlx::query_scalar(
                 "SELECT count(*) FROM pg_stat_activity a \
                   WHERE a.datname = current_database() AND a.usename = current_user \
-                    AND a.pid <> pg_backend_pid() AND a.backend_xmin IS NOT NULL \
-                    AND age(a.backend_xmin) >= age(xid($1::xid8))",
+                    AND a.pid <> pg_backend_pid() \
+                    AND (age(a.backend_xmin) >= age(xid($1::xid8)) \
+                         OR age(a.backend_xid) >= age(xid($1::xid8)))",
             )
             .bind(&taken)
             .fetch_one(
@@ -206,22 +207,133 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// What a guarded write of the running request checks: the party store
-    /// snapshot its decision rested on and the digests, under `key`, of the
-    /// parties it read the copies by; `None` when it decided on no party
-    /// copy.
+    /// Removes the clinical fences of the erased parties `parties`, after
+    /// the erasure committed, which raised the sentinel; a failure is logged,
+    /// since a digest no key reverses names no one.
+    pub(crate) async fn erase_fences(&self, parties: &[crate::ids::VoId]) {
+        let removed = async {
+            let state = self.grants.load_fence().await?;
+            let keys: Vec<Vec<u8>> = parties.iter().map(|p| state.key.digest(p.0)).collect();
+            sqlx::query("DELETE FROM access_fence WHERE key = ANY($1)")
+                .bind(&keys)
+                .execute(&mut *acquire(&self.pool).await?)
+                .await?;
+            Ok::<(), StorageError>(())
+        };
+        if let Err(error) = removed.await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the erased parties' access fences were not removed from the clinical database"
+            );
+        }
+    }
+
+    /// What a clinical write of the running request checks
+    /// ([`crate::party_binding::request::decision`]): nothing when it decided
+    /// on no party copy; a refusal when it read a copy no read confirmed, or
+    /// holds no fence key for the epoch; otherwise the snapshot its decision
+    /// rested on, the digests of the parties it read the copies by and the
+    /// epoch of the key that digested them.
     #[must_use]
-    pub(in crate::service) fn fenced(key: &FenceKey) -> Option<Box<FenceHeld>> {
-        crate::party_binding::request::decided_on().map(|decided| {
-            let keys = decided
-                .parties
-                .iter()
-                .map(|party| key.digest(*party))
-                .collect();
-            Box::new(FenceHeld {
-                snapshot: decided.fence,
-                keys,
-            })
+    pub(crate) fn fenced(&self) -> Fenced {
+        use crate::party_binding::request::Decision;
+        match crate::party_binding::request::decision() {
+            Decision::Unchecked => Fenced::Unchecked,
+            Decision::Unconfirmed => Fenced::Refused,
+            Decision::On(decided) => match self.grants.fence_state() {
+                None => Fenced::Refused,
+                Some(state) => Fenced::Held(Box::new(FenceHeld {
+                    snapshot: decided.fence,
+                    keys: decided
+                        .parties
+                        .iter()
+                        .map(|party| state.key.digest(*party))
+                        .collect(),
+                    epoch: state.epoch,
+                })),
+            },
+        }
+    }
+
+    /// Refuses a clinical write of the running request, on its transaction
+    /// `tx` after its last write and before its commit, when a fence of a
+    /// party its decision read was raised by a transaction its snapshot does
+    /// not see ([`Self::fenced`]). The transaction holds its transaction id
+    /// by then, so a withdrawal's answer waits for it to end
+    /// ([`Self::answer_fences`]).
+    ///
+    /// # Errors
+    /// `access-refreshing` when it is refused, and the database error of the
+    /// check.
+    pub(crate) async fn fence_check(
+        &self,
+        tx: &mut sqlx::PgConnection,
+    ) -> Result<(), ServiceError> {
+        self.seams.before_fence_check().await;
+        let held = match self.fenced() {
+            Fenced::Unchecked => return Ok(()),
+            Fenced::Refused => return Err(ServiceError::access_refreshing()),
+            Fenced::Held(held) => held,
+        };
+        if crate::storage::version_repo::fence::check(tx, &held).await? {
+            return Ok(());
+        }
+        self.grants.forget_fence();
+        Err(ServiceError::access_refreshing())
+    }
+}
+
+/// What a clinical write checks of the access fences ([`FerroEhrService::fenced`]).
+#[derive(Debug)]
+pub(crate) enum Fenced {
+    /// Its decision rested on no party copy.
+    Unchecked,
+    /// It is refused before it is written.
+    Refused,
+    /// The fences it reads.
+    Held(Box<FenceHeld>),
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::Fenced;
+    use crate::db::domain::DomainPools;
+    use crate::party_binding::request;
+    use crate::service::FerroEhrService;
+
+    /// A service over a pool that never connects.
+    fn service() -> FerroEhrService {
+        let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").expect("a lazy pool");
+        FerroEhrService::new(&DomainPools::from_shared(&pool))
+    }
+
+    /// A writing request that read a party copy no read of the store
+    /// confirmed is refused, and one that confirmed its copies is refused
+    /// while the service holds no fence key; one that read no copy is not
+    /// checked.
+    #[tokio::test]
+    async fn a_write_fails_closed_without_a_confirmed_decision_or_a_key() {
+        let svc = service();
+        let unconfirmed = request::scope(true, async {
+            request::consulted(uuid::Uuid::now_v7());
+            matches!(svc.fenced(), Fenced::Refused)
         })
+        .await;
+        assert!(unconfirmed, "a copy no read confirmed refuses the write");
+        let keyless = request::scope(true, async {
+            request::consulted(uuid::Uuid::now_v7());
+            request::confirmed(&Arc::new("10:10:".parse().expect("a snapshot")));
+            matches!(svc.fenced(), Fenced::Refused)
+        })
+        .await;
+        assert!(keyless, "no fence key held refuses the write");
+        let unchecked =
+            request::scope(true, async { matches!(svc.fenced(), Fenced::Unchecked) }).await;
+        assert!(
+            unchecked,
+            "a request that read no party copy is not checked"
+        );
     }
 }

@@ -77,19 +77,25 @@ impl FenceKey {
     }
 }
 
-/// The key of the fence digests in force, on the party connection `conn`.
+/// The key of the fence digests in force and the fence epoch it belongs to.
+#[derive(Debug, Clone)]
+pub struct FenceState {
+    /// The key.
+    pub key: FenceKey,
+    /// The party store's fence epoch the key was read in (`party/0011`).
+    pub epoch: i64,
+}
+
+/// Draws the first key of the fence digests when the store holds none, on
+/// the schema-preparation connection `conn`.
 ///
-/// It is the newest generation, or a new first one drawn from the operating
-/// system's random source when the store holds none (`rand::rngs::OsRng`,
+/// It comes from the operating system's random source (`rand::rngs::OsRng`,
 /// <https://docs.rs/rand/0.8/rand/rngs/struct.OsRng.html>).
 ///
 /// # Errors
 /// [`StorageError`] when the store does not answer, or when the operating
 /// system's random source fails.
-pub async fn key(conn: &mut PgConnection) -> Result<FenceKey, StorageError> {
-    if let Some(key) = stored(conn).await? {
-        return Ok(key);
-    }
+pub async fn draw_key(conn: &mut PgConnection) -> Result<(), StorageError> {
     let mut key = [0_u8; 32];
     rand::rngs::OsRng
         .try_fill_bytes(&mut key)
@@ -100,32 +106,36 @@ pub async fn key(conn: &mut PgConnection) -> Result<FenceKey, StorageError> {
             .collect()
     };
     sqlx::query(
-        "INSERT INTO access_fence_key (generation, key, inner_pad, outer_pad) \
-         VALUES (1, $1, $2, $3) ON CONFLICT (generation) DO NOTHING",
+        "INSERT INTO party.access_fence_key (generation, key, inner_pad, outer_pad) \
+         SELECT 1, $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM party.access_fence_key)",
     )
     .bind(key.as_slice())
     .bind(pad(0x36))
     .bind(pad(0x5c))
     .execute(&mut *conn)
     .await?;
-    stored(conn)
-        .await?
-        .ok_or(StorageError::FenceKey("was written and cannot be read"))
+    Ok(())
 }
 
-/// The newest stored key; `None` when the store holds none.
-async fn stored(conn: &mut PgConnection) -> Result<Option<FenceKey>, StorageError> {
-    let key: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT k.key FROM access_fence_key k ORDER BY k.generation DESC LIMIT 1",
+/// The key of the fence digests in force and the epoch in force, on the
+/// party connection `conn`, in one read.
+///
+/// # Errors
+/// [`StorageError::FenceKey`] when the store holds no key (the schema
+/// preparation draws it) or a malformed one, and [`StorageError::Database`]
+/// when the store does not answer.
+pub async fn state(conn: &mut PgConnection) -> Result<FenceState, StorageError> {
+    let (key, epoch): (Option<Vec<u8>>, i64) = sqlx::query_as(
+        "SELECT (SELECT k.key FROM access_fence_key k ORDER BY k.generation DESC LIMIT 1), \
+                m.epoch FROM access_fence_mode m",
     )
-    .fetch_optional(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
-    key.map(|key| {
-        <[u8; 32]>::try_from(key.as_slice())
-            .map(|key| FenceKey::new(&key))
-            .map_err(|_short| StorageError::FenceKey("is not 32 bytes"))
-    })
-    .transpose()
+    let key = key.ok_or(StorageError::FenceKey("is missing: prepare the schema"))?;
+    let key = <[u8; 32]>::try_from(key.as_slice())
+        .map(|key| FenceKey::new(&key))
+        .map_err(|_short| StorageError::FenceKey("is not 32 bytes"))?;
+    Ok(FenceState { key, epoch })
 }
 
 /// Sets whether this party database raises its fences through the clinical
@@ -147,9 +157,12 @@ pub async fn set_mode(
     )
 }
 
-/// The fences the clinical database has not seen, at most [`PAGE`].
+/// The fences the clinical database has not seen, at most [`PAGE`], with
+/// the epoch in force.
 #[derive(Debug, Default)]
 pub struct Uncopied {
+    /// The party store's fence epoch.
+    pub epoch: i64,
     /// Each fence's party.
     pub parties: Vec<Uuid>,
     /// Each fence's digest.
@@ -169,15 +182,16 @@ pub const PAGE: i64 = 1000;
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn uncopied(conn: &mut PgConnection) -> Result<Uncopied, StorageError> {
-    let rows: Vec<(Uuid, Vec<u8>, i64, String)> = sqlx::query_as(
-        "SELECT f.party_id, access_fence_digest(f.party_id), f.revision, f.xact::text \
-         FROM access_fence_party f WHERE f.copied < f.revision LIMIT $1",
+    let rows: Vec<(Uuid, Vec<u8>, i64, String, i64)> = sqlx::query_as(
+        "SELECT f.party_id, access_fence_digest(f.party_id), f.revision, f.xact::text, m.epoch \
+         FROM access_fence_party f, access_fence_mode m WHERE f.copied < f.revision LIMIT $1",
     )
     .bind(PAGE)
     .fetch_all(&mut *conn)
     .await?;
     let mut out = Uncopied::default();
-    for (party, key, revision, xact) in rows {
+    for (party, key, revision, xact, epoch) in rows {
+        out.epoch = epoch;
         out.parties.push(party);
         out.keys.push(key);
         out.revisions.push(revision);
@@ -201,6 +215,19 @@ pub async fn copied(conn: &mut PgConnection, copied: &Uncopied) -> Result<(), St
     .bind(&copied.revisions)
     .execute(&mut *conn)
     .await?;
+    Ok(())
+}
+
+/// Removes the fences of the erased parties `parties`, on the erasure
+/// transaction `tx`, which raises the sentinel too.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn erase(tx: &mut PgConnection, parties: &[Uuid]) -> Result<(), StorageError> {
+    sqlx::query("DELETE FROM access_fence_party WHERE party_id = ANY($1)")
+        .bind(parties)
+        .execute(&mut *tx)
+        .await?;
     Ok(())
 }
 

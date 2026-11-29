@@ -662,5 +662,6 @@ pub async fn erase(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), Storage
         .execute(&mut *tx)
         .await?;
     let ids: Vec<Uuid> = vo_ids.iter().map(|id| id.0).collect();
-    grants::store::erase(tx, &ids).await
+    grants::store::erase(tx, &ids).await?;
+    crate::party_binding::fence::erase(tx, &ids).await
 }
