@@ -25,7 +25,7 @@ governs how fast a CDR answers.
   a fresh store, an unmeasured warm-up (`--ehrs 100 --seed 1`), `ANALYZE` and
   `CHECKPOINT`, then the measured run (`--ehrs 200 --seed 17112026`, 150,636
   requests).
-- The capacity harness (`scripts/perf/capacity.sh`, ferrohealth-perf 0.22.0),
+- The capacity harness (`scripts/perf/capacity.sh`, ferrohealth-perf 0.15.0),
   docker topology, the default `mix`, 20,000 patients under care, open loop,
   15 s warm-up and 60 s measured, two runs a step, each restored from the
   seeded snapshot.

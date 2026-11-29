@@ -274,3 +274,43 @@ log's storage and the reload load of several instances
 specification governs these budgets: they are FerroEHR's own.
 
 {{#include ../generated/access-path-bench.md}}
+
+### How the gate judges a change
+
+The gate runs on `ferrohealth-perf` 0.22.0 (FerroSYS #489) and starts two
+servers per arm, each with its own PostgreSQL, seed and ports
+(`PERF_INSTANCES`). Two instances of one build on one 4-vCPU runner can differ
+by 20 to 30 % on some groups for a whole run, so with one instance per arm the
+gate failed identical code: `access_log_read`'s p50 came out at 0.77, 1.32,
+0.79 and 0.99 times the base's over four runs with the same server code on
+both arms (#6876). The pairs
+now take each arm's instances in turn. Each metric is judged on the median of
+the pair ratios. Its noise floor is the widest of three spreads, the base's
+phases, the head's phases and the pair ratios, so it includes the spread
+between instances.
+
+ferrohealth-perf also checks each pair for steadiness, per group. It sets the
+head's second half over its first against the base's, on p50 and p95, and
+refuses a pair only when that ratio's 95 % interval lies wholly outside 0.8
+to 1.25. The run then measures up to two more pairs in its place.
+
+On #6857 (nightly run 46225543554, AMD EPYC 9V74, 4 vCPU), whose head changes
+no server code against its base on `main`, eight pairs were judged over two instances an arm and
+one pair was refused as not steady. Every check passed. Head over base, as
+the median of the pair ratios:
+
+| Metric | Base | Head | Ratio | Noise floor |
+|---|---:|---:|---:|---:|
+| CPU per request | 3.12 ms | 3.09 ms | 1.00 | 1.14 |
+| `access_log_read` p50 | 6.74 ms | 6.66 ms | 1.00 | 1.16 |
+| `access_log_read` p95 | 8.02 ms | 7.83 ms | 1.00 | 1.42 |
+| `aql_order_by` p50 | 4.31 ms | 4.23 ms | 1.01 | 1.48 |
+| `composition_commit` p50 | 4.30 ms | 4.20 ms | 1.00 | 1.26 |
+| `composition_read` p50 | 2.29 ms | 2.31 ms | 1.00 | 1.24 |
+| `ehr_read` p50 | 2.42 ms | 2.30 ms | 1.01 | 1.61 |
+| `export` p50 | 7.97 ms | 7.95 ms | 1.00 | 1.21 |
+
+The refused pair (pair 7) had p95 half-ratios between 0.38 and 0.57 for the
+AQL groups while their p50 stayed within 0.92 to 1.05. A background task with
+a period longer than the 30-second half moves the tail of whichever half it
+falls in (#6879).
