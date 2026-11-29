@@ -345,10 +345,10 @@ pub(crate) fn confirmed(fence: &Arc<Snapshot>) {
 }
 
 /// Notes that the running request read a party copy by `party`, so its
-/// writes check that party's fence; a request that may not write notes
-/// nothing.
+/// writes check that party's fence; a request that may not write, and a
+/// ride, which never writes, note nothing.
 pub(crate) fn consulted(party: uuid::Uuid) {
-    if !writing() {
+    if !writing() || riding() {
         return;
     }
     // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
