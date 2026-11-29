@@ -1912,6 +1912,8 @@ has no matching section here.
 
 - A care relationship refused for having no end now says it "must be written with an end", where the `422` text read "is written with an end" (#6646).
 
+- The server builds again without the `fhir` feature (#6665).
+
 - The book no longer contradicts the server: emergency access is described as a justification of the access policy (never a configuration key or a role), the audit category map's `shipped_map` as a field of the `audit-categories` register, the go-live checklist sets only keys `[audit]` has and points audit retention at `ACCESS_POLICY.log_retention`, the Codespaces sandbox names PostgreSQL 19, and the party-binding breaking-changes page, which described an issuer table shape the server refuses, is gone (its address lands on the party-binding page) (#6670).
 
 - The Kubernetes chapter, the configuration reference and the chart's value descriptions name the migration posture key as `config.database.migrations` (the TOML `[database] migrations`); they named `db.migrate` or `migrate`, which the server refuses. The Kubernetes chapter also says that its first install command is refused at render until an authentication mechanism is configured, and that a Basic user answers `403` `refused-unbound` until its `PERSON` exists, with the first grant to run (#6744).
