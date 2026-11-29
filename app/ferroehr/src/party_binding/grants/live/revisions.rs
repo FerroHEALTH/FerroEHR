@@ -17,12 +17,14 @@ use super::{GrantsUnavailable, LiveGrants};
 use crate::db::snapshot::Snapshot;
 
 /// The revisions of the party store: of the grants and of the binding side
-/// table, and whether the caller facts copy saw every stamp.
+/// table, whether the caller facts copy saw every stamp, and the fence
+/// revision (#6851), which a read through the party door does not return.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Revisions {
     pub(crate) grants: i64,
     pub(crate) facts: FactsRead,
     pub(crate) bindings: i64,
+    pub(crate) fence: Option<i64>,
 }
 
 /// What a read of the store's revisions found of the caller facts, against
@@ -135,6 +137,9 @@ impl LiveGrants {
             return Ok(None);
         }
         let store = crate::party_binding::request::revisions(&self.pool, Some(&held)).await?;
+        if let Some(fence) = store.fence {
+            crate::party_binding::request::confirmed(fence);
+        }
         Ok((!self.holds(&store)).then_some(store))
     }
 
@@ -159,16 +164,19 @@ impl LiveGrants {
     /// follows rests on an indexed read of the store and on no notification's
     /// delay (#6048): the rows are read when a notification marked them
     /// stale, the listener is down, or the store's revisions are past the
-    /// copy's; otherwise the copy stands at the revisions just read.
+    /// copy's; otherwise the copy stands at the revisions just read. The
+    /// fence revision of the read that confirmed it is what the request's
+    /// writes rest on (#6851).
     ///
     /// # Errors
     /// As [`Self::refresh`].
     pub async fn confirm(&self) -> Result<(), GrantsUnavailable> {
-        if self.listened.must_read() || self.behind().await?.is_some() {
+        if self.listened.must_read() {
+            if let Some(fence) = self.refresh().await? {
+                crate::party_binding::request::confirmed(fence);
+            }
+        } else if self.behind().await?.is_some() {
             self.refresh().await?;
-        }
-        if let (Some(grants), Some(facts)) = (self.revision(), self.facts_snapshot()) {
-            crate::party_binding::request::confirmed(grants, facts);
         }
         Ok(())
     }

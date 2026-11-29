@@ -445,6 +445,7 @@ impl LiveBindings {
         match self.copy.lookups.get(&key).await {
             Some(kept) if current(kept.at) => {
                 crate::party_binding::request::held_binding(kept.at.max(confirmed));
+                crate::party_binding::request::consulted_all(kept.parties.iter().copied());
                 looked_up(LOOKUPS, "hit");
                 return Ok(kept.lookup.clone());
             }
@@ -472,6 +473,7 @@ impl LiveBindings {
                 && current(kept.at)
             {
                 crate::party_binding::request::held_binding(kept.at);
+                crate::party_binding::request::consulted_all(kept.parties.iter().copied());
                 return Ok(kept.lookup.clone());
             }
             reading
@@ -487,6 +489,7 @@ impl LiveBindings {
         crate::party_binding::request::held_binding(at);
         parties.sort_unstable();
         parties.dedup();
+        crate::party_binding::request::consulted_all(parties.iter().copied());
         let kept = Kept {
             lookup: lookup.clone(),
             at,

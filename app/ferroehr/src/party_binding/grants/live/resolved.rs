@@ -137,6 +137,7 @@ impl LiveGrants {
             if resolved.stamp == stamp
                 && let Some(kept) = resolved.find(actor, provider, now)
             {
+                self.consulted_by(actor);
                 return kept;
             }
             resolved.epoch

@@ -109,8 +109,8 @@ pub(crate) async fn one_connection_per_request(
 /// the body bounded by its route family's limit before it is read, buffered
 /// or audited ([`crate::limits`]), the ATNA audit ([`crate::system_log`]),
 /// and the bound `PERSON`s' names dropped when the request's commit changed
-/// the binding side table, which a first login may do
-/// ([`crate::binding_changes`]).
+/// the binding side table, which a first login may do, the answer held until
+/// the access fences of that change hold ([`crate::binding_changes`]).
 async fn request_layer(
     State(state): State<AppState>,
     request: axum::extract::Request,
@@ -124,13 +124,14 @@ async fn request_layer(
         let audit = crate::system_log::middleware::middleware(State(state.clone()), request, next);
         stage::instrument(Stage::Entry, audit).await
     };
-    let (response, changed) =
-        ferroehr::party_binding::request::scope(ferroehr::party_binding::live::tracking(audited))
-            .await;
+    let ((response, changed), fenced) = ferroehr::party_binding::fence::tracking(
+        ferroehr::party_binding::request::scope(ferroehr::party_binding::live::tracking(audited)),
+    )
+    .await;
     if changed {
         state.backend().bindings().forget_names();
     }
-    response
+    crate::binding_changes::fenced(state.backend(), fenced, response).await
 }
 
 /// Returns the request's connections to their pools once the handler has

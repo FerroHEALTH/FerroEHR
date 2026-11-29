@@ -341,15 +341,21 @@ pub(crate) fn allowing(service: &FerroEhrService, operations: &[Operation]) {
     ));
 }
 
-/// [`ferroehr_rest::build_with`] after [`open_configured_key_spaces`].
+/// [`ferroehr_rest::build_with`] after [`open_configured_key_spaces`] and the
+/// access fences' boot step ([`FerroEhrService::prepare_fences`]).
 pub(crate) async fn build_with(config: AppConfig, service: Arc<FerroEhrService>) -> Router {
     Box::pin(open_configured_key_spaces(&config)).await;
+    service
+        .prepare_fences()
+        .await
+        .expect("the access fences prepare, as the server's boot does");
     Box::pin(ferroehr_rest::build_with(config, service))
         .await
         .expect("the router builds")
 }
 
-/// [`ferroehr_rest::build_full`] after [`open_configured_key_spaces`].
+/// [`ferroehr_rest::build_full`] after [`open_configured_key_spaces`] and the
+/// access fences' boot step ([`FerroEhrService::prepare_fences`]).
 pub(crate) async fn build_full(
     config: AppConfig,
     service: Arc<FerroEhrService>,
@@ -357,6 +363,10 @@ pub(crate) async fn build_full(
     observability: ferroehr_rest::extensions::management::Observability,
 ) -> Router {
     Box::pin(open_configured_key_spaces(&config)).await;
+    service
+        .prepare_fences()
+        .await
+        .expect("the access fences prepare, as the server's boot does");
     Box::pin(ferroehr_rest::build_full(
         config,
         service,

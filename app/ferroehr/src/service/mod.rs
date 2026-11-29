@@ -32,6 +32,7 @@
               fragments and dynamic shapes"
 )]
 
+mod access_fence;
 pub mod admin;
 pub mod definition;
 pub mod demographic;
@@ -285,6 +286,14 @@ pub struct FerroEhrService {
     /// through `clinical_door`, decided on first use
     /// ([`Self::clinical_door_open`]).
     pub(in crate::service) clinical_door: Arc<tokio::sync::OnceCell<bool>>,
+    /// The key of the access fence digests, read once on the party pool
+    /// ([`Self::fence_key`], #6851).
+    pub(in crate::service) fence_key:
+        Arc<tokio::sync::OnceCell<crate::party_binding::fence::FenceKey>>,
+    /// Whether party commits raise their access fences through the clinical
+    /// door, as [`Self::prepare_fences`] set it at boot; unset, the service
+    /// copies them.
+    pub(in crate::service) fence_door: Arc<tokio::sync::OnceCell<bool>>,
     /// The test seams this service runs; none in [`Self::new`].
     pub(in crate::service) seams: seams::Seams,
     /// What an ITI-81 page carries beside its records, read once
@@ -376,6 +385,8 @@ impl FerroEhrService {
             authn_caches: Arc::default(),
             party_door: Arc::default(),
             clinical_door: Arc::default(),
+            fence_key: Arc::default(),
+            fence_door: Arc::default(),
             seams: seams::Seams::default(),
             #[cfg(feature = "fhir")]
             audit_carried: Arc::default(),

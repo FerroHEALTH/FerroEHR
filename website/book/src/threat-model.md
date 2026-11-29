@@ -383,7 +383,7 @@ of no other, so a privilege cannot arrive through a membership.
 |---|---|---|
 | `ferroehr_clinical` | `clinical`, archival partitions included, with `SELECT`, `INSERT`, `UPDATE` and `DELETE`; `MAINTAIN` on the partitioned `node`, `version` and `vo_attestation` and on `ehr`, to keep their planner statistics; the `ext.posture` stamp, and `SELECT` on `ext.posture` for the subject pseudonym guard; `USAGE` on `ext`; in `audit`, record an event, stamp it forwarded, run the retention reaper and verify the chain | `party`, revoked explicitly and in both directions |
 | `ferroehr_clinical_reader` | `SELECT` on `clinical`; `USAGE` on `ext`; read the `audit` repository and verify the chain | `party` |
-| `ferroehr_party` | `party`, archival partitions included, with `SELECT`, `INSERT`, `UPDATE` and `DELETE`; `MAINTAIN` on the partitioned `node`, `version` and `vo_attestation`, to keep their planner statistics | `clinical`, revoked explicitly and in both directions |
+| `ferroehr_party` | `party`, archival partitions included, with `SELECT`, `INSERT`, `UPDATE` and `DELETE`, except that `access_fence_mode` is written only through `party.access_fence_set_mode` and an `access_fence_key` row is never changed or removed; `MAINTAIN` on the partitioned `node`, `version` and `vo_attestation`, to keep their planner statistics; where the domains share a database, `clinical_door.raise_fences`, which raises the access fences of party digests and nothing else | `clinical`, revoked explicitly and in both directions |
 | `ferroehr_party_reader` | `SELECT` on `party` | `clinical` |
 | The schema-preparation credential (`[database] migrate_url`, normally a member of `ferroehr_migrator`) | every schema: it issues the DDL of all four migration sets and reads all four `_sqlx_migrations` tables, and it owns the objects it created | nothing. The server opens it for that one boot step and closes it again, so no pool is held on it and no request is served through it |
 
@@ -524,6 +524,27 @@ identifier. FerroEHR matches, links and merges no patients.
 - **A miss is as informative as a hit.** Asking whether this deployment holds
   a record for a person is itself a disclosure, which is why the miss is
   recorded too.
+
+### The access fences
+
+**Control.** A clinical commit refuses when the access of a party its decision
+read changed after the decision. The clinical database holds one row per such
+party, `clinical.access_fence`, keyed by an HMAC-SHA256 digest of the party id
+and a revision counter, never the id itself. The key is drawn from the
+operating system's random source and lives only in the party database
+(`party.access_fence_key`), readable by the party roles alone, so the clinical
+database alone cannot reverse a digest. The party roles write the clinical
+rows only through `clinical_door.raise_fences`, which raises a revision and
+never lowers or deletes one, and the boot gate refuses any other function in
+that door.
+
+**Residual risk.**
+
+- **Holding both databases joins the digests to parties.** Whoever reads the
+  party key and the clinical rows can tell whose access changed and when; that
+  is the same reach as holding both domains' credentials.
+- **The rows record the timing of access changes.** A clinical reader sees how
+  often a digest's revision moves, without learning whose it is.
 
 ### National identifiers stay in the master patient index
 

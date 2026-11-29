@@ -83,15 +83,20 @@ archiving and physical replication carry every schema of a database together
 ([PostgreSQL 19, Backup and
 Restore](https://www.postgresql.org/docs/19/backup-dump.html)).
 
-> [!WARNING]
-> With the clinical and party domains in **separate databases**, a commit
-> cannot re-read the party store's grants inside its own statement. A grant,
-> role or care relationship withdrawn between the commit's access decision
-> and its write does not refuse that commit, which is written under the
-> grant just withdrawn; the next request is decided on the withdrawal. The
-> server says so at `WARN` on every boot, and
-> [#6854](https://github.com/FerroHEALTH/FerroEHR/issues/6854) tracks closing
-> the window.
+A commit's access decision rests on this replica's copies of the party
+store, so a change of a grant, role, scope, client, caller fact,
+representation, membership or login binding raises an **access fence** in
+the clinical database for the parties those copies read it by, and a commit
+decided before the fence writes nothing and answers `503`
+`access-refreshing`. With both domains in one database the party commit
+raises the fence in its own transaction; with **separate databases** the
+server copies it into the clinical database before the change answers. The
+change then waits until every clinical transaction in flight when the fence
+was raised has ended, at most the clinical `statement_timeout`, and answers
+`503` if that bound passes. Once a withdrawal has answered, no write decided
+under the withdrawn grant can still land, in either layout. The clinical
+database knows each party only by a keyed digest whose key the party
+database holds, so the clinical database alone cannot reverse one.
 
 Two boot checks make the posture honest. Two domains configured on **different**
 DSNs that authenticate as the **same** database role are refused: a separation

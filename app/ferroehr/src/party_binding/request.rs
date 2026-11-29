@@ -41,9 +41,9 @@ use crate::storage::error::StorageError;
 tokio::task_local! {
     /// The revisions the running request read; empty until its first read.
     static READ: OnceCell<Revisions>;
-    /// The grant revision and the caller facts snapshot of the copy the
-    /// running request first confirmed, which its decisions rest on.
-    static DECIDED: OnceCell<(i64, Arc<Snapshot>)>;
+    /// The fence revision the running request's copies were confirmed at
+    /// and the parties it read them by, which its decisions rest on.
+    static DECIDED: std::sync::Mutex<Decided>;
     /// The running ride: what the copies held and what the store's
     /// revisions were read as.
     static RIDE: Ride;
@@ -268,6 +268,7 @@ pub(crate) fn observe_door(grants: i64, facts_behind: bool, bindings: i64) {
             grants,
             facts: door_read(ride.door.as_ref(), facts_behind),
             bindings,
+            fence: None,
         };
         let mut observed = ride.observed.borrow_mut();
         let next = match observed.take() {
@@ -275,6 +276,7 @@ pub(crate) fn observe_door(grants: i64, facts_behind: bool, bindings: i64) {
                 grants: seen.grants.max(store.grants),
                 facts: newer(seen.facts, store.facts),
                 bindings: seen.bindings.max(store.bindings),
+                fence: None,
             },
             None => store,
         };
@@ -305,45 +307,87 @@ pub fn defer(count: impl FnOnce() + Send + 'static) {
 /// Runs `fut` as one request: the first read of the store's revisions inside
 /// it serves every later one.
 pub fn scope<F: Future>(fut: F) -> impl Future<Output = F::Output> {
-    READ.scope(OnceCell::new(), DECIDED.scope(OnceCell::new(), fut))
+    READ.scope(
+        OnceCell::new(),
+        DECIDED.scope(std::sync::Mutex::default(), fut),
+    )
 }
 
-/// Notes that the running request confirmed the grants copy at `grants`
-/// with its caller facts at `facts`; the first confirm stands.
-pub(crate) fn confirmed(grants: i64, facts: Arc<Snapshot>) {
+/// What the running request's decisions rest on: the least fence revision
+/// a copy it decided on was confirmed at, and every party it read a copy by.
+#[derive(Debug, Default)]
+struct Decided {
+    fence: Option<i64>,
+    parties: std::collections::BTreeSet<uuid::Uuid>,
+}
+
+/// Notes that the running request confirmed a copy at the fence revision
+/// `fence`; the least stands.
+pub(crate) fn confirmed(fence: i64) {
     // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
-    let _outside = DECIDED.try_with(|decided| decided.set((grants, facts)));
+    let _outside = DECIDED.try_with(|decided| {
+        let mut decided = decided
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        decided.fence = Some(decided.fence.map_or(fence, |held| held.min(fence)));
+    });
 }
 
-/// The party store's revisions the running request's decisions rest on (#6851).
-///
-/// They are the grants copy it first confirmed with its caller facts
-/// snapshot, and the binding revision it read, when it read one; `None`
-/// outside a request, or in one that confirmed no copy.
+/// Notes that the running request read a party copy by `party`, so its
+/// writes check that party's fence.
+pub(crate) fn consulted(party: uuid::Uuid) {
+    // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
+    let _outside = DECIDED.try_with(|decided| {
+        decided
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .parties
+            .insert(party);
+    });
+}
+
+/// Notes [`consulted`] for each of `parties`.
+pub(crate) fn consulted_all(parties: impl IntoIterator<Item = uuid::Uuid>) {
+    for party in parties {
+        consulted(party);
+    }
+}
+
+/// What the running request's decisions rest on (#6851): the least fence
+/// revision of its confirmed copies and of the store read its lookups were
+/// taken at, and the parties it read them by; `None` outside a request, or
+/// in one that confirmed no copy.
 #[must_use]
 pub fn decided_on() -> Option<DecidedOn> {
-    let (grants, facts) = DECIDED.try_with(|decided| decided.get().cloned()).ok()??;
-    let bindings = READ
-        .try_with(|read| read.get().map(|read| read.bindings))
+    let (fence, parties) = DECIDED
+        .try_with(|decided| {
+            let decided = decided
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (
+                decided.fence,
+                decided.parties.iter().copied().collect::<Vec<_>>(),
+            )
+        })
+        .ok()?;
+    let read = READ
+        .try_with(|read| read.get().and_then(|read| read.fence))
         .ok()
         .flatten();
-    Some(DecidedOn {
-        grants,
-        bindings,
-        facts,
-    })
+    let fence = match (fence, read) {
+        (Some(a), Some(b)) => a.min(b),
+        (one, other) => one.or(other)?,
+    };
+    Some(DecidedOn { fence, parties })
 }
 
-/// The party store's revisions a request's decisions rest on
-/// ([`decided_on`]).
+/// What a request's decisions rest on ([`decided_on`]).
 #[derive(Debug, Clone)]
 pub struct DecidedOn {
-    /// The grant revision of the copy the request first confirmed.
-    pub grants: i64,
-    /// The binding revision the request read; `None` when it read none.
-    pub bindings: Option<i64>,
-    /// The caller facts snapshot of the copy the request first confirmed.
-    pub facts: Arc<Snapshot>,
+    /// The fence revision every copy it decided on held the changes up to.
+    pub fence: i64,
+    /// The parties it read its copies by.
+    pub parties: Vec<uuid::Uuid>,
 }
 
 /// The revisions in force in the party store, the caller facts judged

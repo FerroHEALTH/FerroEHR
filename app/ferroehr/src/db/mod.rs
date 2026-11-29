@@ -403,13 +403,13 @@ pub enum DbError {
         problem: &'static str,
     },
 
-    /// The schema `clinical_door` holds something other than its one
-    /// function, or that function does not run as its owner with a fixed
-    /// `search_path` (#6320).
+    /// The schema `clinical_door` holds something other than its two
+    /// functions, or one of them does not run as its owner with a fixed
+    /// `search_path` (#6320, #6851).
     #[error(
-        "the clinical door is not the one function it must be: `{object}` {problem}. The schema \
-         `clinical_door` may hold only `policy_revisions()`, SECURITY DEFINER with a fixed \
-         search_path, since the party roles may run what it holds (no openEHR spec governs \
+        "the clinical door is not the two functions it must be: `{object}` {problem}. The schema \
+         `clinical_door` may hold only `policy_revisions()` and `raise_fences(bytea[], bigint)`, \
+         each SECURITY DEFINER with a fixed search_path, since the party roles may run what it holds (no openEHR spec governs \
          database roles: our own design). Remedy: drop the object, or recreate the function \
          from the clinical migrations"
     )]
@@ -419,6 +419,11 @@ pub enum DbError {
         /// What is wrong with it.
         problem: &'static str,
     },
+
+    /// The access fence key could not be read or drawn while the party set
+    /// was prepared (#6851).
+    #[error("the access fence key of the party store could not be prepared")]
+    FenceKey(#[source] crate::storage::error::StorageError),
 
     /// Two domains a deployment placed on different DSNs authenticate as one
     /// database role, so the separation it configured does not exist.
@@ -1556,6 +1561,13 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
             .execute(&mut *conn)
             .await?;
         migrator.run(&mut *conn).await?;
+        if *domain == Domain::Party {
+            // NOTE: our own design (#6851), the party store holds its fence key before any party
+            // commit raises a fence through the clinical door.
+            crate::party_binding::fence::key(&mut *conn)
+                .await
+                .map_err(DbError::FenceKey)?;
+        }
     }
     // A store's partitioned parents get their first statistics here, where the
     // migration credential that owns them holds the connection (#4453).

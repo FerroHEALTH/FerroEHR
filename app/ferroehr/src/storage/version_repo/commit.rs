@@ -433,22 +433,22 @@ fn by_part<T>(texts: &ByPart<T>, new: bool) -> &T {
     if new { inserting } else { known }
 }
 
-/// The texts of one guarded shape `beside`, by part and placement, re-reading
-/// the party store's revisions when `grants` (#6851).
-fn guarded_texts(beside: super::guarded::Beside, grants: bool) -> ByPart<[String; 3]> {
+/// The texts of one guarded shape `beside`, by part and placement, checking
+/// the access fences when `fence` (#6851).
+fn guarded_texts(beside: super::guarded::Beside, fence: bool) -> ByPart<[String; 3]> {
     [false, true].map(|new| {
         Placement::ALL
-            .map(|p| super::guarded::statement(beside, p, &SharedPlan::single(new), grants))
+            .map(|p| super::guarded::statement(beside, p, &SharedPlan::single(new), fence))
     })
 }
 
-/// The texts of one guarded shape `beside` without and with the re-read of
-/// the party store's revisions (#6851).
-type ByGrants = [ByPart<[String; 3]>; 2];
+/// The texts of one guarded shape `beside` without and with the check of the
+/// access fences (#6851).
+type ByFence = [ByPart<[String; 3]>; 2];
 
 /// [`guarded_texts`] of `beside` both ways.
-fn guarded_both(beside: super::guarded::Beside) -> ByGrants {
-    [false, true].map(|grants| guarded_texts(beside, grants))
+fn guarded_both(beside: super::guarded::Beside) -> ByFence {
+    [false, true].map(|fence| guarded_texts(beside, fence))
 }
 
 /// The texts of one folded shape, by part and placement.
@@ -474,26 +474,26 @@ fn folded_text(folded: &Folded<'_>, new: bool) -> &'static str {
     static STANDALONE: LazyLock<ByPart<[String; 3]>> =
         LazyLock::new(|| folded_texts(Shape::Standalone));
     static INTO: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| folded_texts(Shape::Into));
-    static GUARDED: LazyLock<ByGrants> = LazyLock::new(|| guarded_both(Beside::Nothing));
-    static STATUS: LazyLock<ByGrants> = LazyLock::new(|| guarded_both(Beside::Status));
-    static FOLDER: LazyLock<ByGrants> = LazyLock::new(|| guarded_both(Beside::Folder));
+    static GUARDED: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Nothing));
+    static STATUS: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Status));
+    static FOLDER: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Folder));
     static PARTY: LazyLock<ByPart<[String; 3]>> =
         LazyLock::new(|| guarded_texts(Beside::Party { door: false }, false));
     static PARTY_DOOR: LazyLock<ByPart<[String; 3]>> =
         LazyLock::new(|| guarded_texts(Beside::Party { door: true }, false));
-    let pick = |both: &'static ByGrants, grants: bool| -> &'static ByPart<[String; 3]> {
-        let [plain, regranted] = both;
-        if grants { regranted } else { plain }
+    let pick = |both: &'static ByFence, fence: bool| -> &'static ByPart<[String; 3]> {
+        let [plain, fenced] = both;
+        if fence { fenced } else { plain }
     };
     let (texts, version): (&'static ByPart<[String; 3]>, _) = match folded {
         Folded::Contribution { .. } => return by_part(&CONTRIBUTION, new).as_str(),
         Folded::Standalone { version, .. } => (&*STANDALONE, version),
         Folded::Into { version, .. } => (&*INTO, version),
         Folded::Guarded { version, guard, .. } if guard.status.is_some() => {
-            (pick(&STATUS, guard.grants.is_some()), version)
+            (pick(&STATUS, guard.fence.is_some()), version)
         }
         Folded::Guarded { version, guard, .. } if guard.directory.is_some() => {
-            (pick(&FOLDER, guard.grants.is_some()), version)
+            (pick(&FOLDER, guard.fence.is_some()), version)
         }
         Folded::Guarded { version, guard, .. } if guard.party.is_some() => {
             // NOTE: our own design (#6252), a party gate read returns the revisions only through
@@ -501,7 +501,7 @@ fn folded_text(folded: &Folded<'_>, new: bool) -> &'static str {
             let door = guard.policy.is_some() && guard.definitions.is_some();
             (if door { &*PARTY_DOOR } else { &*PARTY }, version)
         }
-        Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard.grants.is_some()), version),
+        Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard.fence.is_some()), version),
     };
     Placement::of(version).pick(by_part(texts, new))
 }
@@ -613,7 +613,7 @@ async fn fetch_beside<'q>(
 ) -> Result<sqlx::postgres::PgRow, StorageError> {
     let party = guard.and_then(|guard| guard.party.as_deref());
     let status = guard.and_then(|guard| guard.status.as_deref());
-    let grants = guard.and_then(|guard| guard.grants.as_deref());
+    let fence = guard.and_then(|guard| guard.fence.as_deref());
     Ok(match (status, party) {
         (None, Some(party)) => {
             bind_episodes(
@@ -623,7 +623,7 @@ async fn fetch_beside<'q>(
             .fetch_one(&mut *tx)
             .await?
         }
-        (Some(status), _) => super::grants::bind(
+        (Some(status), _) => super::fence::bind(
             bind_episodes(
                 query
                     .bind(status.subject_id.as_deref())
@@ -634,14 +634,14 @@ async fn fetch_beside<'q>(
                     .bind(crate::storage::access_projection::CHANNEL),
                 v,
             ),
-            grants,
+            fence,
         )
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| subject_in_use(e, status))?,
         (None, None) => match guard.and_then(|guard| guard.directory) {
             Some(slot) => {
-                super::grants::bind(
+                super::fence::bind(
                     bind_episodes(
                         query
                             .bind(slot.highest)
@@ -650,13 +650,13 @@ async fn fetch_beside<'q>(
                             .bind(slot.new),
                         v,
                     ),
-                    grants,
+                    fence,
                 )
                 .fetch_one(&mut *tx)
                 .await?
             }
             None => {
-                super::grants::bind(bind_episodes(query, v), grants)
+                super::fence::bind(bind_episodes(query, v), fence)
                     .fetch_one(&mut *tx)
                     .await?
             }

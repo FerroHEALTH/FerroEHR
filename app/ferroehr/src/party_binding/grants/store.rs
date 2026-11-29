@@ -409,8 +409,8 @@ pub(crate) async fn refilled(tx: &mut PgConnection) -> Result<(), StorageError> 
     Ok(())
 }
 
-/// The grant revision and the binding revision, and whether the store holds
-/// a caller facts stamp the snapshot of `held` did not see
+/// The grant, binding and fence revisions, and whether the store holds a
+/// caller facts stamp the snapshot of `held` did not see
 /// (`party.facts_behind`), on `conn`, in one read.
 ///
 /// # Errors
@@ -421,8 +421,8 @@ pub(crate) async fn revisions(
 ) -> Result<Revisions, StorageError> {
     // NOTE: PostgreSQL plan cache, a scan of the function evaluates the snapshot's cast once, so
     // the statement settles on its generic plan (#6392).
-    let (grants, bindings, behind): (i64, i64, bool) = sqlx::query_as(
-        "SELECT r.revision, r.binding_revision, b.behind \
+    let (grants, bindings, fence, behind): (i64, i64, i64, bool) = sqlx::query_as(
+        "SELECT r.revision, r.binding_revision, r.fence_revision, b.behind \
          FROM binding_grant_revision r, party.facts_behind($1::pg_snapshot) b(behind)",
     )
     .bind(held.and_then(|held| held.snapshot.as_deref()))
@@ -433,6 +433,7 @@ pub(crate) async fn revisions(
         grants,
         facts,
         bindings,
+        fence: Some(fence),
     })
 }
 

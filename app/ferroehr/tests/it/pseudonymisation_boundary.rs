@@ -737,12 +737,13 @@ async fn the_party_door_holds_its_one_function_and_nothing_else() {
 }
 
 /// The one door the party roles may pass into the clinical domain (#6320):
-/// the party role may run `clinical_door.policy_revisions()` and reads no
-/// clinical table, and the boot gate refuses anything else in the door's
-/// schema, and the function itself once it stops running as its owner with a
-/// fixed `search_path`.
+/// the party role may run `clinical_door.policy_revisions()` and
+/// `clinical_door.raise_fences(bytea[], bigint)` and reads no clinical table,
+/// and the boot gate refuses anything else in the door's schema, a third
+/// function included, and either function once it stops running as its owner
+/// with a fixed `search_path`.
 #[tokio::test]
-async fn the_clinical_door_holds_its_one_function_and_nothing_else() {
+async fn the_clinical_door_holds_its_two_functions_and_nothing_else() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let gate = || async {
@@ -756,15 +757,20 @@ async fn the_clinical_door_holds_its_one_function_and_nothing_else() {
     gate()
         .await
         .expect("a correctly migrated database passes the boot gate");
-    let (door, tables): (bool, bool) = sqlx::query_as(
+    let (door, fences, tables, fence_table): (bool, bool, bool, bool) = sqlx::query_as(
         "SELECT has_function_privilege('ferroehr_party', 'clinical_door.policy_revisions()', \
-         'EXECUTE'), has_table_privilege('ferroehr_party', 'clinical.policy_revision', 'SELECT')",
+         'EXECUTE'), has_function_privilege('ferroehr_party', \
+         'clinical_door.raise_fences(bytea[], bigint)', 'EXECUTE'), \
+         has_table_privilege('ferroehr_party', 'clinical.policy_revision', 'SELECT'), \
+         has_table_privilege('ferroehr_party', 'clinical.access_fence', 'SELECT,INSERT,UPDATE')",
     )
     .fetch_one(&pool)
     .await
     .expect("the party role's privileges");
     assert!(door, "the party role may run the door");
+    assert!(fences, "and raise fences through it");
     assert!(!tables, "and reads no table behind it");
+    assert!(!fence_table, "nor the fences it raises");
 
     for (breach, mend, problem) in [
         (
@@ -787,6 +793,18 @@ async fn the_clinical_door_holds_its_one_function_and_nothing_else() {
              LANGUAGE sql SECURITY DEFINER SET search_path = clinical, pg_catalog AS 'SELECT p'",
             "DROP FUNCTION clinical_door.policy_revisions(int)",
             "is not the door's function",
+        ),
+        (
+            "CREATE FUNCTION clinical_door.lower_fences(keys bytea[]) RETURNS void \
+             LANGUAGE sql SECURITY DEFINER SET search_path = clinical, pg_catalog AS \
+             'DELETE FROM clinical.access_fence WHERE key = ANY(keys)'",
+            "DROP FUNCTION clinical_door.lower_fences(bytea[])",
+            "is not the door's function",
+        ),
+        (
+            "ALTER FUNCTION clinical_door.raise_fences(bytea[], bigint) SECURITY INVOKER",
+            "ALTER FUNCTION clinical_door.raise_fences(bytea[], bigint) SECURITY DEFINER",
+            "does not run as its owner",
         ),
         (
             "ALTER FUNCTION clinical_door.policy_revisions() SECURITY INVOKER",

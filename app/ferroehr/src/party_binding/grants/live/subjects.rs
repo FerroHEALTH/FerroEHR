@@ -37,12 +37,15 @@ impl LiveGrants {
     /// # Errors
     /// [`GrantsUnavailable`] when a miss cannot be read.
     pub async fn person_of(&self, subject: &EhrSubject) -> Result<Option<Uuid>, GrantsUnavailable> {
-        if *subject.namespace == *self.namespace() {
+        let person = if *subject.namespace == *self.namespace() {
             // NOTE: the local source names each party by its container's UUID, so an id
             // in the own namespace that is no UUID names no PERSON of this store.
-            return Ok(subject.id.parse::<Uuid>().ok());
-        }
-        Ok(self.care.person_of(&self.pool, subject).await?)
+            subject.id.parse::<Uuid>().ok()
+        } else {
+            self.care.person_of(&self.pool, subject).await?
+        };
+        crate::party_binding::request::consulted_all(person);
+        Ok(person)
     }
 
     /// The subject references that name the `PERSON` `person`: its own
@@ -53,6 +56,7 @@ impl LiveGrants {
     /// # Errors
     /// [`GrantsUnavailable`] when the read fails.
     pub async fn subjects_of(&self, person: Uuid) -> Result<Vec<EhrSubject>, GrantsUnavailable> {
+        crate::party_binding::request::consulted(person);
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         let declared =
             crate::party_binding::grants::caller::subject::declared_by(&mut conn, &[person])
@@ -71,6 +75,7 @@ impl LiveGrants {
         &self,
         persons: &[Uuid],
     ) -> Result<Vec<EhrSubject>, GrantsUnavailable> {
+        crate::party_binding::request::consulted_all(persons.iter().copied());
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         let declared =
             crate::party_binding::grants::caller::subject::declared_by(&mut conn, persons).await?;
@@ -91,10 +96,11 @@ impl LiveGrants {
         value: &str,
     ) -> Result<Vec<Uuid>, GrantsUnavailable> {
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
-        Ok(
+        let patients =
             crate::party_binding::grants::caller::patient::carrying(&mut conn, issuer, value)
-                .await?,
-        )
+                .await?;
+        crate::party_binding::request::consulted_all(patients.iter().copied());
+        Ok(patients)
     }
 
     /// The care relationships of the subject `subject`: each
@@ -106,6 +112,7 @@ impl LiveGrants {
     /// # Errors
     /// [`GrantsUnavailable`] when a miss cannot be read.
     pub async fn under_care_of(&self, subject: Uuid) -> Result<Vec<CareOf>, GrantsUnavailable> {
+        crate::party_binding::request::consulted(subject);
         Ok(self.care.of_subject(&self.pool, subject).await?.to_vec())
     }
 
@@ -118,6 +125,7 @@ impl LiveGrants {
         &self,
         subject: Uuid,
     ) -> Result<BTreeSet<EpisodeKey>, GrantsUnavailable> {
+        crate::party_binding::request::consulted(subject);
         Ok(self
             .care
             .of_subject(&self.pool, subject)
@@ -148,6 +156,7 @@ impl LiveGrants {
         policy: &crate::access_eval::procedure::Policy<'_>,
     ) -> Result<Vec<CaredSubject>, GrantsUnavailable> {
         let namespace = self.namespace();
+        crate::party_binding::request::consulted_all(principals.iter().copied());
         let mut subjects: BTreeMap<EhrSubject, BTreeSet<Tie>> = BTreeMap::new();
         for principal in principals {
             let census = self.care.of_team(&self.pool, *principal).await?;

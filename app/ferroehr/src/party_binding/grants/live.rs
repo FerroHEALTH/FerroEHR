@@ -361,13 +361,16 @@ impl LiveGrants {
     /// moved past the one held, else the facts of the parties stamped by
     /// transactions the snapshot held did not see, when the store holds any.
     ///
+    /// The fence revision of the read, which the copy then holds every
+    /// change up to (#6851); `None` for a copy held back in a test.
+    ///
     /// # Errors
     /// [`GrantsUnavailable`] when the party store does not answer; the copy
     /// held stays, and the next request reads again.
-    pub async fn refresh(&self) -> Result<(), GrantsUnavailable> {
+    pub async fn refresh(&self) -> Result<Option<i64>, GrantsUnavailable> {
         #[cfg(test)]
         if self.held_back.load(Ordering::Acquire) {
-            return Ok(());
+            return Ok(None);
         }
         let started = std::time::Instant::now();
         let mut kind = "unchanged";
@@ -376,6 +379,7 @@ impl LiveGrants {
             let Revisions {
                 grants: revision,
                 facts: facts_read,
+                fence,
                 ..
             } = store::revisions(&mut conn, Some(&self.held_snapshot())).await?;
             // NOTE: our own design (#6343), a refresh queued behind one that installed the
@@ -383,7 +387,7 @@ impl LiveGrants {
             if Some(revision) != self.revision() {
                 let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
                 if self.revision().is_some_and(|held| held >= revision) {
-                    return Ok(());
+                    return Ok(fence);
                 }
                 kind = "grants";
                 #[cfg(test)]
@@ -394,7 +398,7 @@ impl LiveGrants {
             } else if !self.facts_hold(&facts_read) {
                 let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
                 if self.facts_hold(&facts_read) {
-                    return Ok(());
+                    return Ok(fence);
                 }
                 kind = "facts";
                 let since = self.facts_snapshot();
@@ -413,7 +417,7 @@ impl LiveGrants {
                         Arc::new(held.with(changed, read));
                 }
             }
-            Ok::<(), StorageError>(())
+            Ok::<Option<i64>, StorageError>(fence)
         };
         let read = read.await;
         crate::telemetry::access_path::metrics()
@@ -426,7 +430,7 @@ impl LiveGrants {
                 ],
             );
         match read {
-            Ok(()) => Ok(()),
+            Ok(fence) => Ok(fence),
             Err(error) => {
                 self.listened.mark_stale();
                 Err(GrantsUnavailable(error))
@@ -512,6 +516,7 @@ impl LiveGrants {
             }
             Actor::Party(party) => (None, party),
         };
+        crate::party_binding::request::consulted(performer);
         let ceiling = self.ceiling();
         let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
         let grants = held
@@ -542,11 +547,30 @@ impl LiveGrants {
         Capabilities::new(client, grants).with_facts(facts)
     }
 
+    /// Notes, for the running request, the parties the capabilities of
+    /// `actor` are read by ([`Self::capabilities`]): the performer and, for
+    /// a client, the provider it acts for (#6851).
+    pub(super) fn consulted_by(&self, actor: Actor<'_>) {
+        match actor {
+            Actor::Party(party) => crate::party_binding::request::consulted(party),
+            Actor::Client { issuer, client_id } => {
+                let held = self.held();
+                if let Some(client) = held.clients.get(issuer).and_then(|c| c.get(client_id)) {
+                    crate::party_binding::request::consulted(client.party);
+                    if let Some(provider) = &client.provider {
+                        crate::party_binding::request::consulted(provider.party);
+                    }
+                }
+            }
+        }
+    }
+
     /// The `GROUP`s the `ORGANISATION` `organisation` is a member of at
     /// `now`, from the copy held: each membership (`member_of`) relationship of its live
     /// head that holds on the date of `now` in UTC.
     #[must_use]
     pub fn memberships(&self, organisation: Uuid, now: jiff::Timestamp) -> Vec<Uuid> {
+        crate::party_binding::request::consulted(organisation);
         let held = self.held_facts();
         let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
         held.by_party
@@ -564,6 +588,7 @@ impl LiveGrants {
     /// The types the coded name of the `ORGANISATION` `organisation` names, from the copy held.
     #[must_use]
     pub fn organisation_types(&self, organisation: Uuid) -> Vec<ForeignCode> {
+        crate::party_binding::request::consulted(organisation);
         self.held_facts()
             .by_party
             .get(&organisation)
@@ -583,6 +608,7 @@ impl LiveGrants {
     /// membership it did not write itself, and the persons it is kin to.
     #[must_use]
     pub fn facts_of(&self, party: Uuid, now: jiff::Timestamp) -> CallerFacts {
+        crate::party_binding::request::consulted(party);
         let held = self.held_facts();
         let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
         let (mut roles, mut performed, mut care_teams, mut kin) = (vec![], vec![], vec![], vec![]);

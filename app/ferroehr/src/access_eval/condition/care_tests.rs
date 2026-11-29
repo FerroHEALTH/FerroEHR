@@ -153,6 +153,7 @@ async fn a_copy_a_later_read_finds_current_decides() {
             after: Some(u64::MAX),
         },
         bindings: 0,
+        fence: None,
     };
     assert!(
         !grants.holds(&first),
