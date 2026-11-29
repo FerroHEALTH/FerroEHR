@@ -41,7 +41,12 @@ async fn uncopied(party: &PgPool) -> Vec<(Uuid, i64)> {
 /// The parties whose fences `sql`, run in one transaction on `party`,
 /// raised, sorted.
 async fn noted(party: &PgPool, sql: &[String]) -> Vec<Uuid> {
-    let mut tx = party.begin().await.expect("a transaction");
+    let mut conn = ferroehr::db::acquire::acquire(party)
+        .await
+        .expect("a connection");
+    let mut tx = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a transaction");
     let xact: String = sqlx::query_scalar("SELECT pg_current_xact_id()::text")
         .fetch_one(&mut *tx)
         .await
@@ -253,13 +258,23 @@ async fn one_partys_fence_locks_no_other_partys() {
                   terminology_id, code_string, lifecycle_state, role_validity, validity) \
                   VALUES (uuidv7(), 0, 'role', $1, 'urn:roles', 'NURSE', '532', '[,]', '[,]')";
     let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
-    let mut open = party.begin().await.expect("a transaction");
+    let mut open_conn = ferroehr::db::acquire::acquire(&party)
+        .await
+        .expect("a connection");
+    let mut open = sqlx::Connection::begin(&mut *open_conn)
+        .await
+        .expect("a transaction");
     sqlx::query(insert)
         .bind(a)
         .execute(&mut *open)
         .await
         .expect("a's change, open");
-    let mut other = party.begin().await.expect("another transaction");
+    let mut other_conn = ferroehr::db::acquire::acquire(&party)
+        .await
+        .expect("another connection");
+    let mut other = sqlx::Connection::begin(&mut *other_conn)
+        .await
+        .expect("another transaction");
     sqlx::query("SET LOCAL lock_timeout = '200ms'")
         .execute(&mut *other)
         .await
@@ -291,7 +306,11 @@ async fn the_store_and_the_service_compute_one_digest() {
     let db = testkit::db().await.expect("testkit database");
     let (party, svc) = shared(&db.pool());
     let key = svc.fence_key().await.expect("the key");
-    for id in [Uuid::now_v7(), Uuid::new_v4(), Uuid::max()] {
+    for id in [
+        Uuid::now_v7(),
+        Uuid::from_u128(0x0123_4567_89ab_cdef_fedc_ba98_7654_3210),
+        Uuid::max(),
+    ] {
         let stored: Vec<u8> = sqlx::query_scalar("SELECT access_fence_digest($1)")
             .bind(id)
             .fetch_one(&party)
@@ -407,7 +426,16 @@ async fn a_change_answers_after_the_clinical_transactions_in_flight() {
     let svc = Arc::new(FerroEhrService::new(&DomainPools::from_shared(&pool)));
     svc.prepare_fences().await.expect("the fences prepare");
     let pools = DomainPools::from_shared(&pool);
-    let mut in_flight = pools.clinical.begin().await.expect("a commit in flight");
+    let mut in_flight_conn = ferroehr::db::acquire::acquire(&pools.clinical)
+        .await
+        .expect("a connection");
+    let mut in_flight = sqlx::Connection::begin(&mut *in_flight_conn)
+        .await
+        .expect("a commit in flight");
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *in_flight)
+        .await
+        .expect("its snapshot held to its end, as a running statement holds its own");
     let _snapshot: i64 = sqlx::query_scalar("SELECT count(*) FROM access_fence")
         .fetch_one(&mut *in_flight)
         .await
@@ -444,15 +472,20 @@ async fn a_change_answers_after_the_clinical_transactions_in_flight() {
             .await
             .expect("pools under a short statement timeout"),
     ));
-    let mut stuck = pools
-        .clinical
-        .begin()
+    let mut stuck_conn = ferroehr::db::acquire::acquire(&pools.clinical)
+        .await
+        .expect("a connection");
+    let mut stuck = sqlx::Connection::begin(&mut *stuck_conn)
         .await
         .expect("a commit that does not end");
-    sqlx::query("SELECT pg_current_xact_id()")
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         .execute(&mut *stuck)
         .await
-        .expect("it writes");
+        .expect("its snapshot held");
+    let _held: i64 = sqlx::query_scalar("SELECT count(*) FROM access_fence")
+        .fetch_one(&mut *stuck)
+        .await
+        .expect("its snapshot");
     let error = bounded.answer_fences().await.expect_err("the bound passes");
     assert!(
         matches!(error, ferroehr::error::ServiceError::Overloaded(_)),
@@ -467,7 +500,9 @@ async fn a_change_answers_after_the_clinical_transactions_in_flight() {
 async fn only_the_boot_sets_the_mode() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    let mut conn = pool.acquire().await.expect("a connection");
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
     sqlx::query("SET ROLE ferroehr_party")
         .execute(&mut *conn)
         .await
@@ -482,7 +517,10 @@ async fn only_the_boot_sets_the_mode() {
             .await
             .expect_err(refused);
         assert_eq!(
-            error.as_database_error().and_then(|e| e.code()).as_deref(),
+            error
+                .as_database_error()
+                .and_then(sqlx::error::DatabaseError::code)
+                .as_deref(),
             Some("42501"),
             "{refused}: {error}"
         );

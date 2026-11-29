@@ -5,7 +5,7 @@
 //!
 //! A change of the party copies answers only once the fences of the parties
 //! it changed are raised in the clinical database and every clinical
-//! transaction in flight when they were raised has ended
+//! statement holding a snapshot from before then has ended
 //! ([`FerroEhrService::answer_fences`]): a commit statement that started
 //! before cannot see them, so it lands before the answer, and one that
 //! starts after reads them. Where the party domain shares the clinical
@@ -127,8 +127,8 @@ impl FerroEhrService {
 
     /// Answers a request that changed the party copies only once their
     /// fences hold: copied, where party commits do not raise them through the
-    /// clinical door, and every clinical transaction in flight when they were
-    /// raised ended.
+    /// clinical door, and every clinical statement holding a snapshot from
+    /// before then ended.
     ///
     /// # Errors
     /// A retryable `503` when the fences cannot be raised or the wait does not
@@ -142,37 +142,37 @@ impl FerroEhrService {
         self.drain_in_flight().await
     }
 
-    /// Waits until every clinical transaction in progress now has ended, at
-    /// most the clinical session's `statement_timeout` (a commit statement
-    /// cannot run longer), holding no connection between two looks.
+    /// Waits until every statement of the clinical role that holds a snapshot
+    /// taken before now has ended, at most the clinical session's
+    /// `statement_timeout` (a commit statement cannot run longer), holding no
+    /// connection between two looks.
     ///
-    /// The first look takes a transaction id above every one assigned before
-    /// it and the ids its snapshot lists in progress; a snapshot lists only
-    /// the ids below its `xmax` (PostgreSQL 19, "Transaction ID and Snapshot
-    /// Information Functions"), so the next look adds those from that `xmax`
-    /// up to the id taken, which its own snapshot lists.
+    /// A transaction id taken now is above the fence's, and a session whose
+    /// snapshot could miss the fence holds an `xmin` at or below it
+    /// (PostgreSQL 19, "The Cumulative Statistics System",
+    /// `pg_stat_activity.backend_xmin`); a session of the clinical role sees
+    /// the others' `backend_xmin`, and the guarded commits run as that role.
     ///
     /// # Errors
     /// A retryable `503` when a look fails or the bound passes.
     async fn drain_in_flight(&self) -> Result<(), ServiceError> {
         let unraised = |error: StorageError| ServiceError::overloaded(UNRAISED, Unraised(error));
-        let (mut running, xmax, taken, timeout): (Vec<String>, String, String, f64) =
-            sqlx::query_as(
-                "SELECT ARRAY(SELECT x::text FROM pg_snapshot_xip(pg_current_snapshot()) x \
-                              WHERE pg_xact_status(x) = 'in progress'), \
-                        pg_snapshot_xmax(pg_current_snapshot())::text, pg_current_xact_id()::text, \
-                        EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8",
-            )
-            .fetch_one(
-                &mut *acquire(&self.pool)
-                    .await
-                    .map_err(StorageError::from)
-                    .map_err(unraised)?,
-            )
-            .await
-            .map_err(StorageError::from)
-            .map_err(unraised)?;
-        let mut gap = (xmax != taken).then_some((xmax, taken));
+        let (taken, mut running, timeout): (String, i64, f64) = sqlx::query_as(
+            "SELECT pg_current_xact_id()::text, \
+                    (SELECT count(*) FROM pg_stat_activity a \
+                      WHERE a.datname = current_database() AND a.usename = current_user \
+                        AND a.pid <> pg_backend_pid() AND a.backend_xmin IS NOT NULL), \
+                    EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8",
+        )
+        .fetch_one(
+            &mut *acquire(&self.pool)
+                .await
+                .map_err(StorageError::from)
+                .map_err(unraised)?,
+        )
+        .await
+        .map_err(StorageError::from)
+        .map_err(unraised)?;
         let bound = if timeout > 0.0 {
             Duration::try_from_secs_f64(timeout).unwrap_or(UNBOUNDED_WAIT) + LONGEST_PAUSE
         } else {
@@ -180,27 +180,19 @@ impl FerroEhrService {
         };
         let deadline = tokio::time::Instant::now() + bound;
         let mut pause = Duration::from_millis(1);
-        while !running.is_empty() || gap.is_some() {
-            if !running.is_empty() {
-                if tokio::time::Instant::now() >= deadline {
-                    return Err(ServiceError::overloaded(UNRAISED, InFlight));
-                }
-                tokio::time::sleep(pause).await;
-                pause = (pause * 2).min(LONGEST_PAUSE);
+        while running > 0 {
+            if tokio::time::Instant::now() >= deadline {
+                return Err(ServiceError::overloaded(UNRAISED, InFlight));
             }
-            let (from, below) = gap.take().unzip();
-            // NOTE: PostgreSQL 19 pg_xact_status, NULL for a transaction too old to report, which has ended.
+            tokio::time::sleep(pause).await;
+            pause = (pause * 2).min(LONGEST_PAUSE);
             running = sqlx::query_scalar(
-                "SELECT ARRAY(SELECT x::text FROM unnest($1::text[]::xid8[]) x \
-                              WHERE pg_xact_status(x) = 'in progress' \
-                              UNION \
-                              SELECT x::text FROM pg_snapshot_xip(pg_current_snapshot()) x \
-                              WHERE x >= $2::xid8 AND x < $3::xid8 \
-                                AND pg_xact_status(x) = 'in progress')",
+                "SELECT count(*) FROM pg_stat_activity a \
+                  WHERE a.datname = current_database() AND a.usename = current_user \
+                    AND a.pid <> pg_backend_pid() AND a.backend_xmin IS NOT NULL \
+                    AND age(a.backend_xmin) >= age(xid($1::xid8))",
             )
-            .bind(&running)
-            .bind(from)
-            .bind(below)
+            .bind(&taken)
             .fetch_one(
                 &mut *acquire(&self.pool)
                     .await
