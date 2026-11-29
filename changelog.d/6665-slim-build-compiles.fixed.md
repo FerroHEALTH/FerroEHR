@@ -1,0 +1,1 @@
+- The server builds again without the `fhir` feature.
