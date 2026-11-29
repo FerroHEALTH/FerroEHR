@@ -997,8 +997,8 @@ profile = "sandbox"
 #? min_connections = 0
 # How long to wait for a free connection before failing. Optional.
 #? acquire_timeout = "30s"
-# `statement_timeout` applied to every pooled connection; `"0s"` leaves the
-# server default (usually unlimited). Optional.
+# `statement_timeout` and `idle_in_transaction_session_timeout` applied to
+# every pooled connection; `"0s"` leaves the server defaults. Optional.
 #? statement_timeout = "1min"
 # Whether the server applies its embedded migrations at boot (`MigrationMode`).
 # Optional (infrastructure).

@@ -568,3 +568,55 @@ async fn a_shared_database_raises_the_fence_in_the_party_commit() {
         "nothing left to copy"
     );
 }
+
+/// A clinical session left idle in a transaction that holds an old snapshot
+/// delays a change's answer only until the pools' idle bound, the
+/// `statement_timeout`, ends it, and the change then answers.
+#[tokio::test]
+async fn a_session_stuck_idle_in_a_transaction_is_ended_by_the_idle_bound() {
+    let db = testkit::db().await.expect("testkit database");
+    let mut short = ferroehr::db::DbConfig::new(db.url());
+    short.statement_timeout = ferrohealth_config::units::Duration::from_millis(1000);
+    let pools = ferroehr::db::connect_domains(&short)
+        .await
+        .expect("pools under a short statement timeout");
+    let svc = Arc::new(FerroEhrService::new(&pools));
+    svc.answer_fences().await.expect("nothing in flight");
+    let mut idle_conn = ferroehr::db::acquire::acquire(&pools.clinical)
+        .await
+        .expect("a connection");
+    let mut idle = sqlx::Connection::begin(&mut *idle_conn)
+        .await
+        .expect("a transaction");
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *idle)
+        .await
+        .expect("its snapshot held");
+    let _held: i64 = sqlx::query_scalar("SELECT count(*) FROM access_fence")
+        .fetch_one(&mut *idle)
+        .await
+        .expect("its snapshot");
+    let started = std::time::Instant::now();
+    let answering = tokio::spawn({
+        let svc = Arc::clone(&svc);
+        async move { svc.answer_fences().await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        !answering.is_finished(),
+        "a change does not answer while the idle session holds its snapshot"
+    );
+    answering
+        .await
+        .expect("the answer task")
+        .expect("once the idle bound ended the session, the change answers");
+    assert!(
+        started.elapsed() < Duration::from_millis(2500),
+        "within the idle bound: {:?}",
+        started.elapsed()
+    );
+    assert!(
+        sqlx::query("SELECT 1").execute(&mut *idle).await.is_err(),
+        "the server ended the idle session"
+    );
+}

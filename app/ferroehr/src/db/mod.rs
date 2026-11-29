@@ -170,8 +170,8 @@ pub struct DbConfig {
     pub min_connections: Option<u32>,
     /// How long to wait for a free connection before failing.
     pub acquire_timeout: units::Duration,
-    /// `statement_timeout` applied to every pooled connection; `"0s"` leaves
-    /// the server default (usually unlimited).
+    /// `statement_timeout` and `idle_in_transaction_session_timeout` applied
+    /// to every pooled connection; `"0s"` leaves the server defaults.
     ///
     /// This is the backstop the request timeout cannot be. A request over the
     /// HTTP timeout is answered `408` by dropping the handler future, which does
@@ -183,7 +183,9 @@ pub struct DbConfig {
     /// Set ABOVE the AQL engine's own budget
     /// ([`crate::service::query::config::QueryConfig::timeout`]) so the
     /// engine's typed refusal fires first and this only catches what the engine
-    /// does not govern. No openEHR spec governs it — our own design.
+    /// does not govern. The idle bound keeps a session stuck in a transaction
+    /// from holding a snapshot an access fence's answer waits on (#6851). No
+    /// openEHR spec governs it — our own design.
     pub statement_timeout: units::Duration,
     /// Whether the server applies its embedded migrations at boot
     /// ([`MigrationMode`]).

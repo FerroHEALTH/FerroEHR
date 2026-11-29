@@ -56,3 +56,64 @@ pub(super) fn bind<'q>(
         None => query,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::db::domain::{Domain, DomainPools};
+
+    /// The guard compares the party store's transaction ids with the party
+    /// store's snapshot alone, as values: ids from a party cluster whose
+    /// counter is far from the clinical cluster's judge the same way.
+    #[tokio::test]
+    async fn party_ids_are_judged_against_the_party_snapshot_alone() {
+        let db = testkit::db().await.expect("testkit database");
+        let clinical = DomainPools::from_shared(&db.pool())
+            .get(Domain::Clinical)
+            .clone();
+        // An epoch the clinical cluster has not reached: 2^40 and above.
+        let far = 1_u64 << 40;
+        let key = vec![7_u8; 16];
+        sqlx::query(
+            "INSERT INTO access_fence (key, revision, xact) VALUES ($1, 1, $2::text::xid8)",
+        )
+        .bind(&key)
+        .bind((far + 50).to_string())
+        .execute(&clinical)
+        .await
+        .expect("a fence from a far party cluster");
+        let held = |snapshot: String| {
+            let (clinical, key) = (clinical.clone(), key.clone());
+            async move {
+                sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
+                    "SELECT {}",
+                    super::held(Some(1))
+                )))
+                .bind(vec![key])
+                .bind(snapshot)
+                .fetch_one(&clinical)
+                .await
+                .expect("the guard's predicate")
+            }
+        };
+        assert!(
+            held(format!("{0}:{0}:", far + 100)).await,
+            "a party snapshot that saw the fence's transaction passes"
+        );
+        assert!(
+            !held(format!("{0}:{0}:", far + 10)).await,
+            "a party snapshot taken before it refuses"
+        );
+        assert!(
+            !held(format!("{}:{}:{}", far + 40, far + 100, far + 50)).await,
+            "a party snapshot that saw it in progress refuses"
+        );
+        let own: String = sqlx::query_scalar("SELECT pg_current_snapshot()::text")
+            .fetch_one(&clinical)
+            .await
+            .expect("the clinical cluster's own snapshot");
+        assert!(
+            !held(own).await,
+            "the clinical cluster's own snapshot, far below, never stands in for the party's"
+        );
+    }
+}
