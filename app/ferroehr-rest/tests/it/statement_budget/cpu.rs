@@ -80,14 +80,14 @@ const CPU_BUDGETS: [(Path, u64); 39] = [
     (Path::CommitGroup, 2430),
     (Path::CommitRole, 2950),
     (Path::CommitAgent, 2360),
-    (Path::EhrCreate, 3150),
-    (Path::EhrDelete, 2100),
-    (Path::TemplateRead, 1920),
-    (Path::TemplateExample, 1830),
-    (Path::QueryStore, 2340),
-    (Path::QueryGet, 900),
-    (Path::QueryList, 950),
-    (Path::QueryRun, 1740),
+    (Path::EhrCreate, 2290),
+    (Path::EhrDelete, 1570),
+    (Path::TemplateRead, 620),
+    (Path::TemplateExample, 1110),
+    (Path::QueryStore, 1660),
+    (Path::QueryGet, 820),
+    (Path::QueryList, 610),
+    (Path::QueryRun, 1090),
 ];
 
 /// How far, in thousandths, a path's [`Reference`] may read above the
