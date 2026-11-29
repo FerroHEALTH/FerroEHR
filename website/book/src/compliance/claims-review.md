@@ -1646,6 +1646,7 @@ facts added since, checked in every text in scope:
 
 - **The logging performance evaluation** of the release run sets only the `[audit]` keys 6.0.0 reads, and a release candidate always attaches its logging performance record (#6866).
 - **The access-log intake** takes an entry's text columns in one array (#6862).
+- **Separate party and clinical databases:** the server warns at boot of the window in which a commit cannot re-read the party grants it was decided on, and the operator docs and the CRA risk assessment's C2 name it (#6854).
 - **Chart 43.1.2-rc3** carries `appVersion` 6.0.0-rc3.
 
 ### Changed on 2026-11-29, for 6.0.0-rc3

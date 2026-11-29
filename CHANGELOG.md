@@ -384,6 +384,8 @@ has no matching section here.
 
 - The Helm chart takes `caRevocation` beside each CA it mounts: `service.tls.caRevocation`, `viewer.auth.oidc.caRevocation` and `auth.caRevocation`. `required`, the default, names the CA in `trust_roots_file`, so a connection opens only once a CRL or OCSP check cleared the chain. `none` names it in `trust_roots_without_revocation_file`, for a CA that publishes no revocation service. A cert-manager CA issuer publishes no CRL, so an in-cluster CA from it needs `none`. The chart moves to 43.1.0 (#6821).
 
+- The server warns at boot when the party and clinical domains are separate databases: there a grant withdrawn between a commit's access decision and its write does not refuse that commit, a window #6854 closes.
+
 ### Changed
 
 - An access to EHR data is now stored as its openEHR access-log entry alone: the IHE BALP `AuditEvent` the ITI-81 search and the ITI-20 FHIR feed serve, the DICOM audit message the syslog sink sends and the EHDS access record are projections of the stored entry, and no second `audit.audit_event` row is written for it. The entry keeps the facts its projections carry that the draft's core holds no attribute for in its `other_details` (FerroEHR's access details), so the projections carry what the renderings carried before. `audit.audit_event` keeps the records of accesses outside the access log: an authentication, a template or party operation, an application activity (#5127).
