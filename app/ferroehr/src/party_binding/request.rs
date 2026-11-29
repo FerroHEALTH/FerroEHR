@@ -345,8 +345,12 @@ pub(crate) fn confirmed(fence: &Arc<Snapshot>) {
 }
 
 /// Notes that the running request read a party copy by `party`, so its
-/// writes check that party's fence.
+/// writes check that party's fence; a request that may not write notes
+/// nothing.
 pub(crate) fn consulted(party: uuid::Uuid) {
+    if !writing() {
+        return;
+    }
     // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
     let _outside = DECIDED.try_with(|decided| {
         decided

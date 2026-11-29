@@ -84,10 +84,9 @@ mod tests {
         let held = |snapshot: String| {
             let (clinical, key) = (clinical.clone(), key.clone());
             async move {
-                sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
-                    "SELECT {}",
-                    super::held(Some(1))
-                )))
+                sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(
+                    ["SELECT ", &super::held(Some(1))].concat(),
+                ))
                 .bind(vec![key])
                 .bind(snapshot)
                 .fetch_one(&clinical)

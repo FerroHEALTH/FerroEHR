@@ -173,18 +173,15 @@ pub struct DbConfig {
     /// `statement_timeout` and `idle_in_transaction_session_timeout` applied
     /// to every pooled connection; `"0s"` leaves the server defaults.
     ///
-    /// This is the backstop the request timeout cannot be. A request over the
-    /// HTTP timeout is answered `408` by dropping the handler future, which does
-    /// not cancel the statement PostgreSQL is running
-    /// (<https://www.postgresql.org/docs/18/runtime-config-client.html>), so
-    /// without this a handful of expensive queries can hold every pooled
-    /// connection while their clients have already been given up on.
+    /// The backstop the request timeout cannot be: a request over the HTTP
+    /// timeout is answered `408` by dropping the handler future, which does not
+    /// cancel the statement PostgreSQL runs
+    /// (<https://www.postgresql.org/docs/18/runtime-config-client.html>).
     ///
     /// Set ABOVE the AQL engine's own budget
     /// ([`crate::service::query::config::QueryConfig::timeout`]) so the
     /// engine's typed refusal fires first and this only catches what the engine
-    /// does not govern. The idle bound keeps a session stuck in a transaction
-    /// from holding a snapshot an access fence's answer waits on (#6851). No
+    /// does not govern. The idle bound serves the access fences (#6851). No
     /// openEHR spec governs it — our own design.
     pub statement_timeout: units::Duration,
     /// Whether the server applies its embedded migrations at boot

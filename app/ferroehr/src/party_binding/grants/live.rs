@@ -52,7 +52,6 @@ use crate::party_binding::grants::store::{self, CHANNEL, CapabilityRow, Loaded};
 use crate::party_binding::grants::trust::{AgreementPosture, FederationTrust};
 use crate::policy_register::listen::{Listened, Subscriber};
 use crate::storage::error::StorageError;
-use openehr_rm::draft::access_control::terminology::ForeignCode;
 
 mod episodic;
 mod held;
@@ -547,61 +546,6 @@ impl LiveGrants {
             .with_organisation_types(types)
             .with_providers(providers);
         Capabilities::new(client, grants).with_facts(facts)
-    }
-
-    /// Notes, for the running request, the parties the capabilities of
-    /// `actor` are read by ([`Self::capabilities`]): the performer and, for
-    /// a client, the provider it acts for (#6851).
-    pub(super) fn consulted_by(&self, actor: Actor<'_>) {
-        match actor {
-            Actor::Party(party) => crate::party_binding::request::consulted(party),
-            Actor::Client { issuer, client_id } => {
-                let held = self.held();
-                if let Some(client) = held.clients.get(issuer).and_then(|c| c.get(client_id)) {
-                    crate::party_binding::request::consulted(client.party);
-                    if let Some(provider) = &client.provider {
-                        crate::party_binding::request::consulted(provider.party);
-                    }
-                }
-            }
-        }
-    }
-
-    /// The `GROUP`s the `ORGANISATION` `organisation` is a member of at
-    /// `now`, from the copy held: each membership (`member_of`) relationship of its live
-    /// head that holds on the date of `now` in UTC.
-    #[must_use]
-    pub fn memberships(&self, organisation: Uuid, now: jiff::Timestamp) -> Vec<Uuid> {
-        crate::party_binding::request::consulted(organisation);
-        let held = self.held_facts();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
-        held.by_party
-            .get(&organisation)
-            .into_iter()
-            .flat_map(|rows| rows.iter())
-            .filter(|row| row.kind == FactKind::MemberOf && row.term.holds(today, now))
-            .filter_map(|row| match row.value {
-                FactValue::Team(group) => Some(group),
-                FactValue::Code(_) | FactValue::Care(_) | FactValue::Kin(_) => None,
-            })
-            .collect()
-    }
-
-    /// The types the coded name of the `ORGANISATION` `organisation` names, from the copy held.
-    #[must_use]
-    pub fn organisation_types(&self, organisation: Uuid) -> Vec<ForeignCode> {
-        crate::party_binding::request::consulted(organisation);
-        self.held_facts()
-            .by_party
-            .get(&organisation)
-            .into_iter()
-            .flat_map(|rows| rows.iter())
-            .filter(|row| row.kind == FactKind::OrganisationType)
-            .filter_map(|row| match &row.value {
-                FactValue::Code(code) => Some(code.clone()),
-                FactValue::Team(_) | FactValue::Care(_) | FactValue::Kin(_) => None,
-            })
-            .collect()
     }
 
     /// The caller facts of the party `party` at `now`, from the copy held:
