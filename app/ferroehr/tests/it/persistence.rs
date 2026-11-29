@@ -75,11 +75,11 @@ async fn migrations_apply_cleanly_and_idempotently() {
             .unwrap_or_else(|e| panic!("{schema} bookkeeping: {e}"))
         }
     };
-    // The v6.0.0 baseline: one file per subject, numbered per domain with no
-    // gaps, so `_sqlx_migrations` reads as the set's table of contents.
+    // The v6.0.0 baseline, one file per subject, and the files after it,
+    // numbered per domain with no gaps.
     assert_eq!(applied("ext").await, 5);
-    assert_eq!(applied("clinical").await, 10);
-    assert_eq!(applied("party").await, 10);
+    assert_eq!(applied("clinical").await, 11);
+    assert_eq!(applied("party").await, 11);
     assert_eq!(applied("audit").await, 8);
 
     let tables = |schema: &'static str| {
@@ -105,6 +105,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "access_care_state",
             "access_class",
             "access_delay",
+            "access_fence",
             "access_policy_version",
             "access_projection_state",
             "access_settings",
@@ -144,6 +145,9 @@ async fn migrations_apply_cleanly_and_idempotently() {
     assert_eq!(
         tables("party").await,
         [
+            "access_fence_key",
+            "access_fence_mode",
+            "access_fence_party",
             "audit_reservation",
             "binding_caller_fact",
             "binding_caller_fact_party",
