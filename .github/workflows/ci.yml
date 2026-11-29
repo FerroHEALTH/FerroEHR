@@ -1496,6 +1496,34 @@ jobs:
           read -r -a packages <<<"$PACKAGES"
           cargo clippy --locked "${packages[@]}" --all-targets --all-features -- -D warnings
 
+  # ── The slim server: the optional-integration features, subtracted ──────────
+  # The clippy job compiles with --all-features, so this job builds the server
+  # without the optional integrations, each feature set a real deployment
+  # shape: every `#[cfg(not(feature = …))]` block and refusal path (#1890,
+  # #2358). It runs on every pull request that reaches the server, so a slim
+  # build cannot break unseen until the nightly (#6665).
+  feature-combos:
+    name: clippy (slim server feature combos)
+    needs: changes
+    if: github.event_name != 'merge_group' && (needs.changes.outputs.server == 'true' && needs.changes.outputs.queue_verified != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rust-cache, for the reason the clippy job states: sccache cannot cache
+      # clippy-driver invocations (mozilla/sccache#539).
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: clippy
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --locked -p ferroehr-server --no-default-features --all-targets -- -D warnings
+      - run: cargo clippy --locked -p ferroehr-server --no-default-features --features fhir --all-targets -- -D warnings
+      - run: cargo clippy --locked -p ferroehr-server --no-default-features --features multimedia --all-targets -- -D warnings
+
   # ── Rustdoc: intra-doc links + doc lints are inert unless rustdoc runs ──────
   # [workspace.lints.rustdoc] levels apply to every `cargo doc`; the -D
   # warnings env additionally promotes the warn-tier doc lints in CI
@@ -3224,6 +3252,7 @@ jobs:
       - guards
       - deny
       - clippy
+      - feature-combos
       - doc
       - codegen-drift
       - nesting-release
