@@ -317,9 +317,11 @@ pub fn scope<F: Future>(writes: bool, fut: F) -> impl Future<Output = F::Output>
     )
 }
 
-/// Whether a read of the store's revisions takes the fence revision: inside
-/// a request that may write, and outside every request.
-pub(crate) fn writing() -> bool {
+/// Whether the running request may write, so its read of the store's
+/// revisions takes their snapshot: inside a request that may write, and
+/// outside every request.
+#[must_use]
+pub fn writing() -> bool {
     WRITES.try_with(|writes| *writes).unwrap_or(true)
 }
 

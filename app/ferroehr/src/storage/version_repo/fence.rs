@@ -76,7 +76,8 @@ static CHECK: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| ["SELECT ", &held(Some(1))].concat());
 
 /// Whether the fences `held` hold, on the write's transaction `tx`, read at
-/// its own snapshot after its last write ([`held`]).
+/// its own snapshot after its last write, by the predicate a guarded
+/// statement carries.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

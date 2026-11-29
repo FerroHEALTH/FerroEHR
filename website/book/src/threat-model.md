@@ -532,9 +532,10 @@ read changed after the decision. The clinical database holds one row per such
 party, `clinical.access_fence`, keyed by an HMAC-SHA256 digest of the party id
 (truncated to 16 bytes), with the party's fence revision and the party
 transaction that raised it, never the id itself. The key is drawn from the
-operating system's random source and lives only in the party database
-(`party.access_fence_key`), readable by the party roles alone, so the clinical
-database alone cannot reverse a digest. The party roles write the clinical
+operating system's random source by the schema-preparation credential and
+lives only in the party database (`party.access_fence_key`), readable by the
+party roles alone and written by none of them, so the clinical database alone
+cannot reverse a digest. The party roles write the clinical
 rows only through `clinical_door.raise_fences`, which raises a revision and
 never lowers or deletes one, and the boot gate refuses any other function in
 that door.

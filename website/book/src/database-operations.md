@@ -91,17 +91,21 @@ decided before the fence writes nothing and answers `503`
 `access-refreshing`. With both domains in one database the party commit
 raises the fence in its own transaction; with **separate databases** the
 server copies it into the clinical database before the change answers. The
-change then waits until every clinical statement that took its snapshot
-before the fence was raised has ended, at most the clinical
-`statement_timeout`, and answers `503` if that bound passes. Every pooled
+change then waits until every clinical transaction that could land a write
+without seeing the fence has ended, at most the clinical pool's
+`transaction_timeout` (twice `[database] statement_timeout`), and answers
+`503` if that bound passes. Every pooled
 connection also sets `idle_in_transaction_session_timeout` to the same
-`statement_timeout`, so a session stuck idle in a transaction cannot hold
+`statement_timeout`, and the clinical pool a `transaction_timeout` of twice
+it, so a session stuck idle in a transaction cannot hold
 withdrawals past that bound; a clinical write whose audit record took that
 long to write fails with nothing committed rather than committing after the
 stall. Once a withdrawal has answered, no write decided
 under the withdrawn grant can still land, in either layout. The clinical
 database knows each party only by a keyed digest whose key the party
-database holds, so the clinical database alone cannot reverse one.
+database holds, so the clinical database alone cannot reverse one. A
+restored party database, or a new key, starts a new fence epoch, which no
+older fence row shadows.
 
 Two boot checks make the posture honest. Two domains configured on **different**
 DSNs that authenticate as the **same** database role are refused: a separation
