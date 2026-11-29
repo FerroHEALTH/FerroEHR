@@ -29,8 +29,9 @@
 
 readonly RELOAD_PG="${PREFIX}-reload-postgres"
 readonly RELOAD_SERVER="${PREFIX}-reload"
-readonly RELOAD_PG_PORT=55434
-readonly RELOAD_HTTP_PORT=58090
+# Each instance's base URL by its number, on the loopback port docker
+# published (published_port), so no fixed port can collide (#6880).
+RELOAD_URLS=()
 # The seconds a change is given before its window is read: the copies read on
 # the notification, well inside it.
 readonly RELOAD_WINDOW=3
@@ -54,7 +55,7 @@ reload_sql() {
 reload_up() {
   local image="$1" pg_image="$2" count="$3" i
   docker network create "$NETWORK" >/dev/null
-  docker run -d --name "$RELOAD_PG" --network "$NETWORK" -p "127.0.0.1:${RELOAD_PG_PORT}:5432" \
+  docker run -d --name "$RELOAD_PG" --network "$NETWORK" \
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" \
     -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all >/dev/null
@@ -62,7 +63,7 @@ reload_up() {
   reload_sql "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
   for ((i = 1; i <= count; i++)); do
     docker run -d --name "$RELOAD_SERVER-$i" --network "$NETWORK" \
-      -p "127.0.0.1:$((RELOAD_HTTP_PORT + i)):8080" --read-only --tmpfs /tmp --cap-drop ALL \
+      -p 127.0.0.1::8080 --read-only --tmpfs /tmp --cap-drop ALL \
       --security-opt no-new-privileges:true \
       -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml \
       -e "FERROEHR__DATABASE__URL=postgres://ferroehr:${PG_SECRET}@${RELOAD_PG}:5432/ferroehr" \
@@ -74,9 +75,10 @@ reload_up() {
       -v "$OUT/signing/signing.asc:/etc/ferroehr/signing.asc:ro" \
       -v "$OUT/signing/passphrase:/etc/ferroehr/signing-passphrase:ro" \
       "$image" >/dev/null
-    wait_for "FerroEHR $i" 120 curl -fsS "http://127.0.0.1:$((RELOAD_HTTP_PORT + i))/health/readiness"
+    RELOAD_URLS[i]="http://127.0.0.1:$(published_port "$RELOAD_SERVER-$i" 8080)"
+    wait_for "FerroEHR $i" 120 curl -fsS "${RELOAD_URLS[i]}/health/readiness"
   done
-  SERVER_URL="http://127.0.0.1:$((RELOAD_HTTP_PORT + 1))"
+  SERVER_URL="${RELOAD_URLS[1]}"
   local -a grant=(docker exec "$RELOAD_SERVER-1" /usr/local/bin/ferroehr)
   SCIM_GRANT="${grant[*]}" bash "$ROOT/scripts/scim-provision.sh" "$SERVER_URL" basic-users \
     urn:example:basic-user ferroehr >/dev/null
@@ -105,7 +107,7 @@ reload_statements() {
 # reload_refreshes <instance>: the sum in seconds and the count of the grants
 # refreshes instance <instance> made, of the kinds that read rows.
 reload_refreshes() {
-  curl -fsS -H "authorization: $AUTH" "http://127.0.0.1:$((RELOAD_HTTP_PORT + $1))/management/prometheus" \
+  curl -fsS -H "authorization: $AUTH" "${RELOAD_URLS[$1]}/management/prometheus" \
     | awk '/^grants_refresh_duration_seconds_(sum|count)\{/ && /kind="(grants|facts)"/ {
         if ($1 ~ /_sum\{/) sum += $2; else count += $2 }
         END { printf "%.6f %d\n", sum, count }'
