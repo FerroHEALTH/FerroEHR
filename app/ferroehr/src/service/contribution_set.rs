@@ -177,9 +177,9 @@ impl FerroEhrService {
                 // NOTE: our own design (#5762), the records are held (#6256) before this commit,
                 // and its statement inserts their reservation, so they commit with it.
                 match Box::pin(ready.commit(&mut tx, &signing_ctx, reservation)).await {
-                    // NOTE: our own design (#6851), the transaction's last statement reads the
-                    // fences again, past any row lock its guarded statement waited on.
                     Ok(outcome) => match self.fence_hold(&mut tx, fence.as_deref()).await {
+                        // NOTE: our own design (#5762), the reservation commits here, after a last
+                        // statement read the fences (#6851) past any lock the write waited on.
                         Ok(()) => tx.commit().await.map(|()| outcome).map_err(Into::into),
                         Err(refused) => Err(refused),
                     },
