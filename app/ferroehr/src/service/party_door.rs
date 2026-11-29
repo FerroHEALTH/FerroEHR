@@ -55,6 +55,30 @@ impl FerroEhrService {
         .await
         .copied()
     }
+
+    /// Says at `warn` when the party door is closed ([`Self::party_door_open`]),
+    /// so a commit's decision on the party copies is not re-checked against the
+    /// party store at its commit statement; whether the door is open (#6854).
+    ///
+    /// A grant or caller fact withdrawn between a commit's confirm read and its
+    /// commit statement then does not refuse the commit (#6851).
+    ///
+    /// # Errors
+    /// [`StorageError`] when either pool does not answer.
+    pub async fn warn_commit_regrant_window(&self) -> Result<bool, StorageError> {
+        let open = self.party_door_open().await?;
+        if !open {
+            tracing::warn!(
+                posture = "deployment",
+                issue = 6854,
+                "the party and clinical domains are separate databases, or the clinical role may \
+                 not run party_door.party_revisions: a commit does not re-check the party grants \
+                 it was decided on at its commit statement, so a grant withdrawn between the \
+                 commit's confirm read and its commit statement does not refuse it"
+            );
+        }
+        Ok(open)
+    }
 }
 
 /// The database a pool serves, and on the party pool whether its role may
