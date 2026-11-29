@@ -91,9 +91,9 @@ decided before the fence writes nothing and answers `503`
 `access-refreshing`. With both domains in one database the party commit
 raises the fence in its own transaction; with **separate databases** the
 server copies it into the clinical database before the change answers. The
-change then waits until every clinical transaction in flight when the fence
-was raised has ended, at most the clinical `statement_timeout`, and answers
-`503` if that bound passes. Once a withdrawal has answered, no write decided
+change then waits until every clinical statement that took its snapshot
+before the fence was raised has ended, at most the clinical
+`statement_timeout`, and answers `503` if that bound passes. Once a withdrawal has answered, no write decided
 under the withdrawn grant can still land, in either layout. The clinical
 database knows each party only by a keyed digest whose key the party
 database holds, so the clinical database alone cannot reverse one.

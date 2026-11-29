@@ -2176,9 +2176,10 @@ same transaction through `clinical_door.raise_fences`, the clinical door's
 second function; elsewhere the service copies the fences the clinical
 database has not seen, holding one pool's connection at a time
 (`FerroEhrService::raise_fences`). A request that changed binding rows
-answers only once its fences hold and every clinical transaction below a
-transaction id taken after them has ended, at most the clinical
-`statement_timeout`, and answers `503` otherwise
+answers only once its fences hold and no session of the clinical role
+holds a snapshot horizon at or below a transaction id taken after them
+(`pg_stat_activity.backend_xmin`), at most the clinical `statement_timeout`,
+and answers `503` otherwise
 (`FerroEhrService::answer_fences`); a reconciler copies what a crash left,
 at boot and each second of the upkeep. A writing request's read of the party
 store's revisions also returns that read's snapshot, and the request records
