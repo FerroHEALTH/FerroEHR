@@ -885,6 +885,9 @@ jobs:
       - name: shellcheck / The perf verdict passes a breach only as a cost the owner accepted on a named issue
         if: ${{ !cancelled() }}
         run: bash scripts/perf/accepted.sh --self-test
+      - name: shellcheck / The perf gate's access-log summaries read only audit tables a migration creates
+        if: ${{ !cancelled() }}
+        run: bash scripts/perf/gate.sh tables-self-test
       - name: shellcheck / The storage sizing driver reports bytes per create, update, delete and read in the shape the book's sizing section cites
         if: ${{ !cancelled() }}
         run: bash scripts/perf/storage-sizing.sh --self-test

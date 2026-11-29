@@ -53,6 +53,9 @@
 #   scripts/perf/gate.sh self-test <image> <pg-image>
 #       an idle busy-loop against the database must fail the idle phase,
 #       naming idle.transactions_per_second
+#   scripts/perf/gate.sh tables-self-test
+#       every audit table the access-log summaries read is created by an
+#       audit migration (no container needed)
 #   scripts/perf/gate.sh replicas <image> <pg-image> [<instances>...]
 #       the reload load of 1, 2 and 3 instances (or the counts given) on one
 #       PostgreSQL, one JSON line per count and change in $PERF_OUT/replicas.jsonl
@@ -363,20 +366,18 @@ populate() {
 }
 
 # population_entries <pg-container>: the access-log entries the population
-# query wrote in that arm's store, as "<statements> <per-EHR entries>", or
-# "none" for a store with no access log. Entries name a query by the SHA-256
-# of its text, never the text.
+# query wrote in that arm's store, as "<statements> <per-EHR entries>".
+# Entries name a query by the SHA-256 of its text, never the text, in their own
+# part or in the shared part access_log_shared holds.
 population_entries() {
   local -a psql=(docker exec "$1" psql -U postgres -d ferroehr -Atq -c)
   local digest
   digest=$(printf '%s' "$POPULATION_AQL" | { sha256sum 2>/dev/null || shasum -a 256; } | awk '{ print $1 }')
-  if [[ "$("${psql[@]}" "SELECT to_regclass('audit.access_log_record') IS NOT NULL")" != t ]]; then
-    echo none
-    return 0
-  fi
-  "${psql[@]}" "SELECT count(*) FILTER (WHERE ehr_id IS NULL) || ' ' || \
-    count(*) FILTER (WHERE ehr_id IS NOT NULL) FROM audit.access_log_record \
-    WHERE content LIKE '%${digest}%'"
+  access_log_tables "$1" || return 1
+  "${psql[@]}" "SELECT count(*) FILTER (WHERE e.ehr_id IS NULL) || ' ' || \
+    count(*) FILTER (WHERE e.ehr_id IS NOT NULL) FROM audit.access_log_entry e \
+    LEFT JOIN audit.access_log_shared s ON s.digest = e.shared \
+    WHERE e.content LIKE '%${digest}%' OR s.content LIKE '%${digest}%'"
 }
 
 # population_summary <summary>: each arm's population entries appended to the
@@ -394,13 +395,14 @@ population_summary() {
     for arm in head base; do
       container="$PG"
       [[ "$arm" == base ]] && container="$PG-base"
-      counts=$(population_entries "$container" 2>/dev/null) || counts="unreadable"
+      counts=$(population_entries "$container") \
+        || die "the $arm arm's population entries cannot be read"
       if [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
         statements="${BASH_REMATCH[1]}"
         per_ehr="${BASH_REMATCH[2]}"
         echo "| $arm | $statements | $per_ehr | $(awk -v e="$per_ehr" -v s="$statements" 'BEGIN { if (s > 0) printf "%.1f", e / s; else print "-" }') |"
       else
-        echo "| $arm | $counts | | |"
+        die "the $arm arm's population entries read as '$counts'"
       fi
     done
   } >>"$1"
@@ -599,21 +601,46 @@ wal_self_test() {
   echo "perf gate: self-test OK (the WAL judge passes noise and fails a flush or byte rise, and the gate names a breach in the log)"
 }
 
-# access_log_storage <pg-container>: the access log's entries, its
-# checkpoints and the bytes its record, shared-part and checkpoint tables hold
-# with their indexes and TOAST, as "<entries> <checkpoints> <bytes>", or "none" for a
-# store with no access log.
+# The audit tables the access-log summaries read, each of which every arm's
+# store must hold.
+ACCESS_LOG_TABLES=(access_log_entry access_log_shared access_log_seal)
+
+# access_log_tables <pg-container>: success when the arm's store holds every
+# table of ACCESS_LOG_TABLES; otherwise each missing one named on stderr.
+access_log_tables() {
+  local table missing=0
+  for table in "${ACCESS_LOG_TABLES[@]}"; do
+    if [[ "$(docker exec "$1" psql -U postgres -d ferroehr -Atq \
+      -c "SELECT to_regclass('audit.$table') IS NOT NULL")" != t ]]; then
+      echo "perf gate: $1 holds no audit.$table, which the summary reads" >&2
+      missing=1
+    fi
+  done
+  return "$missing"
+}
+
+# tables_self_test: every table of ACCESS_LOG_TABLES is created by an audit
+# migration, so a renamed table fails here before a run reads it.
+tables_self_test() {
+  local table
+  for table in "${ACCESS_LOG_TABLES[@]}"; do
+    grep -qE "^CREATE TABLE $table \(" "$ROOT"/app/ferroehr/migrations/audit/*.sql \
+      || die "self-test: no audit migration creates $table, which the summaries read"
+  done
+  echo "perf gate: self-test OK (every audit table the summaries read is created by a migration)"
+}
+
+# access_log_storage <pg-container>: the access log's entries, its seals and
+# the bytes its entry, shared-part and seal tables hold with their indexes
+# and TOAST, as "<entries> <seals> <bytes>".
 access_log_storage() {
   local -a psql=(docker exec "$1" psql -U postgres -d ferroehr -Atq -c)
-  if [[ "$("${psql[@]}" "SELECT to_regclass('audit.access_log_record') IS NOT NULL")" != t ]]; then
-    echo none
-    return 0
-  fi
-  "${psql[@]}" "SELECT (SELECT count(*) FROM audit.access_log_record) || ' ' || \
-    (SELECT count(*) FROM audit.access_log_checkpoint) || ' ' || \
-    (pg_total_relation_size('audit.access_log_record') \
-     + pg_total_relation_size('audit.access_log_checkpoint') \
-     + coalesce(pg_total_relation_size(to_regclass('audit.access_log_shared')), 0))"
+  access_log_tables "$1" || return 1
+  "${psql[@]}" "SELECT (SELECT count(*) FROM audit.access_log_entry) || ' ' || \
+    (SELECT count(*) FROM audit.access_log_seal) || ' ' || \
+    (pg_total_relation_size('audit.access_log_entry') \
+     + pg_total_relation_size('audit.access_log_shared') \
+     + pg_total_relation_size('audit.access_log_seal'))"
 }
 
 # storage_summary <summary>: each arm's access-log storage appended to the
@@ -624,16 +651,17 @@ storage_summary() {
     echo
     echo "### The access log's storage"
     echo
-    echo "| arm | entries | checkpoints | stored bytes | per entry |"
+    echo "| arm | entries | seals | stored bytes | per entry |"
     echo "|---|---:|---:|---:|---:|"
     for arm in head base; do
       container="$PG"
       [[ "$arm" == base ]] && container="$PG-base"
-      counts=$(access_log_storage "$container" 2>/dev/null) || counts="unreadable"
+      counts=$(access_log_storage "$container") \
+        || die "the $arm arm's access-log storage cannot be read"
       if [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)\ ([0-9]+)$ ]]; then
         echo "| $arm | ${BASH_REMATCH[1]} | ${BASH_REMATCH[2]} | ${BASH_REMATCH[3]} | $(awk -v b="${BASH_REMATCH[3]}" -v e="${BASH_REMATCH[1]}" 'BEGIN { if (e > 0) printf "%.0f", b / e; else print "-" }') |"
       else
-        echo "| $arm | $counts | | | |"
+        die "the $arm arm's access-log storage reads as '$counts'"
       fi
     done
   } >>"$1"
@@ -791,6 +819,7 @@ short_plan() { # <out>
 self_test() { # <image> <pg-image>
   local bin status=0 plan="$OUT/self-test-plan.toml"
   wal_self_test
+  tables_self_test
   bin=$(binary)
   prepare "$@"
   short_plan "$OUT/self-test-plan.in"
@@ -827,6 +856,7 @@ shift
 case "$command" in
 pin) pin ;;
 install) install ;;
+tables-self-test) tables_self_test ;;
 ab | self-test)
   trap teardown EXIT
   case "$command" in
