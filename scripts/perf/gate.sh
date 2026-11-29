@@ -11,6 +11,9 @@
 # heavier or busier under load than its base by more than the plan's
 # tolerance. The pull-request gate runs it against main and the release lane
 # against the previous published release, so no baseline is stored (#5095).
+# Each arm runs PERF_INSTANCES servers (default 2), each with its own
+# PostgreSQL and seed, which the pairs take in turn, so the spread between two
+# instances of one build is in the noise floor (#6876).
 # No openEHR spec governs this: our own design.
 #
 # The server runs in a container of the image under test with
@@ -66,6 +69,8 @@
 #   PERF_OUT      the report directory (default target/perf)
 #   PERF_PAIRS    the A/B load-phase pairs, an even count (default 4, the
 #                 tool's own); the nightly judges over 8 (#6458)
+#   PERF_INSTANCES  the server instances per arm, each with its own
+#                 PostgreSQL (default 2)
 #   PERF_POPULATION  the EHRs the seed adds for the population query
 #                 (default 2000; the release lane seeds 20000)
 #   PERF_SIGNING_KEY the algorithm of the classical key a base arm signs with
@@ -89,7 +94,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 readonly ROOT
 readonly PREFIX=ferroehr-perf
 readonly NETWORK="${PREFIX}-net"
-# The head's containers; the base's carry the suffix -base.
+# The head's first instance's containers; the base's carry the suffix -base,
+# and instance n after the first adds -n (instance_suffix).
 readonly PG="${PREFIX}-postgres"
 readonly SERVER="${PREFIX}-server"
 # The throwaway database's roles, which the image's init script creates.
@@ -99,6 +105,11 @@ readonly PG_PORT=55432
 readonly HTTP_PORT=58080
 readonly BASE_PG_PORT=55433
 readonly BASE_HTTP_PORT=58081
+# The server instances of each arm, each with its own PostgreSQL. Two
+# instances of one build on one runner differ by up to 30 % on some groups for
+# a whole run, and ferrohealth-perf counts that spread in its noise floor only
+# across instances (#6876). Instance n's ports are two above instance n-1's.
+INSTANCES="${PERF_INSTANCES:-2}"
 readonly BASE="/ferroehr/rest/openehr/v1"
 readonly AUTH="Basic ZmVycm9laHI6ZmVycm9laHI="
 # Paths in an arm's tree: the head's is this checkout, the base's the
@@ -159,14 +170,35 @@ stop_busy() {
   BUSY_PID=""
 }
 
+# instance_suffix <arm> <n>: the container suffix of instance <n> of <arm>,
+# from 1: none for the head's first, -base for the base's, -n added after.
+instance_suffix() {
+  local suffix=""
+  [[ "$1" == base ]] && suffix=-base
+  (($2 > 1)) && suffix+="-$2"
+  echo "$suffix"
+}
+
+# instance_count: INSTANCES, a whole number of at least one.
+instance_count() {
+  [[ "$INSTANCES" =~ ^[1-9][0-9]*$ ]] || die "PERF_INSTANCES must be a whole number of at least 1, got '$INSTANCES'"
+  echo "$INSTANCES"
+}
+
 teardown() {
+  local arm n suffix count
   stop_busy
   [[ -n "${PERF_SERVER:-}" ]] && return 0
-  if [[ "${STARTED:-0}" == 1 ]]; then
-    docker logs --tail 40 "$SERVER" >"$OUT/server.log" 2>&1 || true
-    docker logs --tail 40 "$SERVER-base" >"$OUT/base-server.log" 2>&1 || true
-  fi
-  docker rm -f "$SERVER" "$PG" "$SERVER-base" "$PG-base" >/dev/null 2>&1 || true
+  count=$(instance_count)
+  for arm in head base; do
+    for ((n = 1; n <= count; n++)); do
+      suffix=$(instance_suffix "$arm" "$n")
+      if [[ "${STARTED:-0}" == 1 ]]; then
+        docker logs --tail 40 "$SERVER$suffix" >"$OUT/server$suffix.log" 2>&1 || true
+      fi
+      docker rm -f "$SERVER$suffix" "$PG$suffix" >/dev/null 2>&1 || true
+    done
+  done
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
 }
 
@@ -208,7 +240,7 @@ signing_key() {
 # signing_dir <suffix>: the directory of the key an arm signs with. The base
 # arm keeps the classical key while its tree predates ML-DSA-65+Ed25519 keys.
 signing_dir() {
-  if [[ "$1" == -base ]] && ! grep -q '^ferrohealth-openpgp-pq' "$BASE_TREE/Cargo.toml"; then
+  if [[ "$1" == -base* ]] && ! grep -q '^ferrohealth-openpgp-pq' "$BASE_TREE/Cargo.toml"; then
     echo "$OUT/signing-base"
   else
     echo "$OUT/signing"
@@ -233,7 +265,7 @@ wait_for() { # <what> <seconds> <command...>
 up() {
   local image="$1" pg_image="$2" tree="${3:-$ROOT}" suffix="${4:-}"
   CODE_TREE="$ROOT"
-  [[ "$suffix" == -base ]] && CODE_TREE="$BASE_TREE"
+  [[ "$suffix" == -base* ]] && CODE_TREE="$BASE_TREE"
   local http_port="${5:-$HTTP_PORT}" pg_port="${6:-$PG_PORT}"
   local pg="$PG$suffix" server="$SERVER$suffix" keys
   keys=$(signing_dir "$suffix")
@@ -390,25 +422,35 @@ population_summary() {
     echo
     echo "\`$POPULATION_AQL\` over $((${PERF_POPULATION:-2000} + 2)) EHRs and those the load creates."
     echo
-    echo "| arm | statements | per-EHR entries | per statement |"
+    echo "| instance | statements | per-EHR entries | per statement |"
     echo "|---|---:|---:|---:|"
-    for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
+    while read -r arm container; do
       counts=$(population_entries "$container") \
-        || die "the $arm arm's population entries cannot be read"
+        || die "$arm's population entries cannot be read"
       if [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
         statements="${BASH_REMATCH[1]}"
         per_ehr="${BASH_REMATCH[2]}"
         echo "| $arm | $statements | $per_ehr | $(awk -v e="$per_ehr" -v s="$statements" 'BEGIN { if (s > 0) printf "%.1f", e / s; else print "-" }') |"
       else
-        die "the $arm arm's population entries read as '$counts'"
+        die "$arm's population entries read as '$counts'"
       fi
-    done
+    done < <(instance_databases)
   } >>"$1"
 }
 
-# statements_summary <summary>: each arm's statements by PostgreSQL time over
+# instance_databases: a line per instance, "<instance> <pg-container>", its
+# name (head-1) and its PostgreSQL container, the head's instances first.
+instance_databases() {
+  local arm n count
+  count=$(instance_count)
+  for arm in head base; do
+    for ((n = 1; n <= count; n++)); do
+      echo "$arm-$n $PG$(instance_suffix "$arm" "$n")"
+    done
+  done
+}
+
+# statements_summary <summary>: each instance's statements by PostgreSQL time over
 # the measured run, its planning counted beside its execution
 # (pg_stat_statements.track_planning): the AQL is custom-planned per call, so
 # its execution alone leaves out about half of its cost at a small answer
@@ -418,9 +460,7 @@ statements_summary() {
   {
     echo
     echo "### Statements by PostgreSQL time, planning included"
-    for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
+    while read -r arm container; do
       echo
       echo "#### $arm"
       echo
@@ -434,19 +474,19 @@ statements_summary() {
         ORDER BY total_plan_time + total_exec_time DESC LIMIT 10" 2>/dev/null \
         | awk -F'|' '{ printf "| %s | %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5, $6 }' \
         || echo "| unreadable | | | | | |"
-    done
+    done < <(instance_databases)
   } >>"$1"
 }
 
-# statements_reset: both arms' statement counters zeroed, so the summary
-# covers the measured run and not the seed.
+# statements_reset: every instance's statement counters zeroed, so the
+# summary covers the measured run and not the seed.
 statements_reset() {
   local container
-  for container in "$PG" "$PG-base"; do
+  while read -r _ container; do
     docker exec "$container" psql -U postgres -d ferroehr -Atq \
       -c "SELECT pg_stat_statements_reset(), pg_stat_reset_shared('wal'), pg_stat_reset_shared('io')" \
       >/dev/null
-  done
+  done < <(instance_databases)
 }
 
 # The WAL the head may write beyond the base's per request (#5866). The
@@ -487,11 +527,11 @@ wal_counts() {
 }
 
 # wal_summary <summary> <report>: each arm's WAL bytes and WAL flushes over
-# the run and per request the arm was sent, then the head judged against the
-# base (wal_judge). Sets WAL_STATUS: 0 within the limits, 1 a breach, 2 not
+# the run, summed over its instances, and per request the arm was sent, then
+# the head judged against the base (wal_judge). Sets WAL_STATUS: 0 within the limits, 1 a breach, 2 not
 # judged, and WAL_VERDICT to the lines that say why.
 wal_summary() {
-  local arm container counts sent judged
+  local arm instance container counts sent judged arm_bytes arm_flushes
   local -A sents=() bytes=() flushes=()
   WAL_STATUS=0
   WAL_VERDICT=""
@@ -502,14 +542,21 @@ wal_summary() {
     echo "| arm | requests | WAL bytes | per request | WAL flushes | per request |"
     echo "|---|---:|---:|---:|---:|---:|"
     for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
       sent=$(jq --arg arm "$arm" '[.pairs[][$arm].sent] | add // 0' "$2" 2>/dev/null) || sent=0
-      counts=$(wal_counts "$container" 2>/dev/null) || counts="unreadable"
-      if [[ "$sent" =~ ^[1-9][0-9]*$ && "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+      arm_bytes=0
+      arm_flushes=0
+      counts=""
+      while read -r instance container; do
+        [[ "$instance" == "$arm"-* ]] || continue
+        counts=$(wal_counts "$container" 2>/dev/null) || counts="unreadable"
+        [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]] || break
+        arm_bytes=$((arm_bytes + BASH_REMATCH[1]))
+        arm_flushes=$((arm_flushes + BASH_REMATCH[2]))
+      done < <(instance_databases)
+      if [[ "$sent" =~ ^[1-9][0-9]*$ && "$counts" =~ ^[0-9]+\ [0-9]+$ ]]; then
         sents[$arm]="$sent"
-        bytes[$arm]="${BASH_REMATCH[1]}"
-        flushes[$arm]="${BASH_REMATCH[2]}"
+        bytes[$arm]="$arm_bytes"
+        flushes[$arm]="$arm_flushes"
         echo "| $arm | $sent | ${bytes[$arm]} | $((bytes[$arm] / sent)) | ${flushes[$arm]} | $(awk -v f="${flushes[$arm]}" -v s="$sent" 'BEGIN { printf "%.2f", f / s }') |"
       else
         echo "| $arm | $sent | $counts | | | |"
@@ -651,19 +698,17 @@ storage_summary() {
     echo
     echo "### The access log's storage"
     echo
-    echo "| arm | entries | seals | stored bytes | per entry |"
+    echo "| instance | entries | seals | stored bytes | per entry |"
     echo "|---|---:|---:|---:|---:|"
-    for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
+    while read -r arm container; do
       counts=$(access_log_storage "$container") \
-        || die "the $arm arm's access-log storage cannot be read"
+        || die "$arm's access-log storage cannot be read"
       if [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)\ ([0-9]+)$ ]]; then
         echo "| $arm | ${BASH_REMATCH[1]} | ${BASH_REMATCH[2]} | ${BASH_REMATCH[3]} | $(awk -v b="${BASH_REMATCH[3]}" -v e="${BASH_REMATCH[1]}" 'BEGIN { if (e > 0) printf "%.0f", b / e; else print "-" }') |"
       else
-        die "the $arm arm's access-log storage reads as '$counts'"
+        die "$arm's access-log storage reads as '$counts'"
       fi
-    done
+    done < <(instance_databases)
   } >>"$1"
 }
 
@@ -779,28 +824,36 @@ base_config_tree() {
 }
 
 # ab <image> <pg-image> <base-image> <base-pg-image>: the head and the base
-# side by side, each seeded and provisioned from its own tree, judged by
-# `ferrohealth-perf ab` over this checkout's plan with each arm's ids.
+# side by side, INSTANCES of each, every instance with its own PostgreSQL and
+# seeded and provisioned from its arm's tree, judged by `ferrohealth-perf ab`
+# over this checkout's plan with each instance's ids.
 ab() {
   [[ "$#" -eq 4 || "$#" -eq 5 ]] || usage
-  local bin status=0 entry
+  local bin status=0 entry count n base_config
   bin=$(binary)
+  count=$(instance_count)
   mkdir -p "$OUT"
   teardown
   base_tree "$3" "${5:-}"
   signing_key
-  up "$1" "$2"
-  local head_url="$SERVER_URL" head_db="$DATABASE_URL" head_container="${TARGET[1]}"
-  local -a vars=()
-  for entry in "${SEED[@]}"; do vars+=(--head-var "$entry"); done
-  up "$3" "$4" "$(base_config_tree "$3")" -base "$BASE_HTTP_PORT" "$BASE_PG_PORT"
-  for entry in "${SEED[@]}"; do vars+=(--base-var "$entry"); done
+  local -a args=()
+  for ((n = 1; n <= count; n++)); do
+    up "$1" "$2" "$ROOT" "$(instance_suffix head "$n")" \
+      "$((HTTP_PORT + 2 * (n - 1)))" "$((PG_PORT + 2 * (n - 1)))"
+    args+=(--head-url "$SERVER_URL" --head-container "${TARGET[1]}" --head-database-url "$DATABASE_URL")
+    for entry in "${SEED[@]}"; do args+=(--head-var "$n:$entry"); done
+  done
+  base_config=$(base_config_tree "$3")
+  for ((n = 1; n <= count; n++)); do
+    up "$3" "$4" "$base_config" "$(instance_suffix base "$n")" \
+      "$((BASE_HTTP_PORT + 2 * (n - 1)))" "$((BASE_PG_PORT + 2 * (n - 1)))"
+    args+=(--base-url "$SERVER_URL" --base-container "${TARGET[1]}" --base-database-url "$DATABASE_URL")
+    for entry in "${SEED[@]}"; do args+=(--base-var "$n:$entry"); done
+  done
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
   statements_reset
-  "$bin" ab --plan "$OUT/plan.toml" \
-    --head-url "$head_url" --head-container "$head_container" --head-database-url "$head_db" \
-    --base-url "$SERVER_URL" --base-container "${TARGET[1]}" --base-database-url "$DATABASE_URL" \
-    --pairs "${PERF_PAIRS:-4}" "${vars[@]}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
+  "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
+    --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"
