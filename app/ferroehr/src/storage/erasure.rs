@@ -6,6 +6,9 @@
 //! erasure tombstone the change-event outbox carries.
 //!
 //! Every function but the pool reads runs on the erasure's own transaction.
+//! The EHR erasure reads its id arrays by `generate_subscripts`, which gives
+//! the custom and generic plans one row estimate (#6401), so each statement
+//! settles on its generic plan (#6834).
 //! No openEHR spec governs the cascade or the foreign-key graph: our own
 //! design over the greenfield schema.
 
@@ -37,9 +40,10 @@ pub async fn ehr_commit_audit_ids(
     ehr_ids: &[EhrId],
 ) -> Result<Vec<Uuid>, StorageError> {
     Ok(sqlx::query_scalar(
-        "SELECT commit_audit_id FROM version WHERE ehr_id = ANY($1) \
+        "WITH e AS (SELECT ($1::uuid[])[i] AS id FROM generate_subscripts($1::uuid[], 1) g (i)) \
+         SELECT v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
          UNION \
-         SELECT commit_audit_id FROM contribution WHERE ehr_id = ANY($1)",
+         SELECT c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id",
     )
     .bind(ehr_ids)
     .fetch_all(tx)
@@ -59,10 +63,11 @@ pub async fn delete_ehrs(
     ehr_ids: &[EhrId],
 ) -> Result<Vec<EhrId>, StorageError> {
     Ok(sqlx::query_scalar(
-        "WITH n AS (DELETE FROM node n USING version v \
-                 WHERE v.ehr_id = ANY($1) AND n.tier = v.tier AND n.vo_id = v.vo_id \
+        "WITH e AS (SELECT ($1::uuid[])[i] AS id FROM generate_subscripts($1::uuid[], 1) g (i)), \
+              n AS (DELETE FROM node n USING version v, e \
+                 WHERE v.ehr_id = e.id AND n.tier = v.tier AND n.vo_id = v.vo_id \
                  AND n.sys_version = v.sys_version) \
-             DELETE FROM ehr WHERE id = ANY($1) RETURNING id",
+             DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id",
     )
     .bind(ehr_ids)
     .fetch_all(tx)
@@ -80,10 +85,12 @@ pub async fn delete_commit_audits(tx: &mut PgConnection, ids: &[Uuid]) -> Result
         return Ok(());
     }
     let named: i64 = sqlx::query_scalar(
-        "WITH named AS (SELECT count(*) AS n FROM commit_audit_facts a WHERE a.id = ANY($1) \
-                    AND (EXISTS (SELECT 1 FROM version v WHERE v.commit_audit_id = a.id) \
-                         OR EXISTS (SELECT 1 FROM contribution c WHERE c.commit_audit_id = a.id))), \
-              d AS (DELETE FROM commit_audit_facts WHERE id = ANY($1) AND (SELECT n FROM named) = 0) \
+        "WITH k AS (SELECT ($1::uuid[])[i] AS id FROM generate_subscripts($1::uuid[], 1) g (i)), \
+              named AS (SELECT count(*) AS n FROM commit_audit_facts a JOIN k ON a.id = k.id \
+                    WHERE EXISTS (SELECT 1 FROM version v WHERE v.commit_audit_id = a.id) \
+                       OR EXISTS (SELECT 1 FROM contribution c WHERE c.commit_audit_id = a.id)), \
+              d AS (DELETE FROM commit_audit_facts a USING k \
+                    WHERE a.id = k.id AND (SELECT n FROM named) = 0) \
          SELECT n FROM named",
     )
     .bind(ids)

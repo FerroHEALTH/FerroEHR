@@ -610,32 +610,20 @@ jobs:
                 || missing="$missing ferroehr-${TAG}-${arch}-unknown-linux-gnu${suffix}"
             done
           done
-          # The release-wide assets the draft job attached: the repository SPDX
-          # SBOM and the quickstart compose files a downloader runs without
-          # cloning.
-          for asset in \
-            "ferroehr-${TAG}.spdx.json" \
-            "docker-compose.yml" \
-            "docker-compose.yml.sha256sum" \
-            "docker-compose.keycloak.yml" \
-            "docker-compose.observability.yml" \
-            "docker-compose.db-publish.yml" \
-            "ferroehr-${TAG}-information-sheet.md" \
-            "ferroehr-${TAG}-instructions-for-use.md" \
-            "ferroehr-${TAG}-logging-performance.md"; do
+          # The release-wide assets: the repository SPDX SBOM, the quickstart
+          # compose files, the accompanying documents, the logging performance
+          # record, the exploitability record (CRA Annex I Part I(2)(a)) and
+          # the scan reports, each with the job that attaches it in
+          # scripts/release/expected-assets.sh.
+          while IFS= read -r asset; do
             grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
-          done
+          done < <(bash scripts/release/expected-assets.sh list "$TAG")
           # Each default demographic definition and its checksum.
           while IFS= read -r asset; do
             grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
           done < <(bash scripts/release/definition-assets.sh list)
-          # The exploitability record (CRA Annex I Part I(2)(a)), and one SBOM
-          # with its attestation bundle per published crate (Part II(1)).
-          for asset in \
-            "ferroehr-${TAG}-vulnerability-record.json" \
-            "ferroehr-${TAG}-trivy-reports.tar.gz"; do
-            grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
-          done
+          # One SBOM with its attestation bundle per published crate (CRA
+          # Annex I Part II(1)).
           for crate in $(jq -r '.[]' <<<"$CRATES"); do
             for suffix in ".cdx.json" ".crate.sbom.sigstore.json"; do
               asset="${crate}-${CRATE_VERSION}${suffix}"
@@ -1129,11 +1117,13 @@ jobs:
       APP_IMAGE: ghcr.io/ferrohealth/ferroehr
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         with:
           persist-credentials: false
           ref: ${{ github.sha }} # == plan's pinned commit: the dispatch-at-tag refusal makes them equal (#2790)
       # No cache: this lane gates a publish, so it builds the load test cold.
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         with:
           cache: false
       - name: Build the load test
@@ -1172,6 +1162,7 @@ jobs:
           LOADTEST_BIN: target/release/loadtest
         run: bash scripts/perf/ab.sh "$PREVIOUS" ferroehr:perf ferroehr-postgres:perf perf-out
       - name: The logging component, access log off against on
+        id: audit
         continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         env:
           LOADTEST_BIN: target/release/loadtest
@@ -1222,6 +1213,7 @@ jobs:
       # #6815): every step above continues past a failure on a pre-release,
       # and this step reports the verdict without refusing.
       - name: The gate's verdict, with the costs the owner accepted on the milestone's pull requests
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         id: verdict
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1238,18 +1230,27 @@ jobs:
           else
             bash scripts/perf/accepted.sh release "$STATUS" perf-gate/summary.md
           fi
+      # The logging performance record: the evaluation, or on a release
+      # candidate a record that it did not complete and why, with the
+      # advisory verdict, so the asset finalize-release expects always exists.
       - name: Name the evaluation for the release
         continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         env:
           TAG: ${{ needs.plan.outputs.tag }}
-        run: cp perf-audit/summary.md "ferroehr-${TAG}-logging-performance.md"
+          IS_PRERELEASE: ${{ needs.plan.outputs.is-prerelease }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+        run: >-
+          bash scripts/perf/logging-record.sh "$TAG" "$IS_PRERELEASE"
+          perf-audit/summary.md perf-gate/advisory.md "ferroehr-${TAG}-logging-performance.md"
       - name: Summary
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         if: always()
         run: |
           if [ -f perf-out/summary.md ]; then cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f perf-audit/summary.md ]; then cat perf-audit/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f perf-gate/summary.md ]; then cat perf-gate/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Keep the reports
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1269,6 +1270,7 @@ jobs:
       # The advisory verdict goes into the release candidate's notes, so the
       # published pre-release says what the gate found.
       - name: Report the advisory verdict in the release candidate's notes
+        continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         if: always() && needs.plan.outputs.is-prerelease == 'true'
         env:
           GH_TOKEN: ${{ github.token }}

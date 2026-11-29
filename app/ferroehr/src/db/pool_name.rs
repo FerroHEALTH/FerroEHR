@@ -54,12 +54,12 @@ pub const UNNAMED: &str = "unnamed";
 /// The named pools, by the connect options each holds.
 static NAMES: RwLock<Vec<(Arc<PgConnectOptions>, PoolName)>> = RwLock::new(Vec::new());
 
-/// Names `pool` as `name`.
+/// Names `pool` as `name`, in place of any name it held.
 pub fn name(pool: &PgPool, name: PoolName) {
     let options = pool.connect_options();
     let mut names = NAMES.write().unwrap_or_else(PoisonError::into_inner);
     // NOTE: our own design (#5972), an entry only the register holds belongs to a pool that is gone.
-    names.retain(|(held, _)| Arc::strong_count(held) > 1);
+    names.retain(|(held, _)| Arc::strong_count(held) > 1 && !Arc::ptr_eq(held, &options));
     names.push((options, name));
 }
 
@@ -79,4 +79,21 @@ pub fn name_of(pool: &PgPool) -> Option<PoolName> {
 #[must_use]
 pub fn label(name: Option<PoolName>) -> &'static str {
     name.map_or(UNNAMED, PoolName::as_str)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pool named again takes the newer name, which every later read gives.
+    #[tokio::test]
+    async fn a_pool_named_again_takes_the_newer_name() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/pool_name_test")
+            .expect("a lazy pool");
+        name(&pool, PoolName::Domain(Domain::Clinical));
+        assert_eq!(name_of(&pool), Some(PoolName::Domain(Domain::Clinical)));
+        name(&pool, PoolName::Domain(Domain::Audit));
+        assert_eq!(name_of(&pool), Some(PoolName::Domain(Domain::Audit)));
+    }
 }

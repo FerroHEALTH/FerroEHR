@@ -1,0 +1,1 @@
+- A release candidate's performance guard no longer fails the release run: every step of the job, including the one that appends its advisory verdict to the notes, continues past a failure on a pre-release, as #6848 intended.

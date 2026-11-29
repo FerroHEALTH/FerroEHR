@@ -34,35 +34,23 @@ async fn call(
     entries: usize,
     shared: Option<&str>,
 ) -> Result<Duration, sqlx::Error> {
-    let none: Vec<Option<String>> = vec![None; entries];
-    let uids: Vec<String> = (0..entries)
-        .map(|_| uuid::Uuid::now_v7().to_string())
-        .collect();
-    let content_digests: Vec<String> = (0..entries).map(|n| format!("{:064x}", n + 1)).collect();
-    let now = jiff::Timestamp::now();
+    let now = jiff::Timestamp::now().to_string();
+    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 20);
+    for n in 0..entries {
+        let mut row: Vec<Option<String>> = vec![None; 20];
+        row[0] = Some("ACCESS_LOG_ENTRY".to_owned());
+        row[1] = Some(uuid::Uuid::now_v7().to_string());
+        row[2] = Some(now.clone());
+        row[3] = Some("{}".to_owned());
+        row[4] = shared.map(str::to_owned);
+        row[5] = Some(format!("{:064x}", n + 1));
+        row[13] = Some("R".to_owned());
+        texts.extend(row);
+    }
     let started = Instant::now();
     sqlx::query(ferroehr::access_log::intake::PLAIN)
-        .bind(vec!["ACCESS_LOG_ENTRY"; entries])
-        .bind(&uids)
-        .bind(vec![now.to_string(); entries])
-        .bind(vec!["{}"; entries])
-        .bind(vec![shared; entries])
-        .bind(&content_digests)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(vec!["R"; entries])
+        .bind(&texts)
         .bind(vec![0_i16; entries])
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
-        .bind(&none)
         .bind(vec![policy; entries])
         .bind(None::<uuid::Uuid>)
         .bind(Vec::<String>::new())

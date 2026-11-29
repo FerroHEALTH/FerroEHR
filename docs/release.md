@@ -34,6 +34,7 @@ The checks, in the order the plan job runs them:
 | No fragment is left under `changelog.d/`: the cut assembled every one (`scripts/release/changelog.sh --assemble X.Y.Z YYYY-MM-DD`). At a pre-release tag (`vX.Y.Z-rcN`) the fragments stay for the stable cut, and the section must carry each of them. CI runs this check (`plan.sh fragments vX.Y.Z`) in the merge queue on every change that moves the workspace version, so a fragment merged ahead of the release PR fails the PR before the tag, and again on the push to `main`, so a release commit merged past the queue turns `main` red before the tag | `plan.sh`, `scripts/release/changelog.sh --check`, `--covered` |
 | The technical documentation and the CRA risk assessment follow their paths since the previous release | `scripts/checks/technical-documentation.sh`, `scripts/checks/cra-risk-assessment.sh` |
 | The changelog section becomes the notes, with the support period and the CRA user-information link | `plan.sh notes`, `scripts/checks/release-notes.sh` |
+| The notes fit GitHub's release body, which refuses more than 125,000 characters: a section over 90,000 bytes goes in as its opening paragraph, its Security section in full and a link to the section in the tag's `CHANGELOG.md`, and composed notes over 110,000 bytes refuse the tag, leaving room for what the release run appends | `plan.sh notes`, `check_notes_size` |
 | The chart's `appVersion`, its unpublished version, the party statement, `CITATION.cff`, `.zenodo.json`, the compose image tags, the default demographic definitions' release assets and the documented keys | the scripts `plan.sh` names |
 | The information sheet and the instructions for use at the commit `docs/ehds/system-documents.env` pins name only configuration keys this release reads (EHDS Art. 28(b)): every `[table]`, `[table] key`, `FERROEHR__` form, dotted key and `toml` block in a section whose heading names FerroEHR resolves in the shipped default configuration, and a paragraph that names a key as unknown names one this release refuses. A refused key fails the plan, and the fix is a corrected page in the FerroHEALTH book and the pin moved to it. `accompanying-documents.sh` refuses the same pages when it attaches them | `scripts/checks/ifu-config-keys.sh` |
 
@@ -247,6 +248,17 @@ refusing. The job then appends that verdict to the candidate's release notes
 as a "Performance (advisory)" section, and the `announce` summary names it on
 the performance row. `finalize-release` and `scan-and-tag` wait for the job
 but never fail on its verdict. A final tag still gates as described above.
+
+The logging performance record, `ferroehr-<tag>-logging-performance.md`, is
+written by `scripts/perf/logging-record.sh`. A final tag attaches the
+evaluation `scripts/perf/audit.sh` wrote and is refused without one. A
+release candidate always attaches a record: the evaluation when it ran, or a
+record that it did not complete and why, each followed by the advisory
+verdict. `finalize-release` reads the release-wide assets it requires from
+`scripts/release/expected-assets.sh`, which names each asset's producing job.
+Its self-test, run by `plan.sh --self-test`, refuses an asset whose job is
+advisory on a pre-release without a record writer, and shows that an unjudged
+candidate run writes the logging record under its expected name.
 
 ### Reading the report
 

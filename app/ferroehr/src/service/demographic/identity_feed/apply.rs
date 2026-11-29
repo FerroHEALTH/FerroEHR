@@ -301,8 +301,7 @@ impl FerroEhrService {
                 None,
                 None,
                 &audit,
-                changes,
-                Vec::new(),
+                (changes, Vec::new(), None),
                 &self.signing_ctx(),
             )
             .await?;
