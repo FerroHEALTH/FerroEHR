@@ -2190,7 +2190,7 @@ snapshot, and the request records it with every party it read a copy by
 (`party_binding::request::decision`). A guarded statement reads those
 parties' fences and the sentinel's by primary key, at its own snapshot; a
 recorded clinical write reads them after its last write and before its
-commit (`FerroEhrService::fence_check`). Either writes nothing, answering
+commit (`FerroEhrService::fence_hold`, or folded into the audit reservation insert when records are written). Either writes nothing, answering
 `access-refreshing`, when a fence of its epoch was raised by a transaction
 its snapshot does not see, or when the sentinel names another epoch. A
 write that read a copy no read confirmed, or holds no key, is refused.

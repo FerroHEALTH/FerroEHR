@@ -255,27 +255,38 @@ impl FerroEhrService {
         }
     }
 
-    /// Refuses a clinical write of the running request, on its transaction
-    /// `tx` after its last write and before its commit, when a fence of a
-    /// party its decision read was raised by a transaction its snapshot does
-    /// not see ([`Self::fenced`]). The transaction holds its transaction id
-    /// by then, so a withdrawal's answer waits for it to end
-    /// ([`Self::answer_fences`]).
+    /// The fences a recorded clinical write of the running request checks
+    /// after its last write ([`Self::fenced`]); `None` when it decided on no
+    /// party copy.
+    ///
+    /// # Errors
+    /// `access-refreshing` when it is refused before any check.
+    pub(crate) async fn fence_to_check(&self) -> Result<Option<Box<FenceHeld>>, ServiceError> {
+        self.seams.before_fence_check().await;
+        match self.fenced() {
+            Fenced::Unchecked => Ok(None),
+            Fenced::Refused => Err(ServiceError::access_refreshing()),
+            Fenced::Held(held) => Ok(Some(held)),
+        }
+    }
+
+    /// Refuses a recorded clinical write, on its transaction `tx` after its
+    /// last write and before its commit, when the fences `held` do not hold.
+    /// The transaction holds its transaction id by then, so a withdrawal's
+    /// answer waits for it to end ([`Self::answer_fences`]).
     ///
     /// # Errors
     /// `access-refreshing` when it is refused, and the database error of the
     /// check.
-    pub(crate) async fn fence_check(
+    pub(crate) async fn fence_hold(
         &self,
         tx: &mut sqlx::PgConnection,
+        held: Option<&FenceHeld>,
     ) -> Result<(), ServiceError> {
-        self.seams.before_fence_check().await;
-        let held = match self.fenced() {
-            Fenced::Unchecked => return Ok(()),
-            Fenced::Refused => return Err(ServiceError::access_refreshing()),
-            Fenced::Held(held) => held,
+        let Some(held) = held else {
+            return Ok(());
         };
-        if crate::storage::version_repo::fence::check(tx, &held).await? {
+        if crate::storage::version_repo::fence::check(tx, held).await? {
             return Ok(());
         }
         self.grants.forget_fence();

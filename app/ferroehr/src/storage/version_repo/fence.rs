@@ -90,6 +90,38 @@ pub async fn check(tx: &mut sqlx::PgConnection, held: &FenceHeld) -> Result<bool
         .await?)
 }
 
+/// The statement of [`reserve`].
+static RESERVE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    [
+        "INSERT INTO audit_reservation (id) SELECT $4 WHERE ",
+        &held(Some(1)),
+        " ON CONFLICT (id) DO NOTHING",
+    ]
+    .concat()
+});
+
+/// Inserts the write's audit `reservation` on its transaction `tx` only when
+/// the fences `held` hold, in the one statement before its commit; whether
+/// they held.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn reserve(
+    tx: &mut sqlx::PgConnection,
+    reservation: uuid::Uuid,
+    held: &FenceHeld,
+) -> Result<bool, StorageError> {
+    let inserted = sqlx::query(sqlx::AssertSqlSafe(RESERVE.as_str()))
+        .bind(&held.keys)
+        .bind(held.snapshot.as_ref())
+        .bind(held.epoch)
+        .bind(reservation)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    Ok(inserted == 1)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::db::domain::{Domain, DomainPools};
