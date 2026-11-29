@@ -1114,6 +1114,7 @@ fn justification_json(event: &AuditEvent) -> Option<serde_json::Value> {
 ///
 /// # Errors
 /// [`AuditError::Unreadable`] for a value this build does not write.
+#[cfg(feature = "fhir")]
 fn stored_justification(
     row: &PgRow,
     chain_seq: i64,
@@ -1132,6 +1133,7 @@ fn stored_justification(
 
 /// The justification a stored `justification` column holds; `None` for a
 /// value this build does not write.
+#[cfg(feature = "fhir")]
 fn justification_of(
     stored: &serde_json::Value,
 ) -> Option<crate::access_eval::justification::Justification> {
