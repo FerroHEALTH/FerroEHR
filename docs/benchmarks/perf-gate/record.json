@@ -1,0 +1,406 @@
+{
+  "issue": 6876,
+  "tool": "scripts/perf/gate.sh ab",
+  "ferrohealth_perf": "0.22.0",
+  "run": {
+    "workflow": "Nightly",
+    "id": 46225543554,
+    "pull_request": 6857,
+    "head": "fbfe93ed662df6caa417400fe3454b02f656c100",
+    "base": "7f3e4e8ea6623290744aaef21c5a291888713bd6"
+  },
+  "host": {
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "vcpus": 4,
+    "memory_bytes": 16759431168
+  },
+  "instances_per_arm": 2,
+  "pairs_measured": 9,
+  "pairs_judged": 8,
+  "pairs_refused_unsteady": 1,
+  "outcome": "pass",
+  "one_instance_runs": [
+    {
+      "run": 46183263741,
+      "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+      "access_log_read_p50_ratio": 0.77
+    },
+    {
+      "run": 46205539469,
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "access_log_read_p50_ratio": 1.32
+    },
+    {
+      "run": 46208419515,
+      "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+      "access_log_read_p50_ratio": 0.79
+    },
+    {
+      "run": 46211605939,
+      "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+      "access_log_read_p50_ratio": 0.99
+    }
+  ],
+  "checks": [
+    {
+      "name": "throughput_rps",
+      "base": 20.000,
+      "head": 20.000,
+      "ratio": 1.00,
+      "floor": 1.00,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "peak_memory_bytes",
+      "base": 130230272,
+      "head": 123064320,
+      "ratio": 0.97,
+      "floor": 1.11,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "cpu_per_request_ms",
+      "base": 3.122,
+      "head": 3.087,
+      "ratio": 1.00,
+      "floor": 1.14,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "transactions_per_request",
+      "base": 4.908,
+      "head": 4.917,
+      "ratio": 1.00,
+      "floor": 1.04,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "access_log_read.p50_ms",
+      "base": 6.739,
+      "head": 6.661,
+      "ratio": 1.00,
+      "floor": 1.16,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "access_log_read.p95_ms",
+      "base": 8.019,
+      "head": 7.829,
+      "ratio": 1.00,
+      "floor": 1.42,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "access_log_read.p99_ms",
+      "base": 8.791,
+      "head": 8.711,
+      "ratio": 1.00,
+      "floor": 1.57,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_order_by.p50_ms",
+      "base": 4.313,
+      "head": 4.234,
+      "ratio": 1.01,
+      "floor": 1.48,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_order_by.p95_ms",
+      "base": 6.443,
+      "head": 6.467,
+      "ratio": 0.98,
+      "floor": 1.23,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_order_by.p99_ms",
+      "base": 7.831,
+      "head": 7.181,
+      "ratio": 0.95,
+      "floor": 1.20,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_population.p50_ms",
+      "base": 7.081,
+      "head": 7.143,
+      "ratio": 1.00,
+      "floor": 1.14,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_population.p95_ms",
+      "base": 8.611,
+      "head": 8.375,
+      "ratio": 0.99,
+      "floor": 1.09,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_population.p99_ms",
+      "base": 9.871,
+      "head": 9.787,
+      "ratio": 0.98,
+      "floor": 1.29,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_unordered.p50_ms",
+      "base": 4.221,
+      "head": 4.103,
+      "ratio": 1.00,
+      "floor": 1.47,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_unordered.p95_ms",
+      "base": 5.923,
+      "head": 6.057,
+      "ratio": 1.03,
+      "floor": 1.29,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "aql_unordered.p99_ms",
+      "base": 7.289,
+      "head": 7.193,
+      "ratio": 1.03,
+      "floor": 1.35,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "composition_commit.p50_ms",
+      "base": 4.297,
+      "head": 4.203,
+      "ratio": 1.00,
+      "floor": 1.26,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "composition_commit.p95_ms",
+      "base": 5.549,
+      "head": 5.575,
+      "ratio": 1.01,
+      "floor": 1.20,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "composition_commit.p99_ms",
+      "base": 7.127,
+      "head": 6.467,
+      "ratio": 0.96,
+      "floor": 1.20,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "composition_read.p50_ms",
+      "base": 2.291,
+      "head": 2.313,
+      "ratio": 1.00,
+      "floor": 1.24,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "composition_read.p95_ms",
+      "base": 2.884,
+      "head": 2.945,
+      "ratio": 1.03,
+      "floor": 1.15,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "composition_read.p99_ms",
+      "base": 4.076,
+      "head": 3.990,
+      "ratio": 0.97,
+      "floor": 1.20,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "ehr_create.p50_ms",
+      "base": 4.985,
+      "head": 4.991,
+      "ratio": 1.01,
+      "floor": 1.13,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "ehr_create.p95_ms",
+      "base": 5.909,
+      "head": 5.967,
+      "ratio": 1.01,
+      "floor": 1.13,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "ehr_create.p99_ms",
+      "base": 6.975,
+      "head": 6.385,
+      "ratio": 0.99,
+      "floor": 1.23,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "ehr_read.p50_ms",
+      "base": 2.422,
+      "head": 2.302,
+      "ratio": 1.01,
+      "floor": 1.61,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "ehr_read.p95_ms",
+      "base": 3.809,
+      "head": 3.797,
+      "ratio": 1.00,
+      "floor": 1.21,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "ehr_read.p99_ms",
+      "base": 4.485,
+      "head": 4.257,
+      "ratio": 0.99,
+      "floor": 1.23,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "export.p50_ms",
+      "base": 7.969,
+      "head": 7.949,
+      "ratio": 1.00,
+      "floor": 1.21,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "export.p95_ms",
+      "base": 10.011,
+      "head": 10.227,
+      "ratio": 1.00,
+      "floor": 1.18,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "export.p99_ms",
+      "base": 11.019,
+      "head": 11.167,
+      "ratio": 1.00,
+      "floor": 1.36,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "party_read.p50_ms",
+      "base": 2.382,
+      "head": 2.428,
+      "ratio": 1.02,
+      "floor": 1.59,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "party_read.p95_ms",
+      "base": 2.955,
+      "head": 3.051,
+      "ratio": 1.01,
+      "floor": 1.62,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "party_read.p99_ms",
+      "base": 3.387,
+      "head": 3.255,
+      "ratio": 1.00,
+      "floor": 1.58,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "party_version_read.p50_ms",
+      "base": 2.621,
+      "head": 2.583,
+      "ratio": 0.99,
+      "floor": 1.57,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "party_version_read.p95_ms",
+      "base": 3.185,
+      "head": 3.312,
+      "ratio": 1.00,
+      "floor": 1.52,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "party_version_read.p99_ms",
+      "base": 3.306,
+      "head": 3.522,
+      "ratio": 1.01,
+      "floor": 1.70,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "template_upload.p50_ms",
+      "base": 5.591,
+      "head": 5.551,
+      "ratio": 1.01,
+      "floor": 1.25,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "template_upload.p95_ms",
+      "base": 6.619,
+      "head": 6.357,
+      "ratio": 1.00,
+      "floor": 1.19,
+      "breached_pairs": 0,
+      "passed": true
+    },
+    {
+      "name": "template_upload.p99_ms",
+      "base": 6.949,
+      "head": 6.995,
+      "ratio": 1.07,
+      "floor": 1.20,
+      "breached_pairs": 0,
+      "passed": true
+    }
+  ]
+}
