@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The access fences (#6851, #6854): which change of the binding side table
-//! raises whose fence, the revision a transaction takes at its commit, the
+//! raises whose fence, that one party's fence locks no other party's, the
 //! digest the clinical database knows a party by, the copy and its
 //! reconciliation after a crash, the wait for the clinical transactions in
 //! flight, and the mode row only the service sets. No openEHR spec governs
@@ -26,26 +26,26 @@ fn shared(pool: &PgPool) -> (PgPool, FerroEhrService) {
     (pools.party.clone(), FerroEhrService::new(&pools))
 }
 
-/// The parties the committed transactions noted and nobody copied, sorted,
-/// with the revision each took.
-async fn pending(party: &PgPool) -> Vec<(Uuid, i64)> {
+/// The fences the clinical database has not seen, by party, with each
+/// revision.
+async fn uncopied(party: &PgPool) -> Vec<(Uuid, i64)> {
     sqlx::query_as(
-        "SELECT party_id, revision FROM access_fence_pending \
-         WHERE revision IS NOT NULL ORDER BY party_id, revision",
+        "SELECT party_id, revision FROM access_fence_party \
+         WHERE copied < revision ORDER BY party_id",
     )
     .fetch_all(party)
     .await
-    .expect("the pending fences")
+    .expect("the uncopied fences")
 }
 
-/// The parties `sql`, run in one transaction on `party`, notes; the pending
-/// rows are cleared first and after.
+/// The parties whose fences `sql`, run in one transaction on `party`,
+/// raised, sorted.
 async fn noted(party: &PgPool, sql: &[String]) -> Vec<Uuid> {
-    sqlx::query("DELETE FROM access_fence_pending")
-        .execute(party)
-        .await
-        .expect("cleared");
     let mut tx = party.begin().await.expect("a transaction");
+    let xact: String = sqlx::query_scalar("SELECT pg_current_xact_id()::text")
+        .fetch_one(&mut *tx)
+        .await
+        .expect("the transaction id");
     for statement in sql {
         sqlx::query(sqlx::AssertSqlSafe(statement.clone()))
             .execute(&mut *tx)
@@ -53,13 +53,13 @@ async fn noted(party: &PgPool, sql: &[String]) -> Vec<Uuid> {
             .unwrap_or_else(|error| panic!("{statement}: {error}"));
     }
     tx.commit().await.expect("committed");
-    let mut parties: Vec<Uuid> = pending(party).await.into_iter().map(|(p, _)| p).collect();
-    parties.dedup();
-    sqlx::query("DELETE FROM access_fence_pending")
-        .execute(party)
-        .await
-        .expect("cleared");
-    parties
+    sqlx::query_scalar(
+        "SELECT party_id FROM access_fence_party WHERE xact = $1::xid8 ORDER BY party_id",
+    )
+    .bind(xact)
+    .fetch_all(party)
+    .await
+    .expect("the parties fenced")
 }
 
 /// `parties`, sorted.
@@ -156,14 +156,6 @@ async fn each_narrowing_change_fences_the_parties_its_copies_are_read_by() {
             vec![a, b],
         ),
         (
-            "a caller facts stamp: its party",
-            vec![format!(
-                "INSERT INTO binding_caller_fact_party (party_id, stamped_xid) \
-                 VALUES ('{a}', pg_current_xact_id())"
-            )],
-            vec![a],
-        ),
-        (
             "a record subject: the PERSON declaring it",
             vec![format!(
                 "INSERT INTO binding_record_subject (holder_id, ordinal, namespace, subject_id, \
@@ -238,42 +230,57 @@ async fn each_narrowing_change_fences_the_parties_its_copies_are_read_by() {
     }
 }
 
-/// A transaction takes one fence revision at its commit, above every one
-/// committed before it, and a transaction that changed no binding row takes
-/// none.
+/// A change raises its party's fence to the next revision and its own
+/// transaction under that party's row lock alone: a change of another party
+/// commits while it is open.
 #[tokio::test]
-async fn a_transaction_takes_one_fence_revision_at_its_commit() {
+async fn one_partys_fence_locks_no_other_partys() {
     let db = testkit::db().await.expect("testkit database");
     let (party, _svc) = shared(&db.pool());
-    let revision = || async {
-        sqlx::query_scalar::<_, i64>("SELECT fence_revision FROM binding_grant_revision")
-            .fetch_one(&party)
+    let fence = |id: Uuid| {
+        let party = party.clone();
+        async move {
+            sqlx::query_as::<_, (i64, String)>(
+                "SELECT revision, xact::text FROM access_fence_party WHERE party_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(&party)
             .await
-            .expect("the fence revision")
+            .expect("the fence")
+        }
     };
-    let before = revision().await;
-    let mut tx = party.begin().await.expect("a transaction");
-    for member in [Uuid::now_v7(), Uuid::now_v7()] {
-        sqlx::query("INSERT INTO binding_membership (group_id, member_id) VALUES ($1, $2)")
-            .bind(Uuid::now_v7())
-            .bind(member)
-            .execute(&mut *tx)
-            .await
-            .expect("a membership");
-    }
-    assert_eq!(revision().await, before, "nothing moves before the commit");
-    tx.commit().await.expect("committed");
-    assert_eq!(revision().await, before + 1, "one revision per transaction");
-    let revisions: Vec<i64> = pending(&party).await.into_iter().map(|(_, r)| r).collect();
-    assert!(
-        revisions.iter().all(|r| *r == before + 1),
-        "every noted party takes the transaction's revision: {revisions:?}"
-    );
-    sqlx::query("SELECT 1 FROM binding_membership")
+    let insert = "INSERT INTO binding_caller_fact (holder_id, ordinal, kind, party_id, \
+                  terminology_id, code_string, lifecycle_state, role_validity, validity) \
+                  VALUES (uuidv7(), 0, 'role', $1, 'urn:roles', 'NURSE', '532', '[,]', '[,]')";
+    let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+    let mut open = party.begin().await.expect("a transaction");
+    sqlx::query(insert)
+        .bind(a)
+        .execute(&mut *open)
+        .await
+        .expect("a's change, open");
+    let mut other = party.begin().await.expect("another transaction");
+    sqlx::query("SET LOCAL lock_timeout = '200ms'")
+        .execute(&mut *other)
+        .await
+        .expect("a short lock timeout");
+    sqlx::query(insert)
+        .bind(b)
+        .execute(&mut *other)
+        .await
+        .expect("b's change waits on no lock of a");
+    other.commit().await.expect("b's change commits");
+    open.commit().await.expect("a's change commits");
+    let (first, xact) = fence(a).await.expect("a's fence");
+    assert_eq!(first, 1, "a first fence");
+    sqlx::query(insert)
+        .bind(a)
         .execute(&party)
         .await
-        .expect("a read");
-    assert_eq!(revision().await, before + 1, "a read takes none");
+        .expect("a's second change");
+    let (second, later) = fence(a).await.expect("a's fence");
+    assert_eq!(second, 2, "the next revision");
+    assert_ne!(later, xact, "the newest change's transaction");
 }
 
 /// The digest the party store computes for a party is the HMAC-SHA256 the
@@ -302,8 +309,8 @@ async fn the_store_and_the_service_compute_one_digest() {
 
 /// The fence a change left in the party store, as a crash between the
 /// party commit and its copy leaves it, is raised by the reconciler; a copy
-/// stopped between the clinical write and the delete is copied again, and
-/// no fence is ever lowered.
+/// stopped between the clinical write and its note is copied again, and no
+/// fence is ever lowered.
 #[tokio::test]
 async fn the_reconciler_raises_what_a_crash_left() {
     let clinical_db = testkit::db().await.expect("testkit database");
@@ -350,8 +357,8 @@ async fn the_reconciler_raises_what_a_crash_left() {
         None,
         "the crash left the fence unraised"
     );
-    let left = pending(&pools.party).await;
-    assert!(!left.is_empty(), "and its rows in the party store");
+    let left = uncopied(&pools.party).await;
+    assert!(!left.is_empty(), "and uncopied in the party store");
 
     stop.store(true, Ordering::Release);
     let stopped = tokio::spawn({
@@ -362,15 +369,15 @@ async fn the_reconciler_raises_what_a_crash_left() {
     stopped.abort();
     let raised = fence(member).await.expect("the copy raised the fence");
     assert_eq!(
-        pending(&pools.party).await,
+        uncopied(&pools.party).await,
         left,
-        "the copy stopped before its rows went"
+        "the copy stopped before it noted them copied"
     );
 
     stop.store(false, Ordering::Release);
     svc.raise_fences().await.expect("the reconciler runs");
     assert_eq!(fence(member).await, Some(raised), "copied again, unchanged");
-    assert!(pending(&pools.party).await.is_empty(), "and the rows went");
+    assert!(uncopied(&pools.party).await.is_empty(), "and noted copied");
 
     sqlx::query("UPDATE access_fence SET revision = revision + 100 WHERE key = $1")
         .bind(key.digest(member))
@@ -511,13 +518,15 @@ async fn a_shared_database_raises_the_fence_in_the_party_commit() {
             .fetch_optional(&pools.clinical)
             .await
             .expect("the fence");
-    let committed: i64 = sqlx::query_scalar("SELECT fence_revision FROM binding_grant_revision")
-        .fetch_one(&pools.party)
-        .await
-        .expect("the fence revision");
-    assert_eq!(raised, Some(committed), "raised at the commit's revision");
+    let committed: i64 =
+        sqlx::query_scalar("SELECT revision FROM access_fence_party WHERE party_id = $1")
+            .bind(member)
+            .fetch_one(&pools.party)
+            .await
+            .expect("the party's fence");
+    assert_eq!(raised, Some(committed), "raised at the party's revision");
     assert!(
-        pending(&pools.party).await.is_empty(),
+        uncopied(&pools.party).await.is_empty(),
         "nothing left to copy"
     );
 }

@@ -3,27 +3,24 @@
 
 -- party: the access fences (#6851, #6854).
 --
--- A clinical commit is decided on the party copies at one read of the party
--- store's revisions, and its guarded statement refuses when a fence of a
--- party its decision read is above the fence revision of that read. Every
--- change of a binding row a copy is read by notes the parties the copies key
--- it by, and the transaction that made it takes the next fence revision at
--- its commit. Where the party domain shares the clinical database, the same
--- commit raises the fences through clinical_door.raise_fences; elsewhere the
--- noted parties wait here until the service copies them into the clinical
--- database, before the change answers. The clinical database holds a keyed
--- digest of each party, never its id: the key lives here, so the clinical
--- database alone cannot reverse a digest.
+-- A clinical commit is decided on the party copies as one read of the party
+-- store confirmed them, and its guarded statement refuses when a party its
+-- decision read the copies by has a fence the snapshot of that read did not
+-- see. Every change of a binding row a copy is read by raises the fence of
+-- each party the copies key the row by: the party's own row here, under that
+-- row's lock alone, takes the next revision of that party and the changing
+-- transaction's id. One party's changes queue on its row, so the newest
+-- fence's transaction committed after every earlier one, and a snapshot that
+-- sees it sees them all. Where the party domain shares the clinical
+-- database, the same statement raises the fence there through
+-- clinical_door.raise_fences; elsewhere the service copies the fences the
+-- clinical database has not seen. The clinical database holds a keyed digest
+-- of each party, never its id: the key lives here, so the clinical database
+-- alone cannot reverse a digest.
 --
 -- No openEHR spec governs the copies or their fences: our own design.
 --
 -- Runs with search_path = party, ext, public.
-
--- The committed counter a fence is raised to. It moves at the end of the
--- committing transaction, under the singleton's row lock, so a read that does
--- not see a change finds a lower value than the change takes.
-ALTER TABLE binding_grant_revision ADD COLUMN fence_revision bigint NOT NULL DEFAULT 0;
-COMMENT ON COLUMN binding_grant_revision.fence_revision IS 'The revision of the access fences, which moves once at the commit of each transaction that changed a binding row a copy is read by (#6851).';
 
 -- The key of the fence digests, as HMAC-SHA256 (RFC 2104) takes it: the
 -- 32-byte key and the key padded to the 64-byte block XORed with the inner
@@ -38,16 +35,15 @@ CREATE TABLE access_fence_key (
 );
 COMMENT ON TABLE access_fence_key IS 'The HMAC-SHA256 key of the access fence digests; the newest generation is in force. Read only by the party roles. Our own design (#6851).';
 
--- Whether this database's party commits raise their fences through
+-- Whether this database's party changes raise their fences through
 -- clinical_door.raise_fences, which the service sets at boot when the party
--- and clinical pools serve one database; otherwise they wait in
--- access_fence_pending for the service to copy them.
+-- and clinical pools serve one database; otherwise the service copies them.
 CREATE TABLE access_fence_mode (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     door      boolean NOT NULL DEFAULT false
 );
 INSERT INTO access_fence_mode (singleton) VALUES (true);
-COMMENT ON TABLE access_fence_mode IS 'Whether party commits raise their access fences through clinical_door.raise_fences in their own transaction (one database) or leave them for the service to copy. Our own design (#6851).';
+COMMENT ON TABLE access_fence_mode IS 'Whether party changes raise their access fences through clinical_door.raise_fences in their own transaction (one database) or leave them for the service to copy. Our own design (#6851).';
 
 -- Sets the mode from the database the clinical pool serves, as the service
 -- read it there at boot: the door only when it is this database. The party
@@ -65,17 +61,19 @@ CREATE FUNCTION access_fence_set_mode(clinical_system text, clinical_database te
     END;
 COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database; the only writer of the row (#6851).';
 
--- The parties whose fences a transaction raises, by transaction; revision is
--- set at its commit. The nil UUID is the sentinel, which every decision
--- checks.
-CREATE TABLE access_fence_pending (
-    party_id uuid NOT NULL,
+-- The fence of each party: how many changes raised it, the transaction of
+-- the newest, and the revision the clinical database holds. The nil UUID is
+-- the sentinel, which every decision checks.
+CREATE TABLE access_fence_party (
+    party_id uuid PRIMARY KEY,
+    revision bigint NOT NULL,
     xact     xid8 NOT NULL,
-    revision bigint,
-    PRIMARY KEY (party_id, xact)
+    copied   bigint NOT NULL DEFAULT 0
 );
-CREATE INDEX ix_access_fence_pending_xact ON access_fence_pending (xact);
-COMMENT ON TABLE access_fence_pending IS 'The parties whose access fences a committed transaction raised and the service has not yet copied into the clinical database; the nil UUID is the sentinel. Our own design (#6851).';
+-- The fences the clinical database has not seen, which the service copies.
+CREATE INDEX ix_access_fence_party_uncopied ON access_fence_party (party_id)
+    WHERE copied < revision;
+COMMENT ON TABLE access_fence_party IS 'The access fence of each party: its revision, the transaction that raised it last, and the revision the clinical database holds; the nil UUID is the sentinel. Our own design (#6851).';
 
 -- The keyed digest of party under the key in force: HMAC-SHA256 over the
 -- party's 16 bytes from the stored pads (RFC 2104 §2), truncated to its
@@ -92,71 +90,84 @@ CREATE FUNCTION access_fence_digest(party uuid) RETURNS bytea
                         FROM party.access_fence_key k ORDER BY k.generation DESC LIMIT 1) END;
 COMMENT ON FUNCTION access_fence_digest(uuid) IS 'The HMAC-SHA256 digest, truncated to 16 bytes, of a party id under the access fence key in force; 16 zero bytes for the sentinel. Our own design (#6851).';
 
--- Notes, for the running transaction, the parties the named columns of a
--- changed row hold, before and after the change; nothing once the
--- transaction noted the sentinel, which covers them. A TRUNCATE and a key
--- space change note the sentinel.
+-- Raises the fences of parties for the running transaction, and in door
+-- mode raises them in the clinical database in the same transaction. A
+-- missing key leaves a NULL digest, which the clinical key refuses, so the
+-- change fails rather than its fence.
+CREATE FUNCTION access_fence_raise(parties uuid[]) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path = party, pg_catalog
+    AS $$
+DECLARE
+    keys      bytea[];
+    revisions bigint[];
+    xacts     xid8[];
+BEGIN
+    WITH raised AS (
+        INSERT INTO access_fence_party AS f (party_id, revision, xact, copied)
+        SELECT p, 1, pg_current_xact_id(),
+               CASE WHEN (SELECT m.door FROM access_fence_mode m) THEN 1 ELSE 0 END
+          FROM unnest(parties) p
+        ON CONFLICT (party_id) DO UPDATE
+           SET revision = f.revision + 1, xact = EXCLUDED.xact,
+               copied = CASE WHEN EXCLUDED.copied > 0 THEN f.revision + 1 ELSE f.copied END
+        RETURNING f.party_id, f.revision, f.xact, f.copied = f.revision AS door)
+    SELECT array_agg(access_fence_digest(r.party_id)), array_agg(r.revision), array_agg(r.xact)
+      INTO keys, revisions, xacts
+      FROM raised r WHERE r.door;
+    IF keys IS NOT NULL THEN
+        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3)' USING keys, revisions, xacts;
+    END IF;
+END;
+$$;
+COMMENT ON FUNCTION access_fence_raise(uuid[]) IS 'Raises the access fence of each party for the running transaction: the next revision under the party''s row lock and the transaction''s id; in door mode raises it in the clinical database too (#6851).';
+
+-- Raises the fences of the parties the named columns of a changed row hold,
+-- before and after the change; nothing once the transaction raised the
+-- sentinel, which covers them. A TRUNCATE and a key space change raise the
+-- sentinel.
 CREATE FUNCTION access_fence_noted() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = party, pg_catalog
     AS $$
+DECLARE
+    keys      bytea[];
+    revisions bigint[];
+    xacts     xid8[];
 BEGIN
     IF current_setting('ferroehr.fence_everyone', true) IS NOT DISTINCT FROM pg_current_xact_id()::text THEN
         RETURN NULL;
     END IF;
     IF TG_OP = 'TRUNCATE' OR TG_TABLE_NAME = 'binding_key_space' THEN
-        INSERT INTO access_fence_pending (party_id, xact)
-        VALUES ('00000000-0000-0000-0000-000000000000', pg_current_xact_id())
-        ON CONFLICT DO NOTHING;
-        PERFORM set_config('ferroehr.fence_everyone', pg_current_xact_id()::text, true);
+        PERFORM set_config('ferroehr.fence_everyone', pg_current_xact_id()::text, true),
+                access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]);
         RETURN NULL;
     END IF;
-    INSERT INTO access_fence_pending (party_id, xact)
-    SELECT DISTINCT (r ->> c)::uuid, pg_current_xact_id()
-      FROM unnest(TG_ARGV) c,
-           LATERAL (VALUES (to_jsonb(OLD)), (to_jsonb(NEW))) v (r)
-     WHERE r ->> c IS NOT NULL
-    ON CONFLICT DO NOTHING;
-    RETURN NULL;
-END;
-$$;
-COMMENT ON FUNCTION access_fence_noted() IS 'Notes, for the running transaction, the parties the named columns of the changed row hold before and after the change, or the sentinel for a TRUNCATE or a key space change (#6851).';
-
--- At the commit of a transaction that noted parties, once: the next fence
--- revision, and where the mode says so the fences raised through
--- clinical_door.raise_fences in the same transaction and the rows gone;
--- otherwise the revision set on the rows the service copies.
-CREATE FUNCTION access_fence_committed() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path = party, pg_catalog
-    AS $$
-DECLARE
-    revised bigint;
-BEGIN
-    IF current_setting('ferroehr.fence_revised', true) IS NOT DISTINCT FROM pg_current_xact_id()::text THEN
-        RETURN NULL;
-    END IF;
-    PERFORM set_config('ferroehr.fence_revised', pg_current_xact_id()::text, true);
-    UPDATE binding_grant_revision SET fence_revision = fence_revision + 1
-     WHERE singleton RETURNING fence_revision INTO revised;
-    IF (SELECT m.door FROM access_fence_mode m) THEN
-        EXECUTE 'SELECT clinical_door.raise_fences(ARRAY(SELECT party.access_fence_digest(p.party_id) '
-                'FROM party.access_fence_pending p WHERE p.xact = pg_current_xact_id()), $1)'
-          USING revised;
-        DELETE FROM access_fence_pending WHERE xact = pg_current_xact_id();
-    ELSE
-        UPDATE access_fence_pending SET revision = revised WHERE xact = pg_current_xact_id();
+    WITH raised AS (
+        INSERT INTO access_fence_party AS f (party_id, revision, xact, copied)
+        SELECT DISTINCT (r ->> c)::uuid, 1, pg_current_xact_id(),
+               CASE WHEN (SELECT m.door FROM access_fence_mode m) THEN 1 ELSE 0 END
+          FROM unnest(TG_ARGV) c,
+               LATERAL (VALUES (to_jsonb(OLD)), (to_jsonb(NEW))) v (r)
+         WHERE r ->> c IS NOT NULL
+        ON CONFLICT (party_id) DO UPDATE
+           SET revision = f.revision + 1, xact = EXCLUDED.xact,
+               copied = CASE WHEN EXCLUDED.copied > 0 THEN f.revision + 1 ELSE f.copied END
+        RETURNING f.party_id, f.revision, f.xact, f.copied = f.revision AS door)
+    SELECT array_agg(access_fence_digest(r.party_id)), array_agg(r.revision), array_agg(r.xact)
+      INTO keys, revisions, xacts
+      FROM raised r WHERE r.door;
+    IF keys IS NOT NULL THEN
+        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3)' USING keys, revisions, xacts;
     END IF;
     RETURN NULL;
 END;
 $$;
-COMMENT ON FUNCTION access_fence_committed() IS 'At the commit of a transaction that noted parties, moves fence_revision once; in door mode raises their fences through clinical_door.raise_fences and drops the rows, otherwise sets the revision on them for the service to copy (#6851).';
+COMMENT ON FUNCTION access_fence_noted() IS 'Raises the access fences of the parties the named columns of the changed row hold before and after the change, or the sentinel for a TRUNCATE or a key space change (#6851).';
 
-CREATE CONSTRAINT TRIGGER access_fence_pending_committed
-    AFTER INSERT ON access_fence_pending DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION access_fence_committed();
-
--- The columns each binding table's copies are read by.
+-- The columns each binding table's copies are read by. A caller facts stamp
+-- (binding_caller_fact_party) accompanies a change of the fact, record
+-- subject or patient identifier rows, whose own triggers raise its fence.
 CREATE TRIGGER binding_capability_fenced AFTER INSERT OR UPDATE OR DELETE ON binding_capability
     FOR EACH ROW EXECUTE FUNCTION access_fence_noted('performer_id');
 CREATE TRIGGER binding_client_fenced AFTER INSERT OR UPDATE OR DELETE ON binding_client
@@ -165,8 +176,6 @@ CREATE TRIGGER binding_provider_fenced AFTER INSERT OR UPDATE OR DELETE ON bindi
     FOR EACH ROW EXECUTE FUNCTION access_fence_noted('party_id');
 CREATE TRIGGER binding_caller_fact_fenced AFTER INSERT OR UPDATE OR DELETE ON binding_caller_fact
     FOR EACH ROW EXECUTE FUNCTION access_fence_noted('party_id', 'target_id');
-CREATE TRIGGER binding_caller_fact_party_fenced AFTER INSERT OR UPDATE OR DELETE ON binding_caller_fact_party
-    FOR EACH ROW EXECUTE FUNCTION access_fence_noted('party_id');
 CREATE TRIGGER binding_record_subject_fenced AFTER INSERT OR UPDATE OR DELETE ON binding_record_subject
     FOR EACH ROW EXECUTE FUNCTION access_fence_noted('holder_id');
 CREATE TRIGGER binding_patient_identifier_fenced AFTER INSERT OR UPDATE OR DELETE ON binding_patient_identifier
@@ -188,8 +197,7 @@ DECLARE
     t text;
 BEGIN
     FOREACH t IN ARRAY ARRAY['binding_capability', 'binding_client', 'binding_provider',
-                             'binding_caller_fact', 'binding_caller_fact_party',
-                             'binding_record_subject', 'binding_patient_identifier',
+                             'binding_caller_fact', 'binding_record_subject', 'binding_patient_identifier',
                              'binding_identifier', 'binding_membership',
                              'binding_representation', 'binding_key_space'] LOOP
         EXECUTE format('CREATE TRIGGER %I AFTER TRUNCATE ON %I FOR EACH STATEMENT '
@@ -199,8 +207,8 @@ END $$;
 
 REVOKE ALL ON FUNCTION
     access_fence_digest(party uuid),
+    access_fence_raise(parties uuid[]),
     access_fence_noted(),
-    access_fence_committed(),
     access_fence_set_mode(clinical_system text, clinical_database text)
     FROM PUBLIC;
 
@@ -209,6 +217,7 @@ BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_party') THEN
         GRANT EXECUTE ON FUNCTION
             access_fence_digest(party uuid),
+            access_fence_raise(parties uuid[]),
             access_fence_set_mode(clinical_system text, clinical_database text)
             TO ferroehr_party;
         -- The mode is written only by access_fence_set_mode, and a key is never changed.

@@ -68,9 +68,9 @@ impl FerroEhrService {
         .cloned()
     }
 
-    /// Prepares the fences at boot: reads the key, sets whether party commits
+    /// Prepares the fences at boot: reads the key, sets whether party changes
     /// raise their fences through the clinical door, from the database the
-    /// clinical pool serves, and copies what a crash left. A boot that cannot
+    /// clinical pool serves, and copies what a crash left uncopied. A boot that cannot
     /// read the key refuses to start.
     ///
     /// # Errors
@@ -91,33 +91,34 @@ impl FerroEhrService {
         self.raise_fences().await
     }
 
-    /// Copies the fences committed party changes left in the party store into
-    /// the clinical database, a page at a time, holding one pool's connection
-    /// at a time; the rows go once their fences are raised.
+    /// Copies the fences the clinical database has not seen from the party
+    /// store, a page at a time, holding one pool's connection at a time, and
+    /// notes them copied once they are raised.
     ///
     /// # Errors
     /// [`StorageError`] when either pool does not answer; the rows stay for
     /// the next round.
     pub async fn raise_fences(&self) -> Result<(), StorageError> {
         loop {
-            let pending = fence::pending(&mut *acquire(&self.demographic_pool).await?).await?;
-            if pending.parties.is_empty() {
+            let uncopied = fence::uncopied(&mut *acquire(&self.demographic_pool).await?).await?;
+            if uncopied.parties.is_empty() {
                 return Ok(());
             }
-            let full = i64::try_from(pending.parties.len()).is_ok_and(|n| n >= fence::PAGE);
+            let full = i64::try_from(uncopied.parties.len()).is_ok_and(|n| n >= fence::PAGE);
             sqlx::query(
-                "INSERT INTO access_fence (key, revision) \
-                 SELECT t.key, max(t.revision) FROM unnest($1::bytea[], $2::bigint[]) \
-                        AS t (key, revision) GROUP BY t.key \
-                 ON CONFLICT (key) DO UPDATE \
-                    SET revision = GREATEST(access_fence.revision, EXCLUDED.revision)",
+                "INSERT INTO access_fence AS f (key, revision, xact) \
+                 SELECT t.key, t.revision, t.xact::xid8 \
+                 FROM unnest($1::bytea[], $2::bigint[], $3::text[]) AS t (key, revision, xact) \
+                 ON CONFLICT (key) DO UPDATE SET revision = EXCLUDED.revision, xact = EXCLUDED.xact \
+                  WHERE EXCLUDED.revision > f.revision",
             )
-            .bind(&pending.keys)
-            .bind(&pending.revisions)
+            .bind(&uncopied.keys)
+            .bind(&uncopied.revisions)
+            .bind(&uncopied.xacts)
             .execute(&mut *acquire(&self.pool).await?)
             .await?;
             self.seams.after_fence_copy().await;
-            fence::copied(&mut *acquire(&self.demographic_pool).await?, &pending).await?;
+            fence::copied(&mut *acquire(&self.demographic_pool).await?, &uncopied).await?;
             if !full {
                 return Ok(());
             }
@@ -213,8 +214,8 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// What a guarded write of the running request checks: the fence
-    /// revision its decision rested on and the digests, under `key`, of the
+    /// What a guarded write of the running request checks: the party store
+    /// snapshot its decision rested on and the digests, under `key`, of the
     /// parties it read the copies by; `None` when it decided on no party
     /// copy.
     #[must_use]
@@ -226,7 +227,7 @@ impl FerroEhrService {
                 .map(|party| key.digest(*party))
                 .collect();
             Box::new(FenceHeld {
-                revision: decided.fence,
+                snapshot: decided.fence,
                 keys,
             })
         })

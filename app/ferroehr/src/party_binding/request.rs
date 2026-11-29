@@ -323,23 +323,24 @@ fn writing() -> bool {
     WRITES.try_with(|writes| *writes).unwrap_or(true)
 }
 
-/// What the running request's decisions rest on: the least fence revision
-/// a copy it decided on was confirmed at, and every party it read a copy by.
+/// What the running request's decisions rest on: the snapshot of the first
+/// read its copies were confirmed at, and every party it read a copy by.
 #[derive(Debug, Default)]
 struct Decided {
-    fence: Option<i64>,
+    fence: Option<Arc<Snapshot>>,
     parties: std::collections::BTreeSet<uuid::Uuid>,
 }
 
-/// Notes that the running request confirmed a copy at the fence revision
-/// `fence`; the least stands.
-pub(crate) fn confirmed(fence: i64) {
+/// Notes that the running request confirmed a copy by a read under the
+/// snapshot `fence`; the first stands, as every later copy holds what it saw.
+pub(crate) fn confirmed(fence: &Arc<Snapshot>) {
     // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
     let _outside = DECIDED.try_with(|decided| {
-        let mut decided = decided
+        decided
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        decided.fence = Some(decided.fence.map_or(fence, |held| held.min(fence)));
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fence
+            .get_or_insert_with(|| Arc::clone(fence));
     });
 }
 
@@ -363,39 +364,33 @@ pub(crate) fn consulted_all(parties: impl IntoIterator<Item = uuid::Uuid>) {
     }
 }
 
-/// What the running request's decisions rest on (#6851): the least fence
-/// revision of its confirmed copies and of the store read its lookups were
-/// taken at, and the parties it read them by; `None` outside a request, or
-/// in one that confirmed no copy.
+/// What the running request's decisions rest on (#6851).
+///
+/// It is the snapshot of the first read of the party store its copies were
+/// confirmed at, and the parties it read them by; `None` outside a request,
+/// or in one that confirmed no copy.
 #[must_use]
 pub fn decided_on() -> Option<DecidedOn> {
-    let (fence, parties) = DECIDED
+    DECIDED
         .try_with(|decided| {
             let decided = decided
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (
-                decided.fence,
-                decided.parties.iter().copied().collect::<Vec<_>>(),
-            )
+            decided.fence.as_ref().map(|fence| DecidedOn {
+                fence: Arc::clone(fence),
+                parties: decided.parties.iter().copied().collect(),
+            })
         })
-        .ok()?;
-    let read = READ
-        .try_with(|read| read.get().and_then(|read| read.fence))
         .ok()
-        .flatten();
-    let fence = match (fence, read) {
-        (Some(a), Some(b)) => a.min(b),
-        (one, other) => one.or(other)?,
-    };
-    Some(DecidedOn { fence, parties })
+        .flatten()
 }
 
 /// What a request's decisions rest on ([`decided_on`]).
 #[derive(Debug, Clone)]
 pub struct DecidedOn {
-    /// The fence revision every copy it decided on held the changes up to.
-    pub fence: i64,
+    /// The party store snapshot every copy it decided on holds the changes
+    /// visible in.
+    pub fence: Arc<Snapshot>,
     /// The parties it read its copies by.
     pub parties: Vec<uuid::Uuid>,
 }
@@ -427,6 +422,9 @@ pub(crate) async fn revisions(
     }
     let fresh = read().await?;
     noted_read(&fresh);
+    if let Some(fence) = &fresh.fence {
+        confirmed(fence);
+    }
     // NOTE: tokio OnceCell::set, a read a sibling future of the request
     // finished first stands, and both are revisions the store held.
     Ok(READ

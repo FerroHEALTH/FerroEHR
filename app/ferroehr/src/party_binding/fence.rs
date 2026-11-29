@@ -3,9 +3,9 @@
 
 //! The party side of the access fences (#6851, #6854).
 //!
-//! A change of a binding row a copy is read by notes the parties the copies
-//! key it by in `access_fence_pending`, and its transaction takes the next
-//! fence revision at its commit (`party/0011`). The clinical database knows
+//! A change of a binding row a copy is read by raises the fence of each party
+//! the copies key it by in `access_fence_party`, under that party's row lock
+//! alone (`party/0011`). The clinical database knows
 //! each party only by its keyed digest ([`FenceKey`]), whose key this
 //! database holds, so the clinical database alone cannot reverse a digest.
 //! A request that changed binding rows is tracked ([`tracking`]), so it
@@ -77,8 +77,9 @@ impl FenceKey {
     }
 }
 
-/// The key of the fence digests in force, on the party connection `conn`:
-/// the newest generation, or a new first one drawn from the operating
+/// The key of the fence digests in force, on the party connection `conn`.
+///
+/// It is the newest generation, or a new first one drawn from the operating
 /// system's random source when the store holds none (`rand::rngs::OsRng`,
 /// <https://docs.rs/rand/0.8/rand/rngs/struct.OsRng.html>).
 ///
@@ -122,7 +123,7 @@ async fn stored(conn: &mut PgConnection) -> Result<Option<FenceKey>, StorageErro
     key.map(|key| {
         <[u8; 32]>::try_from(key.as_slice())
             .map(|key| FenceKey::new(&key))
-            .map_err(|_| StorageError::FenceKey("is not 32 bytes"))
+            .map_err(|_short| StorageError::FenceKey("is not 32 bytes"))
     })
     .transpose()
 }
@@ -146,75 +147,73 @@ pub async fn set_mode(
     )
 }
 
-/// The fences committed transactions raised and nobody copied yet, at most
-/// [`PAGE`], oldest first.
+/// The fences the clinical database has not seen, at most [`PAGE`].
 #[derive(Debug, Default)]
-pub struct Pending {
-    /// Each row's party, the key the store holds it under.
+pub struct Uncopied {
+    /// Each fence's party.
     pub parties: Vec<Uuid>,
-    /// Each row's transaction, as text.
-    pub xacts: Vec<String>,
-    /// Each row's digest.
+    /// Each fence's digest.
     pub keys: Vec<Vec<u8>>,
-    /// Each row's fence revision.
+    /// Each fence's revision.
     pub revisions: Vec<i64>,
+    /// Each fence's transaction, as text.
+    pub xacts: Vec<String>,
 }
 
-/// The rows [`pending`] reads at once.
+/// The rows [`uncopied`] reads at once.
 pub const PAGE: i64 = 1000;
 
-/// The committed fences no one copied yet, on `conn`, with their digests.
+/// The fences the clinical database has not seen, on `conn`, with their
+/// digests, from `ix_access_fence_party_uncopied`.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn pending(conn: &mut PgConnection) -> Result<Pending, StorageError> {
-    let rows: Vec<(Uuid, String, Vec<u8>, i64)> = sqlx::query_as(
-        "SELECT p.party_id, p.xact::text, access_fence_digest(p.party_id), p.revision \
-         FROM access_fence_pending p WHERE p.revision IS NOT NULL \
-         ORDER BY p.xact LIMIT $1",
+pub async fn uncopied(conn: &mut PgConnection) -> Result<Uncopied, StorageError> {
+    let rows: Vec<(Uuid, Vec<u8>, i64, String)> = sqlx::query_as(
+        "SELECT f.party_id, access_fence_digest(f.party_id), f.revision, f.xact::text \
+         FROM access_fence_party f WHERE f.copied < f.revision LIMIT $1",
     )
     .bind(PAGE)
     .fetch_all(&mut *conn)
     .await?;
-    let mut out = Pending::default();
-    for (party, xact, key, revision) in rows {
+    let mut out = Uncopied::default();
+    for (party, key, revision, xact) in rows {
         out.parties.push(party);
-        out.xacts.push(xact);
         out.keys.push(key);
         out.revisions.push(revision);
+        out.xacts.push(xact);
     }
     Ok(out)
 }
 
-/// Deletes the rows of `copied`, on `conn`, once their fences are raised.
+/// Notes that the clinical database holds the fences of `copied`, on `conn`;
+/// a fence raised since keeps its newer revision uncopied.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn copied(conn: &mut PgConnection, copied: &Pending) -> Result<(), StorageError> {
+pub async fn copied(conn: &mut PgConnection, copied: &Uncopied) -> Result<(), StorageError> {
     sqlx::query(
-        "DELETE FROM access_fence_pending p \
-         USING unnest($1::uuid[], $2::text[]::xid8[]) AS d (party_id, xact) \
-         WHERE p.party_id = d.party_id AND p.xact = d.xact",
+        "UPDATE access_fence_party f SET copied = GREATEST(f.copied, d.revision) \
+         FROM unnest($1::uuid[], $2::bigint[]) AS d (party_id, revision) \
+         WHERE f.party_id = d.party_id",
     )
     .bind(&copied.parties)
-    .bind(&copied.xacts)
+    .bind(&copied.revisions)
     .execute(&mut *conn)
     .await?;
     Ok(())
 }
 
-/// Notes the sentinel for the running transaction `tx`, a change no party
-/// names: a refill or an erasure, which every decision then checks; the
-/// rows the transaction changes after it note nothing more.
+/// Raises the sentinel for the running transaction `tx`, a change no party
+/// names: a refill or an erasure, which every decision then checks; the rows
+/// the transaction changes after it raise nothing more.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub(crate) async fn everyone(tx: &mut PgConnection) -> Result<(), StorageError> {
     sqlx::query(
-        "INSERT INTO access_fence_pending (party_id, xact) \
-         SELECT '00000000-0000-0000-0000-000000000000', pg_current_xact_id() \
-         FROM (SELECT set_config('ferroehr.fence_everyone', pg_current_xact_id()::text, true)) s \
-         ON CONFLICT DO NOTHING",
+        "SELECT set_config('ferroehr.fence_everyone', pg_current_xact_id()::text, true), \
+                party.access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid])",
     )
     .execute(&mut *tx)
     .await?;

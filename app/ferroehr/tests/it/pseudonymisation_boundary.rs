@@ -738,7 +738,7 @@ async fn the_party_door_holds_its_one_function_and_nothing_else() {
 
 /// The one door the party roles may pass into the clinical domain (#6320):
 /// the party role may run `clinical_door.policy_revisions()` and
-/// `clinical_door.raise_fences(bytea[], bigint)` and reads no clinical table,
+/// `clinical_door.raise_fences(bytea[], bigint[], xid8[])` and reads no clinical table,
 /// and the boot gate refuses anything else in the door's schema, a third
 /// function included, and either function once it stops running as its owner
 /// with a fixed `search_path`.
@@ -760,7 +760,7 @@ async fn the_clinical_door_holds_its_two_functions_and_nothing_else() {
     let (door, fences, tables, fence_table): (bool, bool, bool, bool) = sqlx::query_as(
         "SELECT has_function_privilege('ferroehr_party', 'clinical_door.policy_revisions()', \
          'EXECUTE'), has_function_privilege('ferroehr_party', \
-         'clinical_door.raise_fences(bytea[], bigint)', 'EXECUTE'), \
+         'clinical_door.raise_fences(bytea[], bigint[], xid8[])', 'EXECUTE'), \
          has_table_privilege('ferroehr_party', 'clinical.policy_revision', 'SELECT'), \
          has_table_privilege('ferroehr_party', 'clinical.access_fence', 'SELECT,INSERT,UPDATE')",
     )
@@ -802,8 +802,8 @@ async fn the_clinical_door_holds_its_two_functions_and_nothing_else() {
             "is not the door's function",
         ),
         (
-            "ALTER FUNCTION clinical_door.raise_fences(bytea[], bigint) SECURITY INVOKER",
-            "ALTER FUNCTION clinical_door.raise_fences(bytea[], bigint) SECURITY DEFINER",
+            "ALTER FUNCTION clinical_door.raise_fences(bytea[], bigint[], xid8[]) SECURITY INVOKER",
+            "ALTER FUNCTION clinical_door.raise_fences(bytea[], bigint[], xid8[]) SECURITY DEFINER",
             "does not run as its owner",
         ),
         (

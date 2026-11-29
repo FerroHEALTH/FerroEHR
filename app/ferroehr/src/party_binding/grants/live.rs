@@ -363,13 +363,13 @@ impl LiveGrants {
     /// moved past the one held, else the facts of the parties stamped by
     /// transactions the snapshot held did not see, when the store holds any.
     ///
-    /// The fence revision of the read, which the copy then holds every
-    /// change up to (#6851); `None` for a copy held back in a test.
+    /// The snapshot of the read, every change visible in which the copy then
+    /// holds (#6851); `None` for a copy held back in a test.
     ///
     /// # Errors
     /// [`GrantsUnavailable`] when the party store does not answer; the copy
     /// held stays, and the next request reads again.
-    pub async fn refresh(&self) -> Result<Option<i64>, GrantsUnavailable> {
+    pub async fn refresh(&self) -> Result<Option<Arc<Snapshot>>, GrantsUnavailable> {
         #[cfg(test)]
         if self.held_back.load(Ordering::Acquire) {
             return Ok(None);
@@ -419,7 +419,7 @@ impl LiveGrants {
                         Arc::new(held.with(changed, read));
                 }
             }
-            Ok::<Option<i64>, StorageError>(fence)
+            Ok::<Option<Arc<Snapshot>>, StorageError>(fence)
         };
         let read = read.await;
         crate::telemetry::access_path::metrics()

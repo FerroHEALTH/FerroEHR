@@ -530,7 +530,8 @@ identifier. FerroEHR matches, links and merges no patients.
 **Control.** A clinical commit refuses when the access of a party its decision
 read changed after the decision. The clinical database holds one row per such
 party, `clinical.access_fence`, keyed by an HMAC-SHA256 digest of the party id
-and a revision counter, never the id itself. The key is drawn from the
+(truncated to 16 bytes), with the party's fence revision and the party
+transaction that raised it, never the id itself. The key is drawn from the
 operating system's random source and lives only in the party database
 (`party.access_fence_key`), readable by the party roles alone, so the clinical
 database alone cannot reverse a digest. The party roles write the clinical
@@ -544,7 +545,8 @@ that door.
   party key and the clinical rows can tell whose access changed and when; that
   is the same reach as holding both domains' credentials.
 - **The rows record the timing of access changes.** A clinical reader sees how
-  often a digest's revision moves, without learning whose it is.
+  often a digest's revision moves, and the party database's transaction ids,
+  without learning whose it is.
 
 ### National identifiers stay in the master patient index
 

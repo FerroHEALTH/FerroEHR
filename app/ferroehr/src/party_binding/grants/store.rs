@@ -409,9 +409,9 @@ pub(crate) async fn refilled(tx: &mut PgConnection) -> Result<(), StorageError> 
     Ok(())
 }
 
-/// The grant and binding revisions, the fence revision when `fence`, and
-/// whether the store holds a caller facts stamp the snapshot of `held` did
-/// not see (`party.facts_behind`), on `conn`, in one read.
+/// The grant and binding revisions, the snapshot of the read when `fence`,
+/// and whether the store holds a caller facts stamp the snapshot of `held`
+/// did not see (`party.facts_behind`), on `conn`, in one read.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -424,14 +424,15 @@ pub(crate) async fn revisions(
     // NOTE: PostgreSQL plan cache, a scan of the function evaluates the snapshot's cast once, so
     // the statement settles on its generic plan (#6392).
     let (grants, bindings, behind, fence) = if fence {
-        let (grants, bindings, behind, fence): (i64, i64, bool, i64) = sqlx::query_as(
-            "SELECT r.revision, r.binding_revision, b.behind, r.fence_revision \
+        let (grants, bindings, behind, fence): (i64, i64, bool, String) = sqlx::query_as(
+            "SELECT r.revision, r.binding_revision, b.behind, pg_current_snapshot()::text \
              FROM binding_grant_revision r, party.facts_behind($1::pg_snapshot) b(behind)",
         )
         .bind(snapshot)
         .fetch_one(&mut *conn)
         .await?;
-        (grants, bindings, behind, Some(fence))
+        let fence = crate::db::snapshot::read(fence)?;
+        (grants, bindings, behind, Some(std::sync::Arc::new(fence)))
     } else {
         let (grants, bindings, behind): (i64, i64, bool) = sqlx::query_as(
             "SELECT r.revision, r.binding_revision, b.behind \
