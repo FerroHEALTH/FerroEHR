@@ -101,14 +101,10 @@ readonly SERVER="${PREFIX}-server"
 # The throwaway database's roles, which the image's init script creates.
 readonly PG_SECRET=ferroehr
 readonly PG_SUPER_SECRET=postgres
-readonly PG_PORT=55432
-readonly HTTP_PORT=58080
-readonly BASE_PG_PORT=55433
-readonly BASE_HTTP_PORT=58081
 # The server instances of each arm, each with its own PostgreSQL. Two
 # instances of one build on one runner differ by up to 30 % on some groups for
 # a whole run, and ferrohealth-perf counts that spread in its noise floor only
-# across instances (#6876). Instance n's ports are two above instance n-1's.
+# across instances (#6876).
 INSTANCES="${PERF_INSTANCES:-2}"
 readonly BASE="/ferroehr/rest/openehr/v1"
 readonly AUTH="Basic ZmVycm9laHI6ZmVycm9laHI="
@@ -257,16 +253,26 @@ wait_for() { # <what> <seconds> <command...>
   die "$what was not ready after ${seconds}s"
 }
 
-# up <image> <pg-image> [<tree> <suffix> <http-port> <pg-port>]: one arm's
-# PostgreSQL and server, configured, provisioned and seeded from <tree> (this
-# checkout by default), its containers named with <suffix>. Sets SERVER_URL,
+# published_port <container> <port>: the loopback host port docker published
+# the container's <port> on.
+published_port() {
+  local mapped
+  mapped=$(docker port "$1" "$2/tcp" | awk -F: '/^127\.0\.0\.1:/ { print $NF; exit }')
+  [[ "$mapped" =~ ^[0-9]+$ ]] || die "$1 publishes no loopback port for $2"
+  echo "$mapped"
+}
+
+# up <image> <pg-image> [<tree> <suffix>]: one instance's PostgreSQL and
+# server, configured, provisioned and seeded from <tree> (this checkout by
+# default), its containers named with <suffix>. Docker picks each published
+# loopback port, so no fixed port can collide with another process (#6876). Sets SERVER_URL,
 # DATABASE_URL, TARGET and SEED for that arm, and CODE_TREE, the tree its
 # binary is built from, whose vocabulary the access seed writes.
 up() {
   local image="$1" pg_image="$2" tree="${3:-$ROOT}" suffix="${4:-}"
   CODE_TREE="$ROOT"
   [[ "$suffix" == -base* ]] && CODE_TREE="$BASE_TREE"
-  local http_port="${5:-$HTTP_PORT}" pg_port="${6:-$PG_PORT}"
+  local http_port pg_port
   local pg="$PG$suffix" server="$SERVER$suffix" keys
   keys=$(signing_dir "$suffix")
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
@@ -274,11 +280,12 @@ up() {
   # answers (#5789), and a hosted runner's WAL fsync ranges from 0.08 to
   # 1.4 ms a call between runs, which tails every route on both arms. A commit
   # still flushes; wal_summary reports each arm's WAL and flushes per request.
-  docker run -d --name "$pg" --network "$NETWORK" -p "127.0.0.1:${pg_port}:5432" \
+  docker run -d --name "$pg" --network "$NETWORK" -p 127.0.0.1::5432 \
     --tmpfs /var/lib/postgresql:rw,mode=0755 \
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
     -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on >/dev/null
+  pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
     -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
@@ -303,8 +310,9 @@ up() {
       /etc/ferroehr/definitions/openEHR-DEMOGRAPHIC-PERSON.healthcare_professional.v1.0.0.adls \
       /etc/ferroehr/definitions/openEHR-DEMOGRAPHIC-ROLE.healthcare_professional.v1.0.0.adls >/dev/null
   fi
-  docker run -d --name "$server" -p "127.0.0.1:${http_port}:8080" "${process[@]}" \
+  docker run -d --name "$server" -p 127.0.0.1::8080 "${process[@]}" \
     "$image" >/dev/null
+  http_port=$(published_port "$server" 8080)
   SERVER_URL="http://127.0.0.1:${http_port}"
   DATABASE_URL="postgres://postgres:${PG_SUPER_SECRET}@127.0.0.1:${pg_port}/ferroehr"
   TARGET=(--container "$(docker inspect -f '{{.Id}}' "$server")")
@@ -838,15 +846,13 @@ ab() {
   signing_key
   local -a args=()
   for ((n = 1; n <= count; n++)); do
-    up "$1" "$2" "$ROOT" "$(instance_suffix head "$n")" \
-      "$((HTTP_PORT + 2 * (n - 1)))" "$((PG_PORT + 2 * (n - 1)))"
+    up "$1" "$2" "$ROOT" "$(instance_suffix head "$n")"
     args+=(--head-url "$SERVER_URL" --head-container "${TARGET[1]}" --head-database-url "$DATABASE_URL")
     for entry in "${SEED[@]}"; do args+=(--head-var "$n:$entry"); done
   done
   base_config=$(base_config_tree "$3")
   for ((n = 1; n <= count; n++)); do
-    up "$3" "$4" "$base_config" "$(instance_suffix base "$n")" \
-      "$((BASE_HTTP_PORT + 2 * (n - 1)))" "$((BASE_PG_PORT + 2 * (n - 1)))"
+    up "$3" "$4" "$base_config" "$(instance_suffix base "$n")"
     args+=(--base-url "$SERVER_URL" --base-container "${TARGET[1]}" --base-database-url "$DATABASE_URL")
     for entry in "${SEED[@]}"; do args+=(--base-var "$n:$entry"); done
   done
