@@ -644,11 +644,11 @@ jobs:
           # TEMPORARY A/A experiment (#6855): the base image against itself, then
           # the head image against itself, each arm under its tree's gate.
           aa=0
-          PERF_OUT="$PWD/target/perf/aa-base" bash scripts/perf/gate.sh ab ferroehr:perf-base ferroehr-postgres:perf-base \
+          PERF_OUT=target/perf/aa-base bash scripts/perf/gate.sh ab ferroehr:perf-base ferroehr-postgres:perf-base \
             ferroehr:perf-base ferroehr-postgres:perf-base "$BASE_REV" || aa=$?
           echo "A/A base exit $aa"
           aa=0
-          PERF_OUT="$PWD/target/perf/aa-head" bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
+          PERF_OUT=target/perf/aa-head bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
             ferroehr:perf ferroehr-postgres:perf "$BASE_REV" || aa=$?
           echo "A/A head exit $aa"
           bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
