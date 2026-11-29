@@ -284,7 +284,9 @@ up() {
     --tmpfs /var/lib/postgresql:rw,mode=0755 \
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
-    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on >/dev/null
+    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
+    -c log_autovacuum_min_duration=0 -c log_checkpoints=on -c log_min_duration_statement=50 \
+    -c log_line_prefix='%m [%p] %a ' >/dev/null
   pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
@@ -866,6 +868,8 @@ ab() {
     for inst in head base; do
       id=$(docker inspect -f '{{.Id}}' "$SERVER$(instance_suffix "$inst" "$n")")
       cgroups+=("$inst-$n=/sys/fs/cgroup/system.slice/docker-$id.scope/cpu.stat")
+      id=$(docker inspect -f '{{.Id}}' "$PG$(instance_suffix "$inst" "$n")")
+      cgroups+=("pg-$inst-$n=/sys/fs/cgroup/system.slice/docker-$id.scope/cpu.stat")
     done
   done
   (
@@ -884,6 +888,7 @@ ab() {
       "SELECT 'access', extract(epoch FROM sealed_at), entries FROM audit.access_log_seal \
        UNION ALL SELECT 'system', extract(epoch FROM sealed_at), entries FROM audit.audit_event_seal \
        ORDER BY 2" >"$OUT/seals-$inst.tsv" 2>&1 || true
+    docker logs "$container" >"$OUT/pg-$inst.log" 2>&1 || true
   done < <(instance_databases)
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
