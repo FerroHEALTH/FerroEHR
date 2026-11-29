@@ -1637,3 +1637,27 @@ checked in every text in scope:
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.
 
+## The review of 2026-11-29, for 6.0.0-rc3
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc3,
+after `main` at `8942d3078`. 6.0.0-rc1 and 6.0.0-rc2 were tagged and not
+published, so the reviews for them stand for everything they carried. The
+facts added since, checked in every text in scope:
+
+- **The logging performance evaluation** of the release run sets only the `[audit]` keys 6.0.0 reads, and a release candidate always attaches its logging performance record (#6866).
+- **The access-log intake** takes an entry's text columns in one array (#6862).
+- **Chart 43.1.2-rc3** carries `appVersion` 6.0.0-rc3.
+
+### Changed on 2026-11-29, for 6.0.0-rc3
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 43.1.2-rc3 and image 6.0.0-rc3.
+
+### Read and kept on 2026-11-29, for 6.0.0-rc3
+
+- **[Logging performance](logging-performance.md)** states the claims the evaluation judges, which the evaluation now reaches again; every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-11-29, for 6.0.0-rc3
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.
+
