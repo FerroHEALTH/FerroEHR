@@ -263,6 +263,7 @@ async fn the_access_fences_run_under_the_production_roles() {
     };
     for function in [
         "party.access_fence_epoch()",
+        "party.access_fence_refresh_epoch()",
         "party.access_fence_set_mode(text, text)",
         "party.access_fence_raise(uuid[])",
         "party.access_fence_rekeyed()",

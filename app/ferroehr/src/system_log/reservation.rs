@@ -278,7 +278,11 @@ impl FerroEhrService {
             return Err(match committed {
                 Err(error) => error.into(),
                 Ok(_refused) => {
-                    self.grants().forget_fence();
+                    if let Ok(mut conn) = acquire(&self.pool).await {
+                        self.forget_fence_if_rekeyed(&mut conn).await;
+                    } else {
+                        self.grants().forget_fence();
+                    }
                     ServiceError::access_refreshing()
                 }
             });

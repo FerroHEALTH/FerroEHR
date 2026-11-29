@@ -80,12 +80,16 @@ impl FerroEhrService {
 
     /// Copies the fences the clinical database has not seen from the party
     /// store, a page at a time, holding one pool's connection at a time, and
-    /// notes them copied once they are raised.
+    /// notes them copied once they are raised; first it moves the epoch, and
+    /// raises the sentinel, when the store's epoch moved.
     ///
     /// # Errors
     /// [`StorageError`] when either pool does not answer; the rows stay for
     /// the next round.
     pub async fn raise_fences(&self) -> Result<(), StorageError> {
+        // NOTE: our own design (#6851), a restore or a promotion under running replicas moves the
+        // epoch, which each copy and each reconciler round catches before it copies.
+        fence::refresh_epoch(&mut *acquire(&self.demographic_pool).await?).await?;
         loop {
             let uncopied = fence::uncopied(&mut *acquire(&self.demographic_pool).await?).await?;
             if uncopied.parties.is_empty() {
@@ -131,31 +135,32 @@ impl FerroEhrService {
         self.drain_in_flight().await
     }
 
-    /// Waits until every transaction of the clinical role that may land a
-    /// write without seeing the fences has ended, at most twice the clinical
-    /// session's `statement_timeout`, and gives its connection back between
-    /// two looks ([`crate::db::acquire::handoff`]); a longer transaction makes
-    /// the change answer a retryable `503`.
+    /// Waits until every clinical transaction that may land a write without
+    /// seeing the fences has ended, at most twice the `statement_timeout`,
+    /// handing its connection back between looks
+    /// ([`crate::db::acquire::handoff`]).
     ///
-    /// A transaction id taken now is above the fences'. A session that could
-    /// miss them holds a snapshot horizon at or below it while a statement
-    /// runs, or, between the statements of a transaction that has written, a
-    /// transaction id below it (PostgreSQL 19, "The Cumulative Statistics
-    /// System", `pg_stat_activity.backend_xmin` and `backend_xid`); a session
-    /// of the clinical role sees the others' of its role, and the clinical
-    /// writes run as that role.
+    /// The first look, after the fences committed, names each session of the
+    /// clinical role that holds a snapshot (a statement running) or a
+    /// transaction id (a transaction that wrote, between its statements or in
+    /// its commit) by its process and the start of its transaction
+    /// (PostgreSQL 19, "The Cumulative Statistics System", `pg_stat_activity`);
+    /// the wait lasts until none of those transactions remains. A statement
+    /// that starts later reads the fences; the clinical writes, and the look,
+    /// run as the clinical role, which sees its own sessions.
     ///
     /// # Errors
     /// A retryable `503` when a look fails or the bound passes.
     async fn drain_in_flight(&self) -> Result<(), ServiceError> {
         let unraised = |error: StorageError| ServiceError::overloaded(UNRAISED, Unraised(error));
-        let (taken, mut running, timeout): (String, i64, f64) = sqlx::query_as(
-            "SELECT pg_current_xact_id()::text, \
-                    (SELECT count(*) FROM pg_stat_activity a \
-                      WHERE a.datname = current_database() AND a.usename = current_user \
-                        AND a.pid <> pg_backend_pid() \
-                        AND (a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL)), \
-                    2 * EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8",
+        let (pids, started, timeout): (Vec<i32>, Vec<String>, f64) = sqlx::query_as(
+            "SELECT coalesce(array_agg(a.pid ORDER BY a.pid), '{}'), \
+                    coalesce(array_agg(a.xact_start::text ORDER BY a.pid), '{}'), \
+                    2 * EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8 \
+             FROM pg_stat_activity a \
+             WHERE a.datname = current_database() AND a.usename = current_user \
+               AND a.pid <> pg_backend_pid() AND a.xact_start IS NOT NULL \
+               AND (a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL)",
         )
         .fetch_one(
             &mut *acquire(&self.pool)
@@ -173,6 +178,7 @@ impl FerroEhrService {
         };
         let deadline = tokio::time::Instant::now() + bound;
         let mut pause = Duration::from_millis(1);
+        let mut running = i64::try_from(pids.len()).unwrap_or(i64::MAX);
         while running > 0 {
             if tokio::time::Instant::now() >= deadline {
                 return Err(ServiceError::overloaded(UNRAISED, InFlight));
@@ -181,12 +187,11 @@ impl FerroEhrService {
             pause = (pause * 2).min(LONGEST_PAUSE);
             running = sqlx::query_scalar(
                 "SELECT count(*) FROM pg_stat_activity a \
-                  WHERE a.datname = current_database() AND a.usename = current_user \
-                    AND a.pid <> pg_backend_pid() \
-                    AND (age(a.backend_xmin) >= age(xid($1::xid8)) \
-                         OR age(a.backend_xid) >= age(xid($1::xid8)))",
+                  JOIN unnest($1::int[], $2::text[]) AS t (pid, started) \
+                    ON a.pid = t.pid AND a.xact_start::text = t.started",
             )
-            .bind(&taken)
+            .bind(&pids)
+            .bind(&started)
             .fetch_one(
                 &mut *acquire(&self.pool)
                     .await
@@ -282,8 +287,30 @@ impl FerroEhrService {
         if crate::storage::version_repo::fence::check(tx, held).await? {
             return Ok(());
         }
-        self.grants.forget_fence();
+        self.forget_fence_if_rekeyed(tx).await;
         Err(ServiceError::access_refreshing())
+    }
+
+    /// Drops the fence key and epoch this replica holds when the sentinel in
+    /// the clinical database names another epoch, after a refused write, on
+    /// `conn`: a restore, a promotion or a new key moved it. A refusal for a
+    /// party's fence keeps them, so the writes of other parties go on.
+    pub async fn forget_fence_if_rekeyed(&self, conn: &mut sqlx::PgConnection) {
+        let Some(held) = self.grants.fence_state() else {
+            return;
+        };
+        let moved: Result<Option<bool>, sqlx::Error> = sqlx::query_scalar(
+            "SELECT f.epoch <> $1 FROM access_fence f \
+             WHERE f.key = '\\x00000000000000000000000000000000'::bytea",
+        )
+        .bind(held.epoch)
+        .fetch_optional(&mut *conn)
+        .await;
+        // NOTE: our own design (#6851), a sentinel that cannot be read drops the key, so the next
+        // write reads it again rather than judging under one that may be stale.
+        if !matches!(moved, Ok(None | Some(false))) {
+            self.grants.forget_fence();
+        }
     }
 }
 

@@ -48,47 +48,45 @@ COMMENT ON TABLE access_fence_mode IS 'Whether party changes raise their access 
 COMMENT ON COLUMN access_fence_mode.epoch IS 'The fence epoch: a digest of this store''s cluster, timeline, database and key generation, so a restored store or a new key starts fences no earlier fence row can shadow (#6851).';
 
 -- The fence epoch of this store as it is now: its cluster's system
--- identifier, its timeline (a point-in-time recovery starts a new one), its
--- database and the key generation in force (PostgreSQL 19, "System
--- Information Functions", pg_control_system and pg_control_checkpoint).
+-- identifier, the timeline its WAL is written on, its database and the key
+-- generation in force. A promoted standby writes WAL on a new timeline from
+-- its promotion on, which the name of the WAL file holding the current
+-- location carries in its first eight hex digits (PostgreSQL 19, "System
+-- Administration Functions", pg_walfile_name and pg_current_wal_lsn, and
+-- "WAL Internals"); the timeline pg_control_checkpoint reports moves only
+-- at the next checkpoint.
 CREATE FUNCTION access_fence_epoch() RETURNS bigint
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE sql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, party
     RETURN hashtextextended(
         (SELECT s.system_identifier::text FROM pg_control_system() s) || ':'
-        || (SELECT c.timeline_id::text FROM pg_control_checkpoint() c) || ':'
+        || substring(pg_walfile_name(pg_current_wal_lsn()), 1, 8) || ':'
         || (SELECT d.oid::text FROM pg_database d WHERE d.datname = current_database()) || ':'
         || coalesce((SELECT max(k.generation)::text FROM party.access_fence_key k), '0'),
         0);
-COMMENT ON FUNCTION access_fence_epoch() IS 'The fence epoch of this store now: a digest of its system identifier, timeline, database and key generation (#6851).';
+COMMENT ON FUNCTION access_fence_epoch() IS 'The fence epoch of this store now: a digest of its system identifier, the timeline of its current WAL, its database and its key generation (#6851).';
 
 -- Sets the mode from the database the clinical pool serves, as the service
--- read it at boot: the door only when it is this database. It also sets the
--- epoch this store has now, and raises the sentinel only when that moved (a
--- restore), so an ordinary restart refuses no decision in flight. The party
--- roles may not write the row otherwise.
+-- read it at boot: the door only when it is this database; and refreshes the
+-- epoch. The party roles may not write the row otherwise.
 CREATE FUNCTION access_fence_set_mode(clinical_system text, clinical_database text) RETURNS boolean
     LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, party
     AS $$
 DECLARE
-    door  boolean;
-    moved boolean;
+    door boolean;
 BEGIN
     UPDATE party.access_fence_mode
        SET door = (SELECT s.system_identifier::text = clinical_system
                           AND current_database()::text = clinical_database
-                     FROM pg_control_system() s),
-           epoch = party.access_fence_epoch()
+                     FROM pg_control_system() s)
      WHERE singleton
-    RETURNING new.door, old.epoch IS DISTINCT FROM new.epoch INTO door, moved;
-    IF moved THEN
-        PERFORM party.access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]);
-    END IF;
+    RETURNING new.door INTO door;
+    PERFORM party.access_fence_refresh_epoch();
     RETURN door;
 END;
 $$;
-COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database, and the epoch to this store''s epoch now, raising the sentinel only when the epoch moved; the only writer of the row besides a new key (#6851).';
+COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database, and refreshes the epoch (access_fence_refresh_epoch); the only writer of the row besides the epoch refresh (#6851).';
 
 -- The fence of each party: how many changes raised it, the transaction of
 -- the newest, and the revision the clinical database holds. The nil UUID is
@@ -196,6 +194,29 @@ END;
 $$;
 COMMENT ON FUNCTION access_fence_noted() IS 'Raises the access fences of the parties the named columns of the changed row hold before and after the change, or the sentinel for a TRUNCATE or a key space change (#6851).';
 
+-- Moves the stored epoch to the one this store has now and raises the
+-- sentinel, only when it moved: after a restore, a promotion or a new key.
+-- The service calls it at boot, on the reconciler's cadence and before each
+-- copy, so an ordinary restart refuses no decision in flight and a failover
+-- under running replicas is caught within a round; whether it moved.
+CREATE FUNCTION access_fence_refresh_epoch() RETURNS boolean
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+    SET search_path = pg_catalog, party
+    AS $$
+DECLARE
+    moved boolean;
+BEGIN
+    UPDATE party.access_fence_mode SET epoch = party.access_fence_epoch()
+     WHERE singleton AND epoch IS DISTINCT FROM party.access_fence_epoch()
+    RETURNING true INTO moved;
+    IF moved THEN
+        PERFORM party.access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]);
+    END IF;
+    RETURN coalesce(moved, false);
+END;
+$$;
+COMMENT ON FUNCTION access_fence_refresh_epoch() IS 'Moves access_fence_mode.epoch to this store''s epoch now and raises the sentinel, only when it moved; whether it moved (#6851).';
+
 -- A new key generation starts a new epoch and raises the sentinel, so no
 -- decision taken under the old key passes, and a service still holding the
 -- old key is refused until it reads the new one.
@@ -204,14 +225,13 @@ CREATE FUNCTION access_fence_rekeyed() RETURNS trigger
     SET search_path = party, pg_catalog
     AS $$
 BEGIN
-    UPDATE access_fence_mode SET epoch = access_fence_epoch() WHERE singleton;
-    PERFORM access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]);
+    PERFORM access_fence_refresh_epoch();
     RETURN NULL;
 END;
 $$;
 COMMENT ON FUNCTION access_fence_rekeyed() IS 'On a new access fence key, moves the epoch and raises the sentinel (#6851).';
 CREATE TRIGGER access_fence_key_inserted AFTER INSERT ON access_fence_key
-    FOR EACH STATEMENT EXECUTE FUNCTION access_fence_rekeyed();
+    FOR EACH ROW EXECUTE FUNCTION access_fence_rekeyed();
 
 -- The columns each binding table's copies are read by. A caller facts stamp
 -- (binding_caller_fact_party) accompanies a change of the fact, record
@@ -255,6 +275,7 @@ END $$;
 
 REVOKE ALL ON FUNCTION
     access_fence_epoch(),
+    access_fence_refresh_epoch(),
     access_fence_rekeyed(),
     access_fence_digest(party uuid),
     access_fence_raise(parties uuid[]),
@@ -266,6 +287,7 @@ DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_party') THEN
         GRANT EXECUTE ON FUNCTION
+            access_fence_refresh_epoch(),
             access_fence_digest(party uuid),
             access_fence_raise(parties uuid[]),
             access_fence_set_mode(clinical_system text, clinical_database text)

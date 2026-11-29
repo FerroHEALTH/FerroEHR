@@ -180,6 +180,7 @@ impl FerroEhrService {
                     };
                 }
                 self.seams.after_gate().await;
+                let fence = guard.fence.clone();
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
                 let facts = Self::written_facts(ehr_id, ready.committed());
                 // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
@@ -192,13 +193,19 @@ impl FerroEhrService {
                     // NOTE: our own design (#5762), the records are held (#6256) before this commit,
                     // and its statement inserts their reservation, so they commit with it.
                     match ready.commit(&mut tx, &signing_ctx, reservation).await {
-                        Ok(committed) => {
-                            // NOTE: our own design (#5762), a party commit's record subjects are
-                            // checked by their deferred key at this COMMIT (#6257).
-                            let done = tx.commit().await;
-                            done.map(|()| committed)
-                                .map_err(crate::party_binding::grants::caller::subject::collision)
-                        }
+                        // NOTE: our own design (#6851), the transaction's last statement reads
+                        // the fences again, past any row lock its guarded statement waited on.
+                        Ok(committed) => match self.fence_hold(&mut tx, fence.as_deref()).await {
+                            Ok(()) => {
+                                // NOTE: our own design (#5762), a party commit's record subjects
+                                // are checked by their deferred key at this COMMIT (#6257).
+                                let done = tx.commit().await;
+                                done.map(|()| committed).map_err(
+                                    crate::party_binding::grants::caller::subject::collision,
+                                )
+                            }
+                            Err(refused) => Err(refused),
+                        },
                         Err(error) => Err(error),
                     }
                 } else {
@@ -226,12 +233,12 @@ impl FerroEhrService {
         held: Option<crate::system_log::reservation::Held>,
         outcome: Result<T, ServiceError>,
     ) -> Result<Option<T>, ServiceError> {
-        // NOTE: our own design (#6851), a refusing fence may mean a new epoch, so the next
-        // writing request reads the key and epoch again.
+        // NOTE: our own design (#6851), a fence that refused under another epoch makes the next
+        // writing request read the key and epoch again.
         if let Err(ServiceError::Storage(StorageError::GuardMoved(flags))) = &outcome
             && !flags.fence
         {
-            self.grants.forget_fence();
+            self.forget_fence_if_rekeyed(conn).await;
         }
         match (outcome, held) {
             (Ok(written), held) => {

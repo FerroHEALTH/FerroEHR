@@ -154,7 +154,7 @@ async fn compositions(clinical: &PgPool, ehr: &str) -> i64 {
 async fn withdrawn_between_the_gate_and_the_commit(pools: &DomainPools) {
     let armed = Arc::new(AtomicBool::new(false));
     let role = Arc::new(std::sync::Mutex::new(None));
-    let (app, _svc) = replica(pools, Arc::clone(&armed), Arc::clone(&role)).await;
+    let (app, svc) = replica(pools, Arc::clone(&armed), Arc::clone(&role)).await;
     let ehr = ehr_of(&app).await;
     let person = scopes::bound(&pools.party, "bob").await;
     scopes::grant_role(&pools.party, person, "USER").await;
@@ -183,6 +183,10 @@ async fn withdrawn_between_the_gate_and_the_commit(pools: &DomainPools) {
         compositions(&pools.clinical, &ehr).await,
         before,
         "the refused commit wrote no version"
+    );
+    assert!(
+        svc.grants().fence_state().is_some(),
+        "a party's refusal keeps the replica's fence key, so other writes go on"
     );
     let (status, body) = commit(&app, &ehr, "bob").await;
     assert_eq!(

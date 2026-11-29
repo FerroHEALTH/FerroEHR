@@ -741,9 +741,9 @@ async fn a_new_key_refuses_decisions_under_the_old_one() {
     );
 }
 
-/// A restored party store starts a new epoch with its counters rewound: its
-/// fences replace the clinical rows of the old epoch whatever their
-/// revisions, and an old row of another party never refuses.
+/// The fences of an epoch replace the clinical rows of another, as a
+/// restored store's do with its counters rewound, whatever their revisions,
+/// and an old epoch's fence of another party never refuses.
 #[tokio::test]
 async fn a_restored_party_store_is_not_shadowed_by_old_fences() {
     let clinical_db = testkit::db().await.expect("testkit database");
@@ -756,6 +756,7 @@ async fn a_restored_party_store_is_not_shadowed_by_old_fences() {
     let svc = FerroEhrService::new(&pools);
     svc.prepare_fences().await.expect("the fences prepare");
     let state = svc.grants().load_fence().await.expect("the key");
+    let lost = state.epoch.wrapping_sub(1);
     let (member, other) = (Uuid::now_v7(), Uuid::now_v7());
     for (party, revision) in [(member, 5_i64), (other, 7)] {
         sqlx::query(
@@ -764,15 +765,11 @@ async fn a_restored_party_store_is_not_shadowed_by_old_fences() {
         )
         .bind(state.key.digest(party))
         .bind(revision)
-        .bind(state.epoch)
+        .bind(lost)
         .execute(&pools.clinical)
         .await
         .expect("a fence of the history the restore lost");
     }
-    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
-        .execute(&party_db.pool())
-        .await
-        .expect("the restored store's new epoch");
     sqlx::query("INSERT INTO binding_membership (group_id, member_id) VALUES ($1, $2)")
         .bind(Uuid::now_v7())
         .bind(member)
@@ -788,8 +785,8 @@ async fn a_restored_party_store_is_not_shadowed_by_old_fences() {
             .expect("the member's fence");
     assert_eq!(
         (revision, epoch),
-        (1, state.epoch + 1),
-        "the new epoch's fence replaced the old one's higher revision"
+        (1, state.epoch),
+        "the store's epoch's fence replaced the lost epoch's higher revision"
     );
     let snapshot: String = sqlx::query_scalar("SELECT pg_current_snapshot()::text")
         .fetch_one(&pools.party)
@@ -798,25 +795,16 @@ async fn a_restored_party_store_is_not_shadowed_by_old_fences() {
     let held = ferroehr::storage::version_repo::fence::FenceHeld {
         snapshot: Arc::new(snapshot.parse().expect("a snapshot")),
         keys: vec![state.key.digest(other)],
-        epoch: state.epoch + 1,
+        epoch: state.epoch,
     };
     let mut conn = ferroehr::db::acquire::acquire(&pools.clinical)
         .await
         .expect("a connection");
-    sqlx::query(
-        "INSERT INTO access_fence (key, revision, xact, epoch) \
-         VALUES ('\\x00000000000000000000000000000000', 1, '1'::xid8, $1) \
-         ON CONFLICT (key) DO UPDATE SET epoch = EXCLUDED.epoch, xact = EXCLUDED.xact",
-    )
-    .bind(state.epoch + 1)
-    .execute(&mut *conn)
-    .await
-    .expect("the boot's sentinel in the new epoch");
     assert!(
         ferroehr::storage::version_repo::fence::check(&mut conn, &held)
             .await
             .expect("the check"),
-        "an old epoch's fence of another party never refuses"
+        "a lost epoch's fence of another party never refuses"
     );
 }
 
@@ -857,5 +845,214 @@ async fn only_a_moved_epoch_raises_the_sentinel_at_boot() {
         sentinel().await,
         booted + 1,
         "a boot that finds the epoch moved raises the sentinel"
+    );
+}
+
+/// A clinical statement that waited on a lock across the fence's commit
+/// before it wrote takes its transaction id after the answer's first look,
+/// and its transaction holds no snapshot between its statements. The answer still waits
+/// for that transaction, and the fence check its last statement makes
+/// before its commit refuses it.
+#[tokio::test]
+async fn a_write_blocked_across_the_fence_is_waited_for_and_refused() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let pools = DomainPools::from_shared(&pool);
+    let svc = Arc::new(FerroEhrService::new(&pools));
+    svc.prepare_fences().await.expect("the fences prepare");
+    let state = svc.grants().load_fence().await.expect("the key");
+    let member = Uuid::now_v7();
+    let decided: String = sqlx::query_scalar("SELECT pg_current_snapshot()::text")
+        .fetch_one(&pools.party)
+        .await
+        .expect("the decision's snapshot, before the fence");
+    sqlx::query("INSERT INTO access_fence (key, revision, xact, epoch) VALUES ($1, 1, '1', 0)")
+        .bind(vec![9_u8; 16])
+        .execute(&pools.clinical)
+        .await
+        .expect("a row the write and a holder both lock");
+    let mut holder_conn = ferroehr::db::acquire::acquire(&pools.clinical)
+        .await
+        .expect("a connection");
+    let mut holder = sqlx::Connection::begin(&mut *holder_conn)
+        .await
+        .expect("the lock holder");
+    sqlx::query("SELECT pg_advisory_xact_lock(6851)")
+        .execute(&mut *holder)
+        .await
+        .expect("the lock the write waits on before it writes");
+    let (wrote_tx, wrote_rx) = tokio::sync::oneshot::channel::<()>();
+    let (commit_tx, commit_rx) = tokio::sync::oneshot::channel::<()>();
+    let writer = tokio::spawn({
+        let (clinical, svc, state) = (pools.clinical.clone(), Arc::clone(&svc), Arc::clone(&state));
+        async move {
+            let mut conn = ferroehr::db::acquire::acquire(&clinical)
+                .await
+                .expect("a connection");
+            let mut tx = sqlx::Connection::begin(&mut *conn)
+                .await
+                .expect("the write's transaction");
+            sqlx::query(
+                "WITH waited AS (SELECT pg_advisory_xact_lock(6851)) \
+                 UPDATE access_fence SET revision = revision FROM waited WHERE key = $1",
+            )
+            .bind(vec![9_u8; 16])
+            .execute(&mut *tx)
+            .await
+            .expect("its write, which takes its transaction id once past the lock");
+            wrote_tx.send(()).expect("the test waits");
+            commit_rx.await.expect("the test lets it go on");
+            let held = ferroehr::storage::version_repo::fence::FenceHeld {
+                snapshot: Arc::new(decided.parse().expect("a snapshot")),
+                keys: vec![state.key.digest(member)],
+                epoch: state.epoch,
+            };
+            let holds = ferroehr::storage::version_repo::fence::check(&mut tx, &held)
+                .await
+                .expect("its last statement checks the fences");
+            drop(svc);
+            tx.rollback().await.expect("refused, it commits nothing");
+            holds
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    sqlx::query("INSERT INTO binding_membership (group_id, member_id) VALUES ($1, $2)")
+        .bind(Uuid::now_v7())
+        .bind(member)
+        .execute(&pools.party)
+        .await
+        .expect("the withdrawal commits its fence while the write waits");
+    let answering = tokio::spawn({
+        let svc = Arc::clone(&svc);
+        async move { svc.answer_fences().await }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    holder.commit().await.expect("the lock goes");
+    wrote_rx.await.expect("the write took its transaction id");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        !answering.is_finished(),
+        "the answer waits for the written transaction between its statements"
+    );
+    commit_tx.send(()).expect("the writer waits");
+    assert!(
+        !writer.await.expect("the writer"),
+        "the fence check before its commit refuses the write"
+    );
+    answering
+        .await
+        .expect("the answer task")
+        .expect("then the withdrawal answers");
+}
+
+/// A second preparation of the schema, as every boot under
+/// `migrations = "apply"` runs it, draws no key and raises no sentinel.
+#[tokio::test]
+async fn a_second_schema_preparation_raises_no_sentinel() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let sentinel = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT revision FROM party.access_fence_party WHERE party_id = $1",
+        )
+        .bind(SENTINEL)
+        .fetch_one(&pool)
+        .await
+        .expect("the sentinel's fence")
+    };
+    let settings = ferroehr::db::DbConfig::new(db.url());
+    ferroehr::db::apply_schema(&settings)
+        .await
+        .expect("a boot's preparation");
+    let prepared = sentinel().await;
+    ferroehr::db::apply_schema(&settings)
+        .await
+        .expect("the next boot's preparation");
+    assert_eq!(
+        sentinel().await,
+        prepared,
+        "a second preparation raises no sentinel"
+    );
+}
+
+/// A promotion or restore under running replicas moves the epoch, which
+/// the next copy catches: it raises the sentinel in the new epoch, so a
+/// decision checked under the old one is refused, and a refusal under the
+/// old epoch drops the replica's key while a party's refusal keeps it.
+#[tokio::test]
+async fn a_moved_epoch_is_caught_by_the_next_copy() {
+    let clinical_db = testkit::db().await.expect("testkit database");
+    let party_db = testkit::db().await.expect("testkit database");
+    let pools = DomainPools {
+        clinical: ferroehr::db::domain_pool_from(&clinical_db.pool(), Domain::Clinical),
+        party: ferroehr::db::domain_pool_from(&party_db.pool(), Domain::Party),
+        audit: ferroehr::db::domain_pool_from(&clinical_db.pool(), Domain::Audit),
+    };
+    let svc = FerroEhrService::new(&pools);
+    svc.prepare_fences().await.expect("the fences prepare");
+    let old = svc.grants().load_fence().await.expect("the key");
+    let member = Uuid::now_v7();
+    sqlx::query("INSERT INTO binding_membership (group_id, member_id) VALUES ($1, $2)")
+        .bind(Uuid::now_v7())
+        .bind(member)
+        .execute(&pools.party)
+        .await
+        .expect("a change");
+    svc.raise_fences().await.expect("the copy");
+    let before: String = sqlx::query_scalar("SELECT '1:1:'::text")
+        .fetch_one(&pools.party)
+        .await
+        .expect("a snapshot before the change");
+    let mut conn = ferroehr::db::acquire::acquire(&pools.clinical)
+        .await
+        .expect("a connection");
+    let held = ferroehr::storage::version_repo::fence::FenceHeld {
+        snapshot: Arc::new(before.parse().expect("a snapshot")),
+        keys: vec![old.key.digest(member)],
+        epoch: old.epoch,
+    };
+    assert!(
+        !ferroehr::storage::version_repo::fence::check(&mut conn, &held)
+            .await
+            .expect("the check"),
+        "the party's fence refuses"
+    );
+    svc.forget_fence_if_rekeyed(&mut conn).await;
+    assert!(
+        svc.grants().fence_state().is_some(),
+        "a party's refusal keeps the key"
+    );
+    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
+        .execute(&party_db.pool())
+        .await
+        .expect("an epoch the store no longer has, as a promotion leaves it");
+    sqlx::query("UPDATE access_fence SET epoch = epoch + 1")
+        .execute(&pools.clinical)
+        .await
+        .expect("the clinical fences raised in that epoch");
+    svc.grants().forget_fence();
+    let stale = svc.grants().load_fence().await.expect("the replica's key");
+    svc.raise_fences()
+        .await
+        .expect("the next copy catches the store's epoch");
+    let after: String = sqlx::query_scalar("SELECT pg_current_snapshot()::text")
+        .fetch_one(&pools.party)
+        .await
+        .expect("a snapshot after the copy");
+    let held = ferroehr::storage::version_repo::fence::FenceHeld {
+        snapshot: Arc::new(after.parse().expect("a snapshot")),
+        keys: Vec::new(),
+        epoch: stale.epoch,
+    };
+    assert!(
+        !ferroehr::storage::version_repo::fence::check(&mut conn, &held)
+            .await
+            .expect("the check"),
+        "the copy raised the sentinel in the store's epoch, refusing the old one"
+    );
+    svc.forget_fence_if_rekeyed(&mut conn).await;
+    assert!(
+        svc.grants().fence_state().is_none(),
+        "a refusal under another epoch drops the key"
     );
 }

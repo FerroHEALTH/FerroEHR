@@ -157,6 +157,20 @@ pub async fn set_mode(
     )
 }
 
+/// Moves the stored fence epoch to the one the party store has now, and
+/// raises the sentinel, when it moved (`party.access_fence_refresh_epoch`),
+/// on `conn`; whether it moved.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn refresh_epoch(conn: &mut PgConnection) -> Result<bool, StorageError> {
+    Ok(
+        sqlx::query_scalar("SELECT party.access_fence_refresh_epoch()")
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
 /// The fences the clinical database has not seen, at most [`PAGE`], with
 /// the epoch in force.
 #[derive(Debug, Default)]
