@@ -160,7 +160,6 @@ pub(crate) async fn reset(
     tx: &mut PgConnection,
     mapping: &BindingMapping,
 ) -> Result<(), StorageError> {
-    crate::party_binding::fence::changed();
     crate::party_binding::live::note_change();
     sqlx::query("DELETE FROM binding_key_space")
         .execute(&mut *tx)
@@ -226,7 +225,6 @@ pub(crate) async fn reconcile(
     tx: &mut PgConnection,
     ttl: Duration,
 ) -> Result<Vec<String>, StorageError> {
-    crate::party_binding::fence::changed();
     crate::party_binding::live::note_change();
     let leases = live(tx, ttl).await?;
     if leases.is_empty() {
@@ -336,7 +334,6 @@ pub(crate) async fn start_fill(
     issuer: &str,
     ttl: Duration,
 ) -> Result<bool, StorageError> {
-    crate::party_binding::fence::changed();
     crate::party_binding::live::note_change();
     if !mapping.key_spaces().contains(issuer) {
         return Ok(false);
@@ -385,7 +382,6 @@ pub(crate) async fn fill_page(
     mapping: &BindingMapping,
     issuer: &str,
 ) -> Result<Progress, StorageError> {
-    crate::party_binding::fence::changed();
     if !mapping.key_spaces().contains(issuer) {
         return Ok(Progress::Stopped);
     }
@@ -423,7 +419,6 @@ pub(crate) async fn fill_page(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub(crate) async fn stall(tx: &mut PgConnection, issuer: &str) -> Result<(), StorageError> {
-    crate::party_binding::fence::changed();
     let filling: Option<String> = sqlx::query_scalar(
         "SELECT issuer FROM binding_key_space WHERE issuer = $1 AND state = 'filling' FOR UPDATE",
     )

@@ -155,7 +155,8 @@ impl LiveGrants {
         let mut conn = crate::db::acquire::acquire(&self.pool)
             .await
             .map_err(crate::storage::error::StorageError::from)?;
-        let store = crate::party_binding::grants::store::revisions(&mut conn, Some(&held)).await?;
+        let store =
+            crate::party_binding::grants::store::revisions(&mut conn, Some(&held), false).await?;
         Ok((!self.holds(&store)).then_some(store))
     }
 

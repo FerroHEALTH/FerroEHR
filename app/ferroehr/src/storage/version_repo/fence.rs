@@ -9,8 +9,7 @@
 //! rested on. No openEHR spec governs the copies: our own design.
 
 /// What a write's decision rested on: the fence revision every copy it read
-/// held the changes up to, and the digests of the parties it read them by,
-/// the sentinel's among them.
+/// held the changes up to, and the digests of the parties it read them by.
 #[derive(Debug, Clone)]
 pub struct FenceHeld {
     /// The fence revision the decision rested on.
@@ -19,16 +18,19 @@ pub struct FenceHeld {
     pub keys: Vec<Vec<u8>>,
 }
 
-/// Whether no fence of the digests at parameter `at` is above the revision
-/// at `at + 1`, read from `access_fence` by its primary key, or `true` when
-/// the statement checks none.
+/// Whether no fence of the digests at parameter `at`, or of the sentinel
+/// (16 zero bytes), is above the revision at `at + 1`, read from
+/// `access_fence` by its primary key, or `true` when the statement checks
+/// none.
 pub(super) fn held(fence: Option<usize>) -> String {
     fence.map_or_else(
         || "true".to_owned(),
         |at| {
             format!(
                 "NOT EXISTS (SELECT 1 FROM access_fence f \
-                             WHERE f.key = ANY(${at}::bytea[]) AND f.revision > ${}::bigint)",
+                             WHERE f.key = ANY(${at}::bytea[] || \
+                                               '\\x00000000000000000000000000000000'::bytea) \
+                               AND f.revision > ${}::bigint)",
                 at + 1
             )
         },

@@ -277,7 +277,8 @@ async fn a_transaction_takes_one_fence_revision_at_its_commit() {
 }
 
 /// The digest the party store computes for a party is the HMAC-SHA256 the
-/// service computes under the same key, and the sentinel's is 32 zero bytes.
+/// service computes under the same key, truncated to 16 bytes, and the
+/// sentinel's is 16 zero bytes.
 #[tokio::test]
 async fn the_store_and_the_service_compute_one_digest() {
     let db = testkit::db().await.expect("testkit database");
@@ -296,7 +297,7 @@ async fn the_store_and_the_service_compute_one_digest() {
         .fetch_one(&party)
         .await
         .expect("the sentinel's digest");
-    assert_eq!(sentinel, vec![0; 32]);
+    assert_eq!(sentinel, ferroehr::party_binding::fence::SENTINEL.to_vec());
 }
 
 /// The fence a change left in the party store, as a crash between the

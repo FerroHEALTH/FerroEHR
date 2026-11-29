@@ -2151,6 +2151,43 @@ writer's change and its own, and the writing replica confirms both copies at
 the revision its committed transaction produced (#6265). **Our own design:** the revision and the
 confirmation.
 
+**The access fences** (#6851, #6854). A clinical write is decided on the
+party copies, so a party change committed between that decision and the
+write's guarded statement must refuse the write. Every change of a binding
+row a copy is read by (`binding_capability` by performer, `binding_client`
+by `ACTOR` and provider, `binding_provider`, `binding_caller_fact` by the
+party it is about and its target, `binding_caller_fact_party`,
+`binding_record_subject`, `binding_patient_identifier`, `binding_identifier`,
+`binding_membership` by member and `GROUP`, `binding_representation` by
+representative and subject) notes those parties in
+`party.access_fence_pending` from a row trigger (`party/0011`); a
+`TRUNCATE`, a key space change, a refill and an erasure note the sentinel,
+which every write checks. At its commit a deferred trigger gives the
+transaction the next `binding_grant_revision.fence_revision`, so a read
+that does not see the change finds a lower revision than the change takes.
+The clinical database holds `clinical.access_fence`, one row per party by
+the HMAC-SHA256 digest of its id and its fence revision; the key lives in
+`party.access_fence_key`, drawn once from the operating system's random
+source, so the clinical database alone cannot reverse a digest. Where both
+domains share a database (`party.access_fence_mode`, set at boot through
+`party.access_fence_set_mode`), the party commit raises its fences in its
+own transaction through `clinical_door.raise_fences`, the clinical door's
+second function; elsewhere the service copies them into the clinical
+database, holding one pool's connection at a time
+(`FerroEhrService::raise_fences`). A request that changed binding rows
+answers only once its fences hold and every clinical transaction below a
+transaction id taken after them has ended, at most the clinical
+`statement_timeout`, and answers `503` otherwise
+(`FerroEhrService::answer_fences`); a reconciler copies what a crash left,
+at boot and each second of the upkeep. The request records the fence
+revision of the read its copies were confirmed at and every party it read a
+copy by (`party_binding::request::decided_on`), and the guarded statement
+reads those parties' fences and the sentinel's by primary key, at its own
+snapshot, writing nothing and answering `access-refreshing` when one is
+above that revision. Once a withdrawal has answered, no write decided under
+the withdrawn grant can still land, in either layout. **Our own design:** the
+fences, their keys and the wait.
+
 **The patient's EHRs** (#5648, #5649). `FerroEhrService::subject_ehrs`, the
 index lookup a subject cohort makes, answers the EHR the clinical subject
 names and the EHR of every other record subject of the `PERSON` that declares

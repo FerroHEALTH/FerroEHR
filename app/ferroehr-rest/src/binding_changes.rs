@@ -24,8 +24,10 @@ pub(crate) async fn middleware(
     request: Request,
     next: Next,
 ) -> Response {
+    let writes = !request.method().is_safe();
     let ((response, changed), fence) =
         ferroehr::party_binding::fence::tracking(ferroehr::party_binding::request::scope(
+            writes,
             ferroehr::party_binding::live::tracking(next.run(request)),
         ))
         .await;

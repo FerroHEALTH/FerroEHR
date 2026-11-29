@@ -44,6 +44,9 @@ tokio::task_local! {
     /// The fence revision the running request's copies were confirmed at
     /// and the parties it read them by, which its decisions rest on.
     static DECIDED: std::sync::Mutex<Decided>;
+    /// Whether the running request may write, so its read of the store's
+    /// revisions takes the fence revision too.
+    static WRITES: bool;
     /// The running ride: what the copies held and what the store's
     /// revisions were read as.
     static RIDE: Ride;
@@ -155,7 +158,7 @@ impl Ridden {
             store
         } else {
             let mut conn = acquire(pool).await?;
-            store::revisions(&mut conn, self.held.facts.as_ref()).await?
+            store::revisions(&mut conn, self.held.facts.as_ref(), false).await?
         };
         let held = self.held.covers(&store);
         if held {
@@ -305,12 +308,19 @@ pub fn defer(count: impl FnOnce() + Send + 'static) {
 }
 
 /// Runs `fut` as one request: the first read of the store's revisions inside
-/// it serves every later one.
-pub fn scope<F: Future>(fut: F) -> impl Future<Output = F::Output> {
+/// it serves every later one, and takes the fence revision when the request
+/// `writes`.
+pub fn scope<F: Future>(writes: bool, fut: F) -> impl Future<Output = F::Output> {
     READ.scope(
         OnceCell::new(),
-        DECIDED.scope(std::sync::Mutex::default(), fut),
+        DECIDED.scope(std::sync::Mutex::default(), WRITES.scope(writes, fut)),
     )
+}
+
+/// Whether a read of the store's revisions takes the fence revision: inside
+/// a request that may write, and outside every request.
+fn writing() -> bool {
+    WRITES.try_with(|writes| *writes).unwrap_or(true)
 }
 
 /// What the running request's decisions rest on: the least fence revision
@@ -404,7 +414,7 @@ pub(crate) async fn revisions(
 ) -> Result<Revisions, StorageError> {
     let read = || async {
         let mut conn = acquire(pool).await?;
-        store::revisions(&mut conn, held).await
+        store::revisions(&mut conn, held, writing()).await
     };
     // NOTE: tokio LocalKey::try_with, outside a request (a background task, a
     // test of a service) there is nothing to share the read with.

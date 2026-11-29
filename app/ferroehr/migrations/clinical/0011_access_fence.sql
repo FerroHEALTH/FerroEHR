@@ -3,10 +3,10 @@
 
 -- clinical: the access fences (#6851, #6854).
 --
--- One row per party whose access changed: the keyed digest of the party id,
--- whose key only the party database holds, and the party store's fence
--- revision it was raised to. A guarded clinical commit reads the rows of the
--- parties its decision read, and of the sentinel (32 zero bytes), at its own
+-- One row per party whose access changed: the keyed digest of the party id
+-- (HMAC-SHA256 truncated to 16 bytes), whose key only the party database
+-- holds, and the party store's fence revision it was raised to. A guarded clinical commit reads the rows of the
+-- parties its decision read, and of the sentinel (16 zero bytes), at its own
 -- snapshot, and writes nothing when one is above the fence revision its
 -- decision rested on. The party domain raises a fence through
 -- clinical_door.raise_fences where it shares this database, and the service
@@ -17,10 +17,10 @@
 -- Runs with search_path = clinical, ext, public.
 
 CREATE TABLE access_fence (
-    key      bytea PRIMARY KEY CHECK (length(key) = 32),
+    key      bytea PRIMARY KEY CHECK (length(key) = 16),
     revision bigint NOT NULL
 );
-COMMENT ON TABLE access_fence IS 'The access fence of each party, by the keyed digest of its id, at the party store''s fence revision; 32 zero bytes is the sentinel every commit checks. Our own design (#6851).';
+COMMENT ON TABLE access_fence IS 'The access fence of each party, by the keyed digest of its id, at the party store''s fence revision; 16 zero bytes is the sentinel every commit checks. Our own design (#6851).';
 
 -- The door's write: each digest raised to its revision, never lowered.
 CREATE OR REPLACE FUNCTION clinical_door.raise_fences(keys bytea[], revision bigint)

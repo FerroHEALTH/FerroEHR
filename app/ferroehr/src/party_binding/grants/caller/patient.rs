@@ -83,8 +83,11 @@ pub(crate) async fn replace(
 }
 
 /// The two steps that replace the patient identifiers of `head`: the delete
-/// of those it carried and the insert of those its live body carries.
+/// of those it carried and the insert of those its live body carries. The
+/// running request answers once the access fences of the rows they replace
+/// hold (#6851).
 pub(crate) fn steps(head: GrantHead<'_>) -> (Step<'_>, Step<'_>) {
+    crate::party_binding::fence::changed();
     let holder = head.vo_id;
     let gone = Step::new(
         "pd",

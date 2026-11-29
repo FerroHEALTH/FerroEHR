@@ -189,7 +189,7 @@ async fn a_copy_a_later_read_finds_current_decides_inside_a_request() {
     .fetch_one(&db.pool())
     .await
     .expect("another replica commits a change");
-    crate::party_binding::request::scope(async {
+    crate::party_binding::request::scope(true, async {
         let first = grants
             .behind()
             .await

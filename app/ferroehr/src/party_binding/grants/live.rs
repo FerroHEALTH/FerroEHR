@@ -68,8 +68,10 @@ tokio::task_local! {
 }
 
 /// Records that the running request's commit changed a grant row, so the
-/// request reads the grants again before it answers.
+/// request reads the grants again before it answers, and answers once the
+/// access fences of the change hold (#6851).
 pub(crate) fn note_change() {
+    crate::party_binding::fence::changed();
     // NOTE: tokio LocalKey::try_with, outside a tracked request (a refill, a
     // test) there is no request to answer, and the notification covers it.
     match CHANGED.try_with(|changed| changed.store(true, Ordering::Release)) {
@@ -381,7 +383,7 @@ impl LiveGrants {
                 facts: facts_read,
                 fence,
                 ..
-            } = store::revisions(&mut conn, Some(&self.held_snapshot())).await?;
+            } = store::revisions(&mut conn, Some(&self.held_snapshot()), true).await?;
             // NOTE: our own design (#6343), a refresh queued behind one that installed the
             // revision it read reads nothing more.
             if Some(revision) != self.revision() {

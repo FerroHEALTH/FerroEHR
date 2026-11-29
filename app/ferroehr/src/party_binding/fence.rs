@@ -27,13 +27,17 @@ use crate::storage::error::StorageError;
 /// The digest every decision checks beside its own parties: a fence raised
 /// for everyone, by a change no party names (a refill, an erasure, a
 /// `TRUNCATE`, a key space change).
-pub const SENTINEL: [u8; 32] = [0; 32];
+pub const SENTINEL: [u8; DIGEST] = [0; DIGEST];
+
+/// The bytes of a digest: HMAC-SHA256 truncated to its leftmost half (RFC
+/// 2104 §5).
+pub const DIGEST: usize = 16;
 
 /// The HMAC-SHA256 block size (RFC 2104 §2).
 const BLOCK: usize = 64;
 
 /// The key of the fence digests: HMAC-SHA256 (RFC 2104) over a party's 16
-/// bytes. Its `Debug` names no key material.
+/// bytes, truncated to [`DIGEST`] bytes. Its `Debug` names no key material.
 #[derive(Clone)]
 pub struct FenceKey {
     mac: Hmac<Sha256>,
@@ -64,7 +68,12 @@ impl FenceKey {
     pub fn digest(&self, party: Uuid) -> Vec<u8> {
         let mut mac = self.mac.clone();
         mac.update(party.as_bytes());
-        mac.finalize().into_bytes().to_vec()
+        mac.finalize()
+            .into_bytes()
+            .iter()
+            .take(DIGEST)
+            .copied()
+            .collect()
     }
 }
 

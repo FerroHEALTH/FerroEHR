@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::party_binding::fence::{self, FenceKey, SENTINEL};
+use crate::party_binding::fence::{self, FenceKey};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
 
@@ -143,43 +143,35 @@ impl FerroEhrService {
 
     /// Waits until every clinical transaction in progress now has ended, at
     /// most the clinical session's `statement_timeout` (a commit statement
-    /// cannot run longer), holding no connection between two looks. A
-    /// transaction of its own takes an id above every one assigned before
-    /// it, and every transaction below that id still in progress is waited
-    /// on (PostgreSQL 19, "Transaction ID and Snapshot Information
-    /// Functions": a snapshot lists the ids in progress below its `xmax`).
+    /// cannot run longer), holding no connection between two looks.
+    ///
+    /// The first look takes a transaction id above every one assigned before
+    /// it and the ids its snapshot lists in progress; a snapshot lists only
+    /// the ids below its `xmax` (PostgreSQL 19, "Transaction ID and Snapshot
+    /// Information Functions"), so the next look adds those from that `xmax`
+    /// up to the id taken, which its own snapshot lists.
     ///
     /// # Errors
     /// A retryable `503` when a look fails or the bound passes.
     async fn drain_in_flight(&self) -> Result<(), ServiceError> {
         let unraised = |error: StorageError| ServiceError::overloaded(UNRAISED, Unraised(error));
-        let look = |sql: &'static str, bind: Option<Vec<String>>| async move {
-            let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
-            let query = sqlx::query_as::<_, (Vec<String>, f64)>(sql);
-            let query = match bind {
-                Some(bind) => query.bind(bind),
-                None => query,
-            };
-            query
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(StorageError::from)
-        };
-        let (upper, timeout) = look(
-            "SELECT ARRAY[pg_current_xact_id()::text], \
-                    EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8",
-            None,
-        )
-        .await
-        .map_err(unraised)?;
-        let (mut running, _) = look(
-            "SELECT ARRAY(SELECT x::text FROM pg_snapshot_xip(pg_current_snapshot()) x \
-                          WHERE x < ($1::text[])[1]::xid8 AND pg_xact_status(x) = 'in progress'), \
-                    0::float8",
-            Some(upper),
-        )
-        .await
-        .map_err(unraised)?;
+        let (mut running, xmax, taken, timeout): (Vec<String>, String, String, f64) =
+            sqlx::query_as(
+                "SELECT ARRAY(SELECT x::text FROM pg_snapshot_xip(pg_current_snapshot()) x \
+                              WHERE pg_xact_status(x) = 'in progress'), \
+                        pg_snapshot_xmax(pg_current_snapshot())::text, pg_current_xact_id()::text, \
+                        EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8",
+            )
+            .fetch_one(
+                &mut *acquire(&self.pool)
+                    .await
+                    .map_err(StorageError::from)
+                    .map_err(unraised)?,
+            )
+            .await
+            .map_err(StorageError::from)
+            .map_err(unraised)?;
+        let mut gap = (xmax != taken).then_some((xmax, taken));
         let bound = if timeout > 0.0 {
             Duration::try_from_secs_f64(timeout).unwrap_or(UNBOUNDED_WAIT) + LONGEST_PAUSE
         } else {
@@ -187,19 +179,35 @@ impl FerroEhrService {
         };
         let deadline = tokio::time::Instant::now() + bound;
         let mut pause = Duration::from_millis(1);
-        while !running.is_empty() {
-            if tokio::time::Instant::now() >= deadline {
-                return Err(ServiceError::overloaded(UNRAISED, InFlight));
+        while !running.is_empty() || gap.is_some() {
+            if !running.is_empty() {
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(ServiceError::overloaded(UNRAISED, InFlight));
+                }
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(LONGEST_PAUSE);
             }
-            tokio::time::sleep(pause).await;
-            pause = (pause * 2).min(LONGEST_PAUSE);
+            let (from, below) = gap.take().unzip();
             // NOTE: PostgreSQL 19 pg_xact_status, NULL for a transaction too old to report, which has ended.
-            (running, _) = look(
+            running = sqlx::query_scalar(
                 "SELECT ARRAY(SELECT x::text FROM unnest($1::text[]::xid8[]) x \
-                              WHERE pg_xact_status(x) = 'in progress'), 0::float8",
-                Some(running),
+                              WHERE pg_xact_status(x) = 'in progress' \
+                              UNION \
+                              SELECT x::text FROM pg_snapshot_xip(pg_current_snapshot()) x \
+                              WHERE x >= $2::xid8 AND x < $3::xid8 \
+                                AND pg_xact_status(x) = 'in progress')",
+            )
+            .bind(&running)
+            .bind(from)
+            .bind(below)
+            .fetch_one(
+                &mut *acquire(&self.pool)
+                    .await
+                    .map_err(StorageError::from)
+                    .map_err(unraised)?,
             )
             .await
+            .map_err(StorageError::from)
             .map_err(unraised)?;
         }
         Ok(())
@@ -207,13 +215,15 @@ impl FerroEhrService {
 
     /// What a guarded write of the running request checks: the fence
     /// revision its decision rested on and the digests, under `key`, of the
-    /// parties it read the copies by, with the sentinel's; `None` when it
-    /// decided on no party copy.
+    /// parties it read the copies by; `None` when it decided on no party
+    /// copy.
     #[must_use]
     pub(in crate::service) fn fenced(key: &FenceKey) -> Option<Box<FenceHeld>> {
         crate::party_binding::request::decided_on().map(|decided| {
-            let keys = std::iter::once(SENTINEL.to_vec())
-                .chain(decided.parties.iter().map(|party| key.digest(*party)))
+            let keys = decided
+                .parties
+                .iter()
+                .map(|party| key.digest(*party))
                 .collect();
             Box::new(FenceHeld {
                 revision: decided.fence,

@@ -78,18 +78,19 @@ CREATE INDEX ix_access_fence_pending_xact ON access_fence_pending (xact);
 COMMENT ON TABLE access_fence_pending IS 'The parties whose access fences a committed transaction raised and the service has not yet copied into the clinical database; the nil UUID is the sentinel. Our own design (#6851).';
 
 -- The keyed digest of party under the key in force: HMAC-SHA256 over the
--- party's 16 bytes, from the stored pads (RFC 2104 §2), so no extension is
--- needed. The nil UUID's is 32 zero bytes, the sentinel. It carries no SET
--- clause, so a statement that calls it inlines it.
+-- party's 16 bytes from the stored pads (RFC 2104 §2), truncated to its
+-- leftmost 16 bytes (RFC 2104 §5), so no extension is needed. The nil UUID's
+-- is 16 zero bytes, the sentinel. It carries no SET clause, so a statement
+-- that calls it inlines it.
 CREATE FUNCTION access_fence_digest(party uuid) RETURNS bytea
     LANGUAGE sql STABLE
     RETURN CASE WHEN party = '00000000-0000-0000-0000-000000000000'::uuid
-                THEN '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea
-                ELSE (SELECT pg_catalog.sha256(k.outer_pad
+                THEN '\x00000000000000000000000000000000'::bytea
+                ELSE (SELECT pg_catalog.substring(pg_catalog.sha256(k.outer_pad
                                  OPERATOR(pg_catalog.||) pg_catalog.sha256(k.inner_pad
-                                 OPERATOR(pg_catalog.||) pg_catalog.uuid_send(party)))
+                                 OPERATOR(pg_catalog.||) pg_catalog.uuid_send(party))), 1, 16)
                         FROM party.access_fence_key k ORDER BY k.generation DESC LIMIT 1) END;
-COMMENT ON FUNCTION access_fence_digest(uuid) IS 'The HMAC-SHA256 digest of a party id under the access fence key in force; 32 zero bytes for the sentinel. Our own design (#6851).';
+COMMENT ON FUNCTION access_fence_digest(uuid) IS 'The HMAC-SHA256 digest, truncated to 16 bytes, of a party id under the access fence key in force; 16 zero bytes for the sentinel. Our own design (#6851).';
 
 -- Notes, for the running transaction, the parties the named columns of a
 -- changed row hold, before and after the change; nothing once the

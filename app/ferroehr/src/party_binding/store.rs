@@ -148,7 +148,6 @@ pub(crate) async fn reindex_committed(
     facts: Option<&Facts>,
     done: Held,
 ) -> Result<(), ServiceError> {
-    crate::party_binding::fence::changed();
     grants::caller::check_content(facts)?;
     grants::caller::subject::check(facts, &ctx.grants.namespace(), ctx.privacy)?;
     if !ctx.binding.is_empty() && !done.key_space {
@@ -231,7 +230,6 @@ pub(crate) async fn reindex_stored(
     kind: Kind,
     vo_id: VoId,
 ) -> Result<(), ServiceError> {
-    crate::party_binding::fence::changed();
     if !mapping.is_empty() {
         key_space::gate_shared(tx).await?;
     }
@@ -272,7 +270,6 @@ pub(crate) async fn reindex_imported(
     kind: Kind,
     vo_id: VoId,
 ) -> Result<(), ServiceError> {
-    crate::party_binding::fence::changed();
     if kind.is_demographic() {
         crate::party_binding::policy_mark::mark_stored(tx, Some(vo_id)).await?;
         reindex_stored(tx, mapping, policy, kind, vo_id).await?;
@@ -296,7 +293,6 @@ pub(crate) async fn reindex_loaded(
     kind: &str,
     vo_id: VoId,
 ) -> Result<(), ServiceError> {
-    crate::party_binding::fence::changed();
     crate::party_binding::policy_mark::mark_stored(tx, Some(vo_id)).await?;
     match Kind::from_type(kind) {
         Some(kind) => reindex_stored(tx, mapping, policy, kind, vo_id).await,
@@ -358,7 +354,6 @@ async fn write_performers(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(), StorageError> {
-    crate::party_binding::fence::changed();
     crate::party_binding::fence::everyone(&mut *tx).await?;
     crate::party_binding::live::note_change();
     crate::party_binding::policy_mark::mark_stored(tx, None).await?;
@@ -401,7 +396,6 @@ pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(
 /// [`StorageError::Database`] on a driver failure, the unique violation of
 /// two `AGENT`s naming one client included.
 pub async fn refill_grants(tx: &mut PgConnection) -> Result<(), StorageError> {
-    crate::party_binding::fence::changed();
     crate::party_binding::fence::everyone(&mut *tx).await?;
     grants::store::clear(tx).await?;
     for kind in grants::store::HOLDERS {
@@ -489,7 +483,6 @@ pub(crate) async fn fill_key_space(
     issuer: &str,
     after: Option<Uuid>,
 ) -> Result<Option<Uuid>, StorageError> {
-    crate::party_binding::fence::changed();
     let page = stored_heads(tx, mapping, Kind::Person, None, after).await?;
     let Some(last) = page.last().map(|head| head.vo_id) else {
         return Ok(None);
@@ -647,7 +640,6 @@ pub(crate) fn parsed(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn erase(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), StorageError> {
-    crate::party_binding::fence::changed();
     crate::party_binding::fence::everyone(&mut *tx).await?;
     crate::party_binding::live::note_change();
     sqlx::query("DELETE FROM binding_identifier WHERE party_id = ANY($1)")

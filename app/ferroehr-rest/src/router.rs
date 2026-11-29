@@ -116,6 +116,7 @@ async fn request_layer(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
+    let writes = !request.method().is_safe();
     let audited = async {
         let request = match crate::limits::bounded(&state, request).await {
             Ok(request) => request,
@@ -124,10 +125,12 @@ async fn request_layer(
         let audit = crate::system_log::middleware::middleware(State(state.clone()), request, next);
         stage::instrument(Stage::Entry, audit).await
     };
-    let ((response, changed), fenced) = ferroehr::party_binding::fence::tracking(
-        ferroehr::party_binding::request::scope(ferroehr::party_binding::live::tracking(audited)),
-    )
-    .await;
+    let ((response, changed), fenced) =
+        ferroehr::party_binding::fence::tracking(ferroehr::party_binding::request::scope(
+            writes,
+            ferroehr::party_binding::live::tracking(audited),
+        ))
+        .await;
     if changed {
         state.backend().bindings().forget_names();
     }
