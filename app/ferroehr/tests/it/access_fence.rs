@@ -819,3 +819,43 @@ async fn a_restored_party_store_is_not_shadowed_by_old_fences() {
         "an old epoch's fence of another party never refuses"
     );
 }
+
+/// An ordinary restart, a second boot over the same store, raises no
+/// sentinel, so it refuses no decision in flight; a boot that finds the
+/// epoch moved, as after a restore, raises it once.
+#[tokio::test]
+async fn only_a_moved_epoch_raises_the_sentinel_at_boot() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let pools = DomainPools::from_shared(&pool);
+    let sentinel = || async {
+        sqlx::query_scalar::<_, i64>("SELECT revision FROM access_fence_party WHERE party_id = $1")
+            .bind(SENTINEL)
+            .fetch_one(&pools.party)
+            .await
+            .expect("the sentinel's fence")
+    };
+    FerroEhrService::new(&pools)
+        .prepare_fences()
+        .await
+        .expect("the first boot");
+    let booted = sentinel().await;
+    FerroEhrService::new(&pools)
+        .prepare_fences()
+        .await
+        .expect("a restart");
+    assert_eq!(sentinel().await, booted, "a restart raises no sentinel");
+    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
+        .execute(&pool)
+        .await
+        .expect("a store whose epoch the boot will find moved");
+    FerroEhrService::new(&pools)
+        .prepare_fences()
+        .await
+        .expect("a boot after a restore");
+    assert_eq!(
+        sentinel().await,
+        booted + 1,
+        "a boot that finds the epoch moved raises the sentinel"
+    );
+}

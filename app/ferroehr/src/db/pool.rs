@@ -256,19 +256,10 @@ pub(crate) fn options(settings: &DbConfig, domain: Domain) -> PgPoolOptions {
     // literal because PostgreSQL's `SET` takes no parameter placeholder.
     let statement_timeout = (!settings.statement_timeout.is_zero()).then(|| {
         let millis = settings.statement_timeout.as_millis();
-        let mut timeouts = vec![
+        vec![
             format!("SET statement_timeout = {millis}"),
             format!("SET idle_in_transaction_session_timeout = {millis}"),
-        ];
-        // NOTE: our own design (#6851), a clinical transaction ends within twice the statement
-        // bound, which an access fence's answer waits on at most.
-        if domain == Domain::Clinical {
-            timeouts.push(format!(
-                "SET transaction_timeout = {}",
-                millis.saturating_mul(2)
-            ));
-        }
-        timeouts
+        ]
     });
     let search_path = domain.search_path();
     let retirement = Arc::new(Retirement::new(settings.pool_size()));

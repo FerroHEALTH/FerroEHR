@@ -92,12 +92,12 @@ decided before the fence writes nothing and answers `503`
 raises the fence in its own transaction; with **separate databases** the
 server copies it into the clinical database before the change answers. The
 change then waits until every clinical transaction that could land a write
-without seeing the fence has ended, at most the clinical pool's
-`transaction_timeout` (twice `[database] statement_timeout`), and answers
-`503` if that bound passes. Every pooled
-connection also sets `idle_in_transaction_session_timeout` to the same
-`statement_timeout`, and the clinical pool a `transaction_timeout` of twice
-it, so a session stuck idle in a transaction cannot hold
+without seeing the fence has ended, at most twice `[database]
+statement_timeout`, and answers `503` if that bound passes: a longer
+transaction, such as an archive load, makes a withdrawal answer `503` until
+it ends, never a success it could still overtake. Every pooled connection
+also sets `idle_in_transaction_session_timeout` to the same
+`statement_timeout`, so a session stuck idle in a transaction cannot hold
 withdrawals past that bound; a clinical write whose audit record took that
 long to write fails with nothing committed rather than committing after the
 stall. Once a withdrawal has answered, no write decided

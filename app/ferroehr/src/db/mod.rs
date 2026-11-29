@@ -171,8 +171,7 @@ pub struct DbConfig {
     /// How long to wait for a free connection before failing.
     pub acquire_timeout: units::Duration,
     /// `statement_timeout` and `idle_in_transaction_session_timeout` applied
-    /// to every pooled connection, and twice it as `transaction_timeout` on
-    /// the clinical pool; `"0s"` leaves the server defaults.
+    /// to every pooled connection; `"0s"` leaves the server defaults.
     ///
     /// The backstop the request timeout cannot be: a request over the HTTP
     /// timeout is answered `408` by dropping the handler future, which does not

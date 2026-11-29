@@ -33,9 +33,8 @@ pub(super) async fn open_session(
         .await?;
     // Session-level SETs on the physical connection, surviving every
     // checkout, where `SET LOCAL` would last one transaction: the statement
-    // timeout, the same bound on a session idle in a transaction, and on the
-    // clinical pool twice it on a whole transaction, which bounds an access
-    // fence's answer (#6851). `AssertSqlSafe` is audited:
+    // timeout, and the same bound on a session idle in a transaction, so no
+    // stuck session holds an access fence's answer past it (#6851). `AssertSqlSafe` is audited:
     // PostgreSQL's `SET` takes no bind placeholder and the value is a `u64`
     // from our own configuration, never client input.
     for timeout in statement_timeout.into_iter().flatten() {

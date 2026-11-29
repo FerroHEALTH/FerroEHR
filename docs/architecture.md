@@ -2164,7 +2164,8 @@ each of those parties from a row trigger (`party/0011`): the party's row in
 transaction's id, under that row's lock alone, so only changes of one party
 queue on each other, and the newest fence's transaction committed after
 every earlier one of that party. A `TRUNCATE`, a key space change, a
-refill, an erasure, a boot and a new key raise the sentinel's row, which
+refill, an erasure, a new key and a boot that finds the epoch moved (a
+restore) raise the sentinel's row, which
 every write checks. The clinical database holds `clinical.access_fence`,
 one row per party by the HMAC-SHA256 digest of its id (truncated to 16
 bytes) with its revision, its transaction and the party store's epoch: a
@@ -2182,8 +2183,9 @@ database has not seen, holding one pool's connection at a time
 answers only once its fences hold and no session of the clinical role holds
 a snapshot horizon or a transaction id at or below a transaction id taken
 after them (`pg_stat_activity.backend_xmin`, `backend_xid`), at most the
-clinical pool's `transaction_timeout` (twice the statement timeout), and
-answers `503` otherwise (`FerroEhrService::answer_fences`); a reconciler
+twice the clinical statement timeout, and answers `503` otherwise (a
+longer transaction, an administrative load among them, makes the change
+answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`); a reconciler
 copies what a crash left, at boot and each second of the upkeep. A writing
 request's read of the party store's revisions also returns that read's
 snapshot, and the request records it with every party it read a copy by

@@ -52,11 +52,11 @@ const UNRAISED: &str = "the change is stored, and the access state it moves is s
                         raised; ask again shortly";
 
 impl FerroEhrService {
-    /// Prepares the fences at boot: reads the key and the epoch, sets whether
-    /// party changes raise their fences through the clinical door, from the
-    /// database the clinical pool serves, raises the sentinel in the epoch in
-    /// force, so no decision taken before this boot or under another epoch
-    /// passes, and copies what a crash left uncopied. A boot that cannot
+    /// Prepares the fences at boot: sets whether party changes raise their
+    /// fences through the clinical door, from the database the clinical pool
+    /// serves, and the epoch this store has now, which raises the sentinel
+    /// only when the epoch moved (a restore, `party/0011`); reads the key and
+    /// the epoch; and copies what a crash left uncopied. A boot that cannot
     /// read the key refuses to start.
     ///
     /// # Errors
@@ -71,11 +71,6 @@ impl FerroEhrService {
         let door = fence::set_mode(&mut *acquire(&self.demographic_pool).await?, &clinical).await?;
         self.grants.forget_fence();
         self.grants.load_fence().await?;
-        sqlx::query(
-            "SELECT party.access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid])",
-        )
-        .execute(&mut *acquire(&self.demographic_pool).await?)
-        .await?;
         // NOTE: tokio OnceCell::set, a second boot of one service keeps the mode it read first.
         match self.fence_door.set(door) {
             Ok(()) | Err(_) => {}
@@ -137,10 +132,10 @@ impl FerroEhrService {
     }
 
     /// Waits until every transaction of the clinical role that may land a
-    /// write without seeing the fences has ended, at most the clinical
-    /// session's `transaction_timeout` (a clinical transaction cannot run
-    /// longer), and gives its connection back between two looks
-    /// ([`crate::db::acquire::handoff`]).
+    /// write without seeing the fences has ended, at most twice the clinical
+    /// session's `statement_timeout`, and gives its connection back between
+    /// two looks ([`crate::db::acquire::handoff`]); a longer transaction makes
+    /// the change answer a retryable `503`.
     ///
     /// A transaction id taken now is above the fences'. A session that could
     /// miss them holds a snapshot horizon at or below it while a statement
@@ -160,9 +155,7 @@ impl FerroEhrService {
                       WHERE a.datname = current_database() AND a.usename = current_user \
                         AND a.pid <> pg_backend_pid() \
                         AND (a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL)), \
-                    EXTRACT(EPOCH FROM greatest( \
-                        current_setting('statement_timeout')::interval, \
-                        current_setting('transaction_timeout')::interval))::float8",
+                    2 * EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8",
         )
         .fetch_one(
             &mut *acquire(&self.pool)

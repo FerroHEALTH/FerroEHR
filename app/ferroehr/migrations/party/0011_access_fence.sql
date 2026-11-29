@@ -63,21 +63,32 @@ CREATE FUNCTION access_fence_epoch() RETURNS bigint
 COMMENT ON FUNCTION access_fence_epoch() IS 'The fence epoch of this store now: a digest of its system identifier, timeline, database and key generation (#6851).';
 
 -- Sets the mode from the database the clinical pool serves, as the service
--- read it there at boot: the door only when it is this database. The party
+-- read it at boot: the door only when it is this database. It also sets the
+-- epoch this store has now, and raises the sentinel only when that moved (a
+-- restore), so an ordinary restart refuses no decision in flight. The party
 -- roles may not write the row otherwise.
 CREATE FUNCTION access_fence_set_mode(clinical_system text, clinical_database text) RETURNS boolean
-    LANGUAGE sql VOLATILE SECURITY DEFINER
-    SET search_path = party, pg_catalog
-    BEGIN ATOMIC
-        UPDATE party.access_fence_mode
-           SET door = (SELECT s.system_identifier::text = clinical_system
-                              AND current_database()::text = clinical_database
-                         FROM pg_control_system() s),
-               epoch = party.access_fence_epoch()
-         WHERE singleton
-        RETURNING door;
-    END;
-COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database, and the epoch to this store''s epoch now; the only writer of the row besides a new key (#6851).';
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+    SET search_path = pg_catalog, party
+    AS $$
+DECLARE
+    door  boolean;
+    moved boolean;
+BEGIN
+    UPDATE party.access_fence_mode
+       SET door = (SELECT s.system_identifier::text = clinical_system
+                          AND current_database()::text = clinical_database
+                     FROM pg_control_system() s),
+           epoch = party.access_fence_epoch()
+     WHERE singleton
+    RETURNING new.door, old.epoch IS DISTINCT FROM new.epoch INTO door, moved;
+    IF moved THEN
+        PERFORM party.access_fence_raise(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]);
+    END IF;
+    RETURN door;
+END;
+$$;
+COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database, and the epoch to this store''s epoch now, raising the sentinel only when the epoch moved; the only writer of the row besides a new key (#6851).';
 
 -- The fence of each party: how many changes raised it, the transaction of
 -- the newest, and the revision the clinical database holds. The nil UUID is
