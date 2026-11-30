@@ -270,7 +270,7 @@ pub struct Layout {
     /// Whether the statement selects, on its first served row, the facts of
     /// the versions it served for the access record, with the revisions
     /// beside them (#6839): a statement with version-locator or
-    /// whole-object columns, wrapped as `q` ([`served`]).
+    /// whole-object columns, wrapped as `q`.
     pub served_facts: bool,
     /// Whether the statement selects the policy and definition revisions as
     /// [`POLICY_REVISION_COL`] and [`DEFINITION_REVISION_COL`] (#6320): a
