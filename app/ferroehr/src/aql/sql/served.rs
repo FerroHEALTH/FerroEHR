@@ -7,52 +7,40 @@
 //! A statement whose rows name versions is wrapped:
 //! `WITH "q" AS MATERIALIZED (<statement>), "served_s" AS (<served versions>)
 //! SELECT "q".*, CASE WHEN row_number() OVER (ORDER BY <keys>) = 1 THEN <fact>
-//! END, … FROM "q" ORDER BY <keys>`. The statement keeps its own `ORDER BY`, `LIMIT`
+//! END, … FROM "q" ORDER BY <keys>`, its text written here around the
+//! statement `sea-query` rendered. The statement keeps its own `ORDER BY`, `LIMIT`
 //! and `OFFSET`, so its plan is the one it had; the wrapper sorts only the
 //! served page again, by the hidden key columns ([`super::ORDER_KEY_PREFIX`]).
 //! No openEHR spec governs the SQL: our own design.
 
-use sea_query::{
-    Alias, Asterisk, CommonTableExpression, Expr, ExprTrait, JoinType, Order, Query,
-    SelectStatement, UnionType, WithClause,
-};
+use std::fmt::Write as _;
+
+use sea_query::{Value, Values};
+use sea_query_sqlx::SqlxValues;
 
 use super::POLICY_REVISION_COL;
-use super::expr::hot_of;
 use super::{CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
-use crate::db::iden::{Node, VersionRow};
 use crate::storage::access_projection::POLICY_REVISIONS as POLICY_REVISIONS_COL;
 use crate::storage::version_repo::served::{
     SERVED_CONTENT_COL, SERVED_ORIGINS_COL, SERVED_TOTAL_COL,
 };
-
-/// The name of the wrapped statement.
-const QUERY: &str = "q";
-/// The served versions' facts, one row per distinct served version.
-const SERVED: &str = "served_s";
-/// The alias of the served locator pairs.
-const LOCATOR: &str = "served_a";
-/// The alias of a served version row.
-const VERSION: &str = "served_v";
-/// The alias of a served version's root node.
-const ROOT: &str = "served_n";
-/// The column of a served version's root archetype id.
-const ARCHETYPE: &str = "archetype";
 
 /// The true distinct count of the served origins.
 const TOTAL: &str = "(SELECT count(DISTINCT o.origin) FROM \"served_s\" s, \
      jsonb_array_elements_text(coalesce(s.origins, jsonb_build_array(s.creating_system_id))) \
      AS o(origin))";
 
-/// The served origins, sorted and capped at the record cap, written as a
-/// literal: a template with a bound value would be tokenized on every build.
+/// The served origins, sorted and capped at the record cap.
 const ORIGINS: &str = "(SELECT coalesce(jsonb_agg(x.origin ORDER BY x.origin), '[]'::jsonb) \
      FROM (SELECT DISTINCT o.origin FROM \"served_s\" s, \
      jsonb_array_elements_text(coalesce(s.origins, jsonb_build_array(s.creating_system_id))) \
      AS o(origin) ORDER BY o.origin LIMIT 32) x)";
 
 // NOTE: EHDS Annex II 3.2(e), the literal cap in `ORIGINS` is the record cap.
-const _: () = assert!(crate::versioning::origins::RECORD_CAP == 32);
+const _: () = assert!(
+    crate::versioning::origins::RECORD_CAP == 32,
+    "the literal origin cap of the served facts is the record cap"
+);
 
 /// The distinct `(EHR, kind, template id, root archetype id)` tuples of the
 /// served versions, sorted.
@@ -65,7 +53,8 @@ const CONTENT: &str = "(SELECT coalesce(jsonb_agg(jsonb_build_array(c.ehr_id, c.
 const POLICY: &str = "(SELECT rr.policy FROM request_revisions rr)";
 /// The definition revision beside [`POLICY`].
 const DEFINITIONS: &str = "(SELECT rr.definitions FROM request_revisions rr)";
-/// The party store's revisions through the door, the held snapshot at `$1`.
+/// The party store's revisions through the door, the held snapshot at the
+/// placeholder `$1` names, which [`wrap`] renumbers.
 const PARTY_THROUGH_DOOR: &str = "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings) \
      FROM party_door.party_revisions($1::pg_snapshot) pr)";
 /// The party store's revisions read on the party pool, the held snapshot at
@@ -93,157 +82,103 @@ pub(super) fn locators(
     version_cols.iter().cloned().chain(whole).collect()
 }
 
-/// `inner` wrapped as `q` beside the CTE `census`, selecting the facts of
-/// the versions `locators` name on its first served row in the order of
-/// `keys`, each a hidden key column and whether it ascends.
-///
-/// The ride and the clinical door are read from the running request, as
-/// every statement that reads the revisions does
-/// (`party_binding::request::reads_door`,
-/// `policy_register::observed::reads_clinical_door`).
-pub(super) fn wrap(
-    inner: SelectStatement,
-    census: Option<CommonTableExpression>,
-    locators: &[(String, String)],
-    keys: &[(String, bool)],
-) -> sea_query::WithQuery {
-    let mut with = WithClause::new();
-    if let Some(census) = census {
-        with.cte(census);
-    }
-    let mut query = CommonTableExpression::new();
-    query.query(inner).table_name(QUERY).materialized(true);
-    with.cte(query);
-    let mut served = CommonTableExpression::new();
-    served.query(served_versions(locators)).table_name(SERVED);
-    with.cte(served);
-
-    // NOTE: QUERY master03 §ORDER BY, no specification governs the tie order: our own design;
-    // the served rows are fixed inside `q` and every fact aggregate sorts.
-    let mut outer = Query::select();
-    outer.column((QUERY, Asterisk));
-    let first = first_served_row(keys);
-    for (alias, fact) in facts() {
-        outer.expr_as(Expr::case(first.clone(), fact), alias);
-    }
-    outer.from(QUERY);
-    for (key, ascending) in keys {
-        let order = if *ascending { Order::Asc } else { Order::Desc };
-        outer.order_by((QUERY, Alias::new(key.as_str())), order);
-    }
-    outer.with(with)
-}
-
-/// The condition that holds on the first row of `q` in the order of `keys`:
-/// its `row_number()` over them, which the statement's own `ORDER BY`
-/// shares, so PostgreSQL sorts the page once.
-///
-/// A named `WINDOW` would read shorter, but `sea-query` writes that clause
-/// after `ORDER BY`, where PostgreSQL refuses it.
-fn first_served_row(keys: &[(String, bool)]) -> Expr {
-    let window = keys
-        .iter()
-        .map(|(key, ascending)| {
-            let key = Expr::col((QUERY, Alias::new(key.as_str())));
-            if *ascending {
-                Expr::cust_with_exprs("$1 ASC", [key])
-            } else {
-                Expr::cust_with_exprs("$1 DESC", [key])
-            }
-        })
-        .reduce(|keys, key| Expr::cust_with_exprs("$1, $2", [keys, key]));
-    let row = match window {
-        Some(order) => Expr::cust_with_exprs("row_number() OVER (ORDER BY $1)", [order]),
-        None => Expr::cust("row_number() OVER ()"),
-    };
-    row.eq(Expr::cust("1"))
-}
-
 /// One row per distinct version the locator pairs of `q` name, with what
 /// the access record reads of it: each read by key, the version behind an
 /// `OFFSET 0` fence and its root node as a correlated subquery, and from the
 /// hot tier alone, which is the only tier the statement serves.
-fn served_versions(locators: &[(String, String)]) -> SelectStatement {
-    let pair = |(vo, sv): &(String, String)| {
-        let mut select = Query::select();
-        select
-            .expr_as(Expr::col((QUERY, Alias::new(vo.as_str()))), "vo_id")
-            .expr_as(Expr::col((QUERY, Alias::new(sv.as_str()))), "sys_version")
-            .from(QUERY);
-        select
+const SERVED_VERSIONS: &str = "SELECT served_v.* FROM ({locators}) AS served_a(vo_id, sys_version), \
+     LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, v.creating_system_id, \
+     (SELECT COALESCE(n.data->>'archetype_node_id', \
+     ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM node n \
+     WHERE n.tier = 'hot' AND n.vo_id = v.vo_id AND n.sys_version = v.content_key \
+     AND n.num = 0) AS archetype \
+     FROM version v WHERE v.tier = 'hot' AND v.vo_id = served_a.vo_id \
+     AND v.sys_version = served_a.sys_version OFFSET 0) served_v";
+
+/// `inner`, the rendered statement with its `values`, wrapped as `q`,
+/// selecting the facts of the versions `locators` name on its first served
+/// row in the order of `keys`, each a hidden key column and whether it
+/// ascends; the held snapshot of a ride is bound after `values`.
+///
+/// The ride and the clinical door are read from the running request, as
+/// every statement that reads the revisions does
+/// (`party_binding::request::reads_door`,
+/// `policy_register::observed::reads_clinical_door`). Every piece written
+/// into the text is the statement `sea-query` rendered, an alias the builder
+/// generated or a constant of this module: no request text reaches it.
+pub(super) fn wrap(
+    inner: &str,
+    values: SqlxValues,
+    locators: &[(String, String)],
+    keys: &[(String, bool)],
+) -> (String, SqlxValues) {
+    let mut bound: Vec<Value> = values.0.0;
+    let held = bound.len().saturating_add(1);
+    let union = locators
+        .iter()
+        .map(|(vo, sv)| format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"))
+        .collect::<Vec<_>>()
+        .join(" UNION ");
+    // NOTE: QUERY master03 §ORDER BY, no specification governs the tie order: our own design;
+    // the served rows are fixed inside `q` and every fact aggregate sorts.
+    let order = keys
+        .iter()
+        .map(|(key, ascending)| format!("q.\"{key}\" {}", if *ascending { "ASC" } else { "DESC" }))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let window = if order.is_empty() {
+        String::new()
+    } else {
+        format!("ORDER BY {order}")
     };
-    let mut pairs = locators.iter().map(pair);
-    let mut union = pairs.next().unwrap_or_else(Query::select);
-    for next in pairs {
-        union.union(UnionType::Distinct, next);
+    let mut selected = String::new();
+    for (alias, fact) in facts(held) {
+        let _ = write!(
+            selected,
+            ", CASE WHEN row_number() OVER ({window}) = 1 THEN {fact} END AS \"{alias}\""
+        );
     }
-
-    let mut root = Query::select();
-    root.expr(Expr::cust_with_exprs(
-        "COALESCE($1->>'archetype_node_id', ext.node_archetype_node_id($2, $3))",
-        [
-            Expr::col((ROOT, Node::Data)),
-            Expr::col((ROOT, Node::Archetype)),
-            Expr::col((ROOT, Node::RmVersion)),
-        ],
-    ))
-    .from_as(Node::Table, ROOT)
-    .and_where(hot_of(ROOT, Node::Tier))
-    .and_where(Expr::col((ROOT, Node::VoId)).eq(Expr::col((VERSION, VersionRow::VoId))))
-    .and_where(Expr::col((ROOT, Node::SysVersion)).eq(Expr::col((VERSION, VersionRow::ContentKey))))
-    .and_where(Expr::col((ROOT, Node::Num)).eq(Expr::cust("0")));
-
-    let mut version = Query::select();
-    version
-        .column((VERSION, VersionRow::EhrId))
-        .column((VERSION, VersionRow::Kind))
-        .column((VERSION, VersionRow::TemplateId))
-        .column((VERSION, VersionRow::Origins))
-        .column((VERSION, VersionRow::CreatingSystemId))
-        .expr_as(Expr::SubQuery(None, Box::new(root.into())), ARCHETYPE)
-        .from_as(VersionRow::Table, VERSION)
-        .and_where(hot_of(VERSION, VersionRow::Tier))
-        .and_where(Expr::col((VERSION, VersionRow::VoId)).eq(Expr::col((LOCATOR, "vo_id"))))
-        .and_where(
-            Expr::col((VERSION, VersionRow::SysVersion)).eq(Expr::col((LOCATOR, "sys_version"))),
-        )
-        .offset(0);
-
-    let mut served = Query::select();
-    served
-        .column((VERSION, Asterisk))
-        .from_subquery(union, LOCATOR)
-        .join_lateral(JoinType::InnerJoin, version, VERSION, Expr::cust("TRUE"));
-    served
+    if crate::party_binding::request::reads_door() {
+        bound.push(super::shape::held_snapshot());
+    }
+    let tail = if order.is_empty() {
+        String::new()
+    } else {
+        format!(" ORDER BY {order}")
+    };
+    let served = SERVED_VERSIONS.replace("{locators}", &union);
+    let sql = format!(
+        "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served}) \
+         SELECT \"q\".*{selected} FROM \"q\"{tail}"
+    );
+    (sql, SqlxValues(Values(bound)))
 }
 
 /// The facts the first served row carries, by column: the revisions, read
-/// as `read_served` read them, then the origins and the content.
-fn facts() -> Vec<(&'static str, Expr)> {
+/// as `read_served` read them, then the origins and the content, a ride's
+/// held snapshot at `$held`.
+fn facts(held: usize) -> Vec<(&'static str, String)> {
     let ride = crate::party_binding::request::reads_door();
     let through = crate::policy_register::observed::reads_clinical_door();
-    let held = || [super::shape::held_snapshot()];
+    let placeholder = format!("${held}");
     let mut facts = Vec::with_capacity(7);
     match (ride, through) {
         (true, false) => facts.push((
             PARTY_REVISIONS_COL,
-            Expr::cust_with_values(PARTY_THROUGH_DOOR, held()),
+            PARTY_THROUGH_DOOR.replace("$1", &placeholder),
         )),
-        (true, true) => facts.push((
-            PARTY_REVISIONS_COL,
-            Expr::cust_with_values(PARTY_HERE, held()),
-        )),
+        (true, true) => facts.push((PARTY_REVISIONS_COL, PARTY_HERE.replace("$1", &placeholder))),
         (false, _) => {}
     }
     if through {
-        facts.push((POLICY_REVISIONS_COL, Expr::cust(POLICY_THROUGH_DOOR)));
+        facts.push((POLICY_REVISIONS_COL, POLICY_THROUGH_DOOR.to_owned()));
     }
     facts.extend([
-        (SERVED_TOTAL_COL, Expr::cust(TOTAL)),
-        (POLICY_REVISION_COL, Expr::cust(POLICY)),
-        (DEFINITION_REVISION_COL, Expr::cust(DEFINITIONS)),
-        (SERVED_ORIGINS_COL, Expr::cust(ORIGINS)),
-        (SERVED_CONTENT_COL, Expr::cust(CONTENT)),
+        (SERVED_TOTAL_COL, TOTAL.to_owned()),
+        (POLICY_REVISION_COL, POLICY.to_owned()),
+        (DEFINITION_REVISION_COL, DEFINITIONS.to_owned()),
+        (SERVED_ORIGINS_COL, ORIGINS.to_owned()),
+        (SERVED_CONTENT_COL, CONTENT.to_owned()),
     ]);
     facts
 }
