@@ -319,9 +319,11 @@ pub const ACCESS_VO_PREFIX: &str = "access_vo_";
 /// See [`ACCESS_VO_PREFIX`].
 pub const ACCESS_SV_PREFIX: &str = "access_sv_";
 
-/// The alias prefix of the hidden sort-key columns of a statement that
-/// selects the served facts ([`Layout::served_facts`]), which the statement
-/// wrapped around it orders by. No openEHR spec governs this: our own design.
+/// The alias prefix of the hidden sort-key columns of a served-facts statement.
+///
+/// A statement that selects the served facts ([`Layout::served_facts`])
+/// carries them, and the statement wrapped around it orders by them. No
+/// openEHR spec governs this: our own design.
 pub const ORDER_KEY_PREFIX: &str = "ord_k_";
 
 // `SqlxValues` is not `Debug`; project the bound-value count instead so the

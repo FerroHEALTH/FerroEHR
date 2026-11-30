@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What the versions an AQL statement served carried, for the access record:
-//! the distinct origins (EHDS Annex II 3.2(e), #3212) and the distinct
+//! What the versions an AQL statement served carried, for the access record.
+//!
+//! The distinct origins (EHDS Annex II 3.2(e), #3212) and the distinct
 //! template and root-archetype ids per EHR the category classification reads
 //! (Annex II 3.2(c), #3621), read in the statement that served them (#6839).
 //!

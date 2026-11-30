@@ -12,6 +12,8 @@
 //! hidden key columns ([`super::ORDER_KEY_PREFIX`]). No openEHR spec governs
 //! the SQL: our own design.
 
+use std::fmt::Write as _;
+
 use sea_query::{Value, Values};
 use sea_query_sqlx::SqlxValues;
 
@@ -69,16 +71,15 @@ pub(super) fn wrap(
     } else {
         format!("ORDER BY {order}")
     };
-    let selected = facts
-        .columns
-        .iter()
-        .map(|column| {
-            format!(
-                ", CASE WHEN row_number() OVER w = 1 \
-                 THEN (SELECT f.\"{column}\" FROM served_f f) END AS \"{column}\""
-            )
-        })
-        .collect::<String>();
+    let mut selected = String::new();
+    for column in facts.columns {
+        // Writing to a `String` cannot fail.
+        let _ = write!(
+            selected,
+            ", CASE WHEN row_number() OVER w = 1 \
+             THEN (SELECT f.\"{column}\" FROM served_f f) END AS \"{column}\""
+        );
+    }
     let sql = format!(
         "WITH q AS MATERIALIZED ({inner}), {ctes} SELECT q.*{selected} FROM q \
          WINDOW w AS ({window}){tail}",
