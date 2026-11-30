@@ -68,6 +68,10 @@ impl FerroEhrService {
     ///   decode as an OPT 1.4 document, or a decoded OPT with an empty
     ///   `template_id` or `concept`; the REST upload answers it `400`, the only
     ///   refusal `operations/definition_template_adl1.4_upload.yaml` declares.
+    /// - [`ServiceError::Unprocessable`] — under the `development` profile, a
+    ///   v2-namespace OPT whose ordinal or scale constraint uses the
+    ///   Release-1.0.2 `xsi:type` shape (ITS-XML SPECPR-492); the REST upload
+    ///   answers it `400`.
     /// - The structural gate
     ///   (`crate::validation::validate_opt_structure`) and the
     ///   AOM2/08 artefact-validity catalogue
@@ -85,6 +89,7 @@ impl FerroEhrService {
         // Structural well-formedness the tolerant codec would otherwise accept
         // (foreign / duplicated top-level elements).
         crate::validation::structure::validate_opt_structure(xml)?;
+        crate::validation::ordinal_shape::validate_opt_ordinal_shape(xml, self.spec_profile)?;
 
         // The AOM2/08 standalone-artefact validity catalogue (VCOC/VACMCO,
         // VATID/VTLC, VTTBK/VTCBK, VCORM/VCARM/VCAEX/VCACA/VCAM → `422` carrying

@@ -43,6 +43,7 @@
 
 pub(crate) mod category;
 mod opt;
+pub(crate) mod ordinal_shape;
 pub(crate) mod structure;
 pub(crate) mod versioned;
 
