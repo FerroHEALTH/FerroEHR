@@ -858,33 +858,8 @@ ab() {
   done
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
   statements_reset
-  # TEMPORARY measurement (#6879): each instance's cgroup CPU every 500 ms,
-  # and every seal both logs wrote, so the halves a seal fell in can be read.
-  local sampler inst id
-  local -a cgroups=()
-  for ((n = 1; n <= count; n++)); do
-    for inst in head base; do
-      id=$(docker inspect -f '{{.Id}}' "$SERVER$(instance_suffix "$inst" "$n")")
-      cgroups+=("$inst-$n=/sys/fs/cgroup/system.slice/docker-$id.scope/cpu.stat")
-    done
-  done
-  (
-    while sleep 0.5; do
-      for inst in "${cgroups[@]}"; do
-        echo "$(date +%s.%N) ${inst%%=*} $(awk '/^usage_usec/ { print $2 }' "${inst#*=}")"
-      done
-    done
-  ) >"$OUT/cpu.tsv" 2>/dev/null &
-  sampler=$!
   "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
     --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
-  kill "$sampler" 2>/dev/null || true
-  while read -r inst container; do
-    docker exec "$container" psql -U postgres -d ferroehr -Atq -F ' ' -c \
-      "SELECT 'access', extract(epoch FROM sealed_at), entries FROM audit.access_log_seal \
-       UNION ALL SELECT 'system', extract(epoch FROM sealed_at), entries FROM audit.audit_event_seal \
-       ORDER BY 2" >"$OUT/seals-$inst.tsv" 2>&1 || true
-  done < <(instance_databases)
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"
