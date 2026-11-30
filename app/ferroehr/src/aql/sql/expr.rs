@@ -51,12 +51,6 @@ pub(super) fn hot(alias: &str, tier: impl IntoIden) -> Expr {
     col(alias, tier).eq(Expr::cust(HOT_TIER_LITERAL))
 }
 
-/// [`hot`] on a relation whose alias is a constant, which names it with no
-/// allocation.
-pub(super) fn hot_of(alias: &'static str, tier: impl IntoIden) -> Expr {
-    Expr::col((alias, tier.into_iden())).eq(Expr::cust(HOT_TIER_LITERAL))
-}
-
 /// The hot-tier predicate on an UNALIASED relation inside a subquery.
 pub(super) fn hot_unaliased() -> Expr {
     Expr::col(Node::Tier).eq(Expr::cust(HOT_TIER_LITERAL))
