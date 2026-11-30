@@ -235,6 +235,7 @@ label fhir       f58220 "FHIR surfaces the CDR keeps: AuditEvent, ITI-81, termin
 label regulation 0e8a16 "A regulation, standard or jurisdiction FerroEHR should be measured against"
 
 echo "== workflow labels =="
+label security     b60205 "A security defect or hardening of a shipped artifact or of the hosted deployment"
 label on-hold      6e7781 "Deliberately parked by owner decision: not a pickup candidate until the hold record lifts"
 label dependencies 0366d6 "Pull requests that update a dependency file"
 

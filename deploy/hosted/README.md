@@ -162,7 +162,10 @@ every step. Three callers:
    seed-only) — verbs `wipe` (drop the CDR's five schemas on the private
    database box, plus the four superseded first-generation ones a box seeded
    before the storage rewrite still carries, with the DSN this box already
-   holds), `deploy` (as above: the CDR boots fresh on the wiped store, re-runs
+   holds and `psql` from the `ferroehr-postgres` image `FERROEHR_POSTGRES_IMAGE`
+   names in the app box's `.env` by tag and index digest, the image the
+   database box runs; the verb refuses while that line names no digest),
+   `deploy` (as above: the CDR boots fresh on the wiped store, re-runs
    its migrations and stores its default definitions; #5406) and `identities`
    (below).
 
@@ -615,8 +618,9 @@ ran these steps, as `deploy` on both boxes:
    the `ferropix` role and database as step 2 of the rollout script does.
 5. On the app box, copy `ferroehr-sandbox_ferropix_state` the same way and
    remove it, so FerroPIX starts on empty state beside its empty database.
-6. Point both image lines in `.env` at the release, run the `deploy` verb,
-   check `/health/readiness`, and run `sandbox-reseed.yml`.
+6. Point both image lines in the app box's `.env` at the release, and its
+   `FERROEHR_POSTGRES_IMAGE` line at the database box's new image, run the
+   `deploy` verb, check `/health/readiness`, and run `sandbox-reseed.yml`.
 
 To go back, copy each kept volume back under its original name, restore the
 kept `.env` files and run the `deploy` verb. Remove the copies once nobody
