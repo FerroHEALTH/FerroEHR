@@ -350,31 +350,6 @@ migrations ran, the hourly refresh logs a warning naming the tables it could
 not analyze. Grant the role `MAINTAIN` on those tables, or run the same
 `ANALYZE ONLY` from a scheduled job as the migration role.
 
-### Autovacuum's wake interval
-
-Every audited request writes a hold or reservation row that the same request
-or the next release round deletes again, so a few audit tables collect dead
-rows at the request rate. Autovacuum's launcher wakes a worker for each
-database every `autovacuum_naptime` (60 seconds by default, PostgreSQL 19,
-Automatic Vacuuming), and at that default each wake gathers a minute of dead
-rows and spends its CPU in one burst. FerroEHR's performance gate measured
-that burst as a p95 rise in whichever half-minute it fell in (#6879).
-Set `autovacuum_naptime = '15s'`: each wake then handles a quarter of the
-work, and the gate measured no added database CPU and no more dead rows at
-the end of a run. The FerroEHR PostgreSQL image sets it when it initialises
-an empty data directory (`ALTER SYSTEM`). A database created by an earlier
-image keeps the default until a superuser sets it; a reload applies it without
-a restart:
-
-```sql
-ALTER SYSTEM SET autovacuum_naptime = '15s';
-SELECT pg_reload_conf();
-```
-
-On a managed or operator-run PostgreSQL, set it in that server's configuration
-or parameter group. No openEHR specification governs this: it is FerroEHR's
-own tuning.
-
 ### Recovering a partially wiped database
 
 A wipe that removes *some* of the server's schemas is not a fresh start, and the
