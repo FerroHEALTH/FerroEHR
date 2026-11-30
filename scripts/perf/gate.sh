@@ -873,21 +873,9 @@ ab() {
     done
   done
   (
-    declare -A titles=()
     while sleep 0.5; do
       for inst in "${cgroups[@]}"; do
         echo "$(date +%s.%N) ${inst%%=*} $(awk '/^usage_usec/ { print $2 }' "${inst#*=}")"
-        if [[ "${inst%%=*}" == pg-* ]]; then
-          cg="${inst#*=}"
-          mapfile -t pids <"${cg%/cpu.stat}/cgroup.procs"
-          for pid in "${pids[@]}"; do
-            [[ -n "${titles[$pid]:-}" ]] && continue
-            titles[$pid]=1
-            echo "T ${inst%%=*} $pid $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | cut -c1-60)"
-          done
-          ((${#pids[@]})) && (cd /proc && awk -v t="$(date +%s.%N)" -v n="${inst%%=*}" \
-            '{ split(FILENAME, f, "/"); print "P", t, n, f[1], $14 + $15 }' "${pids[@]/%//stat}" 2>/dev/null) || true
-        fi
       done
     done
   ) >"$OUT/cpu.tsv" 2>/dev/null &
