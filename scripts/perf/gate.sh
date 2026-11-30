@@ -11,6 +11,9 @@
 # heavier or busier under load than its base by more than the plan's
 # tolerance. The pull-request gate runs it against main and the release lane
 # against the previous published release, so no baseline is stored (#5095).
+# Each arm runs PERF_INSTANCES servers (default 2), each with its own
+# PostgreSQL and seed, which the pairs take in turn, so the spread between two
+# instances of one build is in the noise floor (#6876).
 # No openEHR spec governs this: our own design.
 #
 # The server runs in a container of the image under test with
@@ -53,6 +56,9 @@
 #   scripts/perf/gate.sh self-test <image> <pg-image>
 #       an idle busy-loop against the database must fail the idle phase,
 #       naming idle.transactions_per_second
+#   scripts/perf/gate.sh tables-self-test
+#       every audit table the access-log summaries read is created by an
+#       audit migration (no container needed)
 #   scripts/perf/gate.sh replicas <image> <pg-image> [<instances>...]
 #       the reload load of 1, 2 and 3 instances (or the counts given) on one
 #       PostgreSQL, one JSON line per count and change in $PERF_OUT/replicas.jsonl
@@ -63,6 +69,8 @@
 #   PERF_OUT      the report directory (default target/perf)
 #   PERF_PAIRS    the A/B load-phase pairs, an even count (default 4, the
 #                 tool's own); the nightly judges over 8 (#6458)
+#   PERF_INSTANCES  the server instances per arm, each with its own
+#                 PostgreSQL (default 2)
 #   PERF_POPULATION  the EHRs the seed adds for the population query
 #                 (default 2000; the release lane seeds 20000)
 #   PERF_SIGNING_KEY the algorithm of the classical key a base arm signs with
@@ -86,16 +94,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 readonly ROOT
 readonly PREFIX=ferroehr-perf
 readonly NETWORK="${PREFIX}-net"
-# The head's containers; the base's carry the suffix -base.
+# The head's first instance's containers; the base's carry the suffix -base,
+# and instance n after the first adds -n (instance_suffix).
 readonly PG="${PREFIX}-postgres"
 readonly SERVER="${PREFIX}-server"
 # The throwaway database's roles, which the image's init script creates.
 readonly PG_SECRET=ferroehr
 readonly PG_SUPER_SECRET=postgres
-readonly PG_PORT=55432
-readonly HTTP_PORT=58080
-readonly BASE_PG_PORT=55433
-readonly BASE_HTTP_PORT=58081
+# The server instances of each arm, each with its own PostgreSQL. Two
+# instances of one build on one runner differ by up to 30 % on some groups for
+# a whole run, and ferrohealth-perf counts that spread in its noise floor only
+# across instances (#6876).
+INSTANCES="${PERF_INSTANCES:-2}"
 readonly BASE="/ferroehr/rest/openehr/v1"
 readonly AUTH="Basic ZmVycm9laHI6ZmVycm9laHI="
 # Paths in an arm's tree: the head's is this checkout, the base's the
@@ -156,14 +166,35 @@ stop_busy() {
   BUSY_PID=""
 }
 
+# instance_suffix <arm> <n>: the container suffix of instance <n> of <arm>,
+# from 1: none for the head's first, -base for the base's, -n added after.
+instance_suffix() {
+  local suffix=""
+  [[ "$1" == base ]] && suffix=-base
+  (($2 > 1)) && suffix+="-$2"
+  echo "$suffix"
+}
+
+# instance_count: INSTANCES, a whole number of at least one.
+instance_count() {
+  [[ "$INSTANCES" =~ ^[1-9][0-9]*$ ]] || die "PERF_INSTANCES must be a whole number of at least 1, got '$INSTANCES'"
+  echo "$INSTANCES"
+}
+
 teardown() {
+  local arm n suffix count
   stop_busy
   [[ -n "${PERF_SERVER:-}" ]] && return 0
-  if [[ "${STARTED:-0}" == 1 ]]; then
-    docker logs --tail 40 "$SERVER" >"$OUT/server.log" 2>&1 || true
-    docker logs --tail 40 "$SERVER-base" >"$OUT/base-server.log" 2>&1 || true
-  fi
-  docker rm -f "$SERVER" "$PG" "$SERVER-base" "$PG-base" >/dev/null 2>&1 || true
+  count=$(instance_count)
+  for arm in head base; do
+    for ((n = 1; n <= count; n++)); do
+      suffix=$(instance_suffix "$arm" "$n")
+      if [[ "${STARTED:-0}" == 1 ]]; then
+        docker logs --tail 40 "$SERVER$suffix" >"$OUT/server$suffix.log" 2>&1 || true
+      fi
+      docker rm -f "$SERVER$suffix" "$PG$suffix" >/dev/null 2>&1 || true
+    done
+  done
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
 }
 
@@ -205,7 +236,7 @@ signing_key() {
 # signing_dir <suffix>: the directory of the key an arm signs with. The base
 # arm keeps the classical key while its tree predates ML-DSA-65+Ed25519 keys.
 signing_dir() {
-  if [[ "$1" == -base ]] && ! grep -q '^ferrohealth-openpgp-pq' "$BASE_TREE/Cargo.toml"; then
+  if [[ "$1" == -base* ]] && ! grep -q '^ferrohealth-openpgp-pq' "$BASE_TREE/Cargo.toml"; then
     echo "$OUT/signing-base"
   else
     echo "$OUT/signing"
@@ -222,16 +253,26 @@ wait_for() { # <what> <seconds> <command...>
   die "$what was not ready after ${seconds}s"
 }
 
-# up <image> <pg-image> [<tree> <suffix> <http-port> <pg-port>]: one arm's
-# PostgreSQL and server, configured, provisioned and seeded from <tree> (this
-# checkout by default), its containers named with <suffix>. Sets SERVER_URL,
+# published_port <container> <port>: the loopback host port docker published
+# the container's <port> on.
+published_port() {
+  local mapped
+  mapped=$(docker port "$1" "$2/tcp" | awk -F: '/^127\.0\.0\.1:/ { print $NF; exit }')
+  [[ "$mapped" =~ ^[0-9]+$ ]] || die "$1 publishes no loopback port for $2"
+  echo "$mapped"
+}
+
+# up <image> <pg-image> [<tree> <suffix>]: one instance's PostgreSQL and
+# server, configured, provisioned and seeded from <tree> (this checkout by
+# default), its containers named with <suffix>. Docker picks each published
+# loopback port, so no fixed port can collide with another process (#6876). Sets SERVER_URL,
 # DATABASE_URL, TARGET and SEED for that arm, and CODE_TREE, the tree its
 # binary is built from, whose vocabulary the access seed writes.
 up() {
   local image="$1" pg_image="$2" tree="${3:-$ROOT}" suffix="${4:-}"
   CODE_TREE="$ROOT"
-  [[ "$suffix" == -base ]] && CODE_TREE="$BASE_TREE"
-  local http_port="${5:-$HTTP_PORT}" pg_port="${6:-$PG_PORT}"
+  [[ "$suffix" == -base* ]] && CODE_TREE="$BASE_TREE"
+  local http_port pg_port
   local pg="$PG$suffix" server="$SERVER$suffix" keys
   keys=$(signing_dir "$suffix")
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
@@ -239,11 +280,12 @@ up() {
   # answers (#5789), and a hosted runner's WAL fsync ranges from 0.08 to
   # 1.4 ms a call between runs, which tails every route on both arms. A commit
   # still flushes; wal_summary reports each arm's WAL and flushes per request.
-  docker run -d --name "$pg" --network "$NETWORK" -p "127.0.0.1:${pg_port}:5432" \
+  docker run -d --name "$pg" --network "$NETWORK" -p 127.0.0.1::5432 \
     --tmpfs /var/lib/postgresql:rw,mode=0755 \
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
     -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on >/dev/null
+  pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
     -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
@@ -268,8 +310,9 @@ up() {
       /etc/ferroehr/definitions/openEHR-DEMOGRAPHIC-PERSON.healthcare_professional.v1.0.0.adls \
       /etc/ferroehr/definitions/openEHR-DEMOGRAPHIC-ROLE.healthcare_professional.v1.0.0.adls >/dev/null
   fi
-  docker run -d --name "$server" -p "127.0.0.1:${http_port}:8080" "${process[@]}" \
+  docker run -d --name "$server" -p 127.0.0.1::8080 "${process[@]}" \
     "$image" >/dev/null
+  http_port=$(published_port "$server" 8080)
   SERVER_URL="http://127.0.0.1:${http_port}"
   DATABASE_URL="postgres://postgres:${PG_SUPER_SECRET}@127.0.0.1:${pg_port}/ferroehr"
   TARGET=(--container "$(docker inspect -f '{{.Id}}' "$server")")
@@ -363,20 +406,18 @@ populate() {
 }
 
 # population_entries <pg-container>: the access-log entries the population
-# query wrote in that arm's store, as "<statements> <per-EHR entries>", or
-# "none" for a store with no access log. Entries name a query by the SHA-256
-# of its text, never the text.
+# query wrote in that arm's store, as "<statements> <per-EHR entries>".
+# Entries name a query by the SHA-256 of its text, never the text, in their own
+# part or in the shared part access_log_shared holds.
 population_entries() {
   local -a psql=(docker exec "$1" psql -U postgres -d ferroehr -Atq -c)
   local digest
   digest=$(printf '%s' "$POPULATION_AQL" | { sha256sum 2>/dev/null || shasum -a 256; } | awk '{ print $1 }')
-  if [[ "$("${psql[@]}" "SELECT to_regclass('audit.access_log_record') IS NOT NULL")" != t ]]; then
-    echo none
-    return 0
-  fi
-  "${psql[@]}" "SELECT count(*) FILTER (WHERE ehr_id IS NULL) || ' ' || \
-    count(*) FILTER (WHERE ehr_id IS NOT NULL) FROM audit.access_log_record \
-    WHERE content LIKE '%${digest}%'"
+  access_log_tables "$1" || return 1
+  "${psql[@]}" "SELECT count(*) FILTER (WHERE e.ehr_id IS NULL) || ' ' || \
+    count(*) FILTER (WHERE e.ehr_id IS NOT NULL) FROM audit.access_log_entry e \
+    LEFT JOIN audit.access_log_shared s ON s.digest = e.shared \
+    WHERE e.content LIKE '%${digest}%' OR s.content LIKE '%${digest}%'"
 }
 
 # population_summary <summary>: each arm's population entries appended to the
@@ -389,24 +430,35 @@ population_summary() {
     echo
     echo "\`$POPULATION_AQL\` over $((${PERF_POPULATION:-2000} + 2)) EHRs and those the load creates."
     echo
-    echo "| arm | statements | per-EHR entries | per statement |"
+    echo "| instance | statements | per-EHR entries | per statement |"
     echo "|---|---:|---:|---:|"
-    for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
-      counts=$(population_entries "$container" 2>/dev/null) || counts="unreadable"
+    while read -r arm container; do
+      counts=$(population_entries "$container") \
+        || die "$arm's population entries cannot be read"
       if [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
         statements="${BASH_REMATCH[1]}"
         per_ehr="${BASH_REMATCH[2]}"
         echo "| $arm | $statements | $per_ehr | $(awk -v e="$per_ehr" -v s="$statements" 'BEGIN { if (s > 0) printf "%.1f", e / s; else print "-" }') |"
       else
-        echo "| $arm | $counts | | |"
+        die "$arm's population entries read as '$counts'"
       fi
-    done
+    done < <(instance_databases)
   } >>"$1"
 }
 
-# statements_summary <summary>: each arm's statements by PostgreSQL time over
+# instance_databases: a line per instance, "<instance> <pg-container>", its
+# name (head-1) and its PostgreSQL container, the head's instances first.
+instance_databases() {
+  local arm n count
+  count=$(instance_count)
+  for arm in head base; do
+    for ((n = 1; n <= count; n++)); do
+      echo "$arm-$n $PG$(instance_suffix "$arm" "$n")"
+    done
+  done
+}
+
+# statements_summary <summary>: each instance's statements by PostgreSQL time over
 # the measured run, its planning counted beside its execution
 # (pg_stat_statements.track_planning): the AQL is custom-planned per call, so
 # its execution alone leaves out about half of its cost at a small answer
@@ -416,9 +468,7 @@ statements_summary() {
   {
     echo
     echo "### Statements by PostgreSQL time, planning included"
-    for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
+    while read -r arm container; do
       echo
       echo "#### $arm"
       echo
@@ -432,19 +482,19 @@ statements_summary() {
         ORDER BY total_plan_time + total_exec_time DESC LIMIT 10" 2>/dev/null \
         | awk -F'|' '{ printf "| %s | %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5, $6 }' \
         || echo "| unreadable | | | | | |"
-    done
+    done < <(instance_databases)
   } >>"$1"
 }
 
-# statements_reset: both arms' statement counters zeroed, so the summary
-# covers the measured run and not the seed.
+# statements_reset: every instance's statement counters zeroed, so the
+# summary covers the measured run and not the seed.
 statements_reset() {
   local container
-  for container in "$PG" "$PG-base"; do
+  while read -r _ container; do
     docker exec "$container" psql -U postgres -d ferroehr -Atq \
       -c "SELECT pg_stat_statements_reset(), pg_stat_reset_shared('wal'), pg_stat_reset_shared('io')" \
       >/dev/null
-  done
+  done < <(instance_databases)
 }
 
 # The WAL the head may write beyond the base's per request (#5866). The
@@ -485,11 +535,11 @@ wal_counts() {
 }
 
 # wal_summary <summary> <report>: each arm's WAL bytes and WAL flushes over
-# the run and per request the arm was sent, then the head judged against the
-# base (wal_judge). Sets WAL_STATUS: 0 within the limits, 1 a breach, 2 not
+# the run, summed over its instances, and per request the arm was sent, then
+# the head judged against the base (wal_judge). Sets WAL_STATUS: 0 within the limits, 1 a breach, 2 not
 # judged, and WAL_VERDICT to the lines that say why.
 wal_summary() {
-  local arm container counts sent judged
+  local arm instance container counts sent judged arm_bytes arm_flushes
   local -A sents=() bytes=() flushes=()
   WAL_STATUS=0
   WAL_VERDICT=""
@@ -500,14 +550,21 @@ wal_summary() {
     echo "| arm | requests | WAL bytes | per request | WAL flushes | per request |"
     echo "|---|---:|---:|---:|---:|---:|"
     for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
       sent=$(jq --arg arm "$arm" '[.pairs[][$arm].sent] | add // 0' "$2" 2>/dev/null) || sent=0
-      counts=$(wal_counts "$container" 2>/dev/null) || counts="unreadable"
-      if [[ "$sent" =~ ^[1-9][0-9]*$ && "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+      arm_bytes=0
+      arm_flushes=0
+      counts=""
+      while read -r instance container; do
+        [[ "$instance" == "$arm"-* ]] || continue
+        counts=$(wal_counts "$container" 2>/dev/null) || counts="unreadable"
+        [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)$ ]] || break
+        arm_bytes=$((arm_bytes + BASH_REMATCH[1]))
+        arm_flushes=$((arm_flushes + BASH_REMATCH[2]))
+      done < <(instance_databases)
+      if [[ "$sent" =~ ^[1-9][0-9]*$ && "$counts" =~ ^[0-9]+\ [0-9]+$ ]]; then
         sents[$arm]="$sent"
-        bytes[$arm]="${BASH_REMATCH[1]}"
-        flushes[$arm]="${BASH_REMATCH[2]}"
+        bytes[$arm]="$arm_bytes"
+        flushes[$arm]="$arm_flushes"
         echo "| $arm | $sent | ${bytes[$arm]} | $((bytes[$arm] / sent)) | ${flushes[$arm]} | $(awk -v f="${flushes[$arm]}" -v s="$sent" 'BEGIN { printf "%.2f", f / s }') |"
       else
         echo "| $arm | $sent | $counts | | | |"
@@ -599,21 +656,46 @@ wal_self_test() {
   echo "perf gate: self-test OK (the WAL judge passes noise and fails a flush or byte rise, and the gate names a breach in the log)"
 }
 
-# access_log_storage <pg-container>: the access log's entries, its
-# checkpoints and the bytes its record, shared-part and checkpoint tables hold
-# with their indexes and TOAST, as "<entries> <checkpoints> <bytes>", or "none" for a
-# store with no access log.
+# The audit tables the access-log summaries read, each of which every arm's
+# store must hold.
+ACCESS_LOG_TABLES=(access_log_entry access_log_shared access_log_seal)
+
+# access_log_tables <pg-container>: success when the arm's store holds every
+# table of ACCESS_LOG_TABLES; otherwise each missing one named on stderr.
+access_log_tables() {
+  local table missing=0
+  for table in "${ACCESS_LOG_TABLES[@]}"; do
+    if [[ "$(docker exec "$1" psql -U postgres -d ferroehr -Atq \
+      -c "SELECT to_regclass('audit.$table') IS NOT NULL")" != t ]]; then
+      echo "perf gate: $1 holds no audit.$table, which the summary reads" >&2
+      missing=1
+    fi
+  done
+  return "$missing"
+}
+
+# tables_self_test: every table of ACCESS_LOG_TABLES is created by an audit
+# migration, so a renamed table fails here before a run reads it.
+tables_self_test() {
+  local table
+  for table in "${ACCESS_LOG_TABLES[@]}"; do
+    grep -qE "^CREATE TABLE $table \(" "$ROOT"/app/ferroehr/migrations/audit/*.sql \
+      || die "self-test: no audit migration creates $table, which the summaries read"
+  done
+  echo "perf gate: self-test OK (every audit table the summaries read is created by a migration)"
+}
+
+# access_log_storage <pg-container>: the access log's entries, its seals and
+# the bytes its entry, shared-part and seal tables hold with their indexes
+# and TOAST, as "<entries> <seals> <bytes>".
 access_log_storage() {
   local -a psql=(docker exec "$1" psql -U postgres -d ferroehr -Atq -c)
-  if [[ "$("${psql[@]}" "SELECT to_regclass('audit.access_log_record') IS NOT NULL")" != t ]]; then
-    echo none
-    return 0
-  fi
-  "${psql[@]}" "SELECT (SELECT count(*) FROM audit.access_log_record) || ' ' || \
-    (SELECT count(*) FROM audit.access_log_checkpoint) || ' ' || \
-    (pg_total_relation_size('audit.access_log_record') \
-     + pg_total_relation_size('audit.access_log_checkpoint') \
-     + coalesce(pg_total_relation_size(to_regclass('audit.access_log_shared')), 0))"
+  access_log_tables "$1" || return 1
+  "${psql[@]}" "SELECT (SELECT count(*) FROM audit.access_log_entry) || ' ' || \
+    (SELECT count(*) FROM audit.access_log_seal) || ' ' || \
+    (pg_total_relation_size('audit.access_log_entry') \
+     + pg_total_relation_size('audit.access_log_shared') \
+     + pg_total_relation_size('audit.access_log_seal'))"
 }
 
 # storage_summary <summary>: each arm's access-log storage appended to the
@@ -624,18 +706,17 @@ storage_summary() {
     echo
     echo "### The access log's storage"
     echo
-    echo "| arm | entries | checkpoints | stored bytes | per entry |"
+    echo "| instance | entries | seals | stored bytes | per entry |"
     echo "|---|---:|---:|---:|---:|"
-    for arm in head base; do
-      container="$PG"
-      [[ "$arm" == base ]] && container="$PG-base"
-      counts=$(access_log_storage "$container" 2>/dev/null) || counts="unreadable"
+    while read -r arm container; do
+      counts=$(access_log_storage "$container") \
+        || die "$arm's access-log storage cannot be read"
       if [[ "$counts" =~ ^([0-9]+)\ ([0-9]+)\ ([0-9]+)$ ]]; then
         echo "| $arm | ${BASH_REMATCH[1]} | ${BASH_REMATCH[2]} | ${BASH_REMATCH[3]} | $(awk -v b="${BASH_REMATCH[3]}" -v e="${BASH_REMATCH[1]}" 'BEGIN { if (e > 0) printf "%.0f", b / e; else print "-" }') |"
       else
-        echo "| $arm | $counts | | | |"
+        die "$arm's access-log storage reads as '$counts'"
       fi
-    done
+    done < <(instance_databases)
   } >>"$1"
 }
 
@@ -751,28 +832,34 @@ base_config_tree() {
 }
 
 # ab <image> <pg-image> <base-image> <base-pg-image>: the head and the base
-# side by side, each seeded and provisioned from its own tree, judged by
-# `ferrohealth-perf ab` over this checkout's plan with each arm's ids.
+# side by side, INSTANCES of each, every instance with its own PostgreSQL and
+# seeded and provisioned from its arm's tree, judged by `ferrohealth-perf ab`
+# over this checkout's plan with each instance's ids.
 ab() {
   [[ "$#" -eq 4 || "$#" -eq 5 ]] || usage
-  local bin status=0 entry
+  local bin status=0 entry count n base_config
   bin=$(binary)
+  count=$(instance_count)
   mkdir -p "$OUT"
   teardown
   base_tree "$3" "${5:-}"
   signing_key
-  up "$1" "$2"
-  local head_url="$SERVER_URL" head_db="$DATABASE_URL" head_container="${TARGET[1]}"
-  local -a vars=()
-  for entry in "${SEED[@]}"; do vars+=(--head-var "$entry"); done
-  up "$3" "$4" "$(base_config_tree "$3")" -base "$BASE_HTTP_PORT" "$BASE_PG_PORT"
-  for entry in "${SEED[@]}"; do vars+=(--base-var "$entry"); done
+  local -a args=()
+  for ((n = 1; n <= count; n++)); do
+    up "$1" "$2" "$ROOT" "$(instance_suffix head "$n")"
+    args+=(--head-url "$SERVER_URL" --head-container "${TARGET[1]}" --head-database-url "$DATABASE_URL")
+    for entry in "${SEED[@]}"; do args+=(--head-var "$n:$entry"); done
+  done
+  base_config=$(base_config_tree "$3")
+  for ((n = 1; n <= count; n++)); do
+    up "$3" "$4" "$base_config" "$(instance_suffix base "$n")"
+    args+=(--base-url "$SERVER_URL" --base-container "${TARGET[1]}" --base-database-url "$DATABASE_URL")
+    for entry in "${SEED[@]}"; do args+=(--base-var "$n:$entry"); done
+  done
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
   statements_reset
-  "$bin" ab --plan "$OUT/plan.toml" \
-    --head-url "$head_url" --head-container "$head_container" --head-database-url "$head_db" \
-    --base-url "$SERVER_URL" --base-container "${TARGET[1]}" --base-database-url "$DATABASE_URL" \
-    --pairs "${PERF_PAIRS:-4}" "${vars[@]}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
+  "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
+    --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"
@@ -791,6 +878,7 @@ short_plan() { # <out>
 self_test() { # <image> <pg-image>
   local bin status=0 plan="$OUT/self-test-plan.toml"
   wal_self_test
+  tables_self_test
   bin=$(binary)
   prepare "$@"
   short_plan "$OUT/self-test-plan.in"
@@ -827,6 +915,7 @@ shift
 case "$command" in
 pin) pin ;;
 install) install ;;
+tables-self-test) tables_self_test ;;
 ab | self-test)
   trap teardown EXIT
   case "$command" in

@@ -65,5 +65,18 @@
     "_type": "DV_DURATION",
     "value": "P14D"
   },
-  "purpose_required": false
+  "purpose_required": false,
+  "log_retention": {
+    "_type": "ACCESS_LOG_RETENTION",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "Access log retention"
+    },
+    "archetype_node_id": "id18",
+    "in_union": true,
+    "period": {
+      "_type": "DV_DURATION",
+      "value": "P5Y"
+    }
+  }
 }

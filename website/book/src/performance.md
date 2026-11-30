@@ -274,3 +274,24 @@ log's storage and the reload load of several instances
 specification governs these budgets: they are FerroEHR's own.
 
 {{#include ../generated/access-path-bench.md}}
+
+### How the gate judges a change
+
+The gate runs on `ferrohealth-perf` (FerroSYS #489) and starts two servers per
+arm, each with its own PostgreSQL, seed and ports (`PERF_INSTANCES`). Two
+instances of one build on one 4-vCPU runner can differ by 20 to 30 % on some
+groups for a whole run. With one instance per arm, the gate therefore failed
+identical code (#6876). The pairs now take each arm's instances in turn. Each
+metric is judged on the median of the pair ratios. Its noise floor is the
+widest of three spreads, the base's phases, the head's phases and the pair
+ratios, so it includes the spread between instances.
+
+ferrohealth-perf also checks each pair for steadiness, per group. It sets the
+head's second half over its first against the base's, on p50 and p95, and
+refuses a pair only when that ratio's 95 % interval lies wholly outside 0.8
+to 1.25. The run then measures up to two more pairs in its place. A refused
+pair has so far shown a p95 shift while its p50 held: a background task with
+a period longer than the 30-second half moves the tail of whichever half it
+falls in (#6879).
+
+{{#include ../generated/perf-gate-bench.md}}

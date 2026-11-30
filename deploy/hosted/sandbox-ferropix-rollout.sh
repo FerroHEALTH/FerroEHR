@@ -129,17 +129,44 @@ remote() {
 app() { remote "$APP_HOST"; }
 db() { remote "$DB_HOST"; }
 
-# 0 when version $1 is a release at or past $2.
+# 0 when version $1 is a release or a release candidate at or past $2. A
+# pre-release ranks below its own release (SemVer 2.0.0 §11), so 6.0.0-rc3
+# passes a 5.5.0 floor and 5.5.0-rc1 does not.
 version_at_least() {
-  local version="$1" floor="$2"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
-  [[ "$(printf '%s\n%s\n' "$floor" "$version" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" == "$floor" ]]
+  local version="$1" floor="$2" core
+  [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.]+)?$ ]] || return 1
+  core="${BASH_REMATCH[1]}"
+  if [[ "$core" == "$floor" ]]; then
+    [[ -z "${BASH_REMATCH[2]}" ]]
+    return
+  fi
+  [[ "$(printf '%s\n%s\n' "$floor" "$core" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" == "$floor" ]]
 }
 
+# The version label of the image the app box's `.env` names in
+# FERROEHR_IMAGE, read from the copy already on the box: nothing is pulled,
+# so `--check` changes nothing. Empty when the line or the image is missing.
+configured_version() {
+  app <<EOF || true
+image="\$(sed -n 's/^[[:space:]]*FERROEHR_IMAGE=//p' $(printf '%q' "$APP_DIR/.env") | tail -n 1)"
+image="\${image%\\"}"
+image="\${image#\\"}"
+[ -n "\$image" ] || exit 0
+docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "\$image" 2>/dev/null || true
+EOF
+}
+
+# The running CDR's version label, or, with no CDR container (stopped and
+# removed for a database step), the version of the image `.env` names.
 running_cdr_version() {
-  app <<'EOF' || true
+  local version
+  version="$(
+    app <<'EOF' || true
 docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' ferroehr-sandbox 2>/dev/null
 EOF
+  )"
+  [[ -n "$version" ]] || version="$(configured_version)"
+  printf '%s\n' "$version"
 }
 
 # The FerroEHR version this checkout builds: the workspace version.
@@ -152,6 +179,19 @@ checkout_version() {
 # no FerroEHR release moves.
 served_version() {
   curl -sS --fail -m 30 -X OPTIONS "$PUBLIC_URL/ferroehr/rest/openehr/v1" | jq -r '.solution_version // empty'
+}
+
+# The release the sandbox runs: the served version while the CDR answers,
+# else the version of the image the app box's `.env` names, so the database
+# steps run while the CDR is down (#6892).
+deployed_version() {
+  local version
+  version="$(served_version 2> /dev/null || true)"
+  if [[ -z "$version" ]]; then
+    version="$(configured_version)"
+    [[ -z "$version" ]] || echo "the CDR does not answer; reading the release from the image the app box's .env names" >&2
+  fi
+  printf '%s\n' "$version"
 }
 
 # Judges a served version $1 against this checkout's $2: prints the verdict
@@ -221,7 +261,11 @@ STUB
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DOCKER_LOG"
 case "$1" in
-  image) [ "$STUB_IMAGE_PRESENT" -eq 1 ] ;;
+  image)
+    [ "$STUB_IMAGE_PRESENT" -eq 1 ] || exit 1
+    case "$*" in *org.opencontainers.image.version*) echo "${STUB_IMAGE_VERSION:-}" ;; esac
+    ;;
+  inspect) exit 1 ;;
   run) cat > /dev/null; echo "ferropix ferropix f" ;;
   *) exit 1 ;;
 esac
@@ -261,8 +305,41 @@ CASES
 5.6.0-rc2 5.6.0-rc3 refuse
 - 5.5.0 refuse
 CASES
+  local present_image env_line got
+  APP_DIR="$WORK/app"
+  mkdir -p "$APP_DIR"
+  while read -r present_image env_line want; do
+    : > "$DOCKER_LOG"
+    if [[ "$env_line" == - ]]; then : > "$APP_DIR/.env"; else echo "FERROEHR_IMAGE=$env_line" > "$APP_DIR/.env"; fi
+    got="$(STUB_IMAGE_PRESENT="$present_image" STUB_IMAGE_VERSION=6.0.0-rc3 running_cdr_version)"
+    if [[ "${got:--}" != "$want" ]] || grep -qE '^(pull|run) ' "$DOCKER_LOG"; then
+      echo "self-test: CDR down, image=$present_image env=$env_line: got '${got:-}' (docker: $(tr '\n' ';' < "$DOCKER_LOG")), want $want" >&2
+      failures=1
+    fi
+  done <<'CASES'
+1 ghcr.io/ferrohealth/ferroehr:6.0.0-rc3@sha256:00 6.0.0-rc3
+1 "ghcr.io/ferrohealth/ferroehr:6.0.0-rc3" 6.0.0-rc3
+0 ghcr.io/ferrohealth/ferroehr:6.0.0-rc3 -
+1 - -
+CASES
+  local version floor
+  while read -r version floor want; do
+    verdict=below
+    version_at_least "$version" "$floor" && verdict=past
+    if [[ "$verdict" != "$want" ]]; then
+      echo "self-test: version=$version floor=$floor: got $verdict, want $want" >&2
+      failures=1
+    fi
+  done <<'CASES'
+5.5.0 5.5.0 past
+5.7.1-rc1 5.5.0 past
+6.0.0-rc3 5.5.0 past
+5.5.0-rc1 5.5.0 below
+5.4.9 5.5.0 below
+- 5.5.0 below
+CASES
   [[ "$failures" -eq 0 ]] || return 1
-  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs)."
+  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs; a candidate passes the floor; a CDR that is down reads the release from the image .env names, pulling nothing)."
 }
 
 # ── step 1: preflight ─────────────────────────────────────────────────────────
@@ -960,7 +1037,7 @@ if [[ "$SELF_TEST" -eq 1 ]]; then
 fi
 command -v jq > /dev/null || fail "jq is required on this machine"
 [[ -f "$MANIFEST" ]] || fail "run this from a checkout: $MANIFEST is missing"
-release="$(release_verdict "$(served_version || true)" "$(checkout_version)")" || fail "$release"
+release="$(release_verdict "$(deployed_version)" "$(checkout_version)")" || fail "$release"
 ok "$release"
 echo "sandbox-ferropix-rollout: app box $SSH_USER@$APP_HOST, DB box $SSH_USER@$DB_HOST, $([[ "$CHECK" -eq 1 ]] && echo 'check only' || echo 'changing what is missing'), steps ${STEPS[*]}"
 want_step 1 && step1

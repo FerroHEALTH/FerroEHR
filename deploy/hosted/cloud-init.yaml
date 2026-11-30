@@ -24,17 +24,24 @@ users:
     # and a cloud-init carrying placeholders cannot rebuild the box, which is
     # the one thing this file exists to do.
     ssh_authorized_keys:
-      # A person, for logging in and looking around.
+      # A person, for logging in and looking around: the one key with a shell,
+      # by design, so the box stays reachable for bootstrap and recovery.
       - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGFOMcuGIZKPwC0aHkleBo7MNO1jEz3wyNSUKTNpQSBJ RubenTalstra1211@outlook.com
       # CI, restricted to one command: SSH runs the deploy script whatever the
       # client asks for, so a leaked key runs one script rather than a shell.
+      # `restrict` turns off every forwarding (X11 included, which sshd
+      # enables), the pty and ~/.ssh/rc, and any such feature a later OpenSSH
+      # adds (sshd(8), AUTHORIZED_KEYS FILE FORMAT).
       # Two lines while the owner consolidates (#2974): the first is the same
       # deploy key the Veredictum box trusts; the second is the key whose
       # private half is already stored as HOSTED_SSH_KEY in this repository's
       # `hosted` environment. Whichever the environment secret carries is the
       # one CI uses; delete the other line at will.
-      - command="/opt/ferroehr-sandbox/deploy.sh",no-agent-forwarding,no-port-forwarding,no-user-rc,no-pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGc2TtLLov6GBGjR0e/bMbwSHDhfBE93mqwq8YBv/F5W deploy@ci
-      - command="/opt/ferroehr-sandbox/deploy.sh",no-agent-forwarding,no-port-forwarding,no-user-rc,no-pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINW1YiuIELdJXAxzDmtVVhRc0IPLltJEnZs/YIXF/NLA deploy@ci-ferroehr-sandbox
+      - restrict,command="/opt/ferroehr-sandbox/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGc2TtLLov6GBGjR0e/bMbwSHDhfBE93mqwq8YBv/F5W deploy@ci
+      - restrict,command="/opt/ferroehr-sandbox/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINW1YiuIELdJXAxzDmtVVhRc0IPLltJEnZs/YIXF/NLA deploy@ci-ferroehr-sandbox
+      # The operator's manual reseed key (2026-11-05), restricted the same way:
+      # it runs the deploy script's verbs by hand, never a shell.
+      - restrict,command="/opt/ferroehr-sandbox/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPqIHO1ovMaE/eCnqoJPSlBEDPPb9sXd4vEeDca2eLmt ferroehr-sandbox-deploy
 
 ssh_pwauth: false
 disable_root: true
@@ -152,18 +159,27 @@ write_files:
       # no public port, and CI holds no database credential: the DSN is the
       # same .env value the CDR runs with, so this can only ever wipe the
       # database this box is configured against. psql comes from the
-      # ferroehr-postgres image (the CDR image is distroless).
+      # ferroehr-postgres image the database box runs, which .env names by
+      # tag and index digest (the CDR image is distroless). No fallback: a
+      # floating tag would run whatever psql it named that night.
       if [[ "$verb" == "wipe" ]]; then
         dsn="$(sed -n 's/^DATABASE_URL=//p' .env | tail -n 1)"
         if [[ -z "$dsn" ]]; then
           echo "wipe: .env names no DATABASE_URL, so there is nothing to wipe" >&2
           exit 1
         fi
+        psql_image="$(sed -n 's/^[[:space:]]*FERROEHR_POSTGRES_IMAGE=//p' .env | tail -n 1)"
+        psql_image="${psql_image%\"}"
+        psql_image="${psql_image#\"}"
+        if [[ ! "$psql_image" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
+          echo "wipe: .env names no FERROEHR_POSTGRES_IMAGE by digest; set it to the image the database box runs (<repo>:<tag>@sha256:<digest>)" >&2
+          exit 1
+        fi
         # The first-generation schemas are dropped alongside the current ones:
         # a box seeded before the storage rewrite still carries them, and the
         # server refuses such a database at boot.
         docker run --rm --entrypoint psql \
-          ghcr.io/ferrohealth/ferroehr-postgres:latest "$dsn" \
+          "$psql_image" "$dsn" \
           -v ON_ERROR_STOP=1 \
           -c 'DROP SCHEMA IF EXISTS clinical CASCADE' \
           -c 'DROP SCHEMA IF EXISTS party CASCADE' \

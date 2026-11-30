@@ -162,12 +162,16 @@ every step. Three callers:
    seed-only) — verbs `wipe` (drop the CDR's five schemas on the private
    database box, plus the four superseded first-generation ones a box seeded
    before the storage rewrite still carries, with the DSN this box already
-   holds), `deploy` (as above: the CDR boots fresh on the wiped store, re-runs
+   holds and `psql` from the `ferroehr-postgres` image `FERROEHR_POSTGRES_IMAGE`
+   names in the app box's `.env` by tag and index digest, the image the
+   database box runs; the verb refuses while that line names no digest),
+   `deploy` (as above: the CDR boots fresh on the wiped store, re-runs
    its migrations and stores its default definitions; #5406) and `identities`
    (below).
 
-The deploy key is restricted on the box to `deploy.sh` (`command=` in
-`cloud-init.yaml`), which reads `SSH_ORIGINAL_COMMAND` and accepts exactly
+The deploy key is restricted on the box to `deploy.sh` (`restrict` and
+`command=` in `cloud-init.yaml`, so it opens no shell, pty or forwarding),
+which reads `SSH_ORIGINAL_COMMAND` and accepts exactly
 `deploy`, `release`, `restart`, `wipe`, `identities` and `verbs` (the list of the verbs
 the copy offers, which each caller reads first). The lane builds nothing; it asserts by digest that
 `:latest` is the tagged image, refuses an image that does not declare
@@ -176,6 +180,11 @@ the copy offers, which each caller reads first). The lane builds nothing; it ass
 and then fetches `https://sandbox.ferroehr.eu/ferroehr/rest/status` FROM the
 runner, requiring the served `server_version` — a bare 200 is not proof, the
 deployment being replaced answers 200 too.
+
+The box trusts three restricted keys this way: two CI keys, of which
+`HOSTED_SSH_KEY` holds one, and the operator's manual reseed key. One
+person key keeps a shell, by design, for bootstrap and recovery; the
+database box trusts that key alone.
 
 `HOSTED_SSH_KEY` and `HOSTED_KNOWN_HOSTS` are ENVIRONMENT secrets in the
 `hosted` environment, so nothing else in this repository can reach the key.
@@ -593,6 +602,35 @@ To go back, stop the CDR and FerroPIX, run `docker compose down` on the DB box
 (volumes stay), restore the `*.pg18` files, run `docker compose up -d`, and
 start the app stack again. The old volume is deleted once the new box has
 served for a while and nobody needs the rollback.
+
+### A fresh database within the same major
+
+A release with no upgrade path starts on empty databases even when the
+PostgreSQL major stays the same: v6.0.0 has one baseline migration set per
+domain and refuses the history 5.x wrote. The compose file names the volume
+`pgdata19` either way, so the old data is kept as a copy under a new name.
+Docker cannot rename a volume. The move to 6.0.0-rc3 on 2026-11-30 (#6694)
+ran these steps, as `deploy` on both boxes:
+
+1. On the app box, keep `.env` and the five posture files, then
+   `docker compose stop ferroehr ferropix viewer ferroehr-provision`.
+2. On the DB box, keep `.env` and `docker-compose.yml`, then
+   `docker compose stop postgres` and `docker compose rm -f postgres`.
+3. Copy the volume into `ferroehr-postgres_pgdata19-5x-<date>` with
+   `cp -a` in a throwaway container, compare the two trees with `diff -r`,
+   and only then `docker volume rm ferroehr-postgres_pgdata19`.
+4. Set `FERROEHR_POSTGRES_IMAGE` to the release's image by tag and index
+   digest, run `docker compose pull` and `docker compose up -d`, and create
+   the `ferropix` role and database as step 2 of the rollout script does.
+5. On the app box, copy `ferroehr-sandbox_ferropix_state` the same way and
+   remove it, so FerroPIX starts on empty state beside its empty database.
+6. Point both image lines in the app box's `.env` at the release, and its
+   `FERROEHR_POSTGRES_IMAGE` line at the database box's new image, run the
+   `deploy` verb, check `/health/readiness`, and run `sandbox-reseed.yml`.
+
+To go back, copy each kept volume back under its original name, restore the
+kept `.env` files and run the `deploy` verb. Remove the copies once nobody
+needs the rollback.
 
 ## How it is watched
 
