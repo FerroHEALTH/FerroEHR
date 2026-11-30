@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-11-28T00:00:00Z",
-  "version": 16,
+  "timestamp": "2026-11-30T00:00:00Z",
+  "version": 17,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -60,42 +60,6 @@
       "status": "affected",
       "impact_statement": "The missing overflow check is in libxml2's output buffer writer, which PostgreSQL's XMLSERIALIZE (INDENT) and xml output paths use through xmlSaveToBuffer and xmlNodeDump; Debian lists trixie as vulnerable (Debian security tracker, CVE-2026-86143). libxml2 is linked into the PostgreSQL server, and every database session can reach it without any privilege, through a cast to xml, XMLPARSE, XMLSERIALIZE, xpath() and XMLTABLE. FerroEHR's server sends none of these (its schemas have no xml column and it parses openEHR XML in Rust), so the exposure is a database login used outside FerroEHR: an administrator's session, a reporting tool, or a stolen credential. A backend that crashes makes the postmaster restart every session.",
       "action_statement": "Grant database logins only to the FerroEHR roles and to administrators, and keep the database port reachable only from the FerroEHR server and administration hosts (the chart's NetworkPolicy and the compose network do this). Give any other tool that needs SQL access its own role and treat it as able to stop the database. The fix arrives with Debian's next libxml2 update for trixie, which the image's security-upgrade layer installs on the first release build after Debian publishes it."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-86137"
-      },
-      "products": [
-        {
-          "@id": "pkg:oci/ferroehr-postgres",
-          "subcomponents": [
-            {
-              "@id": "pkg:deb/debian/libxml2"
-            }
-          ]
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "The image's libxml2 is Debian's 2.12.7+dfsg+really2.9.14 package, which is upstream libxml2 2.9.14 under a higher version number (Debian security tracker, CVE-2026-6653: from 2.12.7+dfsg-1 the version was reverted to a 2.9.14 based one). The out-of-bounds read in xmlFAParsePosCharGroup was introduced in libxml2 2.15.3; Debian marks its 2.9.14 package for bookworm not-affected for that reason (Debian security tracker, CVE-2026-86137), and the trixie package carries the same 2.9.14 code."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-86139"
-      },
-      "products": [
-        {
-          "@id": "pkg:oci/ferroehr-postgres",
-          "subcomponents": [
-            {
-              "@id": "pkg:deb/debian/libxml2"
-            }
-          ]
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "The image's libxml2 is Debian's 2.12.7+dfsg+really2.9.14 package, which is upstream libxml2 2.9.14 under a higher version number (Debian security tracker, CVE-2026-6653: from 2.12.7+dfsg-1 the version was reverted to a 2.9.14 based one). The integer overflow in xmlURIEscapeStr was introduced in libxml2 2.13.0; Debian marks its 2.9.14 package for bookworm not-affected for that reason (Debian security tracker, CVE-2026-86139), and the trixie package carries the same 2.9.14 code."
     },
     {
       "vulnerability": {
@@ -657,27 +621,6 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "libsystemd0 and libudev1 are client libraries; the systemd package with its daemons is not installed, and PostgreSQL uses libsystemd only for sd_notify. The flaw is in systemd-homed."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-40228"
-      },
-      "products": [
-        {
-          "@id": "pkg:oci/ferroehr-postgres",
-          "subcomponents": [
-            {
-              "@id": "pkg:deb/debian/libsystemd0"
-            },
-            {
-              "@id": "pkg:deb/debian/libudev1"
-            }
-          ]
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "libsystemd0 and libudev1 are client libraries; the systemd package with its daemons is not installed, and PostgreSQL uses libsystemd only for sd_notify. The flaw is in systemd-journald's wall forwarding."
     },
     {
       "vulnerability": {
