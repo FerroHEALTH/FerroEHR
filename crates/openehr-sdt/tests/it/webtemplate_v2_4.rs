@@ -23,11 +23,15 @@ use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
+use openehr_am::v2_4::beom::core::expression::Expression;
+use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
+use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::example::{
     DetailLevel, ExampleType, example_composition, example_root_instance,
 };
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
+use openehr_sdt::flat::webtemplate::constraint::{SlotAssertion, SlotDefect};
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateCardinality, WebTemplateNode};
 use openehr_sdt::rm_instance::{ValidationKind, validate_rm_and_terminology};
 
@@ -573,9 +577,9 @@ fn v2_4_template_filler_subtree_reaches_the_web_template() {
     );
 }
 
-/// The slot-pattern probe reads the assertion's expression tree
+/// The slot-assertion probe reads the assertion's expression tree
 /// (`LANG/docs/BEL/master04-expression_object_model.adoc`); the fixture's three
-/// includes have one `matches {/` spelling between them.
+/// includes have one `matches {/` spelling between them, and one literal id.
 const SLOT_ARCHETYPE: &str = r#"archetype (adl_version=2.0.6; rm_release=1.0.2; generated)
     openEHR-EHR-COMPOSITION.wt_slot_probe.v1.0.0
 
@@ -617,23 +621,133 @@ fn v2_4_slot_patterns_come_from_the_assertion_tree() {
     let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
         .expect("build v2_4 web template");
 
-    let mut includes: Vec<String> = wt
+    let includes: Vec<SlotAssertion> = wt
         .tree
         .closed_attributes
         .iter()
         .flat_map(|a| a.slots.iter())
         .flat_map(|s| s.includes.iter().cloned())
         .collect();
-    includes.sort();
     assert_eq!(
         includes,
         [
-            r"openEHR-EHR-OBSERVATION\.alpha\.v1",
-            r"openEHR-EHR-OBSERVATION\.beta\.v1"
+            SlotAssertion::Pattern(r"openEHR-EHR-OBSERVATION\.alpha\.v1".to_owned()),
+            SlotAssertion::Pattern(r"openEHR-EHR-OBSERVATION\.beta\.v1".to_owned()),
+            SlotAssertion::Ids(vec!["openEHR-EHR-OBSERVATION.gamma.v1".to_owned()]),
         ],
         "both regex includes are read from the tree, whatever their source spelling; \
-         the literal-value include carries no regex and is not invented into one"
+         the literal-value include is an exact id, never invented into a regex"
     );
+}
+
+/// Two slots under `content`: one includes a literal id, one excludes one
+/// (`AOM2/master04.5` §`C_STRING`: a `constraint` entry is a literal string or
+/// a delimited regex).
+const LITERAL_SLOT_ARCHETYPE: &str = r#"archetype (adl_version=2.0.6; rm_release=1.0.2; generated)
+    openEHR-EHR-COMPOSITION.wt_literal_slot_probe.v1.0.0
+
+language
+    original_language = <[ISO_639-1::en]>
+
+description
+    lifecycle_state = <"unmanaged">
+
+definition
+    COMPOSITION[id1] matches {    -- Literal slot probe
+        content cardinality matches {0..*; unordered} matches {
+            allow_archetype OBSERVATION[id2] occurrences matches {0..*} ∈ {
+                include
+                    archetype_id/value matches {"openEHR-EHR-OBSERVATION.gamma.v1"}
+            }
+            allow_archetype OBSERVATION[id3] occurrences matches {0..*} ∈ {
+                exclude
+                    archetype_id/value matches {"openEHR-EHR-OBSERVATION.delta.v1"}
+            }
+        }
+    }
+
+terminology
+    term_definitions = <
+        ["en"] = <
+            ["id1"] = <text = <"Literal slot probe">; description = <"A composition with slots">>
+            ["id2"] = <text = <"Include">; description = <"The literal include">>
+            ["id3"] = <text = <"Exclude">; description = <"The literal exclude">>
+        >
+    >
+"#;
+
+const GAMMA: &str = "openEHR-EHR-OBSERVATION.gamma.v1";
+const DELTA: &str = "openEHR-EHR-OBSERVATION.delta.v1";
+
+fn literal_slot_opt() -> openehr_adl::opt::RawOpt {
+    let archetype = parse_artefact(LITERAL_SLOT_ARCHETYPE, Dialect::Adl2).expect("parse ADL2");
+    create_opt(&archetype, &ArchetypeRepository::default()).expect("create_opt")
+}
+
+#[test]
+fn v2_4_literal_id_slot_assertions_match_exactly() {
+    let opt = literal_slot_opt();
+    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
+        .expect("build v2_4 web template");
+    let slots: Vec<_> = wt
+        .tree
+        .closed_attributes
+        .iter()
+        .flat_map(|a| a.slots.iter())
+        .collect();
+    let gamma = SlotAssertion::Ids(vec![GAMMA.to_owned()]);
+    let delta = SlotAssertion::Ids(vec![DELTA.to_owned()]);
+    let include = slots
+        .iter()
+        .find(|slot| slot.includes == [gamma.clone()])
+        .expect("the literal include is kept");
+    assert!(include.admits("OBSERVATION", GAMMA));
+    assert!(!include.admits("OBSERVATION", "openEHR-EHR-OBSERVATION.gamma.v10"));
+    assert!(!include.admits("OBSERVATION", DELTA));
+    let exclude = slots
+        .iter()
+        .find(|slot| slot.excludes == [delta.clone()])
+        .expect("the literal exclude is kept");
+    assert!(!exclude.admits("OBSERVATION", DELTA));
+}
+
+#[test]
+fn v2_4_a_slot_assertion_of_another_form_fails_closed() {
+    let mut opt = literal_slot_opt();
+    rewrite_slot_operators(&mut opt.template.definition);
+    let refused = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
+        .expect_err("an assertion that is no `matches` refuses the template");
+    let FlatError::UnevaluableSlot { defect, .. } = refused else {
+        panic!("the refusal is an unevaluable slot, got {refused:?}");
+    };
+    assert!(
+        matches!(defect, SlotDefect::UnsupportedAssertion(_)),
+        "got {defect:?}"
+    );
+}
+
+/// Turn every slot assertion's `matches` into `=`, a form no slot evaluates.
+fn rewrite_slot_operators(cco: &mut CComplexObject) {
+    let attributes = match cco {
+        CComplexObject::CComplexObject(d) => d.attributes.as_mut(),
+        CComplexObject::CArchetypeRoot(r) => r.attributes.as_mut(),
+    };
+    for attr in attributes.into_iter().flatten() {
+        for child in attr.children.iter_mut().flatten() {
+            if let CObject::ArchetypeSlot(slot) = child {
+                for a in slot
+                    .includes
+                    .iter_mut()
+                    .flatten()
+                    .chain(slot.excludes.iter_mut().flatten())
+                {
+                    if let Expression::ExprBinaryOperator(op) = a.expression.as_mut() {
+                        op.operator = OperatorKind::Eq;
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Clear `ASSERTION.string_expression` on every `ARCHETYPE_SLOT` in the tree.

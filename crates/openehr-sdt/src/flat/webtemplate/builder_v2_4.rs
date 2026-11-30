@@ -47,7 +47,7 @@ use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
-    WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateExistence,
+    SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateExistence,
     WebTemplateStructuralStub,
 };
 use super::facts::WebTemplateNodeFacts;
@@ -1238,9 +1238,8 @@ fn admissible_children(
     (allowed, slots)
 }
 
-/// The validation-only slot record from an AOM2 `ARCHETYPE_SLOT`, with the
-/// archetype-id regexes of its include and exclude assertions (AOM2
-/// §ARCHETYPE_SLOT).
+/// The validation-only slot record from an AOM2 `ARCHETYPE_SLOT`, with every
+/// include and exclude assertion (AOM2 §ARCHETYPE_SLOT).
 fn archetype_slot(s: &ArchetypeSlot) -> WebTemplateArchetypeSlot {
     let (min, max) = occurrences(s.occurrences.as_ref());
     WebTemplateArchetypeSlot {
@@ -1251,23 +1250,46 @@ fn archetype_slot(s: &ArchetypeSlot) -> WebTemplateArchetypeSlot {
             .includes
             .iter()
             .flatten()
-            .filter_map(slot_pattern)
+            .flat_map(slot_assertions)
             .collect(),
         excludes: s
             .excludes
             .iter()
             .flatten()
-            .filter_map(slot_pattern)
+            .flat_map(slot_assertions)
             .collect(),
     }
 }
 
-/// The archetype-id regex of a slot `ASSERTION`, read from its expression tree
-/// (`LANG/docs/BEL/master04-expression_object_model.adoc` §Core Package).
+/// The archetype-id constraints of a slot `ASSERTION`, read from its
+/// expression tree (`LANG/docs/BEL/master04-expression_object_model.adoc`
+/// §Core Package): one pattern per delimited regex and the literal ids
+/// together, or one unsupported assertion so the slot fails closed.
 ///
 /// The core expression is `<reference> matches {/<regex>/}` (`ADL2/master04.3`
-/// §Slots based on Lexical Archetype Identifiers); any other shape yields `None`.
-fn slot_pattern(a: &Assertion) -> Option<String> {
+/// §Slots based on Lexical Archetype Identifiers), and `C_STRING.constraint`
+/// holds delimited regexes and literal strings (`AOM2/master04.5` §`C_STRING`).
+fn slot_assertions(a: &Assertion) -> Vec<SlotAssertion> {
+    let Some(entries) = archetype_id_constraint(a).filter(|entries| !entries.is_empty()) else {
+        return vec![SlotAssertion::Unsupported(a.string_expression.clone())];
+    };
+    let mut assertions = Vec::new();
+    let mut ids = Vec::new();
+    for entry in entries {
+        match delimited_regex_body(entry) {
+            Some(body) => assertions.push(SlotAssertion::Pattern(body.to_owned())),
+            None => ids.push(entry.trim().to_owned()),
+        }
+    }
+    if !ids.is_empty() {
+        assertions.push(SlotAssertion::Ids(ids));
+    }
+    assertions
+}
+
+/// The `C_STRING.constraint` entries on the right of a slot assertion's
+/// `matches`, or `None` for an assertion of any other shape.
+fn archetype_id_constraint(a: &Assertion) -> Option<&[String]> {
     let Expression::ExprBinaryOperator(op) = a.expression.as_ref() else {
         return None;
     };
@@ -1282,10 +1304,7 @@ fn slot_pattern(a: &Assertion) -> Option<String> {
         },
         _ => return None,
     };
-    match cstring.constraint.as_deref() {
-        Some([one]) => delimited_regex_body(one).map(str::to_owned),
-        _ => None,
-    }
+    cstring.constraint.as_deref()
 }
 
 /// The body of a `/re/` or `^re^` delimited regex, or `None` for a literal

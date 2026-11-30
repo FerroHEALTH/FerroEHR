@@ -118,19 +118,55 @@ pub struct WebTemplateArchetypeSlot {
     pub min: i32,
     /// The maximum number of permitted fillers; `-1` means unbounded.
     pub max: i32,
-    /// Archetype-id regexes a filler must match at least one of.
-    pub includes: Vec<String>,
-    /// Archetype-id regexes a filler must match none of.
-    pub excludes: Vec<String>,
+    /// The `includes` assertions; a filler must match at least one of them.
+    pub includes: Vec<SlotAssertion>,
+    /// The `excludes` assertions; a filler must match none of them.
+    pub excludes: Vec<SlotAssertion>,
+}
+
+/// One `includes` or `excludes` assertion of an `ARCHETYPE_SLOT`, in the form
+/// the validator evaluates it against a filler's archetype id.
+///
+/// ADL 1.4 `master05-cadl.adoc` §Defining Slots on the basis of Archetype
+/// Identifiers and Concepts constrains `archetype_id` by a regex, or by a full
+/// identifier "with no wildcards"; AOM2 `C_STRING.constraint` holds delimited
+/// regexes and literal strings (`AOM2/master04.5` §`C_STRING`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SlotAssertion {
+    /// `archetype_id/value matches {/pattern/}`: a regex over the whole id.
+    Pattern(String),
+    /// `archetype_id/value matches {"id", …}`: the listed ids, matched exactly.
+    Ids(Vec<String>),
+    /// An assertion of any other form, with its `string_expression` when the
+    /// template carries one; the slot fails closed on it.
+    Unsupported(Option<String>),
+}
+
+impl SlotAssertion {
+    /// Whether the assertion matches `archetype_id`; `None` when it cannot be
+    /// evaluated.
+    fn matches(&self, archetype_id: &str) -> Option<bool> {
+        match self {
+            Self::Pattern(pattern) => pattern_matches(pattern, archetype_id),
+            Self::Ids(ids) => Some(ids.iter().any(|id| id == archetype_id)),
+            Self::Unsupported(_) => None,
+        }
+    }
+
+    /// Whether the assertion is a match-all pattern (`.*` or `.+`).
+    fn matches_all(&self) -> bool {
+        matches!(self, Self::Pattern(pattern) if matches!(pattern.trim(), ".*" | ".+"))
+    }
 }
 
 impl WebTemplateArchetypeSlot {
     /// Returns whether the slot admits a filler of RM type `rm_type` whose
     /// archetype id is `archetype_id` (AOM 1.4 `ARCHETYPE_SLOT`).
     ///
-    /// Patterns are anchored at both ends; an empty `includes` admits every id, and
-    /// a match-all exclude beside a non-empty `includes` is the ADL 1.4 closed-slot
-    /// idiom. A slot [`Self::defect`] reports fails closed.
+    /// Patterns are anchored at both ends and listed ids match exactly; an
+    /// empty `includes` admits every id, and a match-all exclude beside a
+    /// non-empty `includes` is the ADL 1.4 closed-slot idiom. A slot
+    /// [`Self::defect`] reports fails closed.
     #[must_use]
     pub fn admits(&self, rm_type: &str, archetype_id: &str) -> bool {
         if !rm_type_is_known(&self.rm_type) || !subtype::conforms(rm_type, &self.rm_type) {
@@ -140,18 +176,18 @@ impl WebTemplateArchetypeSlot {
             || self
                 .includes
                 .iter()
-                .any(|pattern| pattern_matches(pattern, archetype_id) == Some(true));
+                .any(|assertion| assertion.matches(archetype_id) == Some(true));
         included
-            && !self.excludes.iter().any(|pattern| {
-                let closed_idiom =
-                    !self.includes.is_empty() && matches!(pattern.trim(), ".*" | ".+");
-                !closed_idiom && pattern_matches(pattern, archetype_id) != Some(false)
+            && !self.excludes.iter().any(|assertion| {
+                let closed_idiom = !self.includes.is_empty() && assertion.matches_all();
+                !closed_idiom && assertion.matches(archetype_id) != Some(false)
             })
     }
 
     /// Returns the first defect that keeps the slot from being evaluated: a
-    /// `rm_type` the RM does not define, or an include or exclude pattern
-    /// neither `regex` nor `fancy-regex` compiles.
+    /// `rm_type` the RM does not define, an include or exclude pattern
+    /// neither `regex` nor `fancy-regex` compiles, or an assertion of a form
+    /// the validator does not evaluate.
     #[must_use]
     pub fn defect(&self) -> Option<SlotDefect> {
         if !rm_type_is_known(&self.rm_type) {
@@ -160,8 +196,15 @@ impl WebTemplateArchetypeSlot {
         self.includes
             .iter()
             .chain(&self.excludes)
-            .find(|pattern| compile(pattern).is_none())
-            .map(|pattern| SlotDefect::UnreadablePattern(pattern.clone()))
+            .find_map(|assertion| match assertion {
+                SlotAssertion::Pattern(pattern) if compile(pattern).is_none() => {
+                    Some(SlotDefect::UnreadablePattern(pattern.clone()))
+                }
+                SlotAssertion::Unsupported(text) => {
+                    Some(SlotDefect::UnsupportedAssertion(text.clone()))
+                }
+                SlotAssertion::Pattern(_) | SlotAssertion::Ids(_) => None,
+            })
     }
 }
 
@@ -174,6 +217,10 @@ pub enum SlotDefect {
     /// An include or exclude pattern neither regex engine compiles.
     #[error("the archetype-id pattern {0:?} compiles in no regex engine")]
     UnreadablePattern(String),
+    /// An include or exclude assertion is no archetype-id match, with its
+    /// `string_expression` when the template carries one.
+    #[error("the slot assertion {} is no archetype-id match", .0.as_deref().map_or_else(|| "with no string form".to_owned(), |text| format!("{text:?}")))]
+    UnsupportedAssertion(Option<String>),
 }
 
 /// Refuses a Web Template holding a constraint no engine can evaluate: a slot

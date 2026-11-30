@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use openehr_its::opt14;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
+use openehr_sdt::flat::webtemplate::constraint::SlotAssertion;
 use openehr_sdt::flat::webtemplate::model::{WebTemplateInputType, WebTemplateNode};
 
 fn corpus_dir() -> PathBuf {
@@ -631,13 +632,15 @@ fn opt14_slot_patterns_come_from_the_assertion_tree() {
 
     let includes = slot_includes(&wt.tree);
     assert!(
-        includes.contains(
-            &r"openEHR-EHR-EVALUATION\.problem_diagnosis(-[a-zA-Z0-9_]+)*\.v1".to_owned()
-        ),
+        includes.contains(&SlotAssertion::Pattern(
+            r"openEHR-EHR-EVALUATION\.problem_diagnosis(-[a-zA-Z0-9_]+)*\.v1".to_owned()
+        )),
         "the at0002 problem/diagnosis slot must carry its archetype-id regex, got {includes:?}"
     );
     assert!(
-        !includes.iter().any(String::is_empty),
+        !includes
+            .iter()
+            .any(|include| matches!(include, SlotAssertion::Pattern(p) if p.is_empty())),
         "no slot may carry an empty pattern, got {includes:?}"
     );
 }
@@ -662,7 +665,7 @@ fn corpus_slots_are_constrained_without_a_string_expression() {
 }
 
 /// Every `ARCHETYPE_SLOT` include pattern reachable from a built `WebTemplate`.
-fn slot_includes(node: &WebTemplateNode) -> Vec<String> {
+fn slot_includes(node: &WebTemplateNode) -> Vec<SlotAssertion> {
     let mut out = Vec::new();
     for attr in &node.closed_attributes {
         for slot in &attr.slots {

@@ -29,7 +29,7 @@ use openehr_its::opt14::types::{
 };
 
 use super::constraint::{
-    WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
+    SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
     WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
@@ -932,27 +932,29 @@ fn structural_stubs(
 }
 
 /// Build the validation-only slot record from an OPT `ARCHETYPE_SLOT`: its
-/// constrained RM type, occurrences bounds, and the archetype-id regexes lifted
-/// from the `includes`/`excludes` assertions (AOM 1.4 `ARCHETYPE_SLOT`).
+/// constrained RM type, occurrences bounds, and every `includes`/`excludes`
+/// assertion (AOM 1.4 `ARCHETYPE_SLOT`).
 fn archetype_slot(s: &openehr_its::opt14::types::ArchetypeSlot) -> WebTemplateArchetypeSlot {
     let (min, max) = occurrences(&s.occurrences);
     WebTemplateArchetypeSlot {
         rm_type: s.rm_type_name.clone(),
         min: min.unwrap_or(0).max(0),
         max,
-        includes: s.includes.iter().filter_map(slot_pattern).collect(),
-        excludes: s.excludes.iter().filter_map(slot_pattern).collect(),
+        includes: s.includes.iter().map(slot_assertion).collect(),
+        excludes: s.excludes.iter().map(slot_assertion).collect(),
     }
 }
 
-/// The archetype-id regex of an OPT-1.4 slot `ASSERTION`, read from its
-/// expression tree, else the string form.
+/// An OPT-1.4 slot `ASSERTION`, read from its expression tree, else the string
+/// form, else kept as unsupported so the slot fails closed.
 ///
 /// The tree is the authority (`org.openehr.am.aom14.assertion.adoc`); the slot
-/// form is `archetype_id/value matches {/<regex>/}` (ADL 1.4 `master05-cadl.adoc`
-/// §Defining Slots). Any other assertion yields `None`.
-fn slot_pattern(a: &Assertion) -> Option<String> {
-    expression_pattern(a).or_else(|| string_expression_pattern(a))
+/// form is `archetype_id/value matches {/<regex>/}` or a full identifier "with
+/// no wildcards" (ADL 1.4 `master05-cadl.adoc` §Defining Slots).
+fn slot_assertion(a: &Assertion) -> SlotAssertion {
+    expression_assertion(a)
+        .or_else(|| string_expression_pattern(a).map(SlotAssertion::Pattern))
+        .unwrap_or_else(|| SlotAssertion::Unsupported(a.string_expression.clone()))
 }
 
 /// The `VALIDITY_KIND` facet value as the integer the Web Template carries
@@ -965,8 +967,9 @@ fn validity_code(kind: ValidityKind) -> i32 {
     }
 }
 
-/// The archetype-id regex read from an assertion's expression tree.
-fn expression_pattern(a: &Assertion) -> Option<String> {
+/// The archetype-id regex or literal ids read from an assertion's expression
+/// tree.
+fn expression_assertion(a: &Assertion) -> Option<SlotAssertion> {
     let ExprItem::ExprBinaryOperator(op) = a.expression.as_ref() else {
         return None;
     };
@@ -983,9 +986,19 @@ fn expression_pattern(a: &Assertion) -> Option<String> {
     if !is_archetype_id_reference(&left.item.text()) {
         return None;
     }
-    let pattern = c_string_constraint(&right.item)?.child("pattern")?.text();
-    let pattern = pattern.trim();
-    (!pattern.is_empty()).then(|| pattern.to_owned())
+    let c_string = c_string_constraint(&right.item)?;
+    if let Some(pattern) = c_string.child("pattern") {
+        let pattern = pattern.text();
+        let pattern = pattern.trim();
+        return (!pattern.is_empty()).then(|| SlotAssertion::Pattern(pattern.to_owned()));
+    }
+    // NOTE: AOM 1.4 `C_STRING.list` holds literal strings (`aom14.c_string.adoc`), and ADL 1.4
+    // `master05-cadl.adoc` §Defining Slots pins a slot by an identifier with no wildcards.
+    let ids: Vec<String> = c_string
+        .children_named("list")
+        .map(|id| id.text().trim().to_owned())
+        .collect();
+    (!ids.is_empty()).then_some(SlotAssertion::Ids(ids))
 }
 
 /// The archetype-id regex parsed out of an assertion's `string_expression`;
