@@ -448,7 +448,7 @@ fn team_tie() -> Tie {
 /// The care `ask` holds, in `form`.
 fn care_of(world: &World, ask: &Ask, form: CareForm) -> Care {
     match form {
-        CareForm::Projected => projected(jiff::Zoned::now().date(), "P0D"),
+        CareForm::Projected => projected(jiff::ZonedDateTime::now().date(), "P0D"),
         CareForm::Census => Care::Census(
             ask.cared
                 .iter()

@@ -1,0 +1,1 @@
+- The `openehr-adl` crate depends on jiff 1.0 in place of 0.2. The conversion time its ADL 1.4 to ADL 2 converters take and record (`adl14::convert::ConvertConfig::time`, `adl14::opt::convert_opt_to_adl2`) is a jiff 1.0 `Timestamp`.

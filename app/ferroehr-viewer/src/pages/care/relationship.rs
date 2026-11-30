@@ -68,7 +68,7 @@ enum Model {
 /// Today in UTC, as a `DV_DATE` bound.
 fn today() -> String {
     crate::request::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .to_string()
 }

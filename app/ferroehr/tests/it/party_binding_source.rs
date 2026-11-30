@@ -1674,7 +1674,7 @@ async fn represented(
     providers: &[ProviderKey],
 ) -> Option<Option<ferroehr::party_binding::lookup::LiveRepresentation>> {
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .to_string();
     let mut conn = pool.acquire().await.expect("a connection");

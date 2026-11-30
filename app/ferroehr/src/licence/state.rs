@@ -174,7 +174,7 @@ impl LicenceState {
     #[must_use]
     pub fn load_now(config: &LicenceConfig, embedded: &str, anchors: &[SignedPublicKey]) -> Self {
         let today = jiff::Timestamp::now()
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date();
         Self::load(config, embedded, anchors, today)
     }

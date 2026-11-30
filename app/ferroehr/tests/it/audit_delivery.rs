@@ -257,7 +257,9 @@ async fn retention_waits_a_day_for_delivery_then_parks_the_record() {
     let testdb = testkit::db().await.expect("testkit database");
     let pool = testdb.pool();
     let store = feeding(&pool).await;
-    let today = Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
+    let today = Timestamp::now()
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .date();
     let long_ago = today
         .checked_sub(jiff::Span::new().days(10))
         .expect("a date");

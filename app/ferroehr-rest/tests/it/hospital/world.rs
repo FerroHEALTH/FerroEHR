@@ -897,7 +897,7 @@ pub(crate) fn care(role: &str, source: &str, team: &str, span: (&str, Option<&st
 /// Today in UTC, moved by `days`, as `YYYY-MM-DD`.
 pub(crate) fn day(days: i64) -> String {
     jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .checked_add(jiff::Span::new().days(days))
         .expect("a date")

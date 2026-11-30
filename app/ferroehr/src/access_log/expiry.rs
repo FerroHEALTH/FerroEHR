@@ -57,7 +57,7 @@ pub async fn expire(
     log: Log,
     now: jiff::Timestamp,
 ) -> Result<u64, AccessLogError> {
-    let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     let removed = dv_date_time(&now);
     let mut replaced = 0_u64;
     loop {
@@ -115,7 +115,7 @@ pub async fn fold(
 /// The errors of [`AccessLogStore::collect_shared`]; the batches removed
 /// before the failing one stay removed.
 pub async fn collect(store: &AccessLogStore, now: jiff::Timestamp) -> Result<u64, AccessLogError> {
-    let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     let mut removed = 0_u64;
     loop {
         let batch = store.collect_shared(today, COLLECT_BATCH).await?;

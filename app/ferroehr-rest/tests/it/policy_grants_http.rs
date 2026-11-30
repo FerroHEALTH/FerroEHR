@@ -268,7 +268,7 @@ async fn granted_client(app: &Router, client_id: &str, template: &str) -> (Strin
 /// Yesterday in UTC, as `YYYY-MM-DD`.
 fn yesterday() -> String {
     jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .yesterday()
         .expect("a date")

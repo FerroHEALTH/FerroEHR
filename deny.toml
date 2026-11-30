@@ -214,7 +214,10 @@ wildcards = "deny"
 allow-wildcard-paths = true
 # Deny known-unmaintained or footgun crates here as they surface.
 deny = []
-skip = []
+# Accepted duplicate versions, each with the issue that drops it.
+skip = [
+  { crate = "jiff@0.2", reason = "opendal-core 0.59 and reqsign-core 3 keep jiff 0.2 inside opendal; dropped when opendal ships on jiff 1.0 (#6905)" },
+]
 skip-tree = []
 
 [sources]

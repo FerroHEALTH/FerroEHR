@@ -270,7 +270,7 @@ pub(crate) fn instant(text: &str) -> Option<jiff::Timestamp> {
     // reads in UTC, our own design, as the date of a time_validity does.
     let civil = text.parse::<jiff::civil::DateTime>().ok()?;
     text.contains('T')
-        .then(|| civil.to_zoned(jiff::tz::TimeZone::UTC).ok())
+        .then(|| civil.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok())
         .flatten()
         .map(|zoned| zoned.timestamp())
 }

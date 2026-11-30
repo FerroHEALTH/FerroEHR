@@ -571,7 +571,7 @@ async fn a_window_folds_only_once_every_record_of_it_is_reaped() {
         .insert_batch(&records(&[old, old, now]), &[])
         .await
         .expect("one window of an old, an old and a new record");
-    let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     assert_eq!(
         store
             .reap_due(today, Retention::Days(30))

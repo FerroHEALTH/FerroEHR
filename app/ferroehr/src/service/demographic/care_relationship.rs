@@ -268,7 +268,7 @@ impl FerroEhrService {
         let grace = crate::access_eval::procedure::Policy::of(in_force.policy.as_deref()).grace;
         let day = at.unwrap_or_else(|| {
             jiff::Timestamp::now()
-                .to_zoned(jiff::tz::TimeZone::UTC)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
                 .date()
         });
         (day, grace)

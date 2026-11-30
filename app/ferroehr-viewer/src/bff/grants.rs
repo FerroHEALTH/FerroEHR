@@ -113,7 +113,10 @@ impl RoleGrant {
     /// as an instant holds on no date, as the CDR reads it.
     #[must_use]
     pub fn in_force(&self, now: jiff::Timestamp) -> bool {
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date().to_string();
+        let today = now
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .date()
+            .to_string();
         let instant = crate::pages::policy::instant;
         let bounds = self
             .qualifiers

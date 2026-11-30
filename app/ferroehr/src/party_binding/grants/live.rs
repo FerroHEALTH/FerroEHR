@@ -513,7 +513,7 @@ impl LiveGrants {
             Actor::Party(party) => (None, party),
         };
         let ceiling = self.ceiling();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         let grants = held
             .capabilities
             .get(&performer)
@@ -548,7 +548,7 @@ impl LiveGrants {
     #[must_use]
     pub fn memberships(&self, organisation: Uuid, now: jiff::Timestamp) -> Vec<Uuid> {
         let held = self.held_facts();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         held.by_party
             .get(&organisation)
             .into_iter()
@@ -584,7 +584,7 @@ impl LiveGrants {
     #[must_use]
     pub fn facts_of(&self, party: Uuid, now: jiff::Timestamp) -> CallerFacts {
         let held = self.held_facts();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         let (mut roles, mut performed, mut care_teams, mut kin) = (vec![], vec![], vec![], vec![]);
         for row in held
             .by_party
@@ -622,7 +622,7 @@ impl LiveGrants {
     pub fn agreements(&self, now: jiff::Timestamp) -> Vec<AgreementPosture> {
         let held = self.held();
         let ceiling = self.ceiling();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         let mut out = Vec::new();
         let clients = held.clients.iter().flat_map(|(issuer, clients)| {
             clients.iter().map(move |(id, client)| (issuer, id, client))
@@ -694,7 +694,7 @@ impl LiveGrants {
     pub fn admissions(&self, issuer: &str, now: jiff::Timestamp) -> Vec<Admission> {
         let held = self.held();
         let ceiling = self.ceiling();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         held.capabilities
             .values()
             .flatten()
@@ -717,7 +717,7 @@ impl LiveGrants {
     pub fn all_in_force(&self, operation: Operation, now: jiff::Timestamp) -> Vec<(Uuid, Grant)> {
         let held = self.held();
         let ceiling = self.ceiling();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         let silenced: std::collections::BTreeSet<Uuid> = held
             .clients
             .values()

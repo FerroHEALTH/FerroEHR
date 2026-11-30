@@ -224,7 +224,7 @@ pub(crate) async fn measure(party: PgPool, target: Target) -> anyhow::Result<()>
     .fetch_all(&party)
     .await
     .context("name the teams")?;
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let before = resident_bytes()?;
     let grants = LiveGrants::new(party);
     let started = Instant::now();
