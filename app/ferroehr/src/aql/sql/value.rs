@@ -654,8 +654,18 @@ impl Builder<'_> {
     /// compared by ordered-magnitude via the key's own [`Coercion`], and a
     /// mixed-type leaf by the keys of `coerce::raw_order_modes`. Returns the
     /// window that orders as the statement does.
-    pub(super) fn build_order_by(&mut self) -> Result<WindowStatement, AqlError> {
+    ///
+    /// With `hidden`, each sort key is also an output column of its own
+    /// ([`super::ORDER_KEY_PREFIX`]) that the statement orders by, so a
+    /// statement wrapped around this one orders by the same keys with no
+    /// expression or bound value repeated; the keys come back with their
+    /// direction.
+    pub(super) fn build_order_by(
+        &mut self,
+        hidden: bool,
+    ) -> Result<(WindowStatement, Vec<(String, bool)>), AqlError> {
         let mut window = WindowStatement::new();
+        let mut keys = Vec::new();
         for key in self.ir.order_by.clone() {
             let OrderKey { path, ascending } = key;
             let order = if ascending { Order::Asc } else { Order::Desc };
@@ -669,6 +679,7 @@ impl Builder<'_> {
                 );
                 match selected {
                     Some(i) => {
+                        keys.push((format!("col{i}"), ascending));
                         let output = Alias::new(format!("col{i}"));
                         window.order_by(output.clone(), order.clone());
                         self.q.order_by(output, order);
@@ -704,10 +715,17 @@ impl Builder<'_> {
             };
             for expr in exprs {
                 window.order_by_expr(expr.clone(), order.clone());
-                self.q.order_by_expr(expr, order.clone());
+                if hidden {
+                    let output = format!("{}{}", super::ORDER_KEY_PREFIX, keys.len());
+                    self.q.expr_as(expr, Alias::new(output.as_str()));
+                    self.q.order_by(Alias::new(output.as_str()), order.clone());
+                    keys.push((output, ascending));
+                } else {
+                    self.q.order_by_expr(expr, order.clone());
+                }
             }
         }
-        Ok(window)
+        Ok((window, keys))
     }
 
     /// LIMIT/OFFSET (QUERY master03 §LIMIT): the effective window is pre-composed

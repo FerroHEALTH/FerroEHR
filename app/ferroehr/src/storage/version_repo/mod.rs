@@ -107,6 +107,7 @@ pub mod judged;
 pub mod meta;
 pub mod placement;
 pub mod read;
+pub mod served;
 pub mod tier;
 
 /// `other_input_version_uids` stores NULL when empty (`Is_merged_validity`),
