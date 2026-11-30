@@ -747,13 +747,14 @@ fn missing_child_remedy(location: &Location, owner: &str, child: &str) -> &'stat
 
 /// One open element while reading: what a [`Location`] is built from, plus
 /// the per-name count of the children seen so far, which gives each child its
-/// sibling ordinal.
+/// sibling ordinal. An element has few distinct child names, so the counts are
+/// a short list searched in order.
 struct Frame {
     element: String,
     xsi_type: Option<String>,
     offset: usize,
     ordinal: u32,
-    children_seen: std::collections::BTreeMap<String, u32>,
+    children_seen: Vec<(String, u32)>,
     /// The `xmlns:prefix` declarations on this element, as `(prefix, uri)`.
     namespaces: Vec<(String, String)>,
 }
@@ -812,10 +813,16 @@ impl<'a> XmlReader<'a> {
     /// Push the frame of the element opened by `start` at byte `offset`.
     fn open(&mut self, start: &StartTag, offset: usize) {
         let ordinal = match self.frames.last_mut() {
+            // NOTE: our own design (#6909), a repeated name is counted in place, so only a new name allocates its key.
             Some(parent) => {
-                let seen = parent.children_seen.entry(start.name.clone()).or_insert(0);
-                *seen = seen.saturating_add(1);
-                *seen
+                let name = start.name.as_str();
+                if let Some((_, seen)) = parent.children_seen.iter_mut().find(|(n, _)| n == name) {
+                    *seen = seen.saturating_add(1);
+                    *seen
+                } else {
+                    parent.children_seen.push((start.name.clone(), 1));
+                    1
+                }
             }
             None => 1,
         };
@@ -824,7 +831,7 @@ impl<'a> XmlReader<'a> {
             xsi_type: start.xsi_type().map(str::to_owned),
             offset,
             ordinal,
-            children_seen: std::collections::BTreeMap::new(),
+            children_seen: Vec::new(),
             namespaces: start
                 .attrs
                 .iter()
@@ -1230,6 +1237,44 @@ impl FromXml for XmlAny {
 
 #[cfg(test)]
 mod real_lexical_tests;
+
+#[cfg(test)]
+mod sibling_ordinal_tests {
+    use super::{XmlEvent, XmlReader};
+
+    /// The path of each element as the reader opens it.
+    fn opened_paths(xml: &str) -> Vec<String> {
+        let mut reader = XmlReader::new(xml);
+        let mut paths = Vec::new();
+        loop {
+            match reader.read().expect("well-formed") {
+                XmlEvent::Start(_) => paths.push(reader.located_open().path),
+                XmlEvent::Eof => return paths,
+                _ => {}
+            }
+        }
+    }
+
+    /// Each child is numbered among the earlier siblings of its own name, a
+    /// repeated name continuing its count and a new name starting at 1.
+    #[test]
+    fn siblings_are_numbered_per_name_in_document_order() {
+        let paths = opened_paths("<a><b/><c/><b><d/><d/></b><c/><b/></a>");
+        assert_eq!(
+            paths,
+            [
+                "/a",
+                "/a/b[1]",
+                "/a/c[1]",
+                "/a/b[2]",
+                "/a/b[2]/d[1]",
+                "/a/b[2]/d[2]",
+                "/a/c[2]",
+                "/a/b[3]",
+            ]
+        );
+    }
+}
 
 #[cfg(test)]
 mod xml_any_namespace_tests {
