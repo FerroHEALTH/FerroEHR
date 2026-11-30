@@ -397,8 +397,21 @@ jobs:
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-nextest
+      # The build lost its runner to memory, not disk, four times on 11-29 and
+      # 11-30, each partway through compiling ferroehr-rest (#6925). Cargo's
+      # jobserver gives rustc's codegen as many threads as jobs, so two jobs
+      # halve the peak; the memory is logged every 30 s so a loss shows it.
       - name: Build the optimised test binary
-        run: cargo nextest run --locked --cargo-profile budget -p ferroehr-rest --all-features --no-run
+        env:
+          CARGO_BUILD_JOBS: "2"
+        run: |
+          set -euo pipefail
+          ( while sleep 30; do free -m | awk '/^Mem:/ { printf "memory: %s MiB used, %s MiB available\n", $3, $7 }'; done ) &
+          sampler=$!
+          status=0
+          cargo nextest run --locked --cargo-profile budget -p ferroehr-rest --all-features --no-run || status=$?
+          kill "$sampler" 2>/dev/null || true
+          exit "$status"
       - name: Disk after the build
         if: ${{ !cancelled() }}
         run: df -h / && du -sh target/budget 2>/dev/null || true
