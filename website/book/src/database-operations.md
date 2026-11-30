@@ -362,9 +362,18 @@ that burst as a p95 rise in whichever half-minute it fell in (#6879).
 Set `autovacuum_naptime = '15s'`: each wake then handles a quarter of the
 work, and the gate measured no added database CPU and no more dead rows at
 the end of a run. The FerroEHR PostgreSQL image sets it when it initialises
-an empty data directory (`ALTER SYSTEM`). On a managed or operator-run
-PostgreSQL, set it in that server's configuration or parameter group. No
-openEHR specification governs this: it is FerroEHR's own tuning.
+an empty data directory (`ALTER SYSTEM`). A database created by an earlier
+image keeps the default until a superuser sets it; a reload applies it without
+a restart:
+
+```sql
+ALTER SYSTEM SET autovacuum_naptime = '15s';
+SELECT pg_reload_conf();
+```
+
+On a managed or operator-run PostgreSQL, set it in that server's configuration
+or parameter group. No openEHR specification governs this: it is FerroEHR's
+own tuning.
 
 ### Recovering a partially wiped database
 
