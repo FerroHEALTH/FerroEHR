@@ -52,7 +52,10 @@ const ORIGINS: &str = "(SELECT coalesce(jsonb_agg(x.origin ORDER BY x.origin), '
      AS o(origin) ORDER BY o.origin LIMIT 32) x)";
 
 // NOTE: EHDS Annex II 3.2(e), the literal cap in `ORIGINS` is the record cap.
-const _: () = assert!(crate::versioning::origins::RECORD_CAP == 32);
+const _: () = assert!(
+    crate::versioning::origins::RECORD_CAP == 32,
+    "the literal origin cap of the served facts is the record cap"
+);
 
 /// The distinct `(EHR, kind, template id, root archetype id)` tuples of the
 /// served versions, sorted.
