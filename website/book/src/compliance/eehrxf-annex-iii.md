@@ -16,7 +16,7 @@ side: for each element, where the Reference Model holds it, the ITS-REST call
 that returns it, and what FerroBRIDGE has to take from somewhere else.
 
 The Reference Model is release 1.2.0
-([RM specifications](https://specifications.openehr.org/releases/RM/Release-1.2.0/)):
+([RM specifications](https://specifications.openehr.org/releases/RM/development/)):
 the EHR and composition packages of the EHR Information Model, the change
 control and archetyped packages of the Common Information Model, and the
 entry classes. The calls are ITS-REST 1.1.0

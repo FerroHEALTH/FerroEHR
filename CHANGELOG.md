@@ -19362,7 +19362,7 @@ Shipped with functional changes because: the fix exists only in `ferrohealth-ser
   declares is FerroEHR with FerroBRIDGE, so its information sheet (EHDS
   Art. 38), instructions for use (Art. 30(1)(d)), readiness record and
   technical documentation (Art. 37, Annex III) move to
-  <https://ferrohealth.eu/docs/ehds/>, and the old addresses in this book
+  the EHDS section of the FerroHEALTH book (<https://ferrohealth.eu/docs/>), and the old addresses in this book
   redirect there. `docs/ehds/system-documents.env` pins the FerroHEALTH commit
   and the revision of each page. The release lane fetches the two attached
   pages at that commit, refuses a page whose `Revised` line differs from the
@@ -32232,7 +32232,7 @@ project (4.0.6-rc3).
   deployments instead of `roles absent` startup notices. Existing data
   volumes keep working; recreate the volume (or create the roles once by
   hand) to pick the grants up.
-- Public documentation website at <https://rubentalstra.github.io/ehrbase-rs/>:
+- Public documentation website, first published at `rubentalstra.github.io/ehrbase-rs/` and now at <https://ferroehr.eu/>:
   a product landing page, a versioned user guide (frozen per release, `dev`
   tracking `develop`), and an offline OpenAPI endpoint reference covering all
   seven openEHR API groups. Built from `website/` and deployed by CI, with
