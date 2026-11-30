@@ -24,17 +24,24 @@ users:
     # and a cloud-init carrying placeholders cannot rebuild the box, which is
     # the one thing this file exists to do.
     ssh_authorized_keys:
-      # A person, for logging in and looking around.
+      # A person, for logging in and looking around: the one key with a shell,
+      # by design, so the box stays reachable for bootstrap and recovery.
       - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGFOMcuGIZKPwC0aHkleBo7MNO1jEz3wyNSUKTNpQSBJ RubenTalstra1211@outlook.com
       # CI, restricted to one command: SSH runs the deploy script whatever the
       # client asks for, so a leaked key runs one script rather than a shell.
+      # `restrict` turns off every forwarding (X11 included, which sshd
+      # enables), the pty and ~/.ssh/rc, and any such feature a later OpenSSH
+      # adds (sshd(8), AUTHORIZED_KEYS FILE FORMAT).
       # Two lines while the owner consolidates (#2974): the first is the same
       # deploy key the Veredictum box trusts; the second is the key whose
       # private half is already stored as HOSTED_SSH_KEY in this repository's
       # `hosted` environment. Whichever the environment secret carries is the
       # one CI uses; delete the other line at will.
-      - command="/opt/ferroehr-sandbox/deploy.sh",no-agent-forwarding,no-port-forwarding,no-user-rc,no-pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGc2TtLLov6GBGjR0e/bMbwSHDhfBE93mqwq8YBv/F5W deploy@ci
-      - command="/opt/ferroehr-sandbox/deploy.sh",no-agent-forwarding,no-port-forwarding,no-user-rc,no-pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINW1YiuIELdJXAxzDmtVVhRc0IPLltJEnZs/YIXF/NLA deploy@ci-ferroehr-sandbox
+      - restrict,command="/opt/ferroehr-sandbox/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGc2TtLLov6GBGjR0e/bMbwSHDhfBE93mqwq8YBv/F5W deploy@ci
+      - restrict,command="/opt/ferroehr-sandbox/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINW1YiuIELdJXAxzDmtVVhRc0IPLltJEnZs/YIXF/NLA deploy@ci-ferroehr-sandbox
+      # The operator's manual reseed key (2026-11-05), restricted the same way:
+      # it runs the deploy script's verbs by hand, never a shell.
+      - restrict,command="/opt/ferroehr-sandbox/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPqIHO1ovMaE/eCnqoJPSlBEDPPb9sXd4vEeDca2eLmt ferroehr-sandbox-deploy
 
 ssh_pwauth: false
 disable_root: true

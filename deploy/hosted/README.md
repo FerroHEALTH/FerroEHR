@@ -169,8 +169,9 @@ every step. Three callers:
    its migrations and stores its default definitions; #5406) and `identities`
    (below).
 
-The deploy key is restricted on the box to `deploy.sh` (`command=` in
-`cloud-init.yaml`), which reads `SSH_ORIGINAL_COMMAND` and accepts exactly
+The deploy key is restricted on the box to `deploy.sh` (`restrict` and
+`command=` in `cloud-init.yaml`, so it opens no shell, pty or forwarding),
+which reads `SSH_ORIGINAL_COMMAND` and accepts exactly
 `deploy`, `release`, `restart`, `wipe`, `identities` and `verbs` (the list of the verbs
 the copy offers, which each caller reads first). The lane builds nothing; it asserts by digest that
 `:latest` is the tagged image, refuses an image that does not declare
@@ -179,6 +180,11 @@ the copy offers, which each caller reads first). The lane builds nothing; it ass
 and then fetches `https://sandbox.ferroehr.eu/ferroehr/rest/status` FROM the
 runner, requiring the served `server_version` — a bare 200 is not proof, the
 deployment being replaced answers 200 too.
+
+The box trusts three restricted keys this way: two CI keys, of which
+`HOSTED_SSH_KEY` holds one, and the operator's manual reseed key. One
+person key keeps a shell, by design, for bootstrap and recovery; the
+database box trusts that key alone.
 
 `HOSTED_SSH_KEY` and `HOSTED_KNOWN_HOSTS` are ENVIRONMENT secrets in the
 `hosted` environment, so nothing else in this repository can reach the key.

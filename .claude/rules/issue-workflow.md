@@ -80,7 +80,9 @@ six retired ones (`bug`, `enhancement`, `P0`–`P3`) wherever they reappear.
   `blocked-upstream` (resolved in Jira, normative text not yet published).
 - **Outbound:** `upstream-report` and `upstream-confirmed` (lifecycle in
   `cnf-triage.md`).
-- **Workflow:** `on-hold`, `dependencies` (Dependabot).
+- **Workflow:** `on-hold`, `dependencies` (Dependabot), `security` (a
+  security defect or hardening of a shipped artifact or of the hosted
+  deployment).
 - **Pull-request escape hatches** CI reads: `no-changelog`, `no-crate-bump`,
   `no-chart-bump`, `no-ui-visual-change`, and `perf-accepted`, which
   `perf-verdict` honours only with a `Perf-accepted: #<issue> <metric>` line
