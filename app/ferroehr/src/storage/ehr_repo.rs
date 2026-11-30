@@ -31,67 +31,6 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::meta::CurrentMeta;
 
-/// Inserts the `ehr` root row with its promoted `EHR_STATUS` columns.
-///
-/// Returns `Some(time_created)`, the server-assigned `EHR.time_created`
-/// (arch-overview master06 §The EHR), or `None` when the id exists, which the
-/// caller maps to a 409. `system_id` is immutable after creation
-/// (arch-overview master06 §System Identity). The subject columns back
-/// `uq_ehr_subject` (RM ehr master04 §EHR Status), `is_queryable` the
-/// population gate and `is_modifiable` the write guard (§EHR Active Status).
-/// The promoted columns are our own storage design.
-///
-/// # Errors
-/// Returns [`StorageError::SubjectInUse`] on a subject-uniqueness violation,
-/// else [`StorageError::Database`] on a driver/insert failure.
-pub async fn insert_ehr(
-    tx: &mut PgConnection,
-    ehr_id: EhrId,
-    system_id: &str,
-    columns: PromotedColumns<'_>,
-) -> Result<Option<jiff::Timestamp>, StorageError> {
-    let PromotedColumns {
-        subject_id,
-        subject_namespace,
-        ..
-    } = columns;
-    let row = sqlx::query(
-        "INSERT INTO ehr (id, system_id, subject_id, subject_namespace, is_queryable, \
-         is_modifiable, subject_digest) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7) \
-         ON CONFLICT (id) DO NOTHING RETURNING time_created",
-    )
-    .bind(ehr_id)
-    .bind(system_id)
-    .bind(subject_id)
-    .bind(subject_namespace)
-    .bind(columns.is_queryable)
-    .bind(columns.is_modifiable)
-    .bind(columns.subject_digest)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| {
-        // A subject-uniqueness violation is NOT the `ON CONFLICT (id)` target, so
-        // it raises here; map it to the distinct subject-conflict error.
-        if let sqlx::Error::Database(db) = &e
-            && db.constraint() == Some("uq_ehr_subject")
-        {
-            return StorageError::SubjectInUse(
-                subject_id.unwrap_or_default().to_owned(),
-                subject_namespace.unwrap_or_default().to_owned(),
-            );
-        }
-        StorageError::Database(e)
-    })?;
-    match row {
-        Some(row) => Ok(Some(
-            row.try_get::<jiff_sqlx::Timestamp, _>("time_created")?
-                .to_jiff(),
-        )),
-        None => Ok(None),
-    }
-}
-
 /// The current `EHR_STATUS` root node fragment of an EHR, or `None`, read on
 /// the caller's connection so a transaction sees what it has just written.
 ///

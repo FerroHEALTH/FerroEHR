@@ -24,7 +24,7 @@ pub(crate) enum HeadEpisodes {
 
 /// What a version does with its object's episodes, the three statement
 /// variants a shape is built in ([`HeadEpisodes`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Placement {
     /// [`HeadEpisodes::Untouched`].
     Untouched = 0,

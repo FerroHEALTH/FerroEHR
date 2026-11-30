@@ -489,7 +489,12 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
             restricted,
             crate::storage::access_projection::Revision::read(first)?,
         )),
-        _ => None,
+        _ => {
+            // NOTE: our own design (#6836), the revisions this statement read decide a create's
+            // policy confirm as an existing EHR's do, so they are noted for the request.
+            crate::storage::access_projection::observe_revisions(first)?;
+            None
+        }
     };
     let now = first.try_get::<jiff_sqlx::Timestamp, _>("ts")?.to_jiff();
     let mut found = Vec::with_capacity(rows.len());

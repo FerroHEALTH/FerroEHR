@@ -45,6 +45,10 @@ use crate::error::ServiceError;
 use crate::error::refusal::Refusal;
 use crate::service::FerroEhrService;
 
+/// The EHR a write creates and the subject its statement gives it, which
+/// the write's records name with no lookup and no memo before it commits.
+pub(crate) type Created = (String, Option<super::sender::ResolvedSubject>);
+
 /// The connections of a recorded write: the audit connection its records
 /// are written on, taken first while the audit trail is on, and the
 /// connection of the write's own domain. It derefs to the domain's
@@ -242,12 +246,13 @@ impl FerroEhrService {
                 recorder.unbuild();
             }
         };
-        if let Err(error) = sender.learn_subjects(&mut tx, &events).await {
+        if let Err(error) = sender.learn_subjects(&mut tx, (&events, None)).await {
             unbuild();
             return Err(error.into());
         }
         let reservation = Uuid::now_v7();
-        if let Err(unwritten) = Box::pin(sender.record_on(audit, events, reservation)).await {
+        if let Err(unwritten) = Box::pin(sender.record_on(audit, (events, None), reservation)).await
+        {
             unbuild();
             return Err(ServiceError::Unrecorded(
                 Refusal::new((), "audit trail unavailable").with_source(unwritten),
@@ -298,7 +303,9 @@ impl FerroEhrService {
     /// its records are (#5747, #5986). `clinical` is the write's connection,
     /// on which the record subjects not yet known are read; it holds no
     /// transaction. `None` when nothing is recorded: the audit trail is off,
-    /// no adapter primed the request, or no record is due.
+    /// no adapter primed the request, or no record is due. The records of an
+    /// EHR create name the subject `created` says its statement inserts,
+    /// which nothing reads or memoizes before the create commits.
     ///
     /// # Errors
     /// [`ServiceError::Unrecorded`] when the records cannot be written, and
@@ -306,7 +313,7 @@ impl FerroEhrService {
     pub(crate) async fn hold_records(
         &self,
         conn: &mut RecordedConn,
-        facts: &WriteFacts,
+        (facts, created): (&WriteFacts, Option<&Created>),
     ) -> Result<Option<Held>, ServiceError> {
         let RecordedConn {
             audit,
@@ -341,11 +348,19 @@ impl FerroEhrService {
             built,
             deferred,
         };
-        if let Err(error) = sender.learn_subjects(&mut *clinical, &events).await {
+        if let Err(error) = sender
+            .learn_subjects(
+                &mut *clinical,
+                (&events, created.map(|(id, _)| id.as_str())),
+            )
+            .await
+        {
             Self::unhold(&held);
             return Err(error.into());
         }
-        if let Err(unwritten) = Box::pin(sender.record_on(audit, events, held.reservation)).await {
+        if let Err(unwritten) =
+            Box::pin(sender.record_on(audit, (events, created), held.reservation)).await
+        {
             Self::unhold(&held);
             return Err(ServiceError::Unrecorded(
                 Refusal::new((), "audit trail unavailable").with_source(unwritten),

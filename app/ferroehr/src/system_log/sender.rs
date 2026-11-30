@@ -239,8 +239,9 @@ impl AuditSender {
     /// would ask the clinical pool for a second connection while the write
     /// holds one, which a burst of writes waits out to the request timeout
     /// (#5947), and could not see an EHR the write itself creates. Without a
-    /// resolver ([`AuditConfig::resolve_subject`] off) it reads nothing. No
-    /// specification governs this: our own design.
+    /// resolver ([`AuditConfig::resolve_subject`] off) it reads nothing, and
+    /// it skips `created`, the EHR the write creates. No specification
+    /// governs this: our own design.
     ///
     /// # Errors
     /// The database error of the read, which leaves `conn`'s transaction
@@ -248,7 +249,7 @@ impl AuditSender {
     pub async fn learn_subjects(
         &self,
         conn: &mut sqlx::PgConnection,
-        events: &[AuditEvent],
+        (events, created): (&[AuditEvent], Option<&str>),
     ) -> Result<(), sqlx::Error> {
         if self.inner.resolver.is_none() {
             return Ok(());
@@ -259,7 +260,9 @@ impl AuditSender {
             let Ok(id) = uuid::Uuid::parse_str(ehr_id) else {
                 continue;
             };
-            if !self.inner.subjects.contains_key(ehr_id) && !named.iter().any(|(n, _)| *n == ehr_id)
+            if !self.inner.subjects.contains_key(ehr_id)
+                && !named.iter().any(|(n, _)| *n == ehr_id)
+                && created != Some(ehr_id)
             {
                 named.push((ehr_id, id));
             }
@@ -305,7 +308,7 @@ impl AuditSender {
         events: Vec<AuditEvent>,
         reservation: Option<uuid::Uuid>,
     ) -> Result<(), AuditError> {
-        let rendered = stage::instrument(Stage::Entry, self.rendered(events));
+        let rendered = stage::instrument(Stage::Entry, self.rendered(events, None));
         let Some((records, ends, count)) = rendered.await else {
             return Ok(());
         };
@@ -321,17 +324,18 @@ impl AuditSender {
     }
 
     /// [`Self::record`] held under `reservation`, written on `conn`, a
-    /// connection of the audit pool the write took before its own (#5964).
+    /// connection of the audit pool the write took before its own (#5964),
+    /// naming the subject of the EHR the write creates as `created` says.
     ///
     /// # Errors
     /// As [`Self::record`].
     pub(crate) async fn record_on(
         &self,
         conn: &mut sqlx::PgConnection,
-        events: Vec<AuditEvent>,
+        (events, created): (Vec<AuditEvent>, Option<&super::reservation::Created>),
         reservation: uuid::Uuid,
     ) -> Result<(), AuditError> {
-        let rendered = stage::instrument(Stage::Entry, self.rendered(events));
+        let rendered = stage::instrument(Stage::Entry, self.rendered(events, created));
         let Some((records, ends, count)) = rendered.await else {
             return Ok(());
         };
@@ -348,6 +352,7 @@ impl AuditSender {
     async fn rendered(
         &self,
         mut events: Vec<AuditEvent>,
+        created: Option<&super::reservation::Created>,
     ) -> Option<(
         Vec<crate::system_log::store::AuditRecord>,
         Vec<crate::system_log::store::RecordEnd>,
@@ -363,7 +368,9 @@ impl AuditSender {
         }
         let ctx = self.inner.context.current();
         let subjects = match &self.inner.resolver {
-            Some(resolve) => Some(memoize_subjects(&events, resolve, &self.inner.subjects).await),
+            Some(resolve) => {
+                Some(memoize_subjects((&events, created), resolve, &self.inner.subjects).await)
+            }
             None => None,
         };
         let records = render_records(events, &ctx, subjects.as_ref());
@@ -782,7 +789,7 @@ fn judged_subject(events: &[AuditEvent], ehr_id: &str) -> Option<ResolvedSubject
 /// A failed lookup is not memoized, so the next request asks again, and its
 /// EHR is returned among the failed for these records.
 async fn memoize_subjects(
-    events: &[AuditEvent],
+    (events, created): (&[AuditEvent], Option<&super::reservation::Created>),
     resolve: &SubjectResolver,
     cache: &SubjectCache,
 ) -> Subjects {
@@ -795,6 +802,10 @@ async fn memoize_subjects(
     let mut subjects = Subjects::default();
     let mut pending = Vec::new();
     for ehr_id in referenced {
+        if let Some((_, subject)) = created.filter(|(id, _)| *id == ehr_id) {
+            subjects.resolved.insert(ehr_id, subject.clone());
+            continue;
+        }
         if let Some(judged) = judged_subject(events, &ehr_id) {
             subjects.resolved.insert(ehr_id, Some(judged));
             continue;
@@ -892,7 +903,7 @@ mod tests {
             })
         });
         let cache: SubjectCache = moka::future::Cache::builder().max_capacity(8).build();
-        let subjects = memoize_subjects(&batch, &resolve, &cache).await;
+        let subjects = memoize_subjects((&batch, None), &resolve, &cache).await;
         assert_eq!(subjects.unavailable, BTreeSet::from(["failing".to_owned()]));
         assert!(
             !cache.contains_key("failing"),
@@ -927,7 +938,7 @@ mod tests {
         });
         let cache: SubjectCache = moka::future::Cache::builder().max_capacity(cap).build();
         for round in 0..2 {
-            let subjects = memoize_subjects(&batch, &resolve, &cache).await;
+            let subjects = memoize_subjects((&batch, None), &resolve, &cache).await;
             cache.run_pending_tasks().await;
             let memo = crate::memory::held(&cache);
             assert!(memo.entries <= cap, "{memo:?} within {cap}");
@@ -969,9 +980,10 @@ mod tests {
         let mut e = event();
         e.ehr_id = Some("one".to_owned());
         let batch = vec![e];
-        let answers =
-            futures::future::join_all((0..8).map(|_| memoize_subjects(&batch, &resolve, &cache)))
-                .await;
+        let answers = futures::future::join_all(
+            (0..8).map(|_| memoize_subjects((&batch, None), &resolve, &cache)),
+        )
+        .await;
         assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 1);
         for subjects in answers {
             assert_eq!(
@@ -999,7 +1011,7 @@ mod tests {
             "demographic",
             "patient-2",
         ));
-        let subjects = memoize_subjects(&[e], &resolve, &cache).await;
+        let subjects = memoize_subjects((&[e], None), &resolve, &cache).await;
         assert!(subjects.unavailable.is_empty());
         let named = subjects.resolved.get("one").cloned().flatten();
         assert_eq!(

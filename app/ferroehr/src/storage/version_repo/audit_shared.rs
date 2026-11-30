@@ -221,6 +221,18 @@ impl SharedPlan {
         !self.new.is_empty()
     }
 
+    /// What of the plan a statement's text depends on: for each audit, the
+    /// index of the part it inserts, `None` for a known part.
+    pub(crate) fn shape(&self) -> Vec<Option<usize>> {
+        self.refs
+            .iter()
+            .map(|shared| match shared {
+                SharedRef::Known(_) => None,
+                SharedRef::New(at) => Some(*at),
+            })
+            .collect()
+    }
+
     /// The CTEs inserting the statement's new parts, each from the first
     /// parameter of the first audit naming it, the audits' first parameters
     /// being `firsts`; empty when every part is known.

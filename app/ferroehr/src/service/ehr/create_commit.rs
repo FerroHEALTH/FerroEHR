@@ -1,0 +1,221 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The commit of an EHR create (#6836): one gate read, the access records
+//! held first, and one guarded statement writing the EHR row, its
+//! `EHR_STATUS` and `EHR_ACCESS` and the outbox row, judged again when what
+//! the gate read judged moved before it ran. RM ehr master04 §EHR Creation
+//! fixes what a create commits; no openEHR spec governs how it is run
+//! against the database: our own design.
+
+use crate::error::ServiceError;
+use crate::error::refusal::{Clash, Refusal};
+use crate::ids::EhrId;
+use crate::service::FerroEhrService;
+use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
+use crate::storage::access_projection::{EhrSubject, Revision};
+use crate::storage::error::StorageError;
+use crate::storage::version_repo::ehr_create::NewEhr;
+use crate::storage::version_repo::gate::{self, Ask, Shape};
+use crate::storage::version_repo::guarded::Guard;
+use crate::system_log::recorder::WriteFacts;
+use crate::system_log::reservation::Created;
+use crate::system_log::sender::ResolvedSubject;
+use crate::versioning::Kind;
+use crate::versioning::audit::AuditInput;
+use crate::versioning::body::Body;
+use crate::versioning::change::set::{Member, Set, prepare_guarded_set};
+use crate::versioning::change::{Change, CommittedContribution};
+use crate::versioning::restriction;
+
+/// What an EHR create commits, judged before its first attempt.
+pub(super) struct Creating<'a> {
+    /// The new EHR.
+    pub(super) ehr_id: EhrId,
+    /// The creation's audit, of the CONTRIBUTION and of both versions.
+    pub(super) audit: &'a AuditInput,
+    /// The row its statement inserts.
+    pub(super) new_ehr: NewEhr,
+    /// The subject its `EHR_STATUS` names.
+    pub(super) subject: Option<EhrSubject>,
+    /// The `EHR_STATUS` body and its client-supplied lifecycle state, kept
+    /// for an attempt after one that found what it was judged on moved.
+    pub(super) materials: Materials<(Body, Option<String>)>,
+}
+
+impl FerroEhrService {
+    /// Commit the create `creating`, at most [`ATTEMPTS`] times.
+    ///
+    /// # Errors
+    /// The `409` of an id or a subject another EHR holds, `access-refreshing`
+    /// for a moved policy or a raised access fence, the refusals of the
+    /// versions' resolution, `service_overloaded` once the attempts are
+    /// spent, and a failed acquire, statement or record.
+    pub(super) async fn commit_created(
+        &self,
+        creating: Creating<'_>,
+    ) -> Result<CommittedContribution, ServiceError> {
+        let Creating {
+            ehr_id,
+            audit,
+            new_ehr,
+            subject,
+            materials,
+        } = creating;
+        // NOTE: our own design (#6836), the records name the subject the statement inserts,
+        // which `id_free` proves the committed row holds; a create that does not commit
+        // discards them, so nothing is read or memoized before the commit.
+        let created: Created = (
+            ehr_id.to_string(),
+            new_ehr
+                .columns
+                .subject_id
+                .clone()
+                .map(|id| ResolvedSubject {
+                    id,
+                    namespace: new_ehr.columns.subject_namespace.clone(),
+                }),
+        );
+        let fence = self.fence_to_check().await?.map(Box::new);
+        let signing_ctx = self.signing_ctx();
+        for _ in 0..ATTEMPTS {
+            let mut conn = self.recorded_conn(&self.pool).await?;
+            let ask = Ask {
+                ehr_id,
+                targets: &[],
+                shape: Shape::Plain,
+                persistent: None,
+                addressed: None,
+                items: &[],
+            };
+            let gate = gate::read(&mut conn, ask).await?;
+            self.ensure_gate_policy_held().await?;
+            if gate.is_modifiable.is_some() {
+                return Err(id_taken(ehr_id));
+            }
+            // NOTE: our own design (#6836), the new EHR's restriction and settings revision are
+            // the row its statement inserts, unrestricted and with no settings, which `id_free`
+            // proves is the row committed, so the gate decides on that insert and reads nothing.
+            let known = restriction::Known {
+                now: Some(gate.now),
+                restriction: Some(Some((
+                    false,
+                    Revision {
+                        settings: None,
+                        subject: subject.clone(),
+                    },
+                ))),
+                object_restricted: None,
+            };
+            let set = Set {
+                ehr_id,
+                supplied_uid: None,
+                audit,
+                now: gate.now,
+                guard: Guard {
+                    policy: gate.policy,
+                    definitions: gate.definitions,
+                    fence: fence.clone(),
+                    ehr: Some(Box::new(new_ehr.clone())),
+                    ..Guard::default()
+                },
+            };
+            let members = created_members(audit, &known, materials.take()?);
+            let ready =
+                Box::pin(prepare_guarded_set(&mut conn, set, members, &signing_ctx)).await?;
+            let facts = WriteFacts {
+                ehr_id: Some(ehr_id.to_string()),
+                object_id: Some(ehr_id.to_string()),
+                ..WriteFacts::default()
+            };
+            // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
+            // statement that creates the EHR inserts their reservation beside it.
+            let held = self
+                .hold_records(&mut conn, (&facts, Some(&created)))
+                .await?;
+            crate::policy_register::observed::wrote();
+            let reservation = held.as_ref().map(|held| held.reservation);
+            let outcome = self
+                .commit_ready_set(
+                    &mut conn,
+                    ready,
+                    (&signing_ctx, reservation),
+                    fence.as_deref(),
+                )
+                .await
+                .map_err(|error| conflict(error, ehr_id, &new_ehr));
+            if let Some(committed) = self.settle_held(&mut conn, held, outcome).await? {
+                return Ok(committed);
+            }
+        }
+        Err(ServiceError::overloaded(MOVED, Contended))
+    }
+}
+
+/// The members an EHR create commits under `audit`, judged on `known`: its
+/// `EHR_STATUS` with `body`, and the default `EHR_ACCESS` (RM ehr master04
+/// §EHR Creation).
+fn created_members(
+    audit: &AuditInput,
+    known: &restriction::Known,
+    (body, lifecycle_state): (Body, Option<String>),
+) -> Vec<Member> {
+    let member = |change| Member {
+        audit: audit.clone(),
+        change,
+        placement: None,
+        head: None,
+        known: known.clone(),
+        deleted: None,
+    };
+    vec![
+        member(Change::Create {
+            allocated: None,
+            kind: Kind::EhrStatus,
+            body,
+            template_id: None,
+            signature: None,
+            // A client-supplied `openehr-version: lifecycle_state.code_string=…`
+            // targets the content THIS request carried, the bootstrap EHR_STATUS.
+            // NOTE: no released text governs a create committing two versions, our own
+            // design: the generated EHR_ACCESS keeps the default `532|complete|`.
+            lifecycle_state,
+            attestations: Vec::new(),
+            other_input_version_uids: Vec::new(),
+        }),
+        member(super::access::initial_ehr_access_change()),
+    ]
+}
+
+/// The `409` of an EHR create whose id another EHR holds.
+fn id_taken(ehr_id: EhrId) -> ServiceError {
+    // NOTE: ITS-REST EHR API `PUT /ehr/{ehr_id}` answers `409` for a taken id
+    // (`409_EHR_with_id`); the status token is our own.
+    ServiceError::Conflict(Refusal::new(
+        Clash::DuplicateEhrId,
+        format!("EHR {ehr_id} already exists"),
+    ))
+}
+
+/// `error` as the `409` of an EHR create whose statement found the id or
+/// the subject of `new` held by another EHR at its snapshot; any other
+/// error, a moved requirement included, as it is.
+fn conflict(error: ServiceError, ehr_id: EhrId, new: &NewEhr) -> ServiceError {
+    let ServiceError::Storage(StorageError::GuardMoved(flags)) = &error else {
+        return error;
+    };
+    if !flags.id_free {
+        return id_taken(ehr_id);
+    }
+    if !flags.subject_free {
+        let id = new.columns.subject_id.as_deref().unwrap_or_default();
+        let ns = new.columns.subject_namespace.as_deref().unwrap_or_default();
+        // NOTE: ITS-REST EHR API `409_EHR` refuses a second EHR for one subject
+        // id and namespace pair; the status token is our own.
+        return ServiceError::Conflict(Refusal::new(
+            Clash::EhrForSubject,
+            format!("an EHR already exists for subject {id}@{ns}"),
+        ));
+    }
+    error
+}

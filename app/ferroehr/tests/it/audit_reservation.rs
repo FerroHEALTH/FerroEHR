@@ -524,6 +524,76 @@ async fn a_write_reads_the_subject_of_its_records_on_its_own_transaction() {
     );
 }
 
+/// An audited EHR create refused for a subject another EHR holds leaves no
+/// subject memoized for its id: its records name the subject its statement
+/// would have inserted, read and memoized by nothing before the commit, and
+/// they are discarded with the create (#6836).
+#[tokio::test]
+async fn a_refused_create_leaves_no_subject_memo_for_its_id() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let resolver: sender::SubjectResolver =
+        Arc::new(|_| Box::pin(async { sender::SubjectLookup::NoSubject }));
+    let audit = AuditConfig {
+        enabled: true,
+        ..AuditConfig::default()
+    };
+    let (sender, handle) = sender::start(audit, Some(resolver), pool.clone())
+        .await
+        .expect("the audit sender");
+    drop(handle);
+    let clinical = ferroehr::db::connect_domain(
+        &ferroehr::db::DbConfig::new(db.url()),
+        ferroehr::db::domain::Domain::Clinical,
+    )
+    .await
+    .expect("the clinical pool connects");
+    let svc = FerroEhrService::new(&DomainPools {
+        clinical,
+        party: pool.clone(),
+        audit: pool.clone(),
+    })
+    .with_audit(sender.clone());
+    let subject = ferroehr::service::ehr_index::types::SubjectRef {
+        id: "subject-6836".to_owned(),
+        namespace: "test.ferroehr".to_owned(),
+        r#type: "PERSON".to_owned(),
+    };
+    ferroehr::db::acquire::request_scope(with_recorder(
+        primed(),
+        crate::fixtures::create_ehr_subject(&svc, &subject),
+    ))
+    .await;
+    let before = sender.subjects_held().entries;
+
+    let refused = ferroehr::ids::EhrId(Uuid::now_v7());
+    let request = ferroehr::service::version_update::WriteRequest::new(Some(
+        crate::fixtures::status_naming(&subject.id, &subject.namespace, &subject.r#type),
+    ));
+    let answer = ferroehr::db::acquire::request_scope(with_recorder(
+        primed(),
+        Box::pin(svc.create_ehr_with_id_meta(refused, request)),
+    ))
+    .await;
+    assert!(
+        matches!(
+            answer,
+            Err(ferroehr::error::ServiceError::Conflict(
+                ferroehr::error::refusal::Refusal {
+                    kind: ferroehr::error::refusal::Clash::EhrForSubject,
+                    ..
+                }
+            ))
+        ),
+        "the second create of the subject answers 409, got {answer:?}"
+    );
+    assert_eq!(
+        sender.subjects_held().entries,
+        before,
+        "the refused create memoized no subject"
+    );
+}
+
 /// A reconciliation on an audit pool of one connection resolves what it
 /// finds: the pass holds one connection at a time, so it never waits for a
 /// second one of a pool while it keeps the first, which waited out the

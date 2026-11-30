@@ -11,7 +11,7 @@
 //! (no openEHR spec governs the schema — our own design).
 
 use crate::db::acquire::acquire;
-use crate::error::refusal::{Clash, Missing, Refusal};
+use crate::error::refusal::Missing;
 use crate::ids::EhrId;
 use crate::service::response::{ResourceMeta, ServiceResponse};
 use crate::service::version_update::WriteRequest;
@@ -23,11 +23,13 @@ use openehr_rm::prelude::{Archetyped, DvText, DvTextData, Ehr, EhrStatus, PartyS
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
+use crate::service::ehr::create_commit::Creating;
 use crate::service::ehr::read_ahead::EhrAhead;
+use crate::service::write::Materials;
+use crate::storage::version_repo::ehr_create::NewEhr;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
-use crate::versioning::change::{Change, commit_contribution};
 use crate::versioning::object_version_id::{VersionIdError, hier_object_id};
 
 impl FerroEhrService {
@@ -52,8 +54,10 @@ impl FerroEhrService {
     /// first version); [`ServiceError::Conflict`] when the EHR already
     /// exists or the subject already owns another EHR (`ehr_subject_uq`, kept
     /// in sync by [`Self::sync_ehr_subject`] → 409, ITS-REST `409_EHR.yaml`;
-    /// CNF `create_ehr-two_ehrs_same_patient`); `service_overloaded` when the
-    /// access decision on the new EHR cannot read the party store;
+    /// CNF `create_ehr-two_ehrs_same_patient`); `access-refreshing` for a
+    /// moved policy or a raised access fence; `service_overloaded` when the
+    /// access decision on the new EHR cannot read the party store or every
+    /// attempt found what it was judged on moved;
     /// [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn commit_new_ehr(
         &self,
@@ -82,88 +86,21 @@ impl FerroEhrService {
 
         let subject = promoted.subject();
         self.judge_created_ahead(ehr_id, subject.as_ref()).await?;
-
-        let mut conn = self.recorded_conn(&self.pool).await?;
-        let mut tx = conn.begin().await?;
-
-        // EHR.system_id is recorded at creation and immutable thereafter (arch
-        // master06 §System Identity — a stored value, not the live config); the
-        // promoted subject / is_queryable columns ride the same INSERT, so no
-        // separate `sync_ehr_subject` UPDATE runs. A subject already owned by
-        // another EHR is a distinct 409 (RM ehr master04 §EHR Status).
-        let digest = self.care_subject_digest(subject.as_ref());
-        let time_created = match crate::storage::ehr_repo::insert_ehr(
-            &mut tx,
-            ehr_id,
-            &self.effective_system_id(),
-            promoted.columns(digest.as_deref()),
-        )
-        .await
-        {
-            Ok(Some(t)) => t,
-            Ok(None) => {
-                // NOTE: ITS-REST EHR API `PUT /ehr/{ehr_id}` answers `409` for a
-                // taken id (`409_EHR_with_id`); the status token is our own.
-                return Err(ServiceError::Conflict(Refusal::new(
-                    Clash::DuplicateEhrId,
-                    format!("EHR {ehr_id} already exists"),
-                )));
-            }
-            Err(crate::storage::error::StorageError::SubjectInUse(id, ns)) => {
-                // NOTE: ITS-REST EHR API `409_EHR` refuses a second EHR for one subject
-                // id and namespace pair; the status token is our own.
-                return Err(ServiceError::Conflict(Refusal::new(
-                    Clash::EhrForSubject,
-                    format!("an EHR already exists for subject {id}@{ns}"),
-                )));
-            }
-            Err(e) => return Err(e.into()),
-        };
-
-        // NOTE: our own design (#6836), the EHR's restriction and settings revision are read
-        // once on the create's transaction, and both versions it commits take that read.
-        let restriction =
-            crate::storage::ehr_repo::restriction_and_revision(&mut tx, ehr_id).await?;
-        let committed = commit_contribution(
-            &mut tx,
-            Some(ehr_id),
-            None,
-            &audit,
-            (
-                vec![
-                    (
-                        audit.clone(),
-                        Change::Create {
-                            allocated: None,
-                            kind: Kind::EhrStatus,
-                            body: stored_status,
-                            template_id: None,
-                            signature: None,
-                            // A client-supplied `openehr-version:
-                            // lifecycle_state.code_string=…` targets the content
-                            // THIS request carried — the bootstrap EHR_STATUS.
-                            // NOTE: no released text governs a create committing
-                            // two versions — our own design: the generated
-                            // EHR_ACCESS keeps the default `532|complete|`.
-                            lifecycle_state: request.lifecycle_state.clone(),
-                            attestations: Vec::new(),
-                            other_input_version_uids: Vec::new(),
-                        },
-                    ),
-                    (audit.clone(), super::access::initial_ehr_access_change()),
-                ],
-                Vec::new(),
-                Some(restriction),
-            ),
-            &self.signing_ctx(),
-        )
-        .await?;
-        let facts = crate::system_log::recorder::WriteFacts {
-            ehr_id: Some(ehr_id.to_string()),
-            object_id: Some(ehr_id.to_string()),
-            ..crate::system_log::recorder::WriteFacts::default()
-        };
-        self.commit_recorded(tx, &facts, Vec::new()).await?;
+        let committed = self
+            .commit_created(Creating {
+                ehr_id,
+                audit: &audit,
+                new_ehr: NewEhr {
+                    // NOTE: arch master06 §System Identity, EHR.system_id is recorded at creation
+                    // and immutable thereafter, so the stored value is the configuration's now.
+                    system_id: self.effective_system_id(),
+                    columns: promoted.sync(self.care_subject_digest(subject.as_ref())),
+                },
+                subject: subject.clone(),
+                materials: Materials::new((stored_status, request.lifecycle_state), true),
+            })
+            .await?;
+        let time_created = committed.time_committed;
 
         // The EHR is created with the settings-less default EHR_ACCESS
         // (default-open); seed the access cache so the first EHR-scoped request
