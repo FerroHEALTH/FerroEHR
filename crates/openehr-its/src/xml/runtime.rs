@@ -747,13 +747,14 @@ fn missing_child_remedy(location: &Location, owner: &str, child: &str) -> &'stat
 
 /// One open element while reading: what a [`Location`] is built from, plus
 /// the per-name count of the children seen so far, which gives each child its
-/// sibling ordinal.
+/// sibling ordinal. An element has few distinct child names, so the counts are
+/// a short list searched in order.
 struct Frame {
     element: String,
     xsi_type: Option<String>,
     offset: usize,
     ordinal: u32,
-    children_seen: std::collections::BTreeMap<String, u32>,
+    children_seen: Vec<(String, u32)>,
     /// The `xmlns:prefix` declarations on this element, as `(prefix, uri)`.
     namespaces: Vec<(String, String)>,
 }
@@ -814,11 +815,12 @@ impl<'a> XmlReader<'a> {
         let ordinal = match self.frames.last_mut() {
             // NOTE: our own design (#6909), a repeated name is counted in place, so only a new name allocates its key.
             Some(parent) => {
-                if let Some(seen) = parent.children_seen.get_mut(start.name.as_str()) {
+                let name = start.name.as_str();
+                if let Some((_, seen)) = parent.children_seen.iter_mut().find(|(n, _)| n == name) {
                     *seen = seen.saturating_add(1);
                     *seen
                 } else {
-                    parent.children_seen.insert(start.name.clone(), 1);
+                    parent.children_seen.push((start.name.clone(), 1));
                     1
                 }
             }
@@ -829,7 +831,7 @@ impl<'a> XmlReader<'a> {
             xsi_type: start.xsi_type().map(str::to_owned),
             offset,
             ordinal,
-            children_seen: std::collections::BTreeMap::new(),
+            children_seen: Vec::new(),
             namespaces: start
                 .attrs
                 .iter()
