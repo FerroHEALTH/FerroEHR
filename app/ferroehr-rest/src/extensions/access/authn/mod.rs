@@ -1113,7 +1113,8 @@ mod tests {
                 claims,
                 &jsonwebtoken::EncodingKey::from_secret(include_bytes!(
                     "../../../../../../docs/conformance/party/smart/jwks.json"
-                )),
+                ))
+                .expect("the published key set is a non-empty HMAC secret"),
             )
             .expect("encode")
         };
