@@ -295,6 +295,8 @@ struct Budget {
 /// the WAL 16 bytes.
 // NOTE: our own design (#6736), the least request of an aligned window is the gate; the window
 // average is a coarse guard (#6238).
+// NOTE: owner approval of 2026-11-30 (#6851), the access fences raise the party and ROLE commit
+// round trips and the guarded writes' wire to the figures measured on their head.
 const BUDGETS: [Budget; 39] = [
     Budget {
         path: Path::CommitJson,
@@ -466,7 +468,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 1,
         wal: 4186,
-        wire: 3715,
+        wire: 3777,
     },
     Budget {
         path: Path::ReadStatus,
@@ -487,7 +489,7 @@ const BUDGETS: [Budget; 39] = [
         allocations: 1525,
         peak_bytes: 125_972,
         // NOTE: our own design (#6252, #6633), 2 policy reads, 3 binding triggers, 2 token calls.
-        round_trips: 6,
+        round_trips: 7,
         nested: 7,
         notifies: 1,
         wal: 5987,
@@ -523,7 +525,7 @@ const BUDGETS: [Budget; 39] = [
         least: 1895,
         allocations: 1959,
         peak_bytes: 140_901,
-        round_trips: 6,
+        round_trips: 7,
         nested: 7,
         notifies: 1,
         wal: 8450,
@@ -551,7 +553,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 176_429,
-        wire: 201_101,
+        wire: 201_159,
     },
     Budget {
         path: Path::CommitDelete,
@@ -563,7 +565,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 3613,
-        wire: 3292,
+        wire: 3350,
     },
     Budget {
         path: Path::DirectoryCreate,
@@ -575,7 +577,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 1,
         notifies: 0,
         wal: 5197,
-        wire: 3999,
+        wire: 4062,
     },
     Budget {
         path: Path::DirectoryUpdate,
@@ -587,7 +589,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 1,
         notifies: 0,
         wal: 4155,
-        wire: 3812,
+        wire: 3874,
     },
     Budget {
         path: Path::DirectoryDelete,
@@ -599,7 +601,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 1,
         notifies: 0,
         wal: 3569,
-        wire: 3169,
+        wire: 3231,
     },
     Budget {
         path: Path::PartyUpdate,
@@ -607,7 +609,7 @@ const BUDGETS: [Budget; 39] = [
         least: 1759,
         allocations: 1819,
         peak_bytes: 129_641,
-        round_trips: 6,
+        round_trips: 7,
         nested: 7,
         notifies: 1,
         wal: 5887,
@@ -619,7 +621,7 @@ const BUDGETS: [Budget; 39] = [
         least: 1387,
         allocations: 1448,
         peak_bytes: 112_950,
-        round_trips: 6,
+        round_trips: 7,
         nested: 7,
         notifies: 1,
         wal: 3751,
@@ -655,7 +657,7 @@ const BUDGETS: [Budget; 39] = [
         least: 1933,
         allocations: 1989,
         peak_bytes: 126_256,
-        round_trips: 13,
+        round_trips: 14,
         nested: 9,
         notifies: 0,
         wal: 6292,
@@ -683,7 +685,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 8074,
-        wire: 6218,
+        wire: 6290,
     },
     Budget {
         path: Path::EhrDelete,
@@ -695,7 +697,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 23,
         notifies: 0,
         wal: 24_382,
-        wire: 1951,
+        wire: 2023,
     },
     Budget {
         path: Path::TemplateRead,
@@ -731,7 +733,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 1322,
-        wire: 1617,
+        wire: 1689,
     },
     Budget {
         path: Path::QueryGet,
