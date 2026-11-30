@@ -123,7 +123,7 @@ struct Authority {
 /// Sets `params` valid from yesterday to [`VALIDITY_DAYS`] from today, in UTC.
 fn stamp_validity(params: &mut rcgen::CertificateParams) {
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     let stamp = |date: jiff::civil::Date| {
         rcgen::date_time_ymd(

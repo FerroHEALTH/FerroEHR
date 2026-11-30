@@ -345,7 +345,7 @@ impl Pki {
 fn validity() -> Result<(jiff::civil::Date, jiff::civil::Date), ListenerError> {
     let date = |e: jiff::Error| ListenerError::Pki(Box::new(e));
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     let first = today.yesterday().map_err(date)?;
     let last = today

@@ -145,7 +145,7 @@ pub(super) async fn reaper(store: AuditStore, live: Arc<LiveContext>) {
             continue;
         }
         let now = jiff::Timestamp::now();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         crate::access_log::expiry::scheduled(&access_log, now).await;
         match store.reap_due(today, live.retention().period).await {
             Ok(0) => {}

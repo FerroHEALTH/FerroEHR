@@ -149,7 +149,7 @@ pub(crate) fn day_bound(day: &str, end: bool) -> String {
         jiff::civil::Time::MIN
     };
     date.to_datetime(time)
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .map_or_else(|_| day.to_owned(), |zoned| zoned.timestamp().to_string())
 }
 

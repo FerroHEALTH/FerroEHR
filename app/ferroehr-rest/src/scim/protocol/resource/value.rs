@@ -167,7 +167,7 @@ pub(crate) fn instant(text: &str) -> Option<Timestamp> {
         .ok()
         .filter(|_civil| text.contains('T'))?;
     civil
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .ok()
         .map(|zoned| zoned.timestamp())
 }

@@ -75,7 +75,7 @@ fn resolve(raw: &str) -> Option<jiff::Timestamp> {
     let zoned = raw
         .parse::<jiff::civil::DateTime>()
         .ok()?
-        .to_zoned(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .ok()?;
     Some(zoned.timestamp())
 }
@@ -101,7 +101,7 @@ mod tests {
         civil
             .parse::<jiff::civil::DateTime>()
             .unwrap()
-            .to_zoned(jiff::tz::TimeZone::system())
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
             .unwrap()
             .timestamp()
     }

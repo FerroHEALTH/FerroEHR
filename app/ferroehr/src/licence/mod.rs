@@ -181,7 +181,7 @@ mod tests {
         assert!(!anchors.is_empty(), "a release embeds at least one anchor");
         let token = token::Token::parse(EMBEDDED_TOKEN).expect("embedded token parses");
         let today = jiff::Timestamp::now()
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date();
         let verified = verify::verify(&token, &anchors, today).expect("embedded token verifies");
         assert_eq!(verified.licence.permitted_use, document::Use::NonCommercial);

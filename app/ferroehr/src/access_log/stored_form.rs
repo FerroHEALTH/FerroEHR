@@ -236,7 +236,7 @@ pub fn column_instant(text: &str) -> bool {
 /// when that text would not give `at` back, finer than a microsecond or past
 /// a four-digit year.
 pub(super) fn instant_text(at: jiff::Timestamp) -> Option<String> {
-    let civil = at.to_zoned(jiff::tz::TimeZone::UTC).datetime();
+    let civil = at.to_zoned_datetime(jiff::tz::TimeZone::UTC).datetime();
     let nanos = civil.subsec_nanosecond();
     if nanos.rem_euclid(1000) != 0 || !(1000..=9999).contains(&civil.year()) {
         return None;

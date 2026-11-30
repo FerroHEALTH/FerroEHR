@@ -539,7 +539,7 @@ pub fn instant(text: &str) -> Option<jiff::Timestamp> {
     text.parse::<jiff::Timestamp>().ok().or_else(|| {
         text.parse::<jiff::civil::DateTime>()
             .ok()
-            .and_then(|time| time.to_zoned(jiff::tz::TimeZone::UTC).ok())
+            .and_then(|time| time.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok())
             .map(|zoned| zoned.timestamp())
     })
 }

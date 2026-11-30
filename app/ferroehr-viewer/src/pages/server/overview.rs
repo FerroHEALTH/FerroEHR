@@ -125,7 +125,7 @@ async fn read_overview() -> Tabbed<Overview> {
                 .unwrap_or_default(),
             full: document.as_ref().and_then(full_of),
             today: crate::request::now()
-                .to_zoned(jiff::tz::TimeZone::UTC)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
                 .date(),
             build: fetch_build_info()
                 .await

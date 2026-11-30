@@ -467,9 +467,9 @@ impl BlobStore {
             .await;
         span.record("elapsed_ms", elapsed_ms(started));
         match stat {
-            Ok(meta) => Ok(meta.last_modified().is_none_or(|written| {
-                !older_than(written.into_inner(), self.limits.refresh_after)
-            })),
+            Ok(meta) => Ok(meta
+                .last_modified()
+                .is_none_or(|written| !older_than(written_at(written), self.limits.refresh_after))),
             Err(source) if source.kind() == ErrorKind::NotFound => Ok(false),
             Err(source) => Err(BlobError {
                 op: BlobOp::Exists,
@@ -661,13 +661,7 @@ impl BlobStore {
             // NOTE: an object whose name is not a digest is someone else's, which is absence from our set.
             .filter_map(|entry| {
                 let key = entry.path().parse().ok()?;
-                Some((
-                    key,
-                    entry
-                        .metadata()
-                        .last_modified()
-                        .map(opendal::raw::Timestamp::into_inner),
-                ))
+                Some((key, entry.metadata().last_modified().map(written_at)))
             })
             .collect();
         keys.sort_unstable_by_key(|(key, _)| *key);
@@ -713,6 +707,19 @@ async fn abort(
 pub fn older_than(written: jiff::Timestamp, age: Duration) -> bool {
     let elapsed = jiff::Timestamp::now().duration_since(written);
     jiff::SignedDuration::try_from(age).is_ok_and(|age| elapsed > age)
+}
+
+/// The write time OpenDAL reports, as a jiff 1.0 timestamp. OpenDAL keeps its
+/// own jiff, so the time crosses as a [`std::time::SystemTime`].
+#[expect(
+    clippy::expect_used,
+    reason = "OpenDAL's timestamp is a jiff Timestamp, whose jiff-core 0.1 bounds (UnixEpochSeconds, \
+              SubsecNanosecond in bounds.rs) are defined as jiff-core 1.0's, so every value it holds \
+              converts"
+)]
+fn written_at(written: opendal::raw::Timestamp) -> jiff::Timestamp {
+    jiff::Timestamp::try_from(std::time::SystemTime::from(written))
+        .expect("an OpenDAL timestamp should lie within jiff's range")
 }
 
 /// A byte count as `u64`; saturates on a platform whose `usize` is wider.

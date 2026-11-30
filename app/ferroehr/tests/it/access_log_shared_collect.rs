@@ -76,7 +76,9 @@ async fn age_parts(pool: &PgPool, date: &str) {
 
 /// The date the sweep runs on: today.
 fn today() -> jiff::civil::Date {
-    Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date()
+    Timestamp::now()
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .date()
 }
 
 /// A part keeps the `retain_until` of the entries that name it, which its

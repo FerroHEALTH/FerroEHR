@@ -464,7 +464,7 @@ chapters, the Clippy book, and the Cargo/rustdoc books.)
   crates.io on their **own independent SemVer line**, currently `0.x` and
   permanently decoupled from the vendored spec versions
   (`docs/VERSIONS.md` §Product and crate versioning), so pre-1.0 crates
-  exposing pre-1.0 public deps (`jiff 0.2`, `chumsky 0.13`, …) is
+  exposing pre-1.0 public deps (`chumsky 0.13`, …) is
   semver-honest and the original blocker does not bite. It RE-ARMS if the
   line ever graduates past `0.x`: declaring stability requires
   re-adjudicating every pre-1.0 public dependency in the published API

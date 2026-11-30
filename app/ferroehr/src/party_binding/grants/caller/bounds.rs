@@ -70,7 +70,7 @@ impl From<&Committed> for Head {
             ),
             committed_on: committed
                 .time_committed
-                .to_zoned(jiff::tz::TimeZone::UTC)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
                 .date(),
         }
     }
@@ -112,7 +112,7 @@ pub(crate) async fn judge_stored(
         version_uid: object_version_id(VoId(vo_id), &system, tree),
         committed_on: committed_at
             .to_jiff()
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date(),
     };
     let changed = kept.as_deref() != Some(head.version_uid.as_str());

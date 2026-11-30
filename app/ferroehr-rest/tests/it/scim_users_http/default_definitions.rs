@@ -315,7 +315,7 @@ async fn the_documented_mapping_boots_on_the_default_definitions_and_serves_user
     // The login resolves to the User's PERSON: a professional, a member of the
     // Group under its externalId, and the parent of the subject.
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .to_string();
     let found = service
@@ -407,7 +407,7 @@ async fn an_empty_configuration_boots_and_serves_users_groups_and_representation
     let subject = represent(&service, &user).await;
 
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .to_string();
     let derived = format!("{LOGIN}/groups");

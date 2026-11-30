@@ -145,7 +145,7 @@ fn prefixed(prefix: &str, value: &str) -> String {
 /// back, as a FHIR date.
 fn window_start() -> String {
     jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .checked_sub(jiff::Span::new().days(30))
         .map(|day| day.to_string())

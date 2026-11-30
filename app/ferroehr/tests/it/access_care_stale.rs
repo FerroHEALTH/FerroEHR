@@ -60,7 +60,7 @@ struct Ward {
 /// Today in UTC, and the day `days` from it, as `YYYY-MM-DD`.
 fn day(days: i64) -> String {
     jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .checked_add(jiff::Span::new().days(days))
         .expect("a date")

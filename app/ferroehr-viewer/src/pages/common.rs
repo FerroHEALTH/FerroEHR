@@ -526,7 +526,7 @@ pub fn last_days(points: &[crate::activity::ActivityPoint], days: u16) -> LastDa
 
 /// The civil date in UTC at `instant`.
 fn utc_date(instant: jiff::Timestamp) -> jiff::civil::Date {
-    instant.to_zoned(jiff::tz::TimeZone::UTC).date()
+    instant.to_zoned_datetime(jiff::tz::TimeZone::UTC).date()
 }
 
 /// [`last_days`] up to `today`.

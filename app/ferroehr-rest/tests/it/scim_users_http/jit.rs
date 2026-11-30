@@ -480,7 +480,7 @@ async fn an_admission_changed_in_the_cdr_decides_the_next_login() {
     assert_eq!(persons_of(&pool, admitted).await.len(), 1);
 
     let yesterday = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .yesterday()
         .expect("a date")

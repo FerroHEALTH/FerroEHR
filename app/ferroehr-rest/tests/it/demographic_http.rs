@@ -641,7 +641,7 @@ async fn version_at_time_without_offset_resolves_in_the_local_timezone() {
     // The same instant written WITHOUT an offset: its civil rendering in the
     // server's local timezone (`YYYY-MM-DDThh:mm:ss.sss`, no `Z`, no `±hh:mm`).
     let offset_less = between
-        .to_zoned(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .datetime()
         .to_string();
     assert!(
