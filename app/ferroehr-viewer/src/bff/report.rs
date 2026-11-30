@@ -66,7 +66,10 @@ fn bound(typed: &str, last: bool) -> String {
         .filter(|_| typed.len() == 10);
     let instant = day.and_then(|day| {
         let day = if last { day.tomorrow().ok()? } else { day };
-        let start = day.to_zoned(jiff::tz::TimeZone::UTC).ok()?.timestamp();
+        let start = day
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .ok()?
+            .timestamp();
         if last {
             start.checked_sub(jiff::SignedDuration::from_millis(1)).ok()
         } else {

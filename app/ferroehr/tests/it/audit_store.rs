@@ -259,7 +259,7 @@ async fn reap_deletes_only_rows_past_the_horizon() {
     }
 
     // No horizon keeps every record that states no end.
-    let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     assert_eq!(
         store
             .reap_due(today, Retention::Forever)
@@ -308,7 +308,7 @@ async fn reap_years_deletes_only_rows_past_the_calendar_horizon() {
         store.insert(&event, None).await.expect("insert");
     }
 
-    let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     assert_eq!(
         store
             .reap_due(today, Retention::Forever)
@@ -1614,7 +1614,9 @@ async fn retention_removes_the_tokens_only_its_records_named() {
     assert_eq!(
         store
             .reap_due(
-                Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date(),
+                Timestamp::now()
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .date(),
                 Retention::Days(30),
             )
             .await
@@ -1713,7 +1715,9 @@ async fn retention_keeps_a_token_an_access_log_entry_names() {
     assert_eq!(
         store
             .reap_due(
-                Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date(),
+                Timestamp::now()
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .date(),
                 Retention::Days(30),
             )
             .await

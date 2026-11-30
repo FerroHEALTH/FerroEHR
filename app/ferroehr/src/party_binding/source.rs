@@ -363,7 +363,7 @@ fn state(code: &str) -> PartyState {
 /// date is read in is our own design: the server reads every date in UTC.
 pub(crate) fn today() -> String {
     jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .to_string()
 }

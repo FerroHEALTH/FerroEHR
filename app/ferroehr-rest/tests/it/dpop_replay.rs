@@ -184,7 +184,8 @@ async fn a_record_past_its_window_is_replaced_and_swept() {
     let replica = Replica::over(db.url()).await;
     let ended = replica.read(&proof("ended-proof"));
     let standing = replica.read(&proof("standing-proof"));
-    let past = SystemTime::from(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1));
+    let past = SystemTime::try_from(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1))
+        .expect("an hour ago is a system time");
 
     assert!(
         replica
@@ -227,7 +228,8 @@ async fn a_record_past_its_window_is_replaced_and_swept() {
 async fn periodic_sweeps_bound_the_table() {
     let db = testkit::db().await.expect("testkit database");
     let replica = Replica::over(db.url()).await;
-    let past = SystemTime::from(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1));
+    let past = SystemTime::try_from(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1))
+        .expect("an hour ago is a system time");
     let ended = SWEEP_EVERY * 2;
     for index in 0..ended {
         let proof = replica.read(&proof(&format!("ended-{index}")));

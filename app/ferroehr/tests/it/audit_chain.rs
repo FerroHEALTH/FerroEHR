@@ -194,7 +194,9 @@ async fn retention_reaping_leaves_a_verifiable_trail() {
     assert_eq!(
         store
             .reap_due(
-                Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date(),
+                Timestamp::now()
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .date(),
                 Retention::Days(30),
             )
             .await
@@ -1154,7 +1156,9 @@ async fn an_incremental_run_verifies_across_a_reaped_checkpoint() {
     assert_eq!(
         store
             .reap_due(
-                Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date(),
+                Timestamp::now()
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .date(),
                 Retention::Days(30),
             )
             .await

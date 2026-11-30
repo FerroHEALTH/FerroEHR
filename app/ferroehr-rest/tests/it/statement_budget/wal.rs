@@ -105,12 +105,17 @@ impl Kind {
     }
 }
 
-/// Refuses a server that keeps less than 1 GB of past WAL: a checkpoint during
+/// Refuses a server that does not count every statement
+/// ([`testkit::statements::require_counting`]), or keeps less than 1 GB of
+/// past WAL: a checkpoint during
 /// a parallel run then removes a segment between a window's two positions,
 /// and `pg_walinspect` cannot read it (`58P01`, #6035). The testkit container
 /// and CI's server set it (`tools/testkit/src/server_settings.rs`,
 /// `docker/ci-postgres/Dockerfile`).
 pub(super) async fn kept(pool: &PgPool) {
+    testkit::statements::require_counting(pool)
+        .await
+        .expect("the server counts every statement");
     let kept: i64 = sqlx::query_scalar(
         "SELECT /* statement_budget_own */ pg_size_bytes(current_setting('wal_keep_size'))",
     )
@@ -120,7 +125,8 @@ pub(super) async fn kept(pool: &PgPool) {
     assert!(
         kept >= 1 << 30,
         "the test server keeps {kept} bytes of past WAL, so a checkpoint can remove a segment a \
-         WAL budget reads: start it with wal_keep_size=1GB (remove a testkit container started \
+         WAL budget reads: start it with wal_keep_size=1GB, as docker/ci-postgres/Dockerfile does \
+         (remove a testkit container started \
          before #6035, `docker rm -f -v ferroehr-testkit-pg19`, and the next run starts one that \
          does)"
     );

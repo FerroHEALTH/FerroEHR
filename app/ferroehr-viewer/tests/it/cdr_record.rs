@@ -269,11 +269,11 @@ async fn write_the_recording() {
 /// epoch's day, so those dates repeat. A request takes them too, since the
 /// viewer copies them from an answer.
 fn shift_dates(exchanges: &mut Value, started: jiff::Timestamp, days: &[i32]) {
-    let run = started.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let run = started.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     let epoch = STAND_IN_EPOCH
         .parse::<jiff::Timestamp>()
         .expect("the stand-in epoch is an RFC 3339 instant")
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     let moved: BTreeMap<String, String> = days
         .iter()

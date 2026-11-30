@@ -140,7 +140,7 @@ pub(crate) async fn measure(
     if target.persons <= 0 || target.samples == 0 {
         bail!("nothing to measure: {target:?}");
     }
-    let today = jiff::Zoned::now().date().to_string();
+    let today = jiff::ZonedDateTime::now().date().to_string();
     let samples = i64::try_from(target.samples).context("the sample count")?;
     // A stride through every ordinal, so the keys spread over the index.
     let keys: Vec<(i64, String)> = sqlx::query_as(

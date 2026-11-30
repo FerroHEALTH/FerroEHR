@@ -202,7 +202,7 @@ impl LiveGrants {
     pub fn memberships(&self, organisation: Uuid, now: jiff::Timestamp) -> Vec<Uuid> {
         crate::party_binding::request::consulted(organisation);
         let held = self.held_facts();
-        let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         held.by_party
             .get(&organisation)
             .into_iter()
@@ -295,10 +295,10 @@ fn settled<'a>(terms: impl Iterator<Item = &'a Term>, now: jiff::Timestamp) -> j
 
 /// The first instant of the UTC day after the one `now` falls on.
 fn end_of_day(now: jiff::Timestamp) -> jiff::Timestamp {
-    now.to_zoned(jiff::tz::TimeZone::UTC)
+    now.to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .tomorrow()
-        .and_then(|day| day.to_zoned(jiff::tz::TimeZone::UTC))
+        .and_then(|day| day.to_zoned_datetime(jiff::tz::TimeZone::UTC))
         .map_or(now, |day| day.timestamp())
 }
 
@@ -347,14 +347,14 @@ mod tests {
         let last = term(None, Some("2026-12-02T14:00:00Z"));
         let until = settled([&last].into_iter(), now);
         assert!(last.holds(
-            now.to_zoned(jiff::tz::TimeZone::UTC).date(),
+            now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date(),
             at("2026-12-02T14:00:00Z")
         ));
         assert!(
             until > at("2026-12-02T14:00:00Z"),
             "the last instant it holds is kept"
         );
-        assert!(!last.holds(now.to_zoned(jiff::tz::TimeZone::UTC).date(), until));
+        assert!(!last.holds(now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date(), until));
     }
 
     /// One party's capabilities are kept apart by the provider it acts for,

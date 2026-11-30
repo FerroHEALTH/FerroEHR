@@ -98,8 +98,8 @@ Parsers (native ADL/cADL/ODIN/AQL): `logos` 0.16 (lexer), `chumsky` 0.13
 `fancy-regex` 0.18 *(verify)* for cADL backreferences; diagnostics via
 `miette` 7 and/or `ariadne` 0.6 *(verify)*.
 
-IDs / time / validation: `uuid` 1 (v4+v7, serde, fast-rng), `jiff` 0.2 (1.0
-not yet released as of 2026-07), `garde` 0.23 *(verify)* + a custom
+IDs / time / validation: `uuid` 1 (v4+v7, serde, fast-rng), `jiff` 1.0 (with `jiff-sqlx`
+1.0 at the sqlx boundary), `garde` 0.23 *(verify)* + a custom
 RM-invariant framework, `url` 2, `urlencoding` 2.1.3 (ALL URL/percent
 encoding+decoding — never hand-roll a percent codec; owner rule 2026-07-11).
 

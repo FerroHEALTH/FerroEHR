@@ -166,7 +166,7 @@ impl Serialize for SupportPeriod {
 #[must_use]
 pub fn today_utc() -> Date {
     jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
 }
 

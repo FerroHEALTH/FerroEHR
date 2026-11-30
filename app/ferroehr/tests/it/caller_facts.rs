@@ -275,7 +275,7 @@ async fn update_as(
 /// Today in UTC, and the day `days` from it, as `YYYY-MM-DD`.
 fn day(days: i64) -> String {
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     today
         .checked_add(jiff::Span::new().days(days))

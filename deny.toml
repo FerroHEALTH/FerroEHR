@@ -78,6 +78,13 @@ ignore = [
   # release on it, that no longer depends on astral-tokio-tar.
   # https://rustsec.org/advisories/RUSTSEC-2026-0440
   { id = "RUSTSEC-2026-0440", reason = "reached only through testcontainers in the testkit test harness, which no shipped artefact links" },
+  # 2026-11-30: curve25519-dalek 4.1.3, a wrong scalar multiplication in the
+  # AVX-512 backend; only 5.1.0 is fixed and pgp 0.21.1, the newest rPGP,
+  # requires ^4.1.3. The argument is the RUSTSEC-2026-0620 statement in
+  # security/vex/rust-advisories.toml. DELETING EVENT: a pgp release on
+  # curve25519-dalek 5.1 (upgrade the day it ships).
+  # https://rustsec.org/advisories/RUSTSEC-2026-0620
+  { id = "RUSTSEC-2026-0620", reason = "4.1.3 compiles its AVX-512 backend only on a nightly rustc, and every shipped build uses the pinned stable toolchain" },
 ]
 
 [licenses]
@@ -207,7 +214,10 @@ wildcards = "deny"
 allow-wildcard-paths = true
 # Deny known-unmaintained or footgun crates here as they surface.
 deny = []
-skip = []
+# Accepted duplicate versions, each with the issue that drops it.
+skip = [
+  { crate = "jiff@0.2", reason = "opendal-core 0.59 and reqsign-core 3 keep jiff 0.2 inside opendal; dropped when opendal ships on jiff 1.0 (#6905)" },
+]
 skip-tree = []
 
 [sources]

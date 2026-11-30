@@ -367,7 +367,7 @@ impl RequestAccess {
                 }
             },
         };
-        Some(self.now.to_zoned(zone).date())
+        Some(self.now.to_zoned_datetime(zone).date())
     }
 
     /// The verdict for an EHR with `settings`, held by the caller as `held`.

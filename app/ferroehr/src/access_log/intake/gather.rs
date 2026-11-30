@@ -287,7 +287,7 @@ pub(super) async fn write_known(
     reserved_by: Option<uuid::Uuid>,
 ) -> Result<(), AccessLogError> {
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     let mut stored = known.parts.stored(entries, today);
     let mut attempt = 1;

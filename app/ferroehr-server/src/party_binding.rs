@@ -551,7 +551,7 @@ async fn basic_user_person(
                 mapped.key_issuer
             )
         })?;
-    let today = jiff::Zoned::now()
+    let today = jiff::ZonedDateTime::now()
         .with_time_zone(jiff::tz::TimeZone::UTC)
         .date()
         .to_string();

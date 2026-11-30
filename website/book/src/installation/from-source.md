@@ -56,6 +56,12 @@ cargo nextest run --workspace
 
 The role in that DSN must be allowed to `CREATE DATABASE`.
 
+The statement budget tests (`statement_budget`) count the statements each
+request runs through `pg_stat_statements`, so they need a server that loads it
+with `pg_stat_statements.track = all`. Run the CI image built from
+`docker/ci-postgres/Dockerfile`, or start your server with the settings that
+file passes. On any other server they fail with a message that names it.
+
 ## Running the binary
 
 The binary is configured entirely through `FERROEHR_*` environment variables

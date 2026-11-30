@@ -103,7 +103,7 @@ fn horizon_end(
     horizon: crate::system_log::config::Retention,
 ) -> Option<jiff::civil::Date> {
     use crate::system_log::config::Retention;
-    let accessed = recorded.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let accessed = recorded.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     let span = match horizon {
         Retention::Forever => return None,
         Retention::Days(days) => jiff::Span::new().days(i64::from(days)),
