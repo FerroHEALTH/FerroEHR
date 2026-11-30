@@ -242,6 +242,40 @@ async fn repeated_batches_store_each_token_once_and_index_through_the_pending_li
     assert_eq!(options, ["fastupdate=on", "gin_pending_list_limit=512"]);
 }
 
+/// The append-only record tables are analyzed after a fixed number of changed
+/// rows, and the access log's `content` column is never sampled (#6932).
+#[tokio::test]
+async fn the_record_tables_carry_their_analyze_settings() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for table in ["access_log_entry", "access_log_index", "audit_event"] {
+        let options: Vec<String> = sqlx::query_scalar(
+            "SELECT unnest(c.reloptions) FROM pg_class c \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname = 'audit' AND c.relname = $1 ORDER BY 1",
+        )
+        .bind(table)
+        .fetch_all(&pool)
+        .await
+        .expect("table options");
+        assert!(
+            options
+                .iter()
+                .any(|o| o == "autovacuum_analyze_threshold=20000"),
+            "{table}: {options:?}"
+        );
+    }
+    let targets: Vec<(String, i16)> = sqlx::query_as(
+        "SELECT a.attname::text, a.attstattarget FROM pg_attribute a \
+         WHERE a.attrelid = 'audit.access_log_entry'::regclass AND a.attnum > 0 \
+           AND NOT a.attisdropped AND a.attstattarget IS NOT NULL ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("statistics targets");
+    assert_eq!(targets, [("content".to_owned(), 0)]);
+}
+
 #[tokio::test]
 async fn reap_deletes_only_rows_past_the_horizon() {
     use ferroehr::system_log::config::Retention;
