@@ -50,7 +50,8 @@
 #   asserts the first is accepted and the second rejected; then over a
 #   `format!` whose interpolated SQL literal sits on the line after the macro,
 #   which must be rejected, and the same call with nothing interpolated, which
-#   must be accepted; then --all over that one violation against a count of 1,
+#   must be accepted, and the interpolated call again with an exemption whose
+#   needle is one line of it, which must be accepted; then --all over that one violation against a count of 1,
 #   which must pass, and against a count of 0, which must fail. The exemption list is
 #   read line by line, and an iteration never shown to honour a needle with a
 #   space is a green light nobody has tested (reliability.md §enforcement tiers).
@@ -115,6 +116,23 @@ if [[ "${1:-}" == "--self-test" ]]; then
       echo "  self-test: ${label} → exit ${got} as expected"
     fi
   done
+  # An exemption needle taken from one line of a multi-line call matches it.
+  printf 'fn q(id: u32) -> String {\n    format!(\n        "SELECT a FROM t \\\n         ORDER BY b, {} LIMIT 1",\n        id\n    )\n}\n' \
+    > "$self_root/$self_multi"
+  awk -v repl="EXEMPT='${self_multi}:ORDER BY b, {} LIMIT 1'" '
+    /^EXEMPT=/ { print repl; skip = 1; next }
+    skip && /'"'"'$/ { skip = 0; next }
+    !skip { print }
+  ' "$self_guard" > "$self_guard.case"
+  got=0
+  (cd "$self_root" && bash scripts/checks/sql-string-building.sh.case "$self_multi" >/dev/null 2>&1) || got=1
+  if [[ "$got" != 0 ]]; then
+    echo "::error::--self-test: a needle from one line of a multi-line call — expected exit 0, got ${got}." >&2
+    self_fail=1
+  else
+    echo "  self-test: a needle from one line of a multi-line call → exit 0 as expected"
+  fi
+
   # The ratchet: --all holds the one remaining violation to the count.
   printf 'fn q(id: u32) -> String {\n    format!(\n        "SELECT a FROM t WHERE id = {}",\n        id\n    )\n}\n' \
     > "$self_root/$self_multi"
