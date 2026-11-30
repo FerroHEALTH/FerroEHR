@@ -410,11 +410,9 @@ async fn an_aql_request_stays_within_its_statement_budget() {
             "pg_stat_statements: the server loads it (shared_preload_libraries); a testkit \
              container started before #5885 does not: docker rm -f ferroehr-testkit-pg19",
         );
-    let track: String = sqlx::query_scalar("SELECT current_setting('pg_stat_statements.track')")
-        .fetch_one(&pool)
+    testkit::statements::require_counting(&pool)
         .await
-        .expect("pg_stat_statements.track reads");
-    assert_eq!(track, "all", "the server counts nested statements");
+        .expect("the server counts nested statements");
     let mut ehrs = Vec::new();
     for _ in 0..EHRS {
         ehrs.push(ehr_with_composition(&app).await.0);

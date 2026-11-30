@@ -94,24 +94,80 @@ pub async fn statement_evictions(pool: &PgPool) -> Result<i64, sqlx::Error> {
         .await
 }
 
+/// Holds that the server counts every statement: `pg_stat_statements` is
+/// loaded (`shared_preload_libraries`) with `pg_stat_statements.track = all`,
+/// as the server `docker/ci-postgres/Dockerfile` starts.
+///
+/// # Errors
+///
+/// [`CountUnavailable::NotCounting`] on a server that does not, and
+/// [`CountUnavailable::Read`] when the setting cannot be read.
+pub async fn require_counting(pool: &PgPool) -> Result<(), CountUnavailable> {
+    // NOTE: PostgreSQL 19, "pg_stat_statements": its settings exist only once the module is
+    // loaded, so the setting reads as NULL on a server that does not load it.
+    let counting: bool = sqlx::query_scalar(
+        "SELECT current_setting('pg_stat_statements.track', true) IS NOT DISTINCT FROM 'all'",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(CountUnavailable::Read)?;
+    if counting {
+        Ok(())
+    } else {
+        Err(CountUnavailable::NotCounting)
+    }
+}
+
 /// Starts a test's count of its statements.
 ///
-/// It resets what `pg_stat_statements` counted in `pool`'s database and
+/// It holds that the server counts every statement ([`require_counting`]),
+/// resets what `pg_stat_statements` counted in `pool`'s database and
 /// returns the evictions of the server's statement table so far
 /// ([`statement_evictions`]), which [`assert_statements_kept`] compares at
 /// the end of the count.
 ///
 /// # Errors
 ///
-/// The [`sqlx::Error`] of the reset or the read.
-pub async fn statement_window(pool: &PgPool) -> Result<i64, sqlx::Error> {
+/// [`CountUnavailable`] on a server that does not count every statement, or
+/// when the reset or the read fails.
+pub async fn statement_window(pool: &PgPool) -> Result<i64, CountUnavailable> {
+    require_counting(pool).await?;
     sqlx::query(
         "SELECT pg_stat_statements_reset(0, \
          (SELECT oid FROM pg_database WHERE datname = current_database()), 0)",
     )
     .execute(pool)
-    .await?;
-    statement_evictions(pool).await
+    .await
+    .map_err(CountUnavailable::Read)?;
+    statement_evictions(pool)
+        .await
+        .map_err(CountUnavailable::Read)
+}
+
+/// Why a test cannot count its statements.
+#[derive(thiserror::Error)]
+pub enum CountUnavailable {
+    /// The server does not load `pg_stat_statements` with `track = all`.
+    #[error(
+        "the test server does not count every statement: the statement budgets need \
+         pg_stat_statements in shared_preload_libraries with pg_stat_statements.track = all, \
+         as the server docker/ci-postgres/Dockerfile starts; run that image, or start your \
+         server with its settings"
+    )]
+    NotCounting,
+    /// The setting, the reset or the evictions could not be read.
+    #[error("the statement counts could not be read or reset")]
+    Read(#[source] sqlx::Error),
+}
+
+// NOTE: our own design, a test's `expect` prints the Debug form, so it carries the message.
+impl std::fmt::Debug for CountUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotCounting => write!(f, "{self}"),
+            Self::Read(source) => write!(f, "{self}: {source:?}"),
+        }
+    }
 }
 
 /// Holds that the server's statement table evicted nothing in a count.
