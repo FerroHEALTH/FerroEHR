@@ -17,6 +17,8 @@
 # `sea-query` site):
 #   1. `format!`/`write!`/`writeln!` whose literal holds a SQL keyword AND an
 #      interpolation — an interpolated clause is string-built SQL by definition.
+#      Each invocation is read whole, across lines (macro_literals), so a format
+#      string on the line after `format!(` is seen too (#6916).
 #   2. `push_str("…<SQL keyword>…")` — assembling a statement fragment by
 #      fragment onto a String, the shape step 1 usually grows into.
 #   3. `push_str(<runtime value>)` — a value appended to a string being built.
@@ -37,7 +39,10 @@
 #   --all       → every tracked .rs file in those directories
 #   --self-test → runs the guard over a fixture the guard flags, once with a
 #   space-carrying exemption naming it and once with no exemption at all, and
-#   asserts the first is accepted and the second rejected. The exemption list is
+#   asserts the first is accepted and the second rejected; then over a
+#   `format!` whose interpolated SQL literal sits on the line after the macro,
+#   which must be rejected, and the same call with nothing interpolated, which
+#   must be accepted. The exemption list is
 #   read line by line, and an iteration never shown to honour a needle with a
 #   space is a green light nobody has tested (reliability.md §enforcement tiers).
 set -euo pipefail
@@ -78,8 +83,31 @@ if [[ "${1:-}" == "--self-test" ]]; then
       echo "  self-test: ${label} → exit ${got} as expected"
     fi
   done
+  # Rule 1 over an invocation split across lines (#6916).
+  self_multi='app/ferroehr/src/storage/self_test_multi.rs'
+  # <label>|<format string>|<expected exit>
+  multi_cases=(
+    "a multi-line format! with an interpolated SQL literal|\"SELECT a FROM t WHERE id = {}\"|1"
+    "the same multi-line format! with nothing interpolated|\"SELECT a FROM t WHERE id = 1\"|0"
+  )
+  for multi_case in "${multi_cases[@]}"; do
+    label="${multi_case%%|*}"
+    rest="${multi_case#*|}"
+    literal="${rest%%|*}"
+    want="${rest#*|}"
+    printf 'fn q(id: u32) -> String {\n    format!(\n        %s,\n        id\n    )\n}\n' \
+      "$literal" > "$self_root/$self_multi"
+    got=0
+    (cd "$self_root" && bash scripts/checks/sql-string-building.sh "$self_multi" >/dev/null 2>&1) || got=1
+    if [[ "$got" != "$want" ]]; then
+      echo "::error::--self-test: ${label} — expected exit ${want}, got ${got}." >&2
+      self_fail=1
+    else
+      echo "  self-test: ${label} → exit ${got} as expected"
+    fi
+  done
   [[ "$self_fail" -eq 0 ]] || exit 1
-  echo "sql-string-building --self-test: the exemption list honours a needle with spaces — OK."
+  echo "sql-string-building --self-test: the exemption list honours a needle with spaces, and rule 1 reads a call across lines — OK."
   exit 0
 fi
 
@@ -166,6 +194,67 @@ exempted() {
   return 1
 }
 
+# macro_literals <file>: one line per string literal inside a `format!`,
+# `write!` or `writeln!` invocation, as `<line>\t<call>\t<literal>`: the line
+# the macro starts on, the whole call on one line, and the literal. The call is
+# read to its balancing parenthesis, skipping string, raw-string and char
+# literals and line comments, so an invocation split across lines is one call.
+macro_literals() {
+  perl -0777 -ne '
+    my $src = $_;
+    my $n = length $src;
+    while ($src =~ /\b(?:format|write|writeln)!\s*\(/g) {
+      my $start = $-[0];
+      my $i = pos($src);
+      my $depth = 1;
+      my @lits;
+      while ($i < $n && $depth > 0) {
+        my $rest = substr($src, $i, 8);
+        if ($rest =~ /^b?r(#*)"/) {
+          my $open = length($&);
+          my $close = "\"" . $1;
+          my $j = index($src, $close, $i + $open);
+          last if $j < 0;
+          push @lits, substr($src, $i, $j + length($close) - $i);
+          $i = $j + length($close);
+          next;
+        }
+        my $c = substr($src, $i, 1);
+        if ($c eq "\"") {
+          my $j = $i + 1;
+          while ($j < $n) {
+            my $d = substr($src, $j, 1);
+            if ($d eq "\\") { $j += 2; next }
+            last if $d eq "\"";
+            $j++;
+          }
+          push @lits, substr($src, $i, $j + 1 - $i);
+          $i = $j + 1;
+          next;
+        }
+        if (substr($src, $i, 2) eq "//") {
+          my $j = index($src, "\n", $i);
+          $i = $j < 0 ? $n : $j;
+          next;
+        }
+        if (substr($src, $i, 4) =~ /^\x27(?:\\.|[^\\\x27])\x27/) {
+          $i += length($&);
+          next;
+        }
+        $depth++ if $c eq "(";
+        $depth-- if $c eq ")";
+        $i++;
+      }
+      my $line = 1 + (substr($src, 0, $start) =~ tr/\n//);
+      (my $call = substr($src, $start, $i - $start)) =~ s/\s+/ /g;
+      for my $lit (@lits) {
+        (my $flat = $lit) =~ s/\s+/ /g;
+        print "$line\t$call\t$flat\n";
+      }
+    }
+  ' "$1"
+}
+
 # The double-quoted substrings of a line, one per output line. Rust string
 # literals in the scanned code carry no escaped double quotes, so the naive
 # split is exact here.
@@ -187,17 +276,6 @@ for f in $files; do
   while IFS=: read -r line body; do
     [[ -n "${line:-}" ]] || continue
     exempted "$f" "$body" && continue
-
-    # (1) an interpolated literal that carries a clause keyword
-    if grep -qE '(format!|write!|writeln!)[[:space:]]*\(' <<<"$body"; then
-      while IFS= read -r lit; do
-        [[ -n "$lit" ]] || continue
-        grep -qE "$KEYWORDS" <<<"$lit" || continue
-        grep -q '{' <<<"$lit" || continue
-        report "$f:$line: interpolated SQL literal $lit — build the clause with \
-\`sea-query\`'s typed API and bind every value (scripts/checks/sql-string-building.sh)"
-      done < <(quoted "$body")
-    fi
 
     # (2) a clause keyword pushed onto a String
     if grep -qE 'push_str[[:space:]]*\([[:space:]]*"' <<<"$body"; then
@@ -226,6 +304,17 @@ reason (scripts/checks/sql-string-building.sh)"
 false for an interpolated statement (scripts/checks/sql-string-building.sh)"
     fi
   done < <(grep -nE 'format!|write!|writeln!|push_str|AssertSqlSafe' "$f" || true)
+
+  # (1) an interpolated literal that carries a clause keyword, in an invocation
+  # read whole across lines; an exemption needle is matched against the call.
+  while IFS=$'\t' read -r line call lit; do
+    [[ -n "${line:-}" ]] || continue
+    exempted "$f" "$call" && continue
+    grep -qE "$KEYWORDS" <<<"$lit" || continue
+    grep -q '{' <<<"$lit" || continue
+    report "$f:$line: interpolated SQL literal $lit — build the clause with \
+\`sea-query\`'s typed API and bind every value (scripts/checks/sql-string-building.sh)"
+  done < <(macro_literals "$f")
 done
 
 if [[ "$failures" -gt 0 ]]; then
