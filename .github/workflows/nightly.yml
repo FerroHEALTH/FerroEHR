@@ -559,7 +559,7 @@ jobs:
     needs: [lanes, server-binary, perf-base-binary]
     if: needs.lanes.outputs.perf == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 170
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
@@ -641,26 +641,8 @@ jobs:
         run: |
           set -euo pipefail
           status=0
-          # TEMPORARY autovacuum variants (#6879): today, (a) naptime 15 s,
-          # (b) a cost delay on the hold tables, (c) naptime 15 s with a fixed
-          # threshold on the hold tables; the gate's own verdict is the first.
-          hold="audit.access_log_hold audit.audit_event_hold clinical.audit_reservation party.audit_reservation"
-          sql_b="" sql_c=""
-          for t in $hold; do
-            sql_b+="ALTER TABLE $t SET (autovacuum_vacuum_cost_delay = 10); "
-            sql_c+="ALTER TABLE $t SET (autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 200); "
-          done
-          PERF_OUT="$PWD/target/perf" bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
+          bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
             ferroehr:perf-base ferroehr-postgres:perf-base "$BASE_REV" || status=$?
-          v=0; PERF_OUT="$PWD/target/perf/variant-a" PERF_PG_ARGS="-c autovacuum_naptime=15s" \
-            bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
-            ferroehr:perf-base ferroehr-postgres:perf-base "$BASE_REV" || v=$?; echo "variant a exit $v"
-          v=0; PERF_OUT="$PWD/target/perf/variant-b" PERF_PG_SQL="$sql_b" \
-            bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
-            ferroehr:perf-base ferroehr-postgres:perf-base "$BASE_REV" || v=$?; echo "variant b exit $v"
-          v=0; PERF_OUT="$PWD/target/perf/variant-c" PERF_PG_ARGS="-c autovacuum_naptime=15s" PERF_PG_SQL="$sql_c" \
-            bash scripts/perf/gate.sh ab ferroehr:perf ferroehr-postgres:perf \
-            ferroehr:perf-base ferroehr-postgres:perf-base "$BASE_REV" || v=$?; echo "variant c exit $v"
           echo "status=$status" >> "$GITHUB_OUTPUT"
           if [ "$status" = 1 ] && [ "$EVENT_NAME" = pull_request ]; then
             echo "::warning::perf gate: the head breached the base; perf-verdict judges whether the owner accepted it"

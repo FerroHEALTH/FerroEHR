@@ -275,8 +275,6 @@ up() {
   local http_port pg_port
   local pg="$PG$suffix" server="$SERVER$suffix" keys
   keys=$(signing_dir "$suffix")
-  local -a pg_args=()
-  read -r -a pg_args <<<"${PERF_PG_ARGS:-}"
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
   # The cluster lives in memory (#5866): every request commits before it
   # answers (#5789), and a hosted runner's WAL fsync ranges from 0.08 to
@@ -288,7 +286,7 @@ up() {
     -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
     -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
     -c log_autovacuum_min_duration=0 -c log_checkpoints=on -c log_min_duration_statement=50 \
-    -c log_line_prefix='%m [%p] %a ' "${pg_args[@]}" >/dev/null
+    -c log_line_prefix='%m [%p] %a ' >/dev/null
   pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
@@ -861,12 +859,6 @@ ab() {
     for entry in "${SEED[@]}"; do args+=(--base-var "$n:$entry"); done
   done
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
-  local inst container
-  if [[ -n "${PERF_PG_SQL:-}" ]]; then
-    while read -r inst container; do
-      docker exec "$container" psql -U postgres -d ferroehr -v ON_ERROR_STOP=1 -Atq -c "$PERF_PG_SQL" >/dev/null
-    done < <(instance_databases)
-  fi
   statements_reset
   # TEMPORARY measurement (#6879): each instance's cgroup CPU every 500 ms,
   # and every seal both logs wrote, so the halves a seal fell in can be read.
@@ -909,12 +901,6 @@ ab() {
        UNION ALL SELECT 'system', extract(epoch FROM sealed_at), entries FROM audit.audit_event_seal \
        ORDER BY 2" >"$OUT/seals-$inst.tsv" 2>&1 || true
     docker logs "$container" >"$OUT/pg-$inst.log" 2>&1 || true
-    docker exec "$container" psql -U postgres -d ferroehr -Atq -F ' ' -c \
-      "SELECT schemaname || '.' || relname, n_live_tup, n_dead_tup, autovacuum_count, \
-         pg_total_relation_size(relid) FROM pg_stat_user_tables \
-       WHERE relname IN ('access_log_hold', 'audit_event_hold', 'audit_reservation', \
-         'access_log_index', 'access_log_index_state', 'access_log_entry', 'audit_event') \
-       ORDER BY 1" >"$OUT/bloat-$inst.tsv" 2>&1 || true
   done < <(instance_databases)
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
