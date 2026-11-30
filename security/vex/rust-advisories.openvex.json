@@ -171,6 +171,62 @@
       "vulnerability": {
         "name": "RUSTSEC-2026-0440"
       }
+    },
+    {
+      "ferroehr:reachability": {
+        "direct_dependents": [
+          "ed25519-dalek",
+          "pgp",
+          "x25519-dalek"
+        ],
+        "package": "curve25519-dalek",
+        "workspace_roots": [
+          "config-reference",
+          "ferroehr",
+          "ferroehr-ext",
+          "ferroehr-rest",
+          "ferroehr-server",
+          "ferroehr-viewer",
+          "openehr-adl",
+          "openehr-its",
+          "openehr-rm",
+          "openehr-sdt",
+          "scaleseed",
+          "testkit"
+        ]
+      },
+      "impact_statement": "The advisory concerns scalar multiplication in the AVX-512 backend of `curve25519-dalek` 1.1.0 to 5.0.0, which can give a wrong result for an attacker-chosen Edwards or Ristretto point; the serial and AVX2 backends are correct. curve25519-dalek 4.1.3 is a non-optional dependency of `pgp` 0.21 (rPGP), directly and through `ed25519-dalek` 2 and `x25519-dalek` 2, and `pgp` 0.21.1 is the newest rPGP, so the fixed 5.1.0 cannot be reached. 4.1.3 compiles its AVX-512 backend only under `cfg(nightly)`, which its build script sets alone when `rustc` reports the nightly channel (`build.rs`), and every AVX-512 path of `src/backend/mod.rs` sits under `cfg(all(curve25519_dalek_backend = \"simd\", nightly))`. Every artifact FerroEHR ships, the server binaries, the release tarballs and the container images, builds with the stable toolchain `rust-toolchain.toml` pins, under `.cargo/config.toml`, whose only rustflag is `force-frame-pointers`, and no build sets a `curve25519_dalek_backend` cfg, so the backend's code is not in any of them. The fuzz harnesses build on a pinned nightly and are never shipped. The Ed25519 signatures of VERSION signing in `pgp` mode, and the verification of Ed25519 certificates, run on the serial or AVX2 backend, which the advisory finds correct. The spec crates reach the crate only through their test-only `testkit` edge, which cargo strips at packaging. DELETING EVENT: an rPGP release on `curve25519-dalek` 5.1, which fixes the advisory; upgrade the day it ships.",
+      "justification": "vulnerable_code_not_present",
+      "products": [
+        {
+          "@id": "pkg:cargo/ferroehr-server",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/curve25519-dalek"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/curve25519-dalek"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/curve25519-dalek"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0620"
+      }
     }
   ],
   "timestamp": "2026-11-25T00:00:00Z",
