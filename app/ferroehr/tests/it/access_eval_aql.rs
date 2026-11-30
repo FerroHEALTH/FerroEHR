@@ -957,7 +957,9 @@ async fn projected_cost(world: &World, ask: &Ask, aql: &str, runs: usize) -> (i6
 async fn a_bulk_caseload_write_leaves_statistics_the_query_plans_on() {
     // NOTE: our own design (#6630), the measured buffers with the projection analyzed, plus 5%.
     const COUNT_BUFFERS: i64 = 640;
-    const ROWS_BUFFERS: i64 = 370;
+    // NOTE: owner ruling of 2026-11-30 on #6839, the row read counts the whole request with its
+    // served facts, measured at 441 (the query and `read_served` read 432), plus 5%.
+    const ROWS_BUFFERS: i64 = 463;
     let world = Box::pin(World::new()).await;
     world.settings(1, &settings("open", &[], &[])).await;
     let mut ask = Ask::professional(&world);
