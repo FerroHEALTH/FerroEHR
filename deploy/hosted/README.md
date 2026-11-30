@@ -594,6 +594,34 @@ To go back, stop the CDR and FerroPIX, run `docker compose down` on the DB box
 start the app stack again. The old volume is deleted once the new box has
 served for a while and nobody needs the rollback.
 
+### A fresh database within the same major
+
+A release with no upgrade path starts on empty databases even when the
+PostgreSQL major stays the same: v6.0.0 has one baseline migration set per
+domain and refuses the history 5.x wrote. The compose file names the volume
+`pgdata19` either way, so the old data is kept as a copy under a new name.
+Docker cannot rename a volume. The move to 6.0.0-rc3 on 2026-11-30 (#6694)
+ran these steps, as `deploy` on both boxes:
+
+1. On the app box, keep `.env` and the five posture files, then
+   `docker compose stop ferroehr ferropix viewer ferroehr-provision`.
+2. On the DB box, keep `.env` and `docker-compose.yml`, then
+   `docker compose stop postgres` and `docker compose rm -f postgres`.
+3. Copy the volume into `ferroehr-postgres_pgdata19-5x-<date>` with
+   `cp -a` in a throwaway container, compare the two trees with `diff -r`,
+   and only then `docker volume rm ferroehr-postgres_pgdata19`.
+4. Set `FERROEHR_POSTGRES_IMAGE` to the release's image by tag and index
+   digest, run `docker compose pull` and `docker compose up -d`, and create
+   the `ferropix` role and database as step 2 of the rollout script does.
+5. On the app box, copy `ferroehr-sandbox_ferropix_state` the same way and
+   remove it, so FerroPIX starts on empty state beside its empty database.
+6. Point both image lines in `.env` at the release, run the `deploy` verb,
+   check `/health/readiness`, and run `sandbox-reseed.yml`.
+
+To go back, copy each kept volume back under its original name, restore the
+kept `.env` files and run the `deploy` verb. Remove the copies once nobody
+needs the rollback.
+
 ## How it is watched
 
 Four layers, each answering a different question: the containers' own

@@ -129,11 +129,18 @@ remote() {
 app() { remote "$APP_HOST"; }
 db() { remote "$DB_HOST"; }
 
-# 0 when version $1 is a release at or past $2.
+# 0 when version $1 is a release or a release candidate at or past $2. A
+# pre-release ranks below its own release (SemVer 2.0.0 §11), so 6.0.0-rc3
+# passes a 5.5.0 floor and 5.5.0-rc1 does not.
 version_at_least() {
-  local version="$1" floor="$2"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
-  [[ "$(printf '%s\n%s\n' "$floor" "$version" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" == "$floor" ]]
+  local version="$1" floor="$2" core
+  [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.]+)?$ ]] || return 1
+  core="${BASH_REMATCH[1]}"
+  if [[ "$core" == "$floor" ]]; then
+    [[ -z "${BASH_REMATCH[2]}" ]]
+    return
+  fi
+  [[ "$(printf '%s\n%s\n' "$floor" "$core" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" == "$floor" ]]
 }
 
 running_cdr_version() {
@@ -261,8 +268,24 @@ CASES
 5.6.0-rc2 5.6.0-rc3 refuse
 - 5.5.0 refuse
 CASES
+  local version floor
+  while read -r version floor want; do
+    verdict=below
+    version_at_least "$version" "$floor" && verdict=past
+    if [[ "$verdict" != "$want" ]]; then
+      echo "self-test: version=$version floor=$floor: got $verdict, want $want" >&2
+      failures=1
+    fi
+  done <<'CASES'
+5.5.0 5.5.0 past
+5.7.1-rc1 5.5.0 past
+6.0.0-rc3 5.5.0 past
+5.5.0-rc1 5.5.0 below
+5.4.9 5.5.0 below
+- 5.5.0 below
+CASES
   [[ "$failures" -eq 0 ]] || return 1
-  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs)."
+  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs; a candidate passes the floor)."
 }
 
 # ── step 1: preflight ─────────────────────────────────────────────────────────
