@@ -387,7 +387,8 @@ const BUDGETS: [Budget; 39] = [
     Budget {
         path: Path::AqlSingle,
         conversions: 2,
-        least: 1651,
+        // NOTE: owner ruling of 2026-11-30 on #6839, the served-facts wrapper adds six allocations.
+        least: 1657,
         allocations: 1717,
         peak_bytes: 118_273,
         round_trips: 1,
@@ -497,7 +498,7 @@ const BUDGETS: [Budget; 39] = [
         path: Path::AqlMatches,
         conversions: 2,
         least: 3682,
-        allocations: 3744,
+        allocations: 3742,
         peak_bytes: 192_267,
         round_trips: 1,
         nested: 1,
@@ -760,8 +761,8 @@ const BUDGETS: [Budget; 39] = [
     Budget {
         path: Path::QueryRun,
         conversions: 1,
-        least: 1835,
-        allocations: 1900,
+        least: 1824,
+        allocations: 1892,
         peak_bytes: 107_000,
         round_trips: 3,
         nested: 1,
