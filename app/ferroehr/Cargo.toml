@@ -66,6 +66,8 @@ ferrohealth-config.workspace = true
 ferrohealth-telemetry.workspace = true
 ferrohealth-usage-report.workspace = true
 jiff.workspace = true
+# The jiff 1.0 `openehr-adl` takes the conversion time in. TODO(#6903): gone once the workspace moves to jiff 1.0.
+jiff1 = { package = "jiff", version = "1.0.3" }
 reqwest.workspace = true
 tokio.workspace = true
 tracing.workspace = true

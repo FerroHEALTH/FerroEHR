@@ -224,7 +224,8 @@ impl FerroEhrService {
                 Violation::new(format!("stored OPT no longer parses: {e:?}")).with_source(e),
             )
         })?;
-        convert_opt_to_adl2(&opt, jiff::Timestamp::now()).map_err(|e| {
+        // TODO(#6903): `jiff::Timestamp::now()` again once the workspace moves to jiff 1.0.
+        convert_opt_to_adl2(&opt, jiff1::Timestamp::now()).map_err(|e| {
             ServiceError::content_invalid(
                 Violation::new(format!("OPT 1.4 → 2 conversion failed: {e}")).with_source(e),
             )
