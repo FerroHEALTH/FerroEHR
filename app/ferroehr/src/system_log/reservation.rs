@@ -264,6 +264,7 @@ impl FerroEhrService {
                 true
             };
             if !reserved {
+                self.forget_fence_if_rekeyed(&mut tx).await;
                 return Ok(false);
             }
             tx.commit().await?;
@@ -277,14 +278,7 @@ impl FerroEhrService {
             let _discarded = super::store::AuditStore::discard(audit, &[reservation]).await;
             return Err(match committed {
                 Err(error) => error.into(),
-                Ok(_refused) => {
-                    if let Ok(mut conn) = acquire(&self.pool).await {
-                        self.forget_fence_if_rekeyed(&mut conn).await;
-                    } else {
-                        self.grants().forget_fence();
-                    }
-                    ServiceError::access_refreshing()
-                }
+                Ok(_refused) => ServiceError::access_refreshing(),
             });
         }
         let reserved = Reserved { id: reservation };

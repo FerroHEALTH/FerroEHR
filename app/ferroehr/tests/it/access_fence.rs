@@ -975,6 +975,37 @@ async fn a_second_schema_preparation_raises_no_sentinel() {
     );
 }
 
+/// A service whose own copy finds the store's epoch moved forgets the key
+/// and epoch it held, so its next write reads them again and is not refused
+/// under the old epoch.
+#[tokio::test]
+async fn a_service_that_moves_the_epoch_forgets_its_own_key() {
+    let clinical_db = testkit::db().await.expect("testkit database");
+    let party_db = testkit::db().await.expect("testkit database");
+    let pools = DomainPools {
+        clinical: ferroehr::db::domain_pool_from(&clinical_db.pool(), Domain::Clinical),
+        party: ferroehr::db::domain_pool_from(&party_db.pool(), Domain::Party),
+        audit: ferroehr::db::domain_pool_from(&clinical_db.pool(), Domain::Audit),
+    };
+    let svc = FerroEhrService::new(&pools);
+    svc.prepare_fences().await.expect("the fences prepare");
+    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
+        .execute(&party_db.pool())
+        .await
+        .expect("an epoch the store no longer has, as a promotion leaves it");
+    svc.grants().forget_fence();
+    let stale = svc.grants().load_fence().await.expect("the key");
+    svc.raise_fences()
+        .await
+        .expect("the copy catches the store's epoch");
+    assert!(
+        svc.grants().fence_state().is_none(),
+        "the service that moved the epoch forgets the key it held"
+    );
+    let fresh = svc.grants().load_fence().await.expect("the key again");
+    assert_ne!(fresh.epoch, stale.epoch, "the key is read in the new epoch");
+}
+
 /// A promotion or restore under running replicas moves the epoch, which
 /// the next copy catches: it raises the sentinel in the new epoch, so a
 /// decision checked under the old one is refused, and a refusal under the
@@ -1030,8 +1061,12 @@ async fn a_moved_epoch_is_caught_by_the_next_copy() {
         .execute(&pools.clinical)
         .await
         .expect("the clinical fences raised in that epoch");
-    svc.grants().forget_fence();
-    let stale = svc.grants().load_fence().await.expect("the replica's key");
+    let replica = FerroEhrService::new(&pools);
+    let stale = replica
+        .grants()
+        .load_fence()
+        .await
+        .expect("the replica's key");
     svc.raise_fences()
         .await
         .expect("the next copy catches the store's epoch");
@@ -1050,9 +1085,9 @@ async fn a_moved_epoch_is_caught_by_the_next_copy() {
             .expect("the check"),
         "the copy raised the sentinel in the store's epoch, refusing the old one"
     );
-    svc.forget_fence_if_rekeyed(&mut conn).await;
+    replica.forget_fence_if_rekeyed(&mut conn).await;
     assert!(
-        svc.grants().fence_state().is_none(),
-        "a refusal under another epoch drops the key"
+        replica.grants().fence_state().is_none(),
+        "a refusal under another epoch drops the replica's key"
     );
 }

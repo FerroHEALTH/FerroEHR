@@ -81,7 +81,8 @@ impl FerroEhrService {
     /// Copies the fences the clinical database has not seen from the party
     /// store, a page at a time, holding one pool's connection at a time, and
     /// notes them copied once they are raised; first it moves the epoch, and
-    /// raises the sentinel, when the store's epoch moved.
+    /// raises the sentinel, when the store's epoch moved, and then forgets the
+    /// key and epoch this service holds, so its next write reads them again.
     ///
     /// # Errors
     /// [`StorageError`] when either pool does not answer; the rows stay for
@@ -89,7 +90,9 @@ impl FerroEhrService {
     pub async fn raise_fences(&self) -> Result<(), StorageError> {
         // NOTE: our own design (#6851), a restore or a promotion under running replicas moves the
         // epoch, which each copy and each reconciler round catches before it copies.
-        fence::refresh_epoch(&mut *acquire(&self.demographic_pool).await?).await?;
+        if fence::refresh_epoch(&mut *acquire(&self.demographic_pool).await?).await? {
+            self.grants.forget_fence();
+        }
         loop {
             let uncopied = fence::uncopied(&mut *acquire(&self.demographic_pool).await?).await?;
             if uncopied.parties.is_empty() {
