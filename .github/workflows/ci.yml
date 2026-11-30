@@ -1906,7 +1906,18 @@ jobs:
           read-only: ${{ github.event_name == 'pull_request' }}
       - name: Install valgrind
         run: bash scripts/lib/apt-install.sh valgrind
-      - run: bash scripts/perf/instructions.sh
+      - name: Every codec path within its instruction ceiling
+        env:
+          INSTRUCTIONS_TRACES: target/instructions
+        run: bash scripts/perf/instructions.sh
+      # A breach is read by function from these (#6912).
+      - name: The callgrind traces, on a breach
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: instruction-traces
+          path: target/instructions/
+          retention-days: 14
 
   # ── The viewer's own build + unit tests ────────────────────────────────────
   # The viewer links none of the CDR's application crates, so it shares
