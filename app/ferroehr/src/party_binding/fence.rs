@@ -172,11 +172,13 @@ pub async fn refresh_epoch(conn: &mut PgConnection) -> Result<bool, StorageError
 }
 
 /// The fences the clinical database has not seen, at most [`PAGE`], with
-/// the epoch in force.
+/// the epoch in force and its order.
 #[derive(Debug, Default)]
 pub struct Uncopied {
     /// The party store's fence epoch.
     pub epoch: i64,
+    /// The order of that epoch, which a copy never lowers.
+    pub epoch_order: i64,
     /// Each fence's party.
     pub parties: Vec<Uuid>,
     /// Each fence's digest.
@@ -191,21 +193,25 @@ pub struct Uncopied {
 pub const PAGE: i64 = 1000;
 
 /// The fences the clinical database has not seen, on `conn`, with their
-/// digests, from `ix_access_fence_party_uncopied`.
+/// digests, from `ix_access_fence_party_uncopied`, the sentinel first.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn uncopied(conn: &mut PgConnection) -> Result<Uncopied, StorageError> {
-    let rows: Vec<(Uuid, Vec<u8>, i64, String, i64)> = sqlx::query_as(
-        "SELECT f.party_id, access_fence_digest(f.party_id), f.revision, f.xact::text, m.epoch \
-         FROM access_fence_party f, access_fence_mode m WHERE f.copied < f.revision LIMIT $1",
+    let rows: Vec<(Uuid, Vec<u8>, i64, String, i64, i64)> = sqlx::query_as(
+        "SELECT f.party_id, access_fence_digest(f.party_id), f.revision, f.xact::text, m.epoch, \
+                m.epoch_order \
+         FROM access_fence_party f, access_fence_mode m WHERE f.copied < f.revision \
+         ORDER BY f.party_id <> '00000000-0000-0000-0000-000000000000'::uuid, f.party_id \
+         LIMIT $1",
     )
     .bind(PAGE)
     .fetch_all(&mut *conn)
     .await?;
     let mut out = Uncopied::default();
-    for (party, key, revision, xact, epoch) in rows {
+    for (party, key, revision, xact, epoch, epoch_order) in rows {
         out.epoch = epoch;
+        out.epoch_order = epoch_order;
         out.parties.push(party);
         out.keys.push(key);
         out.revisions.push(revision);

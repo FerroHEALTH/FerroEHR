@@ -267,7 +267,7 @@ async fn the_access_fences_run_under_the_production_roles() {
         "party.access_fence_set_mode(text, text)",
         "party.access_fence_raise(uuid[])",
         "party.access_fence_rekeyed()",
-        "clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint)",
+        "clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint, bigint)",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "ALTER FUNCTION {function} OWNER TO {migrator}"

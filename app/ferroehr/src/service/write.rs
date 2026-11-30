@@ -192,7 +192,9 @@ impl FerroEhrService {
                     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
                     // NOTE: our own design (#5762), the records are held (#6256) before this commit,
                     // and its statement inserts their reservation, so they commit with it.
-                    match ready.commit(&mut tx, &signing_ctx, reservation).await {
+                    let written = ready.commit(&mut tx, &signing_ctx, reservation).await;
+                    self.seams.before_commit_check().await;
+                    match written {
                         // NOTE: our own design (#6851), the transaction's last statement reads
                         // the fences again, past any row lock its guarded statement waited on.
                         Ok(committed) => match self.fence_hold(&mut tx, fence.as_deref()).await {

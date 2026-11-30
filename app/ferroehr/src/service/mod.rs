@@ -43,7 +43,7 @@ pub mod message;
 mod multimedia;
 mod party_door;
 pub mod query;
-mod seams;
+pub(crate) mod seams;
 pub mod terminology;
 pub mod upkeep;
 

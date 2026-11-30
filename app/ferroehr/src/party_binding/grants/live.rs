@@ -224,6 +224,11 @@ pub struct LiveGrants {
     resolved: RwLock<resolved::Resolved>,
     /// The access fence key and epoch, read on first use ([`fence`]).
     fence: RwLock<Option<Arc<crate::party_binding::fence::FenceState>>>,
+    /// How often the fence key and epoch were forgotten, so a read a forget
+    /// overtook is not kept.
+    fence_forgets: AtomicU64,
+    /// What a test runs between a fence read and its keeping.
+    after_fence_read: std::sync::OnceLock<crate::service::seams::Step>,
 }
 
 impl fmt::Debug for LiveGrants {
@@ -262,6 +267,8 @@ impl LiveGrants {
             loads: std::sync::atomic::AtomicUsize::new(0),
             resolved: RwLock::default(),
             fence: RwLock::default(),
+            fence_forgets: AtomicU64::new(0),
+            after_fence_read: std::sync::OnceLock::new(),
         }
     }
 

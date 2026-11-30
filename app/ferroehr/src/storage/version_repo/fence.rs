@@ -139,7 +139,7 @@ mod tests {
         let far = 1_u64 << 40;
         let key = vec![7_u8; 16];
         sqlx::query(
-            "INSERT INTO access_fence (key, revision, xact, epoch) VALUES ($1, 1, $2::text::xid8, 9)",
+            "INSERT INTO access_fence (key, revision, xact, epoch, epoch_order) VALUES ($1, 1, $2::text::xid8, 9, 0)",
         )
         .bind(&key)
         .bind((far + 50).to_string())

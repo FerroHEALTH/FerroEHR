@@ -407,7 +407,7 @@ pub enum DbError {
     /// `search_path` (#6320, #6851).
     #[error(
         "the clinical door is not the two functions it must be: `{object}` {problem}. The schema \
-         `clinical_door` may hold only `policy_revisions()` and `raise_fences(bytea[], bigint[], xid8[], bigint)`, \
+         `clinical_door` may hold only `policy_revisions()` and `raise_fences(bytea[], bigint[], xid8[], bigint, bigint)`, \
          each SECURITY DEFINER with a fixed search_path, since the party roles may run what it holds (no openEHR spec governs \
          database roles: our own design). Remedy: drop the object, or recreate the function \
          from the clinical migrations"

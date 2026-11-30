@@ -99,18 +99,22 @@ impl FerroEhrService {
                 return Ok(());
             }
             let full = i64::try_from(uncopied.parties.len()).is_ok_and(|n| n >= fence::PAGE);
+            self.seams.before_fence_copy().await;
             sqlx::query(
-                "INSERT INTO access_fence AS f (key, revision, xact, epoch) \
-                 SELECT t.key, t.revision, t.xact::xid8, $4 \
+                "INSERT INTO access_fence AS f (key, revision, xact, epoch, epoch_order) \
+                 SELECT t.key, t.revision, t.xact::xid8, $4, $5 \
                  FROM unnest($1::bytea[], $2::bigint[], $3::text[]) AS t (key, revision, xact) \
                  ON CONFLICT (key) DO UPDATE \
-                    SET revision = EXCLUDED.revision, xact = EXCLUDED.xact, epoch = EXCLUDED.epoch \
-                  WHERE EXCLUDED.epoch <> f.epoch OR EXCLUDED.revision > f.revision",
+                    SET revision = EXCLUDED.revision, xact = EXCLUDED.xact, epoch = EXCLUDED.epoch, \
+                        epoch_order = EXCLUDED.epoch_order \
+                  WHERE EXCLUDED.epoch_order > f.epoch_order \
+                     OR (EXCLUDED.epoch_order = f.epoch_order AND EXCLUDED.revision > f.revision)",
             )
             .bind(&uncopied.keys)
             .bind(&uncopied.revisions)
             .bind(&uncopied.xacts)
             .bind(uncopied.epoch)
+            .bind(uncopied.epoch_order)
             .execute(&mut *acquire(&self.pool).await?)
             .await?;
             self.seams.after_fence_copy().await;
@@ -156,13 +160,15 @@ impl FerroEhrService {
     /// A retryable `503` when a look fails or the bound passes.
     async fn drain_in_flight(&self) -> Result<(), ServiceError> {
         let unraised = |error: StorageError| ServiceError::overloaded(UNRAISED, Unraised(error));
+        // NOTE: PostgreSQL 19, "Run-time Statistics", track_activities: a session that turned it
+        // off shows no xact_start, so its process is waited on while it holds a snapshot or an id.
         let (pids, started, timeout): (Vec<i32>, Vec<String>, f64) = sqlx::query_as(
             "SELECT coalesce(array_agg(a.pid ORDER BY a.pid), '{}'), \
-                    coalesce(array_agg(a.xact_start::text ORDER BY a.pid), '{}'), \
+                    coalesce(array_agg(coalesce(a.xact_start::text, '') ORDER BY a.pid), '{}'), \
                     2 * EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)::float8 \
              FROM pg_stat_activity a \
              WHERE a.datname = current_database() AND a.usename = current_user \
-               AND a.pid <> pg_backend_pid() AND a.xact_start IS NOT NULL \
+               AND a.pid <> pg_backend_pid() \
                AND (a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL)",
         )
         .fetch_one(
@@ -191,7 +197,8 @@ impl FerroEhrService {
             running = sqlx::query_scalar(
                 "SELECT count(*) FROM pg_stat_activity a \
                   JOIN unnest($1::int[], $2::text[]) AS t (pid, started) \
-                    ON a.pid = t.pid AND a.xact_start::text = t.started",
+                    ON a.pid = t.pid AND coalesce(a.xact_start::text, '') = t.started \
+                   AND (t.started <> '' OR a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL)",
             )
             .bind(&pids)
             .bind(&started)

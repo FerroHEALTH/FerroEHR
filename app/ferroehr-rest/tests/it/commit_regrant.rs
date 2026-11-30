@@ -33,51 +33,66 @@ const USERS: &[(&str, &[&str])] = &[("bob", &[]), ("root", &["ADMIN"])];
 /// The users [`common::grant_basic_users`] grants: the administrator alone.
 const GRANTED: &[(&str, &[&str])] = &[("root", &["ADMIN"])];
 
+/// Where a guarded write runs the withdrawal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum At {
+    /// Between its gate read and its commit statement, answered as a request
+    /// that changed the copies is ([`FerroEhrService::answer_fences`]).
+    Gate,
+    /// Between its statements in its transaction and the fence check before
+    /// its commit, the fences copied and not waited for, since the write's
+    /// own transaction is what the answer would wait on.
+    CommitCheck,
+}
+
 /// A replica over `pools` whose copies no notification refreshes, with RBAC
-/// on, running between a guarded write's gate read and its commit statement,
-/// while `armed` and once, the withdrawal of the `ROLE` in `role` by a service
-/// of its own over the party pool, answered as a request that changed the
-/// copies is ([`FerroEhrService::answer_fences`]).
+/// on, running at `at` in a guarded write, while `armed` and once, the
+/// withdrawal of the `ROLE` in `role` by a service of its own over the party
+/// pool.
 async fn replica(
     pools: &DomainPools,
     armed: Arc<AtomicBool>,
     role: Arc<std::sync::Mutex<Option<VoId>>>,
+    at: At,
 ) -> (Router, Arc<FerroEhrService>) {
     let party = pools.party.clone();
     let answering: Arc<OnceLock<Arc<FerroEhrService>>> = Arc::default();
     let answer = Arc::clone(&answering);
-    let svc = Arc::new(
-        FerroEhrService::new(pools)
-            .with_binding_mapping(crate::party_binding_http::mapping())
-            .with_after_gate_seam(move || {
-                let (party, armed, role, answer) = (
-                    party.clone(),
-                    Arc::clone(&armed),
-                    Arc::clone(&role),
-                    Arc::clone(&answer),
-                );
-                async move {
-                    if armed.swap(false, Ordering::AcqRel) {
-                        let withdrawn = role.lock().expect("the role").take();
-                        // A task of its own, outside the request's task-local state, as
-                        // another replica's write would be.
-                        if let Some(role) = withdrawn {
-                            tokio::spawn(async move {
-                                scopes::withdraw(&party, role).await;
-                                answer
-                                    .get()
-                                    .expect("the replica")
-                                    .answer_fences()
-                                    .await
-                                    .expect("the fences hold");
-                            })
-                            .await
-                            .expect("the withdrawal runs");
+    let step = move || {
+        let (party, armed, role, answer) = (
+            party.clone(),
+            Arc::clone(&armed),
+            Arc::clone(&role),
+            Arc::clone(&answer),
+        );
+        async move {
+            if armed.swap(false, Ordering::AcqRel) {
+                let withdrawn = role.lock().expect("the role").take();
+                // A task of its own, outside the request's task-local state, as
+                // another replica's write would be.
+                if let Some(role) = withdrawn {
+                    tokio::spawn(async move {
+                        scopes::withdraw(&party, role).await;
+                        let replica = answer.get().expect("the replica");
+                        match at {
+                            At::Gate => replica.answer_fences().await.expect("the fences hold"),
+                            At::CommitCheck => {
+                                replica.raise_fences().await.expect("the fences copied");
+                            }
                         }
-                    }
+                    })
+                    .await
+                    .expect("the withdrawal runs");
                 }
-            }),
-    );
+            }
+        }
+    };
+    let base =
+        FerroEhrService::new(pools).with_binding_mapping(crate::party_binding_http::mapping());
+    let svc = Arc::new(match at {
+        At::Gate => base.with_after_gate_seam(step),
+        At::CommitCheck => base.with_before_commit_check_seam(step),
+    });
     answering.set(Arc::clone(&svc)).expect("set once");
     svc.prepare_fences().await.expect("the fences prepare");
     common::grant_basic_users(&svc, &pools.party, GRANTED).await;
@@ -154,7 +169,7 @@ async fn compositions(clinical: &PgPool, ehr: &str) -> i64 {
 async fn withdrawn_between_the_gate_and_the_commit(pools: &DomainPools) {
     let armed = Arc::new(AtomicBool::new(false));
     let role = Arc::new(std::sync::Mutex::new(None));
-    let (app, svc) = replica(pools, Arc::clone(&armed), Arc::clone(&role)).await;
+    let (app, svc) = replica(pools, Arc::clone(&armed), Arc::clone(&role), At::Gate).await;
     let ehr = ehr_of(&app).await;
     let person = scopes::bound(&pools.party, "bob").await;
     scopes::grant_role(&pools.party, person, "USER").await;
@@ -221,6 +236,78 @@ async fn a_grant_withdrawn_between_the_gate_and_the_commit_refuses_it_across_dat
     let (_clinical_db, clinical) = common::migrated_pool().await;
     let (_party_db, party) = common::migrated_pool().await;
     Box::pin(withdrawn_between_the_gate_and_the_commit(&DomainPools {
+        clinical: ferroehr::db::domain_pool_from(&clinical, Domain::Clinical),
+        party: ferroehr::db::domain_pool_from(&party, Domain::Party),
+        audit: ferroehr::db::domain_pool_from(&clinical, Domain::Audit),
+    }))
+    .await;
+}
+
+/// A grant withdrawn after a guarded write's statements in its transaction
+/// and before the fence check ahead of its commit refuses the write over
+/// `pools`, and nothing of it is written: the check, not the guarded
+/// statement, sees the fence. The access delay puts every commit in a
+/// transaction.
+async fn withdrawn_before_the_commit_check(pools: &DomainPools) {
+    let armed = Arc::new(AtomicBool::new(false));
+    let role = Arc::new(std::sync::Mutex::new(None));
+    let (app, svc) = replica(
+        pools,
+        Arc::clone(&armed),
+        Arc::clone(&role),
+        At::CommitCheck,
+    )
+    .await;
+    svc.put_policy_register(
+        ferroehr::policy_register::Register::AccessDelay,
+        0,
+        r#"{"enabled": true, "categories": ["Patient-Summaries"], "max_delay": "72h"}"#,
+    )
+    .await
+    .expect("the access delay on");
+    let ehr = ehr_of(&app).await;
+    let person = scopes::bound(&pools.party, "bob").await;
+    scopes::grant_role(&pools.party, person, "USER").await;
+    let granted = scopes::grant(&pools.party, person).await;
+    let (status, body) = commit(&app, &ehr, "bob").await;
+    assert_eq!(status, StatusCode::CREATED, "bob commits: {body}");
+    let before = compositions(&pools.clinical, &ehr).await;
+    *role.lock().expect("the role") = Some(granted);
+    armed.store(true, Ordering::Release);
+    let (status, body) = commit(&app, &ehr, "bob").await;
+    assert!(
+        !armed.load(Ordering::Acquire),
+        "the seam ran before the commit check"
+    );
+    assert_eq!(
+        status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "the check before the commit refuses it as access-refreshing: {body}"
+    );
+    assert_eq!(
+        compositions(&pools.clinical, &ehr).await,
+        before,
+        "the refused commit wrote no version"
+    );
+}
+
+/// One database: the commit check refuses a write its guarded statement let
+/// through.
+#[tokio::test]
+async fn a_grant_withdrawn_before_the_commit_check_refuses_it() {
+    let (_db, pool) = common::migrated_pool().await;
+    Box::pin(withdrawn_before_the_commit_check(
+        &DomainPools::from_shared(&pool),
+    ))
+    .await;
+}
+
+/// Separate databases: the commit check refuses it once the fence is copied.
+#[tokio::test]
+async fn a_grant_withdrawn_before_the_commit_check_refuses_it_across_databases() {
+    let (_clinical_db, clinical) = common::migrated_pool().await;
+    let (_party_db, party) = common::migrated_pool().await;
+    Box::pin(withdrawn_before_the_commit_check(&DomainPools {
         clinical: ferroehr::db::domain_pool_from(&clinical, Domain::Clinical),
         party: ferroehr::db::domain_pool_from(&party, Domain::Party),
         audit: ferroehr::db::domain_pool_from(&clinical, Domain::Audit),

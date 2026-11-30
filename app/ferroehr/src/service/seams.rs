@@ -13,14 +13,16 @@ use std::sync::Arc;
 use crate::service::FerroEhrService;
 
 /// What a seam runs.
-type Step = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+pub(crate) type Step = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 /// The seams a service runs, none by default.
 #[derive(Clone, Default)]
 pub(crate) struct Seams {
     after_gate: Option<Step>,
     after_fence_copy: Option<Step>,
+    before_fence_copy: Option<Step>,
     before_fence_check: Option<Step>,
+    before_commit_check: Option<Step>,
 }
 
 impl std::fmt::Debug for Seams {
@@ -28,7 +30,9 @@ impl std::fmt::Debug for Seams {
         f.debug_struct("Seams")
             .field("after_gate", &self.after_gate.is_some())
             .field("after_fence_copy", &self.after_fence_copy.is_some())
+            .field("before_fence_copy", &self.before_fence_copy.is_some())
             .field("before_fence_check", &self.before_fence_check.is_some())
+            .field("before_commit_check", &self.before_commit_check.is_some())
             .finish()
     }
 }
@@ -46,6 +50,22 @@ impl Seams {
     /// fences, after its last write, when one is installed.
     pub(crate) async fn before_fence_check(&self) {
         if let Some(step) = &self.before_fence_check {
+            step().await;
+        }
+    }
+
+    /// Runs the seam between a guarded write's statements in its transaction
+    /// and the fence check before its commit, when one is installed.
+    pub(crate) async fn before_commit_check(&self) {
+        if let Some(step) = &self.before_commit_check {
+            step().await;
+        }
+    }
+
+    /// Runs the seam between the read of the access fences to copy and their
+    /// copy into the clinical database, when one is installed.
+    pub(crate) async fn before_fence_copy(&self) {
+        if let Some(step) = &self.before_fence_copy {
             step().await;
         }
     }
@@ -86,6 +106,19 @@ impl FerroEhrService {
         self
     }
 
+    /// The same service, running `step` between the read of the access fences
+    /// to copy and their copy into the clinical database (#6851): a test moves
+    /// the epoch there, as another replica would.
+    #[must_use]
+    pub fn with_before_fence_copy_seam<F, Fut>(mut self, step: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.seams.before_fence_copy = Some(Arc::new(move || Box::pin(step())));
+        self
+    }
+
     /// The same service, running `step` before each recorded clinical write
     /// checks the access fences, after its last write (#6851): a test
     /// withdraws a grant there to hold that the write is refused.
@@ -96,6 +129,32 @@ impl FerroEhrService {
         Fut: Future<Output = ()> + Send + 'static,
     {
         self.seams.before_fence_check = Some(Arc::new(move || Box::pin(step())));
+        self
+    }
+
+    /// The same service, running `step` between a guarded write's statements
+    /// in its transaction and the fence check before its commit (#6851): a
+    /// test withdraws a grant there to hold that the check refuses the write.
+    #[must_use]
+    pub fn with_before_commit_check_seam<F, Fut>(mut self, step: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.seams.before_commit_check = Some(Arc::new(move || Box::pin(step())));
+        self
+    }
+
+    /// The same service, running `step` between each read of the access fence
+    /// key and epoch and its keeping (#6851): a test forgets the key there.
+    #[must_use]
+    pub fn with_after_fence_read_seam<F, Fut>(self, step: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.grants
+            .set_after_fence_read(Arc::new(move || Box::pin(step())));
         self
     }
 }

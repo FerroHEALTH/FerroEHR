@@ -41,11 +41,13 @@ COMMENT ON TABLE access_fence_key IS 'The HMAC-SHA256 key of the access fence di
 CREATE TABLE access_fence_mode (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     door      boolean NOT NULL DEFAULT false,
-    epoch     bigint NOT NULL DEFAULT 0
+    epoch     bigint NOT NULL DEFAULT 0,
+    epoch_order bigint NOT NULL DEFAULT 0
 );
 INSERT INTO access_fence_mode (singleton) VALUES (true);
 COMMENT ON TABLE access_fence_mode IS 'Whether party changes raise their access fences through clinical_door.raise_fences in their own transaction (one database) or leave them for the service to copy, and the fence epoch in force. Our own design (#6851).';
 COMMENT ON COLUMN access_fence_mode.epoch IS 'The fence epoch: a digest of this store''s cluster, timeline, database and key generation, so a restored store or a new key starts fences no earlier fence row can shadow (#6851).';
+COMMENT ON COLUMN access_fence_mode.epoch_order IS 'The order of the fence epoch: raised past the last one and the clock in microseconds at each move, so a fence of an earlier epoch never replaces one of a later epoch, even after a restore rewound this row (#6851).';
 
 -- The fence epoch of this store as it is now: its cluster's system
 -- identifier, the timeline its WAL is written on, its database and the key
@@ -143,7 +145,7 @@ BEGIN
       INTO keys, revisions, xacts
       FROM raised r WHERE r.door;
     IF keys IS NOT NULL THEN
-        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3, (SELECT m.epoch FROM party.access_fence_mode m))'
+        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3, m.epoch, m.epoch_order) FROM party.access_fence_mode m'
           USING keys, revisions, xacts;
     END IF;
 END;
@@ -186,7 +188,7 @@ BEGIN
       INTO keys, revisions, xacts
       FROM raised r WHERE r.door;
     IF keys IS NOT NULL THEN
-        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3, (SELECT m.epoch FROM party.access_fence_mode m))'
+        EXECUTE 'SELECT clinical_door.raise_fences($1, $2, $3, m.epoch, m.epoch_order) FROM party.access_fence_mode m'
           USING keys, revisions, xacts;
     END IF;
     RETURN NULL;
@@ -198,7 +200,9 @@ COMMENT ON FUNCTION access_fence_noted() IS 'Raises the access fences of the par
 -- sentinel, only when it moved: after a restore, a promotion or a new key.
 -- The service calls it at boot, on the reconciler's cadence and before each
 -- copy, so an ordinary restart refuses no decision in flight and a failover
--- under running replicas is caught within a round; whether it moved.
+-- under running replicas is caught within a round; whether it moved. A move
+-- first waits out every transaction that raised a fence and keeps new ones
+-- out until it commits, so no fence is raised in the old epoch after it.
 CREATE FUNCTION access_fence_refresh_epoch() RETURNS boolean
     LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, party
@@ -206,7 +210,14 @@ CREATE FUNCTION access_fence_refresh_epoch() RETURNS boolean
 DECLARE
     moved boolean;
 BEGIN
-    UPDATE party.access_fence_mode SET epoch = party.access_fence_epoch()
+    IF (SELECT m.epoch FROM party.access_fence_mode m) = party.access_fence_epoch() THEN
+        RETURN false;
+    END IF;
+    LOCK TABLE party.access_fence_party IN SHARE ROW EXCLUSIVE MODE;
+    UPDATE party.access_fence_mode
+       SET epoch = party.access_fence_epoch(),
+           epoch_order = greatest(epoch_order + 1,
+                                  (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
      WHERE singleton AND epoch IS DISTINCT FROM party.access_fence_epoch()
     RETURNING true INTO moved;
     IF moved THEN
