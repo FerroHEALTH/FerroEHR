@@ -25,7 +25,8 @@
 -- The key of the fence digests, as HMAC-SHA256 (RFC 2104) takes it: the
 -- 32-byte key and the key padded to the 64-byte block XORed with the inner
 -- and outer pads, drawn from the operating system's random source by the
--- schema-preparation credential. The newest generation is in force.
+-- schema-preparation credential. The generation access_fence_mode names is
+-- in force: the newest at the last epoch move.
 CREATE TABLE access_fence_key (
     generation integer PRIMARY KEY CHECK (generation > 0),
     key        bytea NOT NULL CHECK (length(key) = 32),
@@ -33,7 +34,7 @@ CREATE TABLE access_fence_key (
     outer_pad  bytea NOT NULL CHECK (length(outer_pad) = 64),
     created_at timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE access_fence_key IS 'The HMAC-SHA256 key of the access fence digests; the newest generation is in force. Read only by the party roles. Our own design (#6851).';
+COMMENT ON TABLE access_fence_key IS 'The HMAC-SHA256 key of the access fence digests; the generation access_fence_mode.key_generation names is in force. Read only by the party roles. Our own design (#6851).';
 
 -- Whether this database's party changes raise their fences through
 -- clinical_door.raise_fences, which the service sets at boot when the party
@@ -42,12 +43,14 @@ CREATE TABLE access_fence_mode (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     door      boolean NOT NULL DEFAULT false,
     epoch     bigint NOT NULL DEFAULT 0,
-    epoch_order bigint NOT NULL DEFAULT 0
+    epoch_order bigint NOT NULL DEFAULT 0,
+    key_generation integer NOT NULL DEFAULT 0
 );
 INSERT INTO access_fence_mode (singleton) VALUES (true);
 COMMENT ON TABLE access_fence_mode IS 'Whether party changes raise their access fences through clinical_door.raise_fences in their own transaction (one database) or leave them for the service to copy, and the fence epoch in force. Our own design (#6851).';
 COMMENT ON COLUMN access_fence_mode.epoch IS 'The fence epoch: a digest of this store''s cluster, timeline, database and key generation, so a restored store or a new key starts fences no earlier fence row can shadow (#6851).';
 COMMENT ON COLUMN access_fence_mode.epoch_order IS 'The order of the fence epoch: raised past the last one and the clock in microseconds at each move, so a fence of an earlier epoch never replaces one of a later epoch, even after a restore rewound this row (#6851).';
+COMMENT ON COLUMN access_fence_mode.key_generation IS 'The key generation the digests use: the newest at the last epoch move, so a new key takes effect with the move that raises the sentinel; before the first move, the newest (#6851).';
 
 -- The fence epoch of this store as it is now: its cluster's system
 -- identifier, the timeline its WAL is written on, its database and the key
@@ -69,26 +72,28 @@ CREATE FUNCTION access_fence_epoch() RETURNS bigint
 COMMENT ON FUNCTION access_fence_epoch() IS 'The fence epoch of this store now: a digest of its system identifier, the timeline of its current WAL, its database and its key generation (#6851).';
 
 -- Sets the mode from the database the clinical pool serves, as the service
--- read it at boot: the door only when it is this database; and refreshes the
--- epoch. The party roles may not write the row otherwise.
-CREATE FUNCTION access_fence_set_mode(clinical_system text, clinical_database text) RETURNS boolean
+-- read it at boot: the door only when it is this database; first it
+-- refreshes the epoch above the clinical floor, so the table lock a move
+-- takes comes before the mode row's, as in every move. The party roles may
+-- not write the row otherwise.
+CREATE FUNCTION access_fence_set_mode(clinical_system text, clinical_database text, clinical_floor bigint) RETURNS boolean
     LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, party
     AS $$
 DECLARE
     door boolean;
 BEGIN
+    PERFORM party.access_fence_refresh_epoch(clinical_floor);
     UPDATE party.access_fence_mode
        SET door = (SELECT s.system_identifier::text = clinical_system
                           AND current_database()::text = clinical_database
                      FROM pg_control_system() s)
      WHERE singleton
     RETURNING new.door INTO door;
-    PERFORM party.access_fence_refresh_epoch();
     RETURN door;
 END;
 $$;
-COMMENT ON FUNCTION access_fence_set_mode(text, text) IS 'Sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database, and refreshes the epoch (access_fence_refresh_epoch); the only writer of the row besides the epoch refresh (#6851).';
+COMMENT ON FUNCTION access_fence_set_mode(text, text, bigint) IS 'Refreshes the epoch above the clinical floor (access_fence_refresh_epoch), then sets access_fence_mode.door to whether the clinical pool, as the service read it at boot, serves this database; the only writer of the row besides the epoch refresh (#6851).';
 
 -- The fence of each party: how many changes raised it, the transaction of
 -- the newest, and the revision the clinical database holds. The nil UUID is
@@ -116,8 +121,11 @@ CREATE FUNCTION access_fence_digest(party uuid) RETURNS bytea
                 ELSE (SELECT pg_catalog.substring(pg_catalog.sha256(k.outer_pad
                                  OPERATOR(pg_catalog.||) pg_catalog.sha256(k.inner_pad
                                  OPERATOR(pg_catalog.||) pg_catalog.uuid_send(party))), 1, 16)
-                        FROM party.access_fence_key k ORDER BY k.generation DESC LIMIT 1) END;
-COMMENT ON FUNCTION access_fence_digest(uuid) IS 'The HMAC-SHA256 digest, truncated to 16 bytes, of a party id under the access fence key in force; 16 zero bytes for the sentinel. Our own design (#6851).';
+                        FROM party.access_fence_key k
+                       ORDER BY k.generation = (SELECT m.key_generation FROM party.access_fence_mode m) DESC,
+                                k.generation DESC
+                       LIMIT 1) END;
+COMMENT ON FUNCTION access_fence_digest(uuid) IS 'The HMAC-SHA256 digest, truncated to 16 bytes, of a party id under the access fence key in force (access_fence_mode.key_generation); 16 zero bytes for the sentinel. Our own design (#6851).';
 
 -- Raises the fences of parties for the running transaction, and in door
 -- mode raises them in the clinical database in the same transaction. A
@@ -196,28 +204,46 @@ END;
 $$;
 COMMENT ON FUNCTION access_fence_noted() IS 'Raises the access fences of the parties the named columns of the changed row hold before and after the change, or the sentinel for a TRUNCATE or a key space change (#6851).';
 
--- Moves the stored epoch to the one this store has now and raises the
--- sentinel, only when it moved: after a restore, a promotion or a new key.
+-- Whether the stored epoch is not the one this store has now: after a
+-- restore, a promotion or a new key.
+CREATE FUNCTION access_fence_epoch_moved() RETURNS boolean
+    LANGUAGE sql VOLATILE SECURITY DEFINER
+    SET search_path = pg_catalog, party
+    RETURN (SELECT m.epoch FROM party.access_fence_mode m) IS DISTINCT FROM party.access_fence_epoch();
+COMMENT ON FUNCTION access_fence_epoch_moved() IS 'Whether access_fence_mode.epoch is not this store''s epoch now (#6851).';
+
+-- Moves the stored epoch to the one this store has now, with the newest key
+-- generation, and raises the sentinel, only when it moved; whether it moved.
 -- The service calls it at boot, on the reconciler's cadence and before each
 -- copy, so an ordinary restart refuses no decision in flight and a failover
--- under running replicas is caught within a round; whether it moved. A move
--- first waits out every transaction that raised a fence and keeps new ones
--- out until it commits, so no fence is raised in the old epoch after it.
-CREATE FUNCTION access_fence_refresh_epoch() RETURNS boolean
+-- under running replicas is caught within a round. The new order exceeds the
+-- last one, the clock and the order of the clinical sentinel the service read
+-- (clinical_floor), so no clock behind another host's leaves it below the
+-- clinical rows; without a floor the move is refused. A move first waits out
+-- every transaction that raised a fence and keeps new ones out until it
+-- commits, for at most its lock_timeout, then the next round tries again.
+CREATE FUNCTION access_fence_refresh_epoch(clinical_floor bigint) RETURNS boolean
     LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, party
+    SET lock_timeout = '1s'
     AS $$
 DECLARE
     moved boolean;
 BEGIN
-    IF (SELECT m.epoch FROM party.access_fence_mode m) = party.access_fence_epoch() THEN
+    IF NOT party.access_fence_epoch_moved() THEN
         RETURN false;
+    END IF;
+    IF clinical_floor IS NULL THEN
+        RAISE EXCEPTION 'the access fence epoch moved, and no clinical floor was given to order the move'
+            USING ERRCODE = 'invalid_parameter_value';
     END IF;
     LOCK TABLE party.access_fence_party IN SHARE ROW EXCLUSIVE MODE;
     UPDATE party.access_fence_mode
        SET epoch = party.access_fence_epoch(),
+           key_generation = (SELECT coalesce(max(k.generation), 0) FROM party.access_fence_key k),
            epoch_order = greatest(epoch_order + 1,
-                                  (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
+                                  (extract(epoch FROM clock_timestamp()) * 1000000)::bigint,
+                                  clinical_floor + 1)
      WHERE singleton AND epoch IS DISTINCT FROM party.access_fence_epoch()
     RETURNING true INTO moved;
     IF moved THEN
@@ -226,23 +252,7 @@ BEGIN
     RETURN coalesce(moved, false);
 END;
 $$;
-COMMENT ON FUNCTION access_fence_refresh_epoch() IS 'Moves access_fence_mode.epoch to this store''s epoch now and raises the sentinel, only when it moved; whether it moved (#6851).';
-
--- A new key generation starts a new epoch and raises the sentinel, so no
--- decision taken under the old key passes, and a service still holding the
--- old key is refused until it reads the new one.
-CREATE FUNCTION access_fence_rekeyed() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path = party, pg_catalog
-    AS $$
-BEGIN
-    PERFORM access_fence_refresh_epoch();
-    RETURN NULL;
-END;
-$$;
-COMMENT ON FUNCTION access_fence_rekeyed() IS 'On a new access fence key, moves the epoch and raises the sentinel (#6851).';
-CREATE TRIGGER access_fence_key_inserted AFTER INSERT ON access_fence_key
-    FOR EACH ROW EXECUTE FUNCTION access_fence_rekeyed();
+COMMENT ON FUNCTION access_fence_refresh_epoch(bigint) IS 'Moves access_fence_mode.epoch to this store''s epoch now, with the newest key and an order above the clinical floor, and raises the sentinel, only when it moved; whether it moved (#6851).';
 
 -- The columns each binding table's copies are read by. A caller facts stamp
 -- (binding_caller_fact_party) accompanies a change of the fact, record
@@ -286,22 +296,23 @@ END $$;
 
 REVOKE ALL ON FUNCTION
     access_fence_epoch(),
-    access_fence_refresh_epoch(),
-    access_fence_rekeyed(),
+    access_fence_epoch_moved(),
+    access_fence_refresh_epoch(clinical_floor bigint),
     access_fence_digest(party uuid),
     access_fence_raise(parties uuid[]),
     access_fence_noted(),
-    access_fence_set_mode(clinical_system text, clinical_database text)
+    access_fence_set_mode(clinical_system text, clinical_database text, clinical_floor bigint)
     FROM PUBLIC;
 
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_party') THEN
         GRANT EXECUTE ON FUNCTION
-            access_fence_refresh_epoch(),
+            access_fence_epoch_moved(),
+            access_fence_refresh_epoch(clinical_floor bigint),
             access_fence_digest(party uuid),
             access_fence_raise(parties uuid[]),
-            access_fence_set_mode(clinical_system text, clinical_database text)
+            access_fence_set_mode(clinical_system text, clinical_database text, clinical_floor bigint)
             TO ferroehr_party;
         -- The mode is written only by access_fence_set_mode, and a key only by the
         -- schema-preparation credential.

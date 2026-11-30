@@ -63,8 +63,11 @@ impl FerroEhrService {
     /// [`StorageError`] when either pool does not answer or the party store
     /// holds no key.
     pub async fn prepare_fences(&self) -> Result<(), StorageError> {
-        let clinical: (String, String) = sqlx::query_as(
-            "SELECT s.system_identifier::text, current_database()::text FROM pg_control_system() s",
+        let clinical: fence::Clinical = sqlx::query_as(
+            "SELECT s.system_identifier::text AS system, current_database()::text AS database, \
+                    (SELECT coalesce(max(f.epoch_order), 0) FROM access_fence f \
+                      WHERE f.key = '\\x00000000000000000000000000000000'::bytea) AS floor \
+             FROM pg_control_system() s",
         )
         .fetch_one(&mut *acquire(&self.pool).await?)
         .await?;
@@ -90,8 +93,11 @@ impl FerroEhrService {
     pub async fn raise_fences(&self) -> Result<(), StorageError> {
         // NOTE: our own design (#6851), a restore or a promotion under running replicas moves the
         // epoch, which each copy and each reconciler round catches before it copies.
-        if fence::refresh_epoch(&mut *acquire(&self.demographic_pool).await?).await? {
-            self.grants.forget_fence();
+        if fence::epoch_moved(&mut *acquire(&self.demographic_pool).await?).await? {
+            let floor = fence::clinical_floor(&mut *acquire(&self.pool).await?).await?;
+            if fence::refresh_epoch(&mut *acquire(&self.demographic_pool).await?, floor).await? {
+                self.grants.forget_fence();
+            }
         }
         loop {
             let uncopied = fence::uncopied(&mut *acquire(&self.demographic_pool).await?).await?;

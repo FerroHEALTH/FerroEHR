@@ -123,6 +123,69 @@ async fn commit(app: &Router, ehr: &str, user: &str) -> (StatusCode, String) {
     .await
 }
 
+/// `user`'s `POST` of a CONTRIBUTION of the IPS composition into `ehr`
+/// through `app`, its committer the placeholder naming `user` under the
+/// Basic users' `issuer`.
+async fn contribute(app: &Router, ehr: &str, user: &str, issuer: &str) -> (StatusCode, String) {
+    let creation = serde_json::json!({
+        "_type": "DV_CODED_TEXT",
+        "value": "creation",
+        "defining_code": { "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+            "code_string": "249" }
+    });
+    // The placeholder naming the caller: the server writes who committed.
+    let committer = serde_json::json!({ "_type": "PARTY_IDENTIFIED",
+        "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": issuer, "id": user }] });
+    let body = serde_json::json!({
+        "uid": { "_type": "HIER_OBJECT_ID", "value": uuid::Uuid::now_v7().to_string() },
+        "versions": [{
+            "data": common::ips_canonical_composition(),
+            "lifecycle_state": {
+                "_type": "DV_CODED_TEXT",
+                "value": "complete",
+                "defining_code": { "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                    "code_string": "532" }
+            },
+            "commit_audit": { "change_type": creation, "committer": committer }
+        }],
+        "audit": { "change_type": creation, "committer": committer }
+    });
+    common::send_body(
+        app,
+        Request::post(format!("{BASE}/ehr/{ehr}/contribution"))
+            .header(header::AUTHORIZATION, common::basic_credential(user))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("Prefer", "return=minimal")
+            .body(Body::from(body.to_string()))
+            .expect("a request"),
+    )
+    .await
+}
+
+/// Which write a test sends.
+#[derive(Clone, Copy)]
+enum Through {
+    /// A COMPOSITION `POST`.
+    Composition,
+    /// A CONTRIBUTION `POST` of one COMPOSITION.
+    Contribution,
+}
+
+/// `user`'s write `through` into `ehr` via `app`, a Basic user of `issuer`.
+async fn write(
+    app: &Router,
+    ehr: &str,
+    (user, issuer): (&str, &str),
+    through: Through,
+) -> (StatusCode, String) {
+    match through {
+        Through::Composition => commit(app, ehr, user).await,
+        Through::Contribution => contribute(app, ehr, user, issuer).await,
+    }
+}
+
 /// The administrator's template upload and EHR through `app`; the EHR's id.
 async fn ehr_of(app: &Router) -> String {
     let (status, body) = common::send_body(
@@ -248,7 +311,7 @@ async fn a_grant_withdrawn_between_the_gate_and_the_commit_refuses_it_across_dat
 /// `pools`, and nothing of it is written: the check, not the guarded
 /// statement, sees the fence. The access delay puts every commit in a
 /// transaction.
-async fn withdrawn_before_the_commit_check(pools: &DomainPools) {
+async fn withdrawn_before_the_commit_check(pools: &DomainPools, through: Through) {
     let armed = Arc::new(AtomicBool::new(false));
     let role = Arc::new(std::sync::Mutex::new(None));
     let (app, svc) = replica(
@@ -269,12 +332,13 @@ async fn withdrawn_before_the_commit_check(pools: &DomainPools) {
     let person = scopes::bound(&pools.party, "bob").await;
     scopes::grant_role(&pools.party, person, "USER").await;
     let granted = scopes::grant(&pools.party, person).await;
-    let (status, body) = commit(&app, &ehr, "bob").await;
+    let issuer = svc.basic_issuer().to_owned();
+    let (status, body) = write(&app, &ehr, ("bob", &issuer), through).await;
     assert_eq!(status, StatusCode::CREATED, "bob commits: {body}");
     let before = compositions(&pools.clinical, &ehr).await;
     *role.lock().expect("the role") = Some(granted);
     armed.store(true, Ordering::Release);
-    let (status, body) = commit(&app, &ehr, "bob").await;
+    let (status, body) = write(&app, &ehr, ("bob", &issuer), through).await;
     assert!(
         !armed.load(Ordering::Acquire),
         "the seam ran before the commit check"
@@ -298,6 +362,18 @@ async fn a_grant_withdrawn_before_the_commit_check_refuses_it() {
     let (_db, pool) = common::migrated_pool().await;
     Box::pin(withdrawn_before_the_commit_check(
         &DomainPools::from_shared(&pool),
+        Through::Composition,
+    ))
+    .await;
+}
+
+/// A CONTRIBUTION: the commit check of its transaction refuses it too.
+#[tokio::test]
+async fn a_grant_withdrawn_before_a_contributions_commit_check_refuses_it() {
+    let (_db, pool) = common::migrated_pool().await;
+    Box::pin(withdrawn_before_the_commit_check(
+        &DomainPools::from_shared(&pool),
+        Through::Contribution,
     ))
     .await;
 }
@@ -307,11 +383,14 @@ async fn a_grant_withdrawn_before_the_commit_check_refuses_it() {
 async fn a_grant_withdrawn_before_the_commit_check_refuses_it_across_databases() {
     let (_clinical_db, clinical) = common::migrated_pool().await;
     let (_party_db, party) = common::migrated_pool().await;
-    Box::pin(withdrawn_before_the_commit_check(&DomainPools {
-        clinical: ferroehr::db::domain_pool_from(&clinical, Domain::Clinical),
-        party: ferroehr::db::domain_pool_from(&party, Domain::Party),
-        audit: ferroehr::db::domain_pool_from(&clinical, Domain::Audit),
-    }))
+    Box::pin(withdrawn_before_the_commit_check(
+        &DomainPools {
+            clinical: ferroehr::db::domain_pool_from(&clinical, Domain::Clinical),
+            party: ferroehr::db::domain_pool_from(&party, Domain::Party),
+            audit: ferroehr::db::domain_pool_from(&clinical, Domain::Audit),
+        },
+        Through::Composition,
+    ))
     .await;
 }
 

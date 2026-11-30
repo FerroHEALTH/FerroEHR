@@ -538,7 +538,7 @@ async fn only_the_boot_sets_the_mode() {
         );
     }
     let door: bool =
-        sqlx::query_scalar("SELECT party.access_fence_set_mode('elsewhere', 'elsewhere')")
+        sqlx::query_scalar("SELECT party.access_fence_set_mode('elsewhere', 'elsewhere', 0)")
             .fetch_one(&mut *conn)
             .await
             .expect("the function sets it");
@@ -718,6 +718,28 @@ async fn a_new_key_refuses_decisions_under_the_old_one() {
         keys: Vec::new(),
         epoch,
     };
+    let digest: Vec<u8> = sqlx::query_scalar("SELECT party.access_fence_digest($1)")
+        .bind(Uuid::from_u128(7))
+        .fetch_one(&pool)
+        .await
+        .expect("a digest");
+    assert_eq!(
+        digest,
+        old.key.digest(Uuid::from_u128(7)),
+        "until the epoch moves, the store digests under the old key"
+    );
+    assert!(
+        ferroehr::storage::version_repo::fence::check(
+            &mut conn,
+            &held(old.epoch, snapshot(pool.clone()).await)
+        )
+        .await
+        .expect("the check"),
+        "until the epoch moves, a decision under the old key passes"
+    );
+    svc.raise_fences()
+        .await
+        .expect("the next round moves the epoch to the new key");
     assert!(
         !ferroehr::storage::version_repo::fence::check(
             &mut conn,
@@ -730,6 +752,11 @@ async fn a_new_key_refuses_decisions_under_the_old_one() {
     svc.grants().forget_fence();
     let new = svc.grants().load_fence().await.expect("the new key");
     assert_ne!(new.epoch, old.epoch, "a new key starts a new epoch");
+    assert_ne!(
+        new.key.digest(Uuid::from_u128(7)),
+        old.key.digest(Uuid::from_u128(7)),
+        "the key read again is the new one"
+    );
     assert!(
         ferroehr::storage::version_repo::fence::check(
             &mut conn,
@@ -959,9 +986,9 @@ async fn a_second_schema_preparation_raises_no_sentinel() {
             "SELECT revision FROM party.access_fence_party WHERE party_id = $1",
         )
         .bind(SENTINEL)
-        .fetch_one(&pool)
+        .fetch_optional(&pool)
         .await
-        .expect("the sentinel's fence")
+        .expect("the sentinel's fence, if one was raised")
     };
     let settings = ferroehr::db::DbConfig::new(db.url());
     ferroehr::db::apply_schema(&settings)
@@ -1329,4 +1356,139 @@ async fn a_forget_during_a_fence_read_is_not_overwritten() {
         Some(stored),
         "the key kept is the one read after the forget"
     );
+}
+
+/// A move orders its epoch above the clinical sentinel's, whatever the party
+/// store's clock says, and refuses to move without that floor.
+#[tokio::test]
+async fn a_move_orders_its_epoch_above_the_clinical_sentinel() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let pools = DomainPools::from_shared(&pool);
+    let svc = FerroEhrService::new(&pools);
+    svc.prepare_fences().await.expect("the fences prepare");
+    let ahead = 1_i64 << 62;
+    sqlx::query(
+        "UPDATE access_fence SET epoch_order = $1 \
+         WHERE key = '\\x00000000000000000000000000000000'::bytea",
+    )
+    .bind(ahead)
+    .execute(&pools.clinical)
+    .await
+    .expect("a sentinel ordered by a clock far ahead of this store's");
+    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
+        .execute(&pool)
+        .await
+        .expect("an epoch the store no longer has");
+    svc.raise_fences().await.expect("the round moves the epoch");
+    let moved: (i64, i64) =
+        sqlx::query_as("SELECT epoch, epoch_order FROM party.access_fence_mode")
+            .fetch_one(&pool)
+            .await
+            .expect("the store's epoch");
+    assert!(
+        moved.1 > ahead,
+        "the move orders above the clinical sentinel"
+    );
+    let sentinel: (i64, i64) = sqlx::query_as(
+        "SELECT epoch, epoch_order FROM access_fence \
+         WHERE key = '\\x00000000000000000000000000000000'::bytea",
+    )
+    .fetch_one(&pools.clinical)
+    .await
+    .expect("the clinical sentinel");
+    assert_eq!(
+        sentinel, moved,
+        "the moved sentinel replaced the clinical one"
+    );
+    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
+        .execute(&pool)
+        .await
+        .expect("the epoch moves again");
+    let refused = sqlx::query("SELECT party.access_fence_refresh_epoch(NULL)")
+        .execute(&pools.party)
+        .await
+        .expect_err("a move without a floor is refused");
+    assert!(
+        refused.to_string().contains("no clinical floor"),
+        "it says why: {refused}"
+    );
+}
+
+/// A boot that sets the mode while a move holds the fence table lock waits
+/// for it, and the move can still write the mode row: the boot takes the
+/// table lock before the row, as a move does, so neither deadlocks.
+#[tokio::test]
+async fn a_boot_racing_a_move_does_not_deadlock() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let pools = DomainPools::from_shared(&pool);
+    let svc = Arc::new(FerroEhrService::new(&pools));
+    svc.prepare_fences().await.expect("the fences prepare");
+    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
+        .execute(&pool)
+        .await
+        .expect("an epoch the store no longer has");
+    let mut moving_conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let mut moving = sqlx::Connection::begin(&mut *moving_conn)
+        .await
+        .expect("a move");
+    sqlx::query("LOCK TABLE party.access_fence_party IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *moving)
+        .await
+        .expect("the move's table lock");
+    let booting = tokio::spawn({
+        let svc = Arc::clone(&svc);
+        async move { svc.prepare_fences().await }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    sqlx::query("UPDATE party.access_fence_mode SET epoch_order = epoch_order WHERE singleton")
+        .execute(&mut *moving)
+        .await
+        .expect("the move writes the mode row while the boot waits");
+    moving.commit().await.expect("the move commits");
+    booting
+        .await
+        .expect("the boot task")
+        .expect("then the boot sets the mode");
+}
+
+/// A move waits for the fence table lock at most its `lock_timeout`, so party
+/// writes queued behind it do not stall, and the next round moves.
+#[tokio::test]
+async fn a_move_waits_at_most_its_lock_timeout() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let pools = DomainPools::from_shared(&pool);
+    let svc = FerroEhrService::new(&pools);
+    svc.prepare_fences().await.expect("the fences prepare");
+    sqlx::query("UPDATE party.access_fence_mode SET epoch = epoch + 1")
+        .execute(&pool)
+        .await
+        .expect("an epoch the store no longer has");
+    let mut holder_conn = ferroehr::db::acquire::acquire(&pools.party)
+        .await
+        .expect("a connection");
+    let mut holder = sqlx::Connection::begin(&mut *holder_conn)
+        .await
+        .expect("a long party write");
+    sqlx::query("INSERT INTO binding_membership (group_id, member_id) VALUES ($1, $2)")
+        .bind(Uuid::now_v7())
+        .bind(Uuid::now_v7())
+        .execute(&mut *holder)
+        .await
+        .expect("its fence, holding the fence table");
+    let waited = tokio::time::timeout(Duration::from_secs(5), svc.raise_fences())
+        .await
+        .expect("the move gives up within its lock timeout");
+    assert!(waited.is_err(), "the round fails, and the epoch stays");
+    holder.commit().await.expect("the party write commits");
+    svc.raise_fences().await.expect("the next round moves");
+    let moved: bool = sqlx::query_scalar("SELECT party.access_fence_epoch_moved()")
+        .fetch_one(&pool)
+        .await
+        .expect("the epoch");
+    assert!(!moved, "the epoch moved");
 }

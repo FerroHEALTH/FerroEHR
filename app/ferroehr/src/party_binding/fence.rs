@@ -126,7 +126,8 @@ pub async fn draw_key(conn: &mut PgConnection) -> Result<(), StorageError> {
 /// when the store does not answer.
 pub async fn state(conn: &mut PgConnection) -> Result<FenceState, StorageError> {
     let (key, epoch): (Option<Vec<u8>>, i64) = sqlx::query_as(
-        "SELECT (SELECT k.key FROM access_fence_key k ORDER BY k.generation DESC LIMIT 1), \
+        "SELECT (SELECT k.key FROM access_fence_key k \
+                  ORDER BY k.generation = m.key_generation DESC, k.generation DESC LIMIT 1), \
                 m.epoch FROM access_fence_mode m",
     )
     .fetch_one(&mut *conn)
@@ -138,37 +139,82 @@ pub async fn state(conn: &mut PgConnection) -> Result<FenceState, StorageError> 
     Ok(FenceState { key, epoch })
 }
 
-/// Sets whether this party database raises its fences through the clinical
-/// door, from the database `clinical` the clinical pool serves (its system
-/// identifier and name), on `conn`; whether it does.
+/// The clinical database the clinical pool serves, as the boot reads it: its
+/// system identifier, its name, and the order of its sentinel's epoch, the
+/// floor of the next move.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Clinical {
+    /// Its cluster's system identifier.
+    pub system: String,
+    /// Its name.
+    pub database: String,
+    /// The order of its sentinel's epoch, 0 before the first copy.
+    pub floor: i64,
+}
+
+/// Sets the door mode from the database `clinical` the clinical pool serves.
+///
+/// It refreshes the epoch above the clinical floor first, then sets whether
+/// this party database raises its fences through the clinical door, on
+/// `conn`; whether it does.
 ///
 /// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn set_mode(
-    conn: &mut PgConnection,
-    clinical: &(String, String),
-) -> Result<bool, StorageError> {
+/// [`StorageError::Database`] on a driver failure, and when the move cannot
+/// take its lock within its `lock_timeout`.
+pub async fn set_mode(conn: &mut PgConnection, clinical: &Clinical) -> Result<bool, StorageError> {
     Ok(
-        sqlx::query_scalar("SELECT party.access_fence_set_mode($1, $2)")
-            .bind(&clinical.0)
-            .bind(&clinical.1)
+        sqlx::query_scalar("SELECT party.access_fence_set_mode($1, $2, $3)")
+            .bind(&clinical.system)
+            .bind(&clinical.database)
+            .bind(clinical.floor)
             .fetch_one(&mut *conn)
             .await?,
     )
 }
 
-/// Moves the stored fence epoch to the one the party store has now, and
-/// raises the sentinel, when it moved (`party.access_fence_refresh_epoch`),
-/// on `conn`; whether it moved.
+/// Whether the stored fence epoch is not the one the party store has now
+/// (`party.access_fence_epoch_moved`), on `conn`.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn refresh_epoch(conn: &mut PgConnection) -> Result<bool, StorageError> {
+pub async fn epoch_moved(conn: &mut PgConnection) -> Result<bool, StorageError> {
     Ok(
-        sqlx::query_scalar("SELECT party.access_fence_refresh_epoch()")
+        sqlx::query_scalar("SELECT party.access_fence_epoch_moved()")
             .fetch_one(&mut *conn)
             .await?,
     )
+}
+
+/// Moves the stored fence epoch, when it moved, on `conn`; whether it did.
+///
+/// The new epoch is the party store's now, ordered above `floor`, the order
+/// of the clinical sentinel's epoch, and the sentinel is raised in it
+/// (`party.access_fence_refresh_epoch`).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure, and when the move cannot
+/// take its lock within its `lock_timeout`.
+pub async fn refresh_epoch(conn: &mut PgConnection, floor: i64) -> Result<bool, StorageError> {
+    Ok(
+        sqlx::query_scalar("SELECT party.access_fence_refresh_epoch($1)")
+            .bind(floor)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// The order of the clinical sentinel's epoch, on the clinical `conn`: the
+/// floor of the next move, 0 before the first copy.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn clinical_floor(conn: &mut PgConnection) -> Result<i64, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(max(f.epoch_order), 0) FROM access_fence f \
+         WHERE f.key = '\\x00000000000000000000000000000000'::bytea",
+    )
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// The fences the clinical database has not seen, at most [`PAGE`], with
