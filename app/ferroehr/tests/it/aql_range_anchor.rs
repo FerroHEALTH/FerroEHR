@@ -267,6 +267,7 @@ fn the_bounds_of_one_leaf_share_one_anchor() {
         ),
         &Params::default(),
     );
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert_eq!(
         sql.matches(r#"_e"."num" < "#).count(),
         2,
@@ -291,6 +292,7 @@ fn a_streaming_statement_takes_a_range_anchor_only_over_the_population() {
          WHERE {EVENT_LEAF} >= '2026-03-01' AND {MAGNITUDE_LEAF} > 7"
     );
     let population = lowered_limited(&aql, false);
+    let population = crate::served_q::query_text(&population).to_owned();
     assert!(
         population.contains("JOIN LATERAL"),
         "it streams\n{population}"
@@ -309,6 +311,7 @@ fn a_streaming_statement_takes_a_range_anchor_only_over_the_population() {
         "the anchor is the first row of each version\n{population}"
     );
     let named = lowered_limited(&aql, true);
+    let named = crate::served_q::query_text(&named).to_owned();
     assert!(named.contains("JOIN LATERAL"), "it streams\n{named}");
     assert_eq!(
         time_anchors(&named) + magnitude_anchors(&named),
@@ -323,6 +326,7 @@ fn a_streaming_statement_takes_a_range_anchor_only_over_the_population() {
         ),
         false,
     );
+    let pinned = crate::served_q::query_text(&pinned).to_owned();
     assert_eq!(time_anchors(&pinned), 0, "{pinned}");
     // An equality is the entry of a streaming statement that has one.
     let text = lowered_limited(
@@ -332,6 +336,7 @@ fn a_streaming_statement_takes_a_range_anchor_only_over_the_population() {
         ),
         false,
     );
+    let text = crate::served_q::query_text(&text).to_owned();
     assert_eq!(time_anchors(&text), 0, "{text}");
     assert!(text.contains("node_search_text("), "{text}");
 }

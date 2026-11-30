@@ -286,7 +286,7 @@ const PARTY_REVISIONS: &str = "party_revisions";
 
 /// The column a party statement reads the policy and definition revisions
 /// into through the clinical door ([`policy_revisions!`], #6320).
-const POLICY_REVISIONS: &str = "policy_revisions";
+pub(crate) const POLICY_REVISIONS: &str = "policy_revisions";
 
 /// One EHR's settings row and subject as stored.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
