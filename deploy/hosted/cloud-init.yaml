@@ -152,18 +152,27 @@ write_files:
       # no public port, and CI holds no database credential: the DSN is the
       # same .env value the CDR runs with, so this can only ever wipe the
       # database this box is configured against. psql comes from the
-      # ferroehr-postgres image (the CDR image is distroless).
+      # ferroehr-postgres image the database box runs, which .env names by
+      # tag and index digest (the CDR image is distroless). No fallback: a
+      # floating tag would run whatever psql it named that night.
       if [[ "$verb" == "wipe" ]]; then
         dsn="$(sed -n 's/^DATABASE_URL=//p' .env | tail -n 1)"
         if [[ -z "$dsn" ]]; then
           echo "wipe: .env names no DATABASE_URL, so there is nothing to wipe" >&2
           exit 1
         fi
+        psql_image="$(sed -n 's/^[[:space:]]*FERROEHR_POSTGRES_IMAGE=//p' .env | tail -n 1)"
+        psql_image="${psql_image%\"}"
+        psql_image="${psql_image#\"}"
+        if [[ ! "$psql_image" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
+          echo "wipe: .env names no FERROEHR_POSTGRES_IMAGE by digest; set it to the image the database box runs (<repo>:<tag>@sha256:<digest>)" >&2
+          exit 1
+        fi
         # The first-generation schemas are dropped alongside the current ones:
         # a box seeded before the storage rewrite still carries them, and the
         # server refuses such a database at boot.
         docker run --rm --entrypoint psql \
-          ghcr.io/ferrohealth/ferroehr-postgres:latest "$dsn" \
+          "$psql_image" "$dsn" \
           -v ON_ERROR_STOP=1 \
           -c 'DROP SCHEMA IF EXISTS clinical CASCADE' \
           -c 'DROP SCHEMA IF EXISTS party CASCADE' \
