@@ -1909,15 +1909,7 @@ jobs:
       - name: Every codec path within its instruction ceiling
         env:
           INSTRUCTIONS_TRACES: target/instructions
-        # TEMPORARY comparison (#6909): main's tree, then the same tree with
-        # jsonschema 0.63.2, each path traced and annotated.
-        run: |
-          set -euo pipefail
-          INSTRUCTIONS_TRACES=target/instructions/main bash scripts/perf/instructions.sh || echo "main exit $?"
-          sed -i 's/^jsonschema = "0.61.0"/jsonschema = "0.63.1"/' Cargo.toml
-          cargo update -p jsonschema --precise 0.63.2
-          INSTRUCTIONS_TRACES=target/instructions/bump bash scripts/perf/instructions.sh || echo "bump exit $?"
-          exit 1
+        run: bash scripts/perf/instructions.sh
       # A breach is read by function from these (#6912).
       - name: The callgrind traces, on a breach
         if: failure()
