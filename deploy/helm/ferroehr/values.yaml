@@ -105,6 +105,12 @@ serviceAccount:
 # is readable through /proc/<pid>/environ and inherited by every child process).
 # Never the ConfigMap. The non-secret pool bounds live in
 # config.database.{connection_budget,max_connections,min_connections,acquire_timeout}.
+#
+# Set `autovacuum_naptime = '15s'` on that PostgreSQL (server configuration or
+# parameter group). The audit hold and reservation tables collect dead rows at
+# the request rate; at the default 60 s each autovacuum wake spends its CPU in
+# one burst that shows as a p95 rise (#6879). The ferroehr-postgres image sets
+# it itself. Our own tuning.
 # ─────────────────────────────────────────────────────────────────────────────
 database:
   # -- Reference an existing Secret holding the app-role DSN (STRONGLY preferred
