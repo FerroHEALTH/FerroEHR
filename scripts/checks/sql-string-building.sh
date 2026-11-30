@@ -34,15 +34,24 @@
 # identifier in the emitted SQL comes from the closed set, over a corpus of
 # queries carrying hostile text in every user-supplied position.
 #
-# Usage: scripts/checks/sql-string-building.sh [--all | --self-test | <file>...]
+# The ratchet (#6916). Reading each macro call whole found interpolated SQL
+# literals the line-at-a-time rule 1 had missed. Their number is held in
+# sql-string-building.count beside this script: with --all the guard fails when
+# the violations rise above it and passes when they hold or fall. --update
+# writes a lower count and never a higher one. Without --all every violation
+# fails, as before.
+#
+# Usage: scripts/checks/sql-string-building.sh [--all | --update | --self-test | <file>...]
 #   no args     → the changed files that fall inside the scanned directories
-#   --all       → every tracked .rs file in those directories
+#   --all       → every tracked .rs file in those directories, held to the count
+#   --update    → as --all, and writes the measured count when it is lower
 #   --self-test → runs the guard over a fixture the guard flags, once with a
 #   space-carrying exemption naming it and once with no exemption at all, and
 #   asserts the first is accepted and the second rejected; then over a
 #   `format!` whose interpolated SQL literal sits on the line after the macro,
 #   which must be rejected, and the same call with nothing interpolated, which
-#   must be accepted. The exemption list is
+#   must be accepted; then --all over that one violation against a count of 1,
+#   which must pass, and against a count of 0, which must fail. The exemption list is
 #   read line by line, and an iteration never shown to honour a needle with a
 #   space is a green light nobody has tested (reliability.md §enforcement tiers).
 set -euo pipefail
@@ -106,14 +115,34 @@ if [[ "${1:-}" == "--self-test" ]]; then
       echo "  self-test: ${label} → exit ${got} as expected"
     fi
   done
+  # The ratchet: --all holds the one remaining violation to the count.
+  printf 'fn q(id: u32) -> String {\n    format!(\n        "SELECT a FROM t WHERE id = {}",\n        id\n    )\n}\n' \
+    > "$self_root/$self_multi"
+  rm -f "$self_root/$self_file"
+  (cd "$self_root" && git init -q && git add -A)
+  for ratchet_case in "a count of 1 holds one violation|1|0" "a count of 0 refuses one violation|0|1"; do
+    label="${ratchet_case%%|*}"
+    rest="${ratchet_case#*|}"
+    count="${rest%%|*}"
+    want="${rest#*|}"
+    printf '# self-test\n%s\n' "$count" > "$self_root/scripts/checks/sql-string-building.count"
+    got=0
+    (cd "$self_root" && bash scripts/checks/sql-string-building.sh --all >/dev/null 2>&1) || got=1
+    if [[ "$got" != "$want" ]]; then
+      echo "::error::--self-test: ${label} — expected exit ${want}, got ${got}." >&2
+      self_fail=1
+    else
+      echo "  self-test: ${label} → exit ${got} as expected"
+    fi
+  done
   [[ "$self_fail" -eq 0 ]] || exit 1
-  echo "sql-string-building --self-test: the exemption list honours a needle with spaces, and rule 1 reads a call across lines — OK."
+  echo "sql-string-building --self-test: the exemption list honours a needle with spaces, rule 1 reads a call across lines, and --all holds the count — OK."
   exit 0
 fi
 
 # shellcheck source=scripts/lib/guard-args.sh
 . "$(dirname "$0")/../lib/guard-args.sh"
-guard_known_flags "[--all | --self-test | <file>...]" "--all --self-test" "$@"
+guard_known_flags "[--all | --update | --self-test | <file>...]" "--all --update --self-test" "$@"
 cd "$(dirname "$0")/../.."
 
 # The directories whose SQL is built at runtime. Everything else in the tree
@@ -158,8 +187,15 @@ app/ferroehr/src/storage/render/nodes.rs:out.push_str(body.member_text(kept.memb
 app/ferroehr/src/storage/render/nodes.rs:out.push_str(body.key(kept.member))
 app/ferroehr/src/storage/render/nodes.rs:out.push_str(value)'
 
+# The committed ratchet count.
+COUNT_FILE=scripts/checks/sql-string-building.count
+committed_count() {
+  [[ -f "$COUNT_FILE" ]] || return 0
+  awk '/^[[:space:]]*(#|$)/ { next } { print; exit }' "$COUNT_FILE" | tr -d '[:space:]'
+}
+
 collect() {
-  if [[ "${1:-}" = "--all" ]]; then
+  if [[ "${1:-}" = "--all" || "${1:-}" = "--update" ]]; then
     # shellcheck disable=SC2086 # SCOPE is a deliberate list of pathspecs
     git ls-files -- $SCOPE
   elif [[ "$#" -gt 0 ]]; then
@@ -317,6 +353,29 @@ false for an interpolated statement (scripts/checks/sql-string-building.sh)"
   done < <(macro_literals "$f")
 done
 
+if [[ "${1:-}" = "--all" || "${1:-}" = "--update" ]]; then
+  held=$(committed_count)
+  [[ "$held" =~ ^[0-9]+$ ]] || {
+    echo "::error::sql-string-building: $COUNT_FILE holds no count." >&2
+    exit 2
+  }
+  if [[ "$failures" -gt "$held" ]]; then
+    echo "sql-string-building: $failures violation(s), above the count of $held in $COUNT_FILE — see above." >&2
+    exit 1
+  fi
+  if [[ "$failures" -lt "$held" ]]; then
+    if [[ "$1" = "--update" ]]; then
+      awk -v n="$failures" '/^[[:space:]]*(#|$)/ && !done { print; next } !done { print n; done = 1; next } { print }' \
+        "$COUNT_FILE" >"$COUNT_FILE.new" && mv "$COUNT_FILE.new" "$COUNT_FILE"
+      echo "sql-string-building: the count fell from $held to $failures; $COUNT_FILE now holds $failures."
+    else
+      echo "sql-string-building: $failures violation(s), below the count of $held; run --update to lower $COUNT_FILE."
+    fi
+    exit 0
+  fi
+  echo "sql-string-building: $failures violation(s), at the count of $held."
+  exit 0
+fi
 if [[ "$failures" -gt 0 ]]; then
   echo "sql-string-building: $failures violation(s) — see above." >&2
   exit 1
