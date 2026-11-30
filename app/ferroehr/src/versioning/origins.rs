@@ -26,7 +26,7 @@ use serde_json::Value;
 ///
 /// The record stores the true distinct count beside the capped set, so a
 /// capped record is visibly capped rather than quietly short.
-pub(crate) const RECORD_CAP: usize = 32;
+pub const RECORD_CAP: usize = 32;
 
 /// The distinct origin set of `canonical`: every
 /// `FEEDER_AUDIT.originating_system_audit.system_id` found anywhere in it,

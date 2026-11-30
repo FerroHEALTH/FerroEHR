@@ -699,15 +699,16 @@ impl Builder<'_> {
         if ir.distinct {
             b.q.distinct();
         }
-        let (sql, values) = match care::census(&ctx.ehr_access) {
-            Some(census) => b.q.with(census).build_sqlx(PostgresQueryBuilder),
-            None => b.q.build_sqlx(PostgresQueryBuilder),
-        };
         let served_facts = !locators.is_empty();
+        let inner = std::mem::replace(&mut b.q, Query::select());
         let (sql, values) = if served_facts {
-            served::wrap(&sql, values, &locators, &keys)
+            served::wrap(inner, care::census_table(&ctx.ehr_access), &locators, &keys)
+                .build_sqlx(PostgresQueryBuilder)
         } else {
-            (sql, values)
+            match care::census(&ctx.ehr_access) {
+                Some(census) => inner.with(census).build_sqlx(PostgresQueryBuilder),
+                None => inner.build_sqlx(PostgresQueryBuilder),
+            }
         };
         Ok(PreparedQuery {
             sql: sql.into(),

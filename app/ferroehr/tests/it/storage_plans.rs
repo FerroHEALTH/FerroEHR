@@ -958,7 +958,7 @@ async fn aql_over_one_ehr_reads_the_hot_partition_only() {
         ),
     ] {
         let plan = explain_aql(&pool, aql_sql(aql, vec![seeded.ehr])).await;
-        let scans = scans(&plan);
+        let scans = scans(&crate::served_q::query_plan(&plan));
         // H4: the emitter writes `tier = 'hot'` as a literal, so at most one
         // partition of each partitioned relation is left in the plan — the
         // cold ones are pruned at plan time and never appear at all.
@@ -1291,6 +1291,58 @@ fn node_types(node: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// Holds every sort beside the query proper of a served-facts statement
+/// (#6839) to the page it served: on the statement's own line, at most one
+/// `Sort`, directly above the scan of `q`; inside the facts, sorts over the
+/// served rows alone, reading no relation.
+fn assert_sorts_only_the_page(plan: &Value, aql: &str) {
+    fn reads_a_relation(node: &Value) -> bool {
+        node.get("Relation Name").is_some()
+            || node
+                .get("Plans")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(reads_a_relation)
+    }
+    fn walk(node: &Value, in_facts: bool, page_sorts: &mut usize, aql: &str) {
+        let in_facts = in_facts || node.get("Subplan Name").is_some();
+        let children: Vec<&Value> = node
+            .get("Plans")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .collect();
+        if node.get("Node Type").and_then(Value::as_str) == Some("Sort") {
+            if in_facts {
+                assert!(
+                    !reads_a_relation(node),
+                    "#6839: {aql}: a sort of the facts reads the served rows alone:\n{node:#}"
+                );
+            } else {
+                *page_sorts += 1;
+                let above_q = matches!(children.as_slice(), [only]
+                    if only.get("Node Type").and_then(Value::as_str) == Some("CTE Scan")
+                        && only.get("CTE Name").and_then(Value::as_str) == Some("q"));
+                assert!(
+                    above_q,
+                    "#6839: {aql}: the statement sorts only the scan of q:\n{node:#}"
+                );
+            }
+        }
+        for child in children {
+            walk(child, in_facts, page_sorts, aql);
+        }
+    }
+    let beside = crate::served_q::beside_query(plan);
+    let mut page_sorts = 0;
+    walk(&beside[0]["Plan"], false, &mut page_sorts, aql);
+    assert!(
+        page_sorts <= 1,
+        "#6839: {aql}: the page is sorted at most once beside q:\n{beside:#}"
+    );
+}
+
 /// `EXPLAIN` an ordered population page under the server's own settings, plus
 /// `extra` (a `SET LOCAL`), inside a rolled-back transaction.
 #[expect(
@@ -1344,7 +1396,8 @@ async fn a_page_ordered_by_the_version_uid_reads_the_uid_index_serially() {
         );
 
         let plan = explain_ordered_page(&pool, &aql, Some("SET LOCAL enable_sort = off")).await;
-        let scans = scans(&plan);
+        let query = crate::served_q::query_plan(&plan);
+        let scans = scans(&query);
         assert!(
             on(&scans, "version_hot")
                 .iter()
@@ -1354,7 +1407,8 @@ async fn a_page_ordered_by_the_version_uid_reads_the_uid_index_serially() {
         );
         let mut types = Vec::new();
         node_types(
-            plan.get(0)
+            query
+                .get(0)
                 .and_then(|first| first.get("Plan"))
                 .unwrap_or(&Value::Null),
             &mut types,
@@ -1363,6 +1417,7 @@ async fn a_page_ordered_by_the_version_uid_reads_the_uid_index_serially() {
             !types.iter().any(|t| t == "Sort" || t.starts_with("Gather")),
             "#4429: {aql} reads its order off the index, with no sort: {types:?}"
         );
+        assert_sorts_only_the_page(&plan, &aql);
     }
 }
 
@@ -2627,7 +2682,7 @@ async fn an_ordered_query_pinned_to_one_ehr_walks_its_versions_by_the_ehr_index(
         Some(501),
     );
     let plan = explain_aql(&pool, prepared).await;
-    let scans = scans(&plan);
+    let scans = scans(&crate::served_q::query_plan(&plan));
     let spine = on(&scans, "version_hot");
     assert!(
         !spine.is_empty()
@@ -2646,4 +2701,93 @@ async fn an_ordered_query_pinned_to_one_ehr_walks_its_versions_by_the_ehr_index(
         "#5076: every node binding reads its object's rows by key:\n{}",
         render(&scans)
     );
+}
+
+/// The facts of the versions an AQL statement served, read in that statement
+/// for its access record (#6839), read the hot partitions alone, each row by
+/// key, under the corpus statistics: no sequential scan, no cold partition,
+/// no version scan bound by its tier alone, and the origin set capped at
+/// the record cap.
+#[tokio::test]
+async fn the_served_facts_read_each_hot_row_by_key() {
+    use ferroehr::versioning::origins::RECORD_CAP;
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let seeded = seed(&svc, &pool).await;
+    pool.execute("ANALYZE")
+        .await
+        .expect("give the planner statistics over the seeded corpus");
+
+    let params = Params::default().with("ehr", ParamValue::Str(seeded.ehr.0.to_string()));
+    for (what, prepared) in [
+        (
+            "single-EHR AQL",
+            aql_sql_with(
+                "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr",
+                &params,
+                Vec::new(),
+                None,
+            ),
+        ),
+        ("stored query run", aql_sql(CONTAINS_AQL, vec![seeded.ehr])),
+        (
+            "ordered page",
+            aql_sql_limited(
+                "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c ORDER BY c/uid/value DESC",
+                Vec::new(),
+                Some(5),
+            ),
+        ),
+        (
+            "whole objects",
+            aql_sql(
+                "SELECT c FROM EHR e CONTAINS COMPOSITION c",
+                vec![seeded.ehr],
+            ),
+        ),
+    ] {
+        assert!(
+            prepared.layout.served_facts,
+            "{what} selects its served facts"
+        );
+        assert!(
+            prepared
+                .sql
+                .contains(&format!("ORDER BY o.origin LIMIT {RECORD_CAP})")),
+            "{what} caps the origin set at the record cap"
+        );
+        let plan = explain_aql(&pool, prepared).await;
+        let scans = scans(&crate::served_q::beside_query(&plan));
+        assert!(!scans.is_empty(), "{what} reads its facts:\n{plan:#}");
+        for scan in &scans {
+            assert!(
+                [
+                    "version_hot",
+                    "node_hot",
+                    "policy_revision",
+                    "definition_revision"
+                ]
+                .contains(&scan.relation.as_str()),
+                "{what}: the facts read the hot partitions and the revisions alone:\n{}",
+                render(&scans)
+            );
+            assert!(
+                scan.node_type != "Seq Scan" && scan.index.is_some(),
+                "{what}: the facts read through an index:\n{}",
+                render(&scans)
+            );
+            let cond = scan.index_cond.as_deref().unwrap_or_default();
+            let keyed = match scan.relation.as_str() {
+                "version_hot" => cond.contains("vo_id = ") && cond.contains("sys_version = "),
+                "node_hot" => cond.contains("vo_id = ") && cond.contains("num = 0"),
+                _ => true,
+            };
+            assert!(
+                keyed,
+                "{what}: the facts read each served version and root node by key:\n{}",
+                render(&scans)
+            );
+        }
+    }
 }

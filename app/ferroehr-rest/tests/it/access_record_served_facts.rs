@@ -10,9 +10,9 @@
 //! golden file holds the records and rows the server wrote with a second
 //! statement after the query; each case here must reproduce them byte for
 //! byte: an ordered page with `LIMIT` and `OFFSET` whose page holds a tie, a
-//! page of whole objects, an unordered single-EHR query, a query with no row
-//! and a query that fails. No openEHR spec governs the record: our own
-//! design.
+//! page of whole objects, an unordered single-EHR query, a page from more
+//! origins than the record caps, a query with no row and a query that
+//! fails. No openEHR spec governs the record: our own design.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -37,6 +37,11 @@ use crate::common::{etag_uid, ips_opt_xml, send};
 const BASE: &str = "/ferroehr/rest/openehr/v1";
 const ENCOUNTER: &str = "openEHR-EHR-COMPOSITION.encounter.v1";
 const REPORT: &str = "openEHR-EHR-COMPOSITION.report.v1";
+const PROGRESS: &str = "openEHR-EHR-COMPOSITION.progress_note.v1";
+
+/// The compositions of the third EHR, each from an origin of its own: two
+/// more than the record cap of 32 origins (`versioning::origins::RECORD_CAP`).
+const BEYOND_THE_CAP: usize = 34;
 
 /// The record columns that differ between two runs of the same requests:
 /// the store's own sequence, ids and instants, and the request id the
@@ -347,10 +352,17 @@ fn compared(mut rows: Vec<Value>, order: RowOrder) -> Vec<Value> {
     out
 }
 
-/// The records and rows of every case hold the bytes the golden file holds.
-#[tokio::test]
-async fn the_access_records_hold_their_bytes_and_the_rows_their_order() {
-    let (_db, pool) = common::migrated_pool().await;
+/// An audited app over a fresh database with the IPS template, three EHRs
+/// and the compositions every case reads; returns the first and third EHR
+/// and the name of each id the records and rows carry.
+async fn seeded() -> (
+    testkit::TestDb,
+    PgPool,
+    Router,
+    [String; 2],
+    Vec<(String, String)>,
+) {
+    let (db, pool) = common::migrated_pool().await;
     let (sender, _handle): (_, AuditHandle) = start(common::local_audit(), None, pool.clone())
         .await
         .expect("the audit sender");
@@ -390,6 +402,56 @@ async fn the_access_records_hold_their_bytes_and_the_rows_their_order() {
     ips.as_object_mut().unwrap().remove("uid");
     let vo = commit(&app, &a, &ips).await;
     names.push((vo, "ips@A".to_owned()));
+    let c = create_ehr(&app).await;
+    names.push((c.clone(), "EHR-C".to_owned()));
+    for n in 0..BEYOND_THE_CAP {
+        let origin = format!("site-{n:02}.example");
+        let body = composition(PROGRESS, &format!("zeta-{n:02}"), Some(&origin));
+        let vo = commit(&app, &c, &body).await;
+        names.push((vo, format!("zeta-{n:02}@C")));
+    }
+
+    (db, pool, app, [a, c], names)
+}
+
+/// What one case observed, as the golden file holds it: the status, the
+/// rows masked and compared as `order` says, and the records masked.
+fn observation(
+    status: StatusCode,
+    rows: Value,
+    records: &[Value],
+    order: RowOrder,
+    names: &[(String, String)],
+) -> Value {
+    let rows = match rows {
+        Value::Array(rows) => {
+            let masked_rows = rows
+                .iter()
+                .map(|row| {
+                    serde_json::from_str(&masked(&row.to_string(), names))
+                        .expect("a masked row is JSON")
+                })
+                .collect();
+            Value::Array(
+                compared(masked_rows, order)
+                    .into_iter()
+                    .map(|row| Value::String(row.to_string()))
+                    .collect(),
+            )
+        }
+        other => other,
+    };
+    let records: Vec<Value> = records
+        .iter()
+        .map(|record| Value::String(masked(&record.to_string(), names)))
+        .collect();
+    json!({ "status": status.as_u16(), "rows": rows, "records": records })
+}
+
+/// The records and rows of every case hold the bytes the golden file holds.
+#[tokio::test]
+async fn the_access_records_hold_their_bytes_and_the_rows_their_order() {
+    let (_db, pool, app, [a, c], names) = seeded().await;
 
     let cases = [
         (
@@ -413,6 +475,11 @@ async fn the_access_records_hold_their_bytes_and_the_rows_their_order() {
             format!("SELECT c/uid/value FROM EHR e[ehr_id/value='{a}'] CONTAINS COMPOSITION c"),
         ),
         (
+            "more origins than the record cap",
+            RowOrder::Unordered,
+            format!("SELECT c/uid/value FROM EHR e[ehr_id/value='{c}'] CONTAINS COMPOSITION c"),
+        ),
+        (
             "no row",
             RowOrder::None,
             "SELECT c/uid/value FROM EHR e CONTAINS \
@@ -429,31 +496,9 @@ async fn the_access_records_hold_their_bytes_and_the_rows_their_order() {
     for (case, order, aql) in &cases {
         let (status, rows, records) = records_of(&pool, &app, &a, query(&app, aql)).await;
         assert!(!records.is_empty(), "{case}: the query is recorded");
-        let rows = match rows {
-            Value::Array(rows) => {
-                let masked_rows = rows
-                    .iter()
-                    .map(|row| {
-                        serde_json::from_str(&masked(&row.to_string(), &names))
-                            .expect("a masked row is JSON")
-                    })
-                    .collect();
-                Value::Array(
-                    compared(masked_rows, *order)
-                        .into_iter()
-                        .map(|row| Value::String(row.to_string()))
-                        .collect(),
-                )
-            }
-            other => other,
-        };
-        let records: Vec<Value> = records
-            .iter()
-            .map(|record| Value::String(masked(&record.to_string(), &names)))
-            .collect();
         observed.insert(
             (*case).to_owned(),
-            json!({ "status": status.as_u16(), "rows": rows, "records": records }),
+            observation(status, rows, &records, *order, &names),
         );
     }
     let observed = serde_json::to_string_pretty(&Value::Object(observed)).unwrap();

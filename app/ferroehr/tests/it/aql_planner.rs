@@ -1371,9 +1371,14 @@ fn dashboard_order_by_uses_context_start_column() {
         "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
          ORDER BY c/context/start_time/value DESC",
     );
+    let query = crate::served_q::query_text(&sql);
     assert!(
-        sql.contains(r#""context_start" DESC"#),
-        "ORDER BY reads the promoted column"
+        query.contains(r#""context_start" AS "ord_k_0""#),
+        "the promoted column is the hidden sort key: {query}"
+    );
+    assert!(
+        query.contains(r#"ORDER BY "ord_k_0" DESC"#),
+        "ORDER BY reads the promoted column through its sort key: {query}"
     );
     // The ordering casts no extracted EVENT_CONTEXT value to timestamptz.
     assert!(
@@ -1682,6 +1687,7 @@ const WARD_QUERY: &str = "SELECT e/ehr_id/value, c/uid/value \
 #[test]
 fn limit_without_order_by_streams() {
     let sql = build_sql_limited(WARD_QUERY);
+    let sql = crate::served_q::query_text(&sql).to_owned();
     // NOTE: #6022, the magnitude filter's anchor leads the spine row by row, never as the
     // distinct versions, so the statement still stops at the LIMIT.
     assert!(
@@ -1742,6 +1748,7 @@ fn referenced_streaming_root_keeps_its_lateral() {
          CONTAINS OBSERVATION o [openEHR-EHR-OBSERVATION.blood_pressure.v2] \
          WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude > 130",
     );
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert_eq!(
         sql.matches("JOIN LATERAL").count(),
         3,
@@ -1754,6 +1761,7 @@ fn referenced_streaming_root_keeps_its_lateral() {
          CONTAINS OBSERVATION o [openEHR-EHR-OBSERVATION.blood_pressure.v2] \
          WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude > 130",
     );
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(
         sql.matches("JOIN LATERAL").count() >= 3,
         "a root-projecting query keeps the root lateral"
@@ -1765,6 +1773,7 @@ fn referenced_streaming_root_keeps_its_lateral() {
 #[test]
 fn order_by_keeps_the_flat_shape() {
     let sql = build_sql_limited(&format!("{WARD_QUERY} ORDER BY c/uid/value"));
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(!sql.contains("JOIN LATERAL"), "flat under ORDER BY");
 }
 
@@ -1832,6 +1841,7 @@ fn an_unpinned_ehr_id_condition_keeps_the_flat_shape() {
          ORDER BY c/uid/value",
     ] {
         let sql = build_sql_limited(aql);
+        let sql = crate::served_q::query_text(&sql).to_owned();
         assert!(!sql.contains("JOIN LATERAL"), "{aql} lowered to {sql}");
     }
 }
@@ -1840,6 +1850,7 @@ fn an_unpinned_ehr_id_condition_keeps_the_flat_shape() {
 #[test]
 fn no_limit_keeps_the_flat_shape() {
     let sql = build_sql(WARD_QUERY);
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(!sql.contains("JOIN LATERAL"), "flat without LIMIT");
 }
 
@@ -1870,6 +1881,7 @@ fn a_named_ehr_scope_streams_on_its_spine() {
     )
     .unwrap_or_else(|e| panic!("SQL build failed: {e}"))
     .sql;
+    let named = crate::served_q::query_text(&named).to_owned();
     assert!(streams(&named), "a named EHR streams: {named}");
     assert!(
         named.contains(r#""v1"."ehr_id" = ANY("#),
@@ -1882,6 +1894,7 @@ fn a_named_ehr_scope_streams_on_its_spine() {
     )
     .unwrap_or_else(|e| panic!("SQL build failed: {e}"))
     .sql;
+    let subset = crate::served_q::query_text(&subset).to_owned();
     assert!(
         !subset.contains("JOIN LATERAL"),
         "a population subset stays flat"
@@ -1906,6 +1919,7 @@ fn or_containment_keeps_the_flat_shape() {
          (OBSERVATION o [openEHR-EHR-OBSERVATION.blood_pressure.v2] OR \
           EVALUATION ev [openEHR-EHR-EVALUATION.problem_diagnosis.v1])",
     );
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(!sql.contains("JOIN LATERAL"), "flat under OR containment");
 }
 
@@ -1915,6 +1929,7 @@ fn or_containment_keeps_the_flat_shape() {
 #[test]
 fn streaming_shape_keeps_the_population_gate() {
     let linked = build_sql_limited(WARD_QUERY);
+    let linked = crate::served_q::query_text(&linked).to_owned();
     assert_eq!(
         linked.matches(r#""is_queryable" = $"#).count(),
         1,
@@ -1928,6 +1943,7 @@ fn streaming_shape_keeps_the_population_gate() {
     // (dead-root elision): the whole query is the spine + the gate join —
     // still the streaming shape (the spine drives), now with zero laterals.
     let bare = build_sql_limited("SELECT c/uid/value FROM COMPOSITION c");
+    let bare = crate::served_q::query_text(&bare).to_owned();
     assert!(
         bare.contains(r#"FROM "version""#) && !bare.contains("JOIN LATERAL"),
         "a bare uid-only VO root streams as the spine alone"
@@ -2292,6 +2308,7 @@ fn not_contains_under_folder_uses_the_reference_edge() {
 #[test]
 fn folder_root_never_streams() {
     let sql = build_sql_limited("SELECT f/name/value FROM EHR e CONTAINS FOLDER f");
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(
         !sql.contains("JOIN LATERAL"),
         "FOLDER roots take the flat shape"
@@ -2318,7 +2335,7 @@ fn sibling_leaves_share_their_bound_prefix() {
         "three shared step bindings plus one per leaf"
     );
     assert!(
-        !sql.contains("LIMIT"),
+        !crate::served_q::query_text(&sql).contains("LIMIT"),
         "no projected leaf is a first-match subquery"
     );
     assert!(
@@ -2389,6 +2406,7 @@ fn not_contains_is_strict() {
 #[test]
 fn elided_streaming_root_excludes_deleted_versions() {
     let sql = build_sql_limited("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c");
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(!sql.contains("JOIN LATERAL"), "the root lateral is elided");
     assert!(
         sql.contains(r#""lifecycle_state" <> $"#),
@@ -2475,6 +2493,7 @@ const OR_COMPOSITIONS: &str = "SELECT c1/uid/value, c2/uid/value FROM EHR e CONT
 #[test]
 fn or_branch_versioned_objects_are_readable() {
     let sql = build_sql(OR_COMPOSITIONS);
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert_eq!(
         sql.matches("LATERAL((").count(),
         4,
@@ -2667,6 +2686,7 @@ fn an_ehr_only_statement_names_the_ehrs_it_serves() {
 #[test]
 fn a_limited_or_branch_read_keeps_the_flat_shape() {
     let sql = prepare(OR_COMPOSITIONS, Vec::new(), Some(10)).sql;
+    let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(!sql.contains("JOIN LATERAL"));
     assert_eq!(sql.matches("LATERAL((").count(), 4);
 }
@@ -2716,7 +2736,10 @@ fn path_to_path_comparison_shares_its_steps() {
              > o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude",
     );
     assert_eq!(anchor_exists(&sql), 1, "one walk binds both paths");
-    assert!(!sql.contains("LIMIT"), "no first-match read remains");
+    assert!(
+        !crate::served_q::query_text(&sql).contains("LIMIT"),
+        "no first-match read remains"
+    );
 }
 
 /// The WHERE clause binds each structure step its paths descend ONCE, at its
