@@ -28,7 +28,7 @@
 //!
 //! NOTE: a civil datetime falling inside a DST fold or gap resolves by jiff's
 //! `Disambiguation::Compatible` default, documented on
-//! [`jiff::civil::DateTime::to_zoned`] as selecting the earlier time in a fold
+//! [`jiff::civil::DateTime::to_zoned_datetime`] as selecting the earlier time in a fold
 //! and the later time in a gap; no openEHR spec governs the ambiguity of an
 //! offset-less local datetime — our own design, adopting the pinned crate's
 //! documented default.
