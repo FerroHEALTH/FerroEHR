@@ -79,6 +79,17 @@ jobs:
               | jq -r '.config.Labels["org.opencontainers.image.version"] // empty')
           fi
 
+          # During a major's release candidates the box runs the newest
+          # candidate (#6717), which moves no `:latest`. A served pre-release
+          # newer than the pointer, with its tag in this repository, is that
+          # candidate and not a stale deploy.
+          candidate=0
+          if [[ "$served" == *-* && -n "$expected" && "${served%%-*}" != "$expected" ]] \
+            && [ "$(printf '%s\n%s\n' "$expected" "${served%%-*}" | sort -V | tail -n 1)" = "${served%%-*}" ] \
+            && git ls-remote --exit-code --tags "https://github.com/${GITHUB_REPOSITORY}" "refs/tags/v${served}" > /dev/null; then
+            candidate=1
+          fi
+
           verdict=ok
           detail=""
           if [ "$health" != "200" ]; then
@@ -87,7 +98,7 @@ jobs:
           elif [ -z "$served" ]; then
             verdict=degraded
             detail="\`/health\` answered 200 and \`/ferroehr/rest/status\` carries no \`server_version\`. The proxy is up and the CDR is not answering."
-          elif [ -n "$expected" ] && [ "$served" != "$expected" ]; then
+          elif [ -n "$expected" ] && [ "$served" != "$expected" ] && [ "$candidate" -eq 0 ]; then
             verdict=stale
             detail="It serves \`${served}\` and the release pointer names \`${expected}\`. A deploy did not land, or landed and was rolled back."
           elif [ "$viewer" = "0" ]; then
@@ -99,6 +110,7 @@ jobs:
             echo "verdict=${verdict}"
             echo "served=${served:-none}"
             echo "expected=${expected:-unknown}"
+            echo "candidate=${candidate}"
             echo "detail=${detail}"
           } >> "$GITHUB_OUTPUT"
           echo "verdict=${verdict} served=${served:-none} expected=${expected:-unknown}"
