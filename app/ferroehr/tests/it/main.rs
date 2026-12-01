@@ -186,6 +186,7 @@ mod schema_preparation_concurrency;
 mod schema_preparation_credential;
 mod scim_users;
 mod secondary_use_batch;
+mod served_q;
 mod service_admin;
 mod service_aql;
 mod service_aql_attestation;

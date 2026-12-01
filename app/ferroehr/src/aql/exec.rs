@@ -145,11 +145,19 @@ pub async fn execute(
     drop(lease);
     // NOTE: our own design (#6320), a statement that served no row read no revision, and the
     // request confirms its copies with a read of its own after it ran.
-    if layout.revisions
+    if (layout.revisions || layout.served_facts)
         && let Some(first) = rows.first()
     {
         crate::storage::access_projection::observe_revisions(first).map_err(ExecError::from)?;
     }
+    // The facts of the served versions ride the first served row (#6839); a
+    // statement that served no row served no version.
+    let served = match rows.first() {
+        Some(first) if layout.served_facts => {
+            crate::storage::version_repo::served::facts_of(first).map_err(ExecError::from)?
+        }
+        _ => crate::storage::version_repo::served::ServedFacts::default(),
+    };
 
     let columns = layout
         .columns
@@ -181,22 +189,6 @@ pub async fn execute(
         super::redact::strip_cells(ir, &mut out_rows);
     }
 
-    // The versions the served rows came from: every bound root's locator
-    // columns, plus the whole-object anchors for a plan that carries no root
-    // columns. One aggregate over their commit-time stamps and their template
-    // and root-archetype ids, never a body walk.
-    let mut versions = served_versions(&rows, &layout.access_version_cols)?;
-    versions.extend(anchors.iter().map(|a| (a.vo_id, a.sys_version)));
-    versions.sort_unstable_by(|a, b| a.0.0.cmp(&b.0.0).then(a.1.cmp(&b.1)));
-    versions.dedup();
-    let served = crate::storage::version_repo::read::read_served(
-        pool,
-        &versions,
-        crate::versioning::origins::RECORD_CAP,
-    )
-    .await
-    .map_err(ExecError::from)?;
-
     Ok(QueryResult {
         columns,
         rows: out_rows,
@@ -212,28 +204,6 @@ pub async fn execute(
         served_content: served.content,
         constraints: super::constraints::positive_constraints(ir, params),
     })
-}
-
-/// The `(vo_id, sys_version)` pairs the served rows came from, read off the
-/// hidden version-locator columns the builder appended beside the access-EHR
-/// columns; a NULL locator is an outer-joined absent root.
-///
-/// # Errors
-/// [`ExecError`] when a column the builder declared cannot be read back.
-fn served_versions(
-    rows: &[PgRow],
-    version_cols: &[(String, String)],
-) -> Result<Vec<(VoId, i32)>, AqlError> {
-    let mut out = Vec::new();
-    for row in rows {
-        for (vo_col, sv_col) in version_cols {
-            let vo_id: Option<VoId> = row.try_get(vo_col.as_str()).map_err(ExecError::from)?;
-            let Some(vo_id) = vo_id else { continue };
-            let sys_version: i32 = row.try_get(sv_col.as_str()).map_err(ExecError::from)?;
-            out.push((vo_id, sys_version));
-        }
-    }
-    Ok(out)
 }
 
 /// The EHRs the served rows came from, each with its served-row count, ordered

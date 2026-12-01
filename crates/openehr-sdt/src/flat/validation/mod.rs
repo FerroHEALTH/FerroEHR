@@ -1114,7 +1114,7 @@ mod tests {
     use super::*;
     use crate::flat::rmpath;
     use crate::flat::webtemplate::constraint::{
-        WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
+        SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
         WebTemplateExistence, WebTemplateSlot,
     };
     use crate::flat::webtemplate::model::{
@@ -2107,8 +2107,14 @@ mod tests {
                 rm_type: "OBSERVATION".to_owned(),
                 min,
                 max,
-                includes: includes.iter().map(|s| (*s).to_owned()).collect(),
-                excludes: excludes.iter().map(|s| (*s).to_owned()).collect(),
+                includes: includes
+                    .iter()
+                    .map(|s| SlotAssertion::Pattern((*s).to_owned()))
+                    .collect(),
+                excludes: excludes
+                    .iter()
+                    .map(|s| SlotAssertion::Pattern((*s).to_owned()))
+                    .collect(),
             }],
         }];
         root

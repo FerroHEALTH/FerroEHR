@@ -1,0 +1,1 @@
+- An AQL query whose rows name stored versions, a single-EHR query or a stored query run among them, reads the origins and the template and archetype ids its access record carries in its own statement, so it takes one clinical round trip fewer. The access record keeps the same content.

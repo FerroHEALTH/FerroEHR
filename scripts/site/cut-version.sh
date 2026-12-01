@@ -82,6 +82,7 @@ log "building frozen book -> docs/$VER/"
 rm -rf "$WT/docs/$VER"
 mkdir -p "$WT/docs/$VER"
 MDBOOK_OUTPUT__HTML__SITE_URL="$SITE_BASE/docs/$VER/" mdbook build "$ROOT/website/book" -d "$WT/docs/$VER" >/dev/null
+bash "$ROOT/scripts/site/version-markers.sh" "$WT/docs/$VER" "$VER"
 
 # 4. Update versions.json: prepend the version, re-point `latest`.
 log "updating versions.json"

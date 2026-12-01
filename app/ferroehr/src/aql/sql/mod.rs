@@ -45,6 +45,7 @@ mod project;
 pub mod readers;
 mod scope;
 mod select;
+mod served;
 pub mod shape;
 mod stream;
 mod value;
@@ -266,6 +267,11 @@ pub struct Layout {
     /// access-EHR columns so the origins of the served data can be aggregated
     /// over the version rows (#3212). Empty in the same shapes.
     pub access_version_cols: Vec<(String, String)>,
+    /// Whether the statement selects, on its first served row, the facts of
+    /// the versions it served for the access record, with the revisions
+    /// beside them (#6839): a statement with version-locator or
+    /// whole-object columns, wrapped as `q`.
+    pub served_facts: bool,
     /// Whether the statement selects the policy and definition revisions as
     /// [`POLICY_REVISION_COL`] and [`DEFINITION_REVISION_COL`] (#6320): a
     /// clinical query a request judges whose served versions are not read
@@ -312,6 +318,13 @@ pub const ACCESS_SETTLED_PREFIX: &str = "access_set_";
 pub const ACCESS_VO_PREFIX: &str = "access_vo_";
 /// See [`ACCESS_VO_PREFIX`].
 pub const ACCESS_SV_PREFIX: &str = "access_sv_";
+
+/// The alias prefix of the hidden sort-key columns of a served-facts statement.
+///
+/// A statement that selects the served facts ([`Layout::served_facts`])
+/// carries them, and the statement wrapped around it orders by them. No
+/// openEHR spec governs this: our own design.
+pub const ORDER_KEY_PREFIX: &str = "ord_k_";
 
 // `SqlxValues` is not `Debug`; project the bound-value count instead so the
 // struct still satisfies the workspace `missing_debug_implementations` lint.
@@ -673,12 +686,12 @@ impl Builder<'_> {
             (Vec::new(), Vec::new())
         };
         let access_version_cols = b.build_access_version_columns(ir);
-        // NOTE: our own design (#6320), a statement whose served versions are read after it
-        // leaves the revisions to that one-row read, so no row of its own carries them.
-        let revisions =
-            clinical && ctx.ehr_access.groups().is_some() && access_version_cols.is_empty();
+        let locators = served::locators(&access_version_cols, &columns);
+        // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
+        // the revisions beside them, so no row of the query proper carries them.
+        let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
         b.build_where()?;
-        let order = b.build_order_by()?;
+        let (order, keys) = b.build_order_by(!locators.is_empty())?;
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
@@ -686,9 +699,15 @@ impl Builder<'_> {
         if ir.distinct {
             b.q.distinct();
         }
+        let served_facts = !locators.is_empty();
         let (sql, values) = match care::census(&ctx.ehr_access) {
             Some(census) => b.q.with(census).build_sqlx(PostgresQueryBuilder),
             None => b.q.build_sqlx(PostgresQueryBuilder),
+        };
+        let (sql, values) = if served_facts {
+            served::wrap(&sql, values, &locators, &keys)
+        } else {
+            (sql, values)
         };
         Ok(PreparedQuery {
             sql: sql.into(),
@@ -704,6 +723,7 @@ impl Builder<'_> {
                 access_ehr_cols,
                 access_settled_cols,
                 access_version_cols,
+                served_facts,
                 revisions,
             }),
         })

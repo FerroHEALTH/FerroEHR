@@ -235,7 +235,7 @@ const BUDGETS: [Budget; 2] = [
         name: "single-EHR AQL",
         body: single,
         served: 1,
-        round_trips: 4,
+        round_trips: 1,
         nested: 4,
     },
     Budget {

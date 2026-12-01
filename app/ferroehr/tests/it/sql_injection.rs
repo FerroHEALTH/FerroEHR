@@ -571,6 +571,20 @@ const IDENTIFIERS: &[&str] = &[
     // vo_attestation (`migrations/clinical/0003_baseline_change_control.sql`)
     "vo_attestation",
     "at_committal",
+    // the facts of the served versions a statement selects for its access
+    // record (`storage::version_repo::served`), with the revisions beside them
+    "served_total",
+    "served_origins",
+    "served_content",
+    "policy_revision",
+    "definition_revision",
+    // the wrapped query, the served versions and their page (`aql::sql::served`)
+    "q",
+    "served_s",
+    "served_a",
+    "served_v",
+    "served_n",
+    "origins",
     // NOTE: `T` is the literal date/time separator inside the `to_char` format
     // string of QUERY master03 §Date and time functions, not an identifier.
     "T",
@@ -609,6 +623,8 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^g[0-9]+_[0-9]+$",
     r"^ref[0-9]+$",
     r"^access_(ehr|vo|sv)_[0-9]+$",
+    // The hidden sort keys of a statement that selects its served facts.
+    r"^ord_k_[0-9]+$",
     r"^hit$",
 ];
 

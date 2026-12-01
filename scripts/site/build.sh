@@ -28,6 +28,14 @@ build_book() {
   local site_url="$1" dest="$2"
   log "book -> $dest  (site-url $site_url)"
   MDBOOK_OUTPUT__HTML__SITE_URL="$site_url" mdbook build "$ROOT/website/book" -d "$dest" >/dev/null
+  # The dev book documents the version the workspace carries.
+  bash "$ROOT/scripts/site/version-markers.sh" "$dest" "$(workspace_version)"
+}
+
+# The [workspace.package] version of the root Cargo.toml.
+workspace_version() {
+  awk '/^\[workspace\.package\]/ { p = 1; next } /^\[/ { p = 0 }
+    p && $1 == "version" { if (match($0, /"[^"]*"/)) { print substr($0, RSTART + 1, RLENGTH - 2); exit } }' "$ROOT/Cargo.toml"
 }
 
 # 1. Conformance claims are derived from the committed runner artifacts. The
@@ -60,8 +68,7 @@ bash "$ROOT/scripts/render/conformance-stats.sh" fill-html "$OUT/index.html"
 #    stylesheet fetches the new one with the new page.
 mkdir -p "$OUT/assets"
 cp -R "$ROOT/assets/brand" "$OUT/assets/"
-product_version="$(awk '/^\[workspace\.package\]/ { p = 1; next } /^\[/ { p = 0 }
-  p && $1 == "version" { if (match($0, /"[^"]*"/)) { print substr($0, RSTART + 1, RLENGTH - 2); exit } }' "$ROOT/Cargo.toml")"
+product_version="$(workspace_version)"
 [[ -n "$product_version" ]] || { echo "build-site: Cargo.toml has no [workspace.package] version" >&2; exit 1; }
 style_hash="$(shasum -a 256 "$OUT/style.css" | cut -c1-12)"
 for page in "$OUT"/*.html; do
@@ -154,6 +161,7 @@ if [[ -n "$LATEST_TAG" ]] && git rev-parse -q --verify "refs/tags/$LATEST_TAG" >
   rm -rf "$WT"
   git worktree add --force --detach "$WT" "$LATEST_TAG" >/dev/null
   MDBOOK_OUTPUT__HTML__SITE_URL="$SITE_BASE/docs/latest/" mdbook build "$WT/website/book" -d "$OUT/docs/latest" >/dev/null
+  bash "$ROOT/scripts/site/version-markers.sh" "$OUT/docs/latest" "$LATEST_TAG"
   git worktree remove --force "$WT" >/dev/null 2>&1 || rm -rf "$WT"
 else
   log "no resolvable latest tag — aliasing /docs/latest/ to the dev book"

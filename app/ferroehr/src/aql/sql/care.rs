@@ -36,6 +36,15 @@ const SUBJECTS: &str = "subjects";
 /// the object's sorted keys (PostgreSQL 18 §9.16, `jsonb ? text`). No openEHR
 /// spec governs this: our own design (#5645).
 pub(super) fn census(condition: &AccessCondition) -> Option<WithClause> {
+    census_table(condition).map(|table| {
+        let mut with = WithClause::new();
+        with.cte(table);
+        with
+    })
+}
+
+/// The CTE of [`census`] alone, for a statement that names CTEs of its own.
+pub(super) fn census_table(condition: &AccessCondition) -> Option<CommonTableExpression> {
     if condition.pinned().is_some() {
         return None;
     }
@@ -57,9 +66,7 @@ pub(super) fn census(condition: &AccessCondition) -> Option<WithClause> {
     );
     let mut table = CommonTableExpression::new();
     table.query(row).table_name(Alias::new(CARED));
-    let mut with = WithClause::new();
-    with.cte(table);
-    Some(with)
+    Some(table)
 }
 
 /// The [`census`] of the subjects `cared`: a `jsonb` object text keyed by
