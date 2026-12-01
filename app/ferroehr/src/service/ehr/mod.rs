@@ -45,6 +45,7 @@ pub mod care_projection;
 mod composition;
 pub mod composition_read;
 mod contributions;
+mod create_commit;
 pub(in crate::service) mod created;
 mod directory;
 mod directory_commit;

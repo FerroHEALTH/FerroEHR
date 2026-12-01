@@ -17,7 +17,8 @@
 //! COMPOSITION or CONTRIBUTION commit confirms after it was decided the same
 //! way: its gate read returns the revisions, and a copy found behind them
 //! refuses the write before anything is written, so the dropped run leaves
-//! nothing; a run that reached its write is never run again (#6256). A party
+//! nothing; a run that reached its write is never run again (#6256). An EHR
+//! create does the same on the gate read that finds its EHR absent (#6836). A party
 //! write does the same on its party gate read (#6252). No
 //! openEHR spec governs this: our own design.
 
@@ -60,9 +61,11 @@ where
 
 /// The commits that confirm their policy copies after they were decided:
 /// each one's gate read returns the revisions before anything is written
-/// (#6256, #6257), a party write's through the clinical door, or one indexed
-/// read where the door is closed (#6252).
-const COMMITS_AFTER: [&str; 26] = [
+/// (#6256, #6257, #6836), a party write's through the clinical door, or one
+/// indexed read where the door is closed (#6252).
+const COMMITS_AFTER: [&str; 28] = [
+    "ehr_create",
+    "ehr_create_with_id",
     "composition_create",
     "composition_update",
     "composition_delete",

@@ -54,6 +54,9 @@ pub struct Guard {
     /// whose access fences a clinical statement reads and requires no higher
     /// (#6851); `None` where the request decided on no party copy.
     pub fence: Option<Box<super::fence::FenceHeld>>,
+    /// The `ehr` row an EHR create inserts in its statement (#6836); `None`
+    /// for a write into an existing EHR.
+    pub ehr: Option<Box<super::ehr_create::NewEhr>>,
 }
 
 /// What a directory write's guarded statement requires of the EHR's
@@ -146,7 +149,8 @@ impl std::fmt::Debug for StatusSync {
     reason = "each flag is one requirement of the guarded statement, read off its result row"
 )]
 pub struct GuardFlags {
-    /// The EHR still exists, is modifiable and is not restricted.
+    /// The EHR still exists, is modifiable and is not restricted; for an EHR
+    /// create, the statement inserted it.
     pub ehr: bool,
     /// The object's head is still the one the write was placed after.
     pub tip: bool,
@@ -162,6 +166,12 @@ pub struct GuardFlags {
     pub policy_now: Option<i64>,
     /// The definition revision the statement read.
     pub definitions_now: Option<i64>,
+    /// No EHR held the created id at the statement's snapshot; `true` for
+    /// any other write.
+    pub id_free: bool,
+    /// No EHR held the created subject at the statement's snapshot; `true`
+    /// for any other write.
+    pub subject_free: bool,
 }
 
 impl GuardFlags {
@@ -186,6 +196,8 @@ impl GuardFlags {
             fence: row.try_get("fence_held")?,
             policy_now: row.try_get("policy_now")?,
             definitions_now: row.try_get("definitions_now")?,
+            id_free: true,
+            subject_free: true,
         })
     }
 
@@ -217,6 +229,12 @@ enum Lead {
     /// The EHR row, read `FOR UPDATE` by the `EHR_STATUS` commit that flips it,
     /// and the revisions.
     Status,
+    /// The revisions and whether the created EHR's id and subject are free;
+    /// the row ([`super::ehr_create::NewEhr`]) binds from `$first`.
+    Create {
+        /// The parameter of the system id.
+        first: usize,
+    },
     /// Nothing of an EHR, which the party domain does not hold; the commit
     /// side of the key-space fill gate when `$gate` holds
     /// (`party_binding::key_space`), and the policy and definition revisions
@@ -227,6 +245,16 @@ enum Lead {
         /// Whether the revisions are read through the clinical door.
         door: bool,
     },
+}
+
+impl Lead {
+    /// What a create of EHR `ehr` at `time` adds to its gate, else nothing.
+    fn creates(self, ehr: &str, time: &str) -> (String, &'static str, String) {
+        match self {
+            Self::Create { first } => super::ehr_create::requirements(ehr, first, time),
+            _ => Default::default(),
+        }
+    }
 }
 
 /// The CTE `p` of a party statement's policy and definition revisions, read
@@ -263,6 +291,7 @@ fn guard_ctes(
             door,
             " LEFT JOIN ks ON true",
         ),
+        Lead::Create { .. } => (super::ehr_create::LEAD.to_owned(), "true", true, ""),
         Lead::Content | Lead::Directory { .. } | Lead::Status => {
             let (lock, writable) = if lead == Lead::Status {
                 (
@@ -289,11 +318,8 @@ fn guard_ctes(
             )
         }
     };
-    let (mut tips, mut marks, mut orders) = (
-        slot_held(ehr, lead),
-        String::from("false"),
-        String::from("true"),
-    );
+    let mut tips = slot_held(ehr, lead);
+    let (mut marks, mut orders) = (String::from("false"), String::from("true"));
     for (i, (vo, head)) in targets.iter().enumerate() {
         let _ = write!(
             sql,
@@ -331,6 +357,7 @@ fn guard_ctes(
         )
     };
     let fence_held = if fence { super::fence::HELD } else { "true" };
+    let (free, free_held, created) = lead.creates(ehr, time);
     let _ = write!(
         sql,
         ", k AS ( \
@@ -340,12 +367,12 @@ fn guard_ctes(
                     ({orders}) AS order_held, \
                     {fence_held} AS fence_held, \
                     {policy_now} AS policy_now, \
-                    {definitions_now} AS definitions_now \
+                    {definitions_now} AS definitions_now{free} \
          ), g AS ( \
              SELECT 1 AS held FROM k{gated} \
              WHERE k.ehr_held AND k.tip_held AND k.mark_held AND k.policy_held AND k.order_held \
-               AND k.fence_held \
-         )"
+               AND k.fence_held{free_held} \
+         ){created}"
     );
     sql
 }
@@ -371,7 +398,9 @@ fn slot_held(ehr: &str, lead: Lead) -> String {
             first + 1,
             first + 2
         ),
-        Lead::Content | Lead::Status | Lead::Party { .. } => String::from("true"),
+        Lead::Content | Lead::Status | Lead::Party { .. } | Lead::Create { .. } => {
+            String::from("true")
+        }
     }
 }
 
@@ -379,7 +408,7 @@ fn slot_held(ehr: &str, lead: Lead) -> String {
 /// EHR `ehr` with `envelope` at `time`, written once `from` wrote, under the
 /// shared outbox lock and, when `marked` holds, unless the EHR carries a legal
 /// mark, as [`super::commit::write_outbox`] writes it; the party domain holds
-/// no `ehr` relation to read a mark from.
+/// no `ehr` relation to read a mark from, and an EHR the statement creates none.
 fn outbox_cte(
     id: &str,
     ehr: &str,
@@ -575,7 +604,7 @@ pub(super) fn statement(
             "",
             ("$7", "c.id", "a.id", "a, c"),
             8,
-            (33, placement, episodes),
+            (33, placement, episodes, false),
         ),
         sync,
         outbox_cte(
@@ -634,15 +663,25 @@ const MEMBER_SCALARS: usize = 26;
 /// version, expected head and node arrays in turn. Each member repeats the
 /// single write's audit, version, head-upsert and node CTEs under its own
 /// names. The members whose placement writes their episodes bind them next,
-/// in member order, and last, when `fence`, the digests and revision of
-/// [`super::fence::HELD`].
-fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> String {
+/// in member order, and last, when `create`, the row of
+/// [`super::ehr_create::NewEhr`], which every write reads from; when `fence`,
+/// the fence markers of [`super::fence::HELD`] lead ([`super::fence::leading`]).
+fn set_statement(
+    members: &[SetMember<'_>],
+    plan: &SharedPlan,
+    (fence, create): (bool, bool),
+) -> String {
     use std::fmt::Write as _;
     let n = members.len();
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
     let base = |i: usize| 13 + i * stride;
     let mut next_episodes = base(n);
+    let (lead, from) = match create.then(|| super::ehr_create::first(members, base(n))) {
+        Some(first) => (Lead::Create { first }, "ne"),
+        None => (Lead::Content, "g"),
+    };
     let targets: Vec<(String, String)> = (0..n)
+        .filter(|_| !create)
         .map(|i| (format!("${}", base(i) + 5), format!("${}", base(i) + 25)))
         .collect();
     let firsts: Vec<usize> = std::iter::once(7).chain((0..n).map(base)).collect();
@@ -651,9 +690,9 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> S
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
              SELECT $1, $2, ca.id FROM ca RETURNING id \
          )",
-        guard_ctes("$2", &targets, "$6", (("$3", "$4"), Lead::Content, fence)),
+        guard_ctes("$2", &targets, "$6", (("$3", "$4"), lead, fence)),
         plan.ctes(&firsts),
-        audit_cte("ca", 7, "$6", "g", plan.audit(0)),
+        audit_cte("ca", 7, "$6", from, plan.audit(0)),
     );
     for (i, member) in members.iter().enumerate() {
         let b = base(i);
@@ -670,16 +709,16 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> S
                 &i.to_string(),
                 ("$2", "c.id", &format!("a{i}.id"), &format!("a{i}, c")),
                 b + 5,
-                (b + MEMBER_SCALARS, placement, episodes),
+                (b + MEMBER_SCALARS, placement, episodes, create),
             )
         );
     }
     let _ = write!(
         sql,
         "{}{}{}",
-        outbox_cte("$1", "$2", ("$5", "$6"), "c", true),
+        outbox_cte("$1", "$2", ("$5", "$6"), "c", !create),
         reservation_cte("$12"),
-        flags_row("ca", &plan.learned_column())
+        flags_row("ca", &super::ehr_create::row(plan.learned_column(), create))
     );
     if fence {
         super::fence::leading(&sql)
@@ -713,9 +752,11 @@ pub async fn commit_set(
         known,
         std::iter::once(&head.audit.shared).chain(members.iter().map(|m| &m.audit.shared)),
     );
-    let sql = set_statement(members, &plan, guard.fence.is_some());
+    let flags = (guard.fence.is_some(), guard.ehr.is_some());
     let query = super::fence::bind(
-        sqlx::query(sqlx::AssertSqlSafe(sql)),
+        super::ehr_create::query((members, &plan), flags, || {
+            set_statement(members, &plan, flags)
+        }),
         guard.fence.as_deref(),
     )
     .bind(head.id)
@@ -737,6 +778,7 @@ pub async fn commit_set(
     for member in members {
         query = super::commit::bind_episodes(query, &member.version);
     }
+    let query = super::ehr_create::bind(query, guard.ehr.as_deref());
     let row = query
         .fetch_one(&mut *conn)
         .await
@@ -747,7 +789,7 @@ pub async fn commit_set(
             &row.try_get::<Vec<Option<i32>>, _>("shared_learned")?,
         );
     }
-    GuardFlags::read(&row)?.require()?;
+    super::ehr_create::read(&row, GuardFlags::read(&row)?, guard.ehr.is_some())?.require()?;
     for member in members {
         let v = &member.version;
         crate::storage::blob_ref::record_uris(conn, v.vo_id, v.sys_version, v.blob_uris).await?;

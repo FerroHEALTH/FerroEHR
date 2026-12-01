@@ -185,7 +185,7 @@ impl FerroEhrService {
                 let facts = Self::written_facts(ehr_id, ready.committed());
                 // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
                 // statement that makes the write visible inserts their reservation beside it.
-                let held = self.hold_records(&mut conn, &facts).await?;
+                let held = self.hold_records(&mut conn, (&facts, None)).await?;
                 crate::policy_register::observed::wrote();
                 let reservation = held.as_ref().map(|held| held.reservation);
                 let outcome = if ready.needs_transaction(&signing_ctx) {

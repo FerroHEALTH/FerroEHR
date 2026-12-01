@@ -278,7 +278,7 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
             "",
             ("$7", contribution_id, "a.id", from),
             8,
-            (28, placement, after_nodes),
+            (28, placement, after_nodes, false),
         )
     } else {
         String::new()
@@ -325,12 +325,13 @@ const VERSION_COLUMNS: &str = "vo_id, kind, ehr_id, sys_version, trunk_version, 
 /// episodes at `episodes` when its `placement` writes them
 /// ([`bind_episodes`]), and
 /// `(ehr, contribution, audit, from)` name the owning EHR, the CONTRIBUTION
-/// and audit ids and the CTEs the version row is selected from.
+/// and audit ids and the CTEs the version row is selected from. A `created`
+/// version, the first of its object, takes the head insert alone.
 pub(super) fn version_ctes(
     suffix: &str,
     (ehr, contribution, audit, from): (&str, &str, &str, &str),
     first: usize,
-    (nodes, placement, episodes): (usize, Placement, usize),
+    (nodes, placement, episodes, created): (usize, Placement, usize, bool),
 ) -> String {
     let p = |offset: usize| format!("${}", first + offset);
     let list = |offsets: &[usize]| {
@@ -358,21 +359,26 @@ pub(super) fn version_ctes(
         committed_at: &p(14),
         version: &version,
     };
+    let heads = if created {
+        format!("h{suffix} AS ( {} )", head.insert("= 1"))
+    } else {
+        format!(
+            "h{suffix} AS ( {} ), hc{suffix} AS ( {} )",
+            head.advance(),
+            head.insert("= 1")
+        )
+    };
     format!(
         ", {version} AS ( \
              INSERT INTO version ({VERSION_COLUMNS}) \
              SELECT {}, {ehr}, {}, {contribution}, {audit}, {}, {}::timestamptz, {} \
              FROM {from} RETURNING content_key \
-         ), h{suffix} AS ( {} \
-         ), hc{suffix} AS ( {} \
-         ), n{suffix} AS ( {} )",
+         ), {heads}, n{suffix} AS ( {} )",
         list(&[0, 1]),
         list(&[2, 3, 4, 5, 6, 7, 8]),
         list(&[9, 10, 11, 12, 13, 15]),
         p(14),
         list(&[16, 17, 18]),
-        head.advance(),
-        head.insert("= 1"),
         crate::storage::node_write::node_insert_cte((&p(0), &p(2), ehr), &version, nodes)
     )
 }

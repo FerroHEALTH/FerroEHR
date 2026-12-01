@@ -118,6 +118,7 @@ mod definition_copies;
 mod definition_load;
 mod directory_item_refs;
 mod directory_slot_lock;
+mod ehr_create_race;
 mod ehr_index_ihe;
 mod episode_placement;
 mod ext_functions;

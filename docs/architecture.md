@@ -348,6 +348,19 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   in the guarded statement. Two creates that take one rank at once are
   refused by `pk_ehr_folder`, and the second is judged again and answers
   `409` for the live directory (#6296).
+  An EHR create takes the same shape (#6836): its gate read finds no EHR
+  (`gate::Shape::Plain`, an existing id answers `409` at once), its access
+  record is held first and names the subject the statement inserts, with no
+  read and no memo before the commit, and one guarded statement inserts the
+  `ehr` row (`guarded::Guard::ehr`, `version_repo::ehr_create`) and writes
+  the CONTRIBUTION, the `EHR_STATUS` and `EHR_ACCESS` versions and the
+  outbox row from it. The insert is `ON CONFLICT DO NOTHING`, and the
+  statement reads at its snapshot whether the id and the subject were free,
+  so a taken id or subject answers its `409` as a failed requirement; an
+  insert that skipped a row committed after the snapshot is judged again.
+  The create's access gate decides on the row the statement inserts
+  (unrestricted, no settings), which the id being free proves is the row
+  committed.
   A PERSON, ORGANISATION, GROUP, ROLE or AGENT create, update or delete is
   judged on one gate read of the party pool (#6257, `gate::party`): the
   target's tip, head and mark, `now()`, the head's policy mark and the
