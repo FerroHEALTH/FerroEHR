@@ -77,6 +77,16 @@ judge() {
       printf '\n'
     } >>"$summary"
   fi
+  # A listed red row is annotated as the deviation it is, never as an error
+  # (#6952).
+  jq -r --slurpfile results "$results" '
+    .deviations[] | . as $d
+    | ([$results[0].rows[] | select(.case == $d.case)
+        | select(.status == "failed" or .status == "errored" or .status == "inconclusive")
+        | .status] | unique | join(", ")) as $status
+    | select($status != "")
+    | "::notice::a listed deviation, red as recorded: \($d.case) (\($status)); decision \($d.decision)"
+  ' "$deviations"
   if [[ -n "$problems" ]]; then
     while IFS= read -r problem; do echo "::error::$problem"; done <<<"$problems"
     return 1
@@ -104,6 +114,11 @@ self_test() {
   }
   expect "only the listed row red" 0 \
     '[{"case":"a/listed","status":"failed"},{"case":"b/other","status":"passed"}]'
+  if grep -q '^::error::' "$dir/out" || ! grep -qx '::notice::a listed deviation, red as recorded: a/listed (failed); decision https://github.com/FerroHEALTH/FerroEHR/issues/1' "$dir/out"; then
+    echo "conformance-deviations: self-test: a listed red row is not annotated as a listed deviation alone:" >&2
+    cat "$dir/out" >&2
+    exit 1
+  fi
   expect "an unlisted red row" 1 \
     '[{"case":"a/listed","status":"failed"},{"case":"b/other","status":"errored"}]'
   expect "a listed row that passes" 1 \
@@ -116,7 +131,7 @@ self_test() {
     echo "conformance-deviations: the committed list is malformed" >&2
     exit 1
   }
-  echo "conformance-deviations: self-test OK (an unlisted red row, a listed row that passes, an unknown id and a wildcard each fail; the committed list is well formed)."
+  echo "conformance-deviations: self-test OK (a listed red row is a notice; an unlisted red row, a listed row that passes, an unknown id and a wildcard each fail; the committed list is well formed)."
 }
 
 case "${1:-}" in
