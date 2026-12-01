@@ -16,7 +16,10 @@
 //! recorded once per answered request and never summarised (XCA 8.0.1
 //! §4.2.2). The limits, windows and budgets are kept per replica.
 //!
-//! No openEHR spec governs access logging: our own design.
+//! A refused request is an access event EHDS Annex II 3.2 records
+//! (`docs/law/eu/ehds/text.html`), written best effort in its failure mode (IHE
+//! BALP 1.1.4 §1:52.4.1.5); the budgets, the windows and the summary records are
+//! our own design.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
