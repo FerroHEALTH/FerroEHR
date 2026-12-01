@@ -674,8 +674,92 @@ autovacuum_summary() {
       awk -F'\t' '{ v += $2; a += $3; vc += $4; ac += $5; r += $6 }
         END { printf "| all %d tables | %d | %d | %.2f | %.2f | %d |\n", NR, v, a, vc, ac, r }' <<<"$rows"
     done < <(instance_databases)
+    while read -r instance container; do
+      docker logs "$container" >"$OUT/postgres$(instance_suffix "${instance%-*}" "${instance##*-}").log" 2>&1 || true
+    done < <(instance_databases)
+    refused_halves "$1" "$OUT/latest.json" "$OUT"
   } >"$OUT/autovacuum.md"
   cat "$OUT/autovacuum.md" >>"$1"
+}
+
+# autovacuum_analyzes: from a PostgreSQL log on stdin, one line an ANALYZE
+# autovacuum ran, "<time>\t<table>\t<CPU s>", the time as the log writes it
+# (UTC).
+autovacuum_analyzes() {
+  awk '
+    /automatic analyze of table "/ {
+      at = $1 " " $2
+      table = $0
+      sub(/.* of table "/, "", table)
+      sub(/".*/, "", table)
+      next
+    }
+    table != "" && /^\t/ {
+      if ($0 ~ /system usage: CPU: user: /) {
+        user = $0
+        sub(/.*user: /, "", user)
+        sub(/ s,.*/, "", user)
+        sys = $0
+        sub(/.*system: /, "", sys)
+        sub(/ s,.*/, "", sys)
+        printf "%s\t%s\t%.2f\n", at, table, user + sys
+        table = ""
+      }
+      next
+    }
+    { table = "" }'
+}
+
+# refused_halves <summary> <report.json> <log-dir>: each half of each pair the
+# summary names as not steady, its window by the wall clock from the report's
+# `halves` (ferrohealth-perf 0.24.0), and the ANALYZE runs of that arm's
+# instance whose time falls inside it, from <log-dir>/postgres<suffix>.log
+# (#6943). A report without `halves` shows the window as unknown.
+refused_halves() {
+  local summary="$1" report="$2" dir="$3" pair arm instance half from to inside
+  local -a refused
+  mapfile -t refused < <(sed -nE 's/^- pair ([0-9]+): the comparison is not steady.*/\1/p' "$summary" | sort -un)
+  echo
+  echo "#### The refused pairs' halves and the ANALYZE runs inside them"
+  echo
+  if ((${#refused[@]} == 0)); then
+    echo "No pair was refused as unsteady."
+    return 0
+  fi
+  echo "| pair | arm | instance | half | from (UTC) | to (UTC) | ANALYZE inside: table, start, CPU |"
+  echo "|---:|---|---:|---|---|---|---|"
+  for pair in "${refused[@]}"; do
+    for arm in head base; do
+      instance=$(jq -r --argjson i "$((pair - 1))" --arg key "${arm}_instance" \
+        '.pairs[$i][$key] // empty' "$report" 2>/dev/null) || instance=""
+      [[ "$instance" =~ ^[0-9]+$ ]] || continue
+      for half in first second; do
+        read -r from to < <(jq -r --argjson i "$((pair - 1))" --arg arm "$arm" --arg half "$half" \
+          '.pairs[$i][$arm].halves[$half] // {} | "\(.from // "unknown") \(.to // "unknown")"' \
+          "$report" 2>/dev/null || echo "unknown unknown")
+        inside="window unknown"
+        if [[ "$from" != unknown && "$to" != unknown ]]; then
+          inside=$(autovacuum_analyzes <"$dir/postgres$(instance_suffix "$arm" "$((instance + 1))").log" 2>/dev/null \
+            | awk -F'\t' -v from="$from" -v to="$to" '
+              function norm(t,   n, day, frac) {
+                sub(/Z$/, "", t)
+                sub(/ /, "T", t)
+                n = index(t, ".")
+                if (n == 0) { day = t; frac = "" } else { day = substr(t, 1, n - 1); frac = substr(t, n + 1) }
+                while (length(frac) < 9) frac = frac "0"
+                return day "." frac
+              }
+              BEGIN { lo = norm(from); hi = norm(to) }
+              { at = norm($1) }
+              at >= lo && at < hi {
+                printf "%s`%s` %s, %s s", (n++ ? "; " : ""), $2, substr($1, 12), $3
+              }')
+          [[ -n "$inside" ]] || inside="none"
+        fi
+        echo "| $pair | $arm | $((instance + 1)) | $half | $from | $to | $inside |"
+      done
+    done
+  done
 }
 
 # autovacuum_self_test: autovacuum_tables sums each table's runs, CPU and
@@ -703,7 +787,46 @@ autovacuum_self_test() {
     ferroehr.audit.access_log_hold 2 0 0.04 0.00 60)
   [[ "$got" == "$want" ]] \
     || die "self-test: autovacuum_tables read the log as"$'\n'"$got"$'\n'"want"$'\n'"$want"
-  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log)"
+  halves_self_test
+  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, and sets each refused half beside the ANALYZE runs inside it)"
+}
+
+# halves_self_test: refused_halves names only the pairs the summary refused,
+# reads each arm's instance and windows from the report, and lists an ANALYZE
+# of that instance inside a half and none outside it.
+halves_self_test() {
+  local dir got
+  dir=$(mktemp -d)
+  printf '%s\n' '- pair 2: the comparison is not steady: the head''s second half ...' \
+    '- pair 9: something else' >"$dir/summary.md"
+  cat >"$dir/latest.json" <<'JSON'
+{"pairs": [
+ {"first": "base", "base_instance": 0, "head_instance": 0, "base": {}, "head": {}},
+ {"first": "head", "base_instance": 1, "head_instance": 1,
+  "base": {"halves": {"first": {"from": "2026-12-01T00:55:14Z", "to": "2026-12-01T00:55:44.3Z"},
+                      "second": {"from": "2026-12-01T00:55:44.3Z", "to": "2026-12-01T00:56:14.3Z"}}},
+  "head": {"halves": {"first": {"from": "2026-12-01T00:55:14Z", "to": "2026-12-01T00:55:44.3Z"},
+                      "second": {"from": "2026-12-01T00:55:44.3Z", "to": "2026-12-01T00:56:14.3Z"}}}}
+]}
+JSON
+  printf '%s\n' \
+    '2026-12-01 00:56:04.584 UTC [301]  LOG:  automatic analyze of table "ferroehr.clinical.node_hot"' \
+    $'\tsystem usage: CPU: user: 0.25 s, system: 0.03 s, elapsed: 0.31 s' \
+    '2026-12-01 00:57:04.625 UTC [302]  LOG:  automatic analyze of table "ferroehr.clinical.version_hot"' \
+    $'\tsystem usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.12 s' >"$dir/postgres-2.log"
+  : >"$dir/postgres-base-2.log"
+  got=$(refused_halves "$dir/summary.md" "$dir/latest.json" "$dir")
+  rm -rf "$dir"
+  row() { printf '| %s | %s | %s | %s | %s | %s | %s |' "$@"; }
+  [[ "$got" == *"$(row 2 head 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z \
+    "\`ferroehr.clinical.node_hot\` 00:56:04.584, 0.28 s")"* ]] \
+    || die "self-test: refused_halves did not set the head's second half beside its ANALYZE:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 head 2 first 2026-12-01T00:55:14Z 2026-12-01T00:55:44.3Z none)"* ]] \
+    || die "self-test: refused_halves listed an ANALYZE outside the head's first half:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 base 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z none)"* ]] \
+    || die "self-test: refused_halves left out the base's halves:"$'\n'"$got"
+  [[ "$got" != *$'\n'"$(printf '| %s ' 9)"* ]] \
+    || die "self-test: refused_halves listed a pair the summary did not refuse:"$'\n'"$got"
 }
 
 # gate_verdict <tool-status> <wal-status> <wal-verdict> <wal-section>: the
