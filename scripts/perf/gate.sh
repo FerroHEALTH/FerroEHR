@@ -598,10 +598,11 @@ wal_summary() {
 # logs analyze under log_autoanalyze_min_duration of its own, which an older
 # image refuses, so that one is set only where the image knows it.
 autovacuum_log_flags() {
+  local config
+  config=$(docker run --rm --user postgres "$1" postgres --describe-config 2>/dev/null) || config=""
   echo -c
   echo log_autovacuum_min_duration=0
-  if docker run --rm --user postgres "$1" postgres --describe-config 2>/dev/null \
-    | grep -q '^log_autoanalyze_min_duration'; then
+  if grep -q '^log_autoanalyze_min_duration' <<<"$config"; then
     echo -c
     echo log_autoanalyze_min_duration=0
   fi
