@@ -34,6 +34,9 @@ regex = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
+# The request body a `Transport` sends: a clone shares the buffer, so a
+# re-send after a `401` copies nothing.
+bytes = { workspace = true, optional = true }
 # The ITS-REST client runtime: the shipped `reqwest` engine, the base URL,
 # percent-encoding of path and query parameters, HTTP Basic, and the retry
 # budget over idempotent requests.
@@ -129,6 +132,7 @@ rest-server = ["rest", "dep:axum", "dep:async-trait"]
 rest-client = [
     "rest",
     "dep:async-trait",
+    "dep:bytes",
     "dep:reqwest",
     "dep:url",
     "dep:urlencoding",
