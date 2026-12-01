@@ -40,53 +40,46 @@ pub(super) const LEAD: &str =
     "WITH p AS (SELECT rr.policy, rr.definitions FROM request_revisions rr)";
 
 /// What the create of EHR `ehr` from `$first` at `time` adds to its gate:
-/// the requirement columns ([`free_columns`]), the gate's condition on
-/// them, and the insert of its row ([`insert_cte`]).
+/// the requirement columns ([`FREE`]), the gate's condition on them, and the
+/// insert of its row ([`INSERT`]).
 pub(super) fn requirements(ehr: &str, first: usize, time: &str) -> (String, &'static str, String) {
     (
-        free_columns(ehr, first),
+        filled(FREE, ehr, first, time),
         " AND k.id_free AND k.subject_free",
-        insert_cte(ehr, first, time),
+        filled(INSERT, ehr, first, time),
     )
 }
 
-/// The requirement columns of the create of EHR `ehr`, whose subject id and
-/// namespace are at `$first + 1` and `$first + 2`, read at the statement's
-/// snapshot: `id_free` when no EHR holds the id, `subject_free` when none
-/// holds the subject (`uq_ehr_subject`, which a subject without an id never
-/// meets).
-fn free_columns(ehr: &str, first: usize) -> String {
-    format!(
-        ", NOT EXISTS (SELECT 1 FROM ehr x WHERE x.id = {ehr}) AS id_free, \
-         (${id}::text IS NULL OR NOT EXISTS (SELECT 1 FROM ehr x \
-             WHERE x.subject_id = ${id}::text AND x.subject_namespace = ${ns}::text)) \
-           AS subject_free",
-        id = first + 1,
-        ns = first + 2
-    )
+/// The requirement columns of a create, read at the statement's snapshot:
+/// `id_free` when no EHR holds the id, `subject_free` when none holds the
+/// subject (`uq_ehr_subject`, which a subject without an id never meets).
+/// The markers are those [`filled`] replaces.
+const FREE: &str = ", NOT EXISTS (SELECT 1 FROM ehr x WHERE x.id = $E) AS id_free, \
+     ($N2::text IS NULL OR NOT EXISTS (SELECT 1 FROM ehr x \
+         WHERE x.subject_id = $N2::text AND x.subject_namespace = $N3::text)) AS subject_free";
+
+/// The CTE `ne` inserting the created EHR's row once the gate `g` holds. A
+/// row another transaction committed after the statement's snapshot is a
+/// conflict the insert skips, so the statement writes nothing and its
+/// requirements name no `409` ([`read`]). The markers are those [`filled`]
+/// replaces.
+const INSERT: &str = ", ne AS ( \
+     INSERT INTO ehr (id, system_id, subject_id, subject_namespace, is_queryable, \
+                      is_modifiable, subject_digest, time_created) \
+     SELECT $E, $N1, $N2, $N3, $N4, $N5, $N6, $T::timestamptz FROM g \
+     ON CONFLICT DO NOTHING RETURNING id )";
+
+/// `text` with its markers replaced: `$E` by the EHR `ehr`, `$T` by the
+/// commit instant `time`, and `$N1` to `$N6` by the parameters of the row
+/// from `$first`, in the order [`bind`] binds them.
+fn filled(text: &str, ehr: &str, first: usize, time: &str) -> String {
+    (1..=PARAMS).fold(text.replace("$E", ehr).replace("$T", time), |text, at| {
+        text.replace(&format!("$N{at}"), &format!("${}", first + at - 1))
+    })
 }
 
-/// The CTE `ne` inserting the row of EHR `ehr` from `$first` at `time`, once
-/// the gate `g` holds. A row another transaction committed after the
-/// statement's snapshot is a conflict the insert skips, so the statement
-/// writes nothing and its requirements name no `409` ([`read`]).
-fn insert_cte(ehr: &str, first: usize, time: &str) -> String {
-    let p = |offset: usize| format!("${}", first + offset);
-    format!(
-        ", ne AS ( \
-             INSERT INTO ehr (id, system_id, subject_id, subject_namespace, is_queryable, \
-                              is_modifiable, subject_digest, time_created) \
-             SELECT {ehr}, {}, {}, {}, {}, {}, {}, {time}::timestamptz FROM g \
-             ON CONFLICT DO NOTHING RETURNING id \
-         )",
-        p(0),
-        p(1),
-        p(2),
-        p(3),
-        p(4),
-        p(5)
-    )
-}
+/// The parameters [`bind`] binds: the system id and the five columns.
+const PARAMS: usize = 6;
 
 /// The extra columns of a set statement's last row: `learned`, and when it
 /// creates its EHR, the requirements [`read`] reads.
