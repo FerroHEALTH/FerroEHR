@@ -4,10 +4,12 @@
 //! The ADL 1.4 → ADL 2 converter core: code planning, node coding, terminology
 //! rebuild and constraint conversion.
 //!
-//! NOTE: no openEHR spec governs 1.4→2 conversion: our own design, its id-coded
-//! numbering pinned by the `upgrade_from_14` corpus fixtures; a cited AOM2/ADL2
-//! section pins the output form. The meta-data mapping follows `ADL1.4/masterAppB-extended_metadata.adoc`
-//! §Standardised Items and `AOM2/master01-preface.adoc`, in
+//! NOTE: the node, terminology and value-set form follows `ADL2/master01-preface.adoc`
+//! §ADL 2.0 and §ADL 2.4; the id-code numbering is our own design, pinned by the
+//! `upgrade_from_14` corpus fixtures.
+//!
+//! The meta-data mapping follows `ADL1.4/masterAppB-extended_metadata.adoc`
+//! §Standardised Items and `AOM2/master01-preface.adoc` §Release 2.3 to 2.4, in
 //! `crate::adl14::metadata`.
 
 use std::collections::BTreeMap;

@@ -3,7 +3,8 @@
 
 //! OPT 1.4 → ADL 2 conversion.
 //!
-//! NOTE: no openEHR spec governs 1.4 → 2 conversion: our own design.
+//! NOTE: `AOM2/master01-preface.adoc` §Release 2.3 to 2.4 governs the template
+//! title and meta-data; decomposing an OPT 1.4 into ADL 2 artefacts is our own design.
 
 mod decompose;
 mod primitive;

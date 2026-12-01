@@ -3,9 +3,10 @@
 
 //! Re-differentialisation of a converted specialised 1.4 child against its
 //! converted and flattened parent: inherited-unchanged nodes are stripped
-//! (`ADL2/master09.02` §Differential authoring).
+//! (`ADL2/master09.02` §Differential and Flat Forms).
 //!
-//! NOTE: no openEHR spec governs 1.4→2 conversion: our own design.
+//! NOTE: the differential form is `ADL2/master09.02` §Differential and Flat Forms;
+//! deriving it from a converted 1.4 child is our own design.
 
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::{

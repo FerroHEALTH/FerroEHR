@@ -3,11 +3,11 @@
 
 //! ADL 1.4 inline dADL domain lowering (converter front end).
 //!
-//! NOTE: no openEHR spec governs the 1.4→2 conversion: our own design (see
-//! [`crate::adl14`]).
+//! NOTE: the lowered form is `AOM2/master04.3` §Second Order Constraints; mapping
+//! each 1.4 domain type onto it is our own design (see [`crate::adl14`]).
 //!
 //! `C_DV_QUANTITY` and `C_DV_ORDINAL` lower to a `C_COMPLEX_OBJECT` with an
-//! attribute tuple (`AOM2/master04.4` §Second-Order Constraints), `C_CODE_PHRASE`
+//! attribute tuple (`AOM2/master04.3` §Second Order Constraints), `C_CODE_PHRASE`
 //! to a terminology-code constraint; [`crate::adl14::convert`] renumbers.
 
 use openehr_am::v2_4::aom2::constraint_model::c_attribute::CAttribute;

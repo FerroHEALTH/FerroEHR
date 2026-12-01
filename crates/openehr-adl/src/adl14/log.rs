@@ -4,7 +4,8 @@
 //! The reproducibility conversion log: every synthesised code keyed by what it
 //! was minted for, so a re-conversion reuses it.
 //!
-//! NOTE: no openEHR spec governs 1.4→2 conversion: our own design.
+//! NOTE: no openEHR spec governs reusing synthesised codes across conversions: our
+//! own design.
 
 use std::collections::BTreeMap;
 
