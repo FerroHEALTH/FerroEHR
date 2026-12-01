@@ -4659,6 +4659,7 @@ dependencies = [
  "axum",
  "backon",
  "base64 0.23.1",
+ "bytes",
  "http",
  "indexmap 2.14.2",
  "insta",
