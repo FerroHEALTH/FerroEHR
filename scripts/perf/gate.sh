@@ -278,8 +278,8 @@ up() {
   [[ "$suffix" == -base* ]] && CODE_TREE="$BASE_TREE"
   local http_port pg_port
   local pg="$PG$suffix" server="$SERVER$suffix" keys
-  local -a autovacuum_log
-  mapfile -t autovacuum_log < <(autovacuum_log_flags "$pg_image")
+  local -a postgres_log
+  mapfile -t postgres_log < <(postgres_log_flags "$pg_image")
   keys=$(signing_dir "$suffix")
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
   # The cluster lives in memory (#5866): every request commits before it
@@ -291,7 +291,7 @@ up() {
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
     -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
-    "${autovacuum_log[@]}" >/dev/null
+    "${postgres_log[@]}" >/dev/null
   pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
@@ -593,15 +593,17 @@ wal_summary() {
   cat "$OUT/wal.md" >>"$1"
 }
 
-# autovacuum_log_flags <pg-image>: the settings that log every autovacuum
-# vacuum and analyze with its CPU (#6941), one word a line. PostgreSQL 19
-# logs analyze under log_autoanalyze_min_duration of its own, which an older
-# image refuses, so that one is set only where the image knows it.
-autovacuum_log_flags() {
+# postgres_log_flags <pg-image>: the settings, one word a line, that log
+# every autovacuum vacuum and analyze with its CPU (#6941) and every statement
+# that ran 10 ms or longer (#6879), the same on both arms. A bound value never
+# reaches the log, on success or on error. PostgreSQL 19 logs analyze under
+# log_autoanalyze_min_duration of its own, which an older image refuses, so
+# that one is set only where the image knows it.
+postgres_log_flags() {
   local config
   config=$(docker run --rm --user postgres "$1" postgres --describe-config 2>/dev/null) || config=""
-  echo -c
-  echo log_autovacuum_min_duration=0
+  printf '%s\n' -c log_autovacuum_min_duration=0 -c log_min_duration_statement=10 \
+    -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0
   if grep -q '^log_autoanalyze_min_duration' <<<"$config"; then
     echo -c
     echo log_autoanalyze_min_duration=0
@@ -710,24 +712,66 @@ autovacuum_analyzes() {
     { table = "" }'
 }
 
+# slow_statements: from a PostgreSQL log on stdin, one line a statement it
+# logged past log_min_duration_statement, "<time>\t<ms>\t<phase>\t<text>",
+# the phase being `statement`, `parse`, `bind` or `execute` and the text its
+# first line, with `|` and backquotes taken out so it sits in a table cell.
+slow_statements() {
+  awk '
+    / LOG:  duration: [0-9.]+ ms  [a-z]+[^:]*: / {
+      at = $1 " " $2
+      ms = $0
+      sub(/.* LOG:  duration: /, "", ms)
+      sub(/ ms .*/, "", ms)
+      phase = $0
+      sub(/.* ms  /, "", phase)
+      text = phase
+      sub(/ .*/, "", phase)
+      sub(/:.*/, "", phase)
+      sub(/^[^:]*: /, "", text)
+      gsub(/[|`]/, "/", text)
+      gsub(/\t/, " ", text)
+      printf "%s\t%s\t%s\t%s\n", at, ms, phase, text
+    }'
+}
+
+# in_window <from> <to>: the lines of stdin whose first tab-separated field, a
+# UTC time as PostgreSQL logs it, falls in [<from>, <to>), both RFC 3339.
+in_window() {
+  awk -F'\t' -v from="$1" -v to="$2" '
+    function norm(t,   n, day, frac) {
+      sub(/Z$/, "", t)
+      sub(/ /, "T", t)
+      n = index(t, ".")
+      if (n == 0) { day = t; frac = "" } else { day = substr(t, 1, n - 1); frac = substr(t, n + 1) }
+      while (length(frac) < 9) frac = frac "0"
+      return day "." frac
+    }
+    BEGIN { lo = norm(from); hi = norm(to) }
+    { at = norm($1) }
+    at >= lo && at < hi'
+}
+
 # refused_halves <summary> <report.json> <log-dir>: each half of each pair the
 # summary names as not steady, its window by the wall clock from the report's
 # `halves` (ferrohealth-perf 0.24.1), and the ANALYZE runs of that arm's
 # instance whose time falls inside it, from <log-dir>/postgres<suffix>.log
-# (#6943). A report without `halves` shows the window as unknown.
+# (#6943), beside the statements that instance logged as slow in it: their
+# count and the three slowest (#6879). A report without `halves` shows the
+# window as unknown.
 refused_halves() {
-  local summary="$1" report="$2" dir="$3" pair arm instance half from to inside
+  local summary="$1" report="$2" dir="$3" pair arm instance half from to inside slow log
   local -a refused
   mapfile -t refused < <(sed -nE 's/^- pair ([0-9]+): the comparison is not steady.*/\1/p' "$summary" | sort -un)
   echo
-  echo "#### The refused pairs' halves and the ANALYZE runs inside them"
+  echo "#### The refused pairs' halves, with the ANALYZE runs and slow statements inside them"
   echo
   if ((${#refused[@]} == 0)); then
     echo "No pair was refused as unsteady."
     return 0
   fi
-  echo "| pair | arm | instance | half | from (UTC) | to (UTC) | ANALYZE inside: table, start, CPU |"
-  echo "|---:|---|---:|---|---|---|---|"
+  echo "| pair | arm | instance | half | from (UTC) | to (UTC) | ANALYZE inside: table, start, CPU | statements of 10 ms or more: count; the three slowest, ms, phase, text |"
+  echo "|---:|---|---:|---|---|---|---|---|"
   for pair in "${refused[@]}"; do
     for arm in head base; do
       instance=$(jq -r --argjson i "$((pair - 1))" --arg key "${arm}_instance" \
@@ -738,25 +782,20 @@ refused_halves() {
           '.pairs[$i][$arm].halves[$half] // {} | "\(.from // "unknown") \(.to // "unknown")"' \
           "$report" 2>/dev/null || echo "unknown unknown")
         inside="window unknown"
+        slow="window unknown"
+        log="$dir/postgres$(instance_suffix "$arm" "$((instance + 1))").log"
         if [[ "$from" != unknown && "$to" != unknown ]]; then
-          inside=$(autovacuum_analyzes <"$dir/postgres$(instance_suffix "$arm" "$((instance + 1))").log" 2>/dev/null \
-            | awk -F'\t' -v from="$from" -v to="$to" '
-              function norm(t,   n, day, frac) {
-                sub(/Z$/, "", t)
-                sub(/ /, "T", t)
-                n = index(t, ".")
-                if (n == 0) { day = t; frac = "" } else { day = substr(t, 1, n - 1); frac = substr(t, n + 1) }
-                while (length(frac) < 9) frac = frac "0"
-                return day "." frac
-              }
-              BEGIN { lo = norm(from); hi = norm(to) }
-              { at = norm($1) }
-              at >= lo && at < hi {
-                printf "%s`%s` %s, %s s", (n++ ? "; " : ""), $2, substr($1, 12), $3
-              }')
+          inside=$(autovacuum_analyzes <"$log" 2>/dev/null | in_window "$from" "$to" \
+            | awk -F'\t' '{ printf "%s`%s` %s, %s s", (n++ ? "; " : ""), $2, substr($1, 12), $3 }')
           [[ -n "$inside" ]] || inside="none"
+          slow=$(slow_statements <"$log" 2>/dev/null | in_window "$from" "$to" | sort -t $'\t' -k2,2gr \
+            | awk -F'\t' '
+              { n++ }
+              n <= 3 { top = top sprintf("; %s ms %s `%s`", $2, $3, substr($4, 1, 70)) }
+              END { if (n) printf "%d%s", n, top }')
+          [[ -n "$slow" ]] || slow="none"
         fi
-        echo "| $pair | $arm | $((instance + 1)) | $half | $from | $to | $inside |"
+        echo "| $pair | $arm | $((instance + 1)) | $half | $from | $to | $inside | $slow |"
       done
     done
   done
@@ -788,12 +827,13 @@ autovacuum_self_test() {
   [[ "$got" == "$want" ]] \
     || die "self-test: autovacuum_tables read the log as"$'\n'"$got"$'\n'"want"$'\n'"$want"
   halves_self_test
-  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, and sets each refused half beside the ANALYZE runs inside it)"
+  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, and sets each refused half beside the ANALYZE runs and slow statements inside it)"
 }
 
 # halves_self_test: refused_halves names only the pairs the summary refused,
-# reads each arm's instance and windows from the report, and lists an ANALYZE
-# of that instance inside a half and none outside it.
+# reads each arm's instance and windows from the report, and lists the ANALYZE
+# runs and slow statements of that instance inside a half and none outside it,
+# the slow ones counted and the three slowest named.
 halves_self_test() {
   local dir got
   dir=$(mktemp -d)
@@ -813,17 +853,24 @@ JSON
     '2026-12-01 00:56:04.584 UTC [301]  LOG:  automatic analyze of table "ferroehr.clinical.node_hot"' \
     $'\tsystem usage: CPU: user: 0.25 s, system: 0.03 s, elapsed: 0.31 s' \
     '2026-12-01 00:57:04.625 UTC [302]  LOG:  automatic analyze of table "ferroehr.clinical.version_hot"' \
-    $'\tsystem usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.12 s' >"$dir/postgres-2.log"
+    $'\tsystem usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.12 s' \
+    '2026-12-01 00:55:50.100 UTC [303]  LOG:  duration: 12.500 ms  execute s7/p9: SELECT a | b FROM t' \
+    '2026-12-01 00:55:51.200 UTC [303]  LOG:  duration: 31.250 ms  statement: SELECT 1' \
+    '2026-12-01 00:55:30.000 UTC [303]  LOG:  duration: 99.000 ms  execute s1/p1: SELECT outside' \
+    '2026-12-01 00:55:52.000 UTC [304]  LOG:  duration: 10.100 ms  parse s8: SELECT third' \
+    '2026-12-01 00:55:53.000 UTC [304]  LOG:  duration: 10.050 ms  bind s8/p8: SELECT fourth' >"$dir/postgres-2.log"
   : >"$dir/postgres-base-2.log"
   got=$(refused_halves "$dir/summary.md" "$dir/latest.json" "$dir")
   rm -rf "$dir"
-  row() { printf '| %s | %s | %s | %s | %s | %s | %s |' "$@"; }
+  row() { printf '| %s | %s | %s | %s | %s | %s | %s | %s |' "$@"; }
   [[ "$got" == *"$(row 2 head 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z \
-    "\`ferroehr.clinical.node_hot\` 00:56:04.584, 0.28 s")"* ]] \
-    || die "self-test: refused_halves did not set the head's second half beside its ANALYZE:"$'\n'"$got"
-  [[ "$got" == *"$(row 2 head 2 first 2026-12-01T00:55:14Z 2026-12-01T00:55:44.3Z none)"* ]] \
-    || die "self-test: refused_halves listed an ANALYZE outside the head's first half:"$'\n'"$got"
-  [[ "$got" == *"$(row 2 base 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z none)"* ]] \
+    "\`ferroehr.clinical.node_hot\` 00:56:04.584, 0.28 s" \
+    "4; 31.250 ms statement \`SELECT 1\`; 12.500 ms execute \`SELECT a / b FROM t\`; 10.100 ms parse \`SELECT third\`")"* ]] \
+    || die "self-test: refused_halves did not set the head's second half beside its ANALYZE and slow statements:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 head 2 first 2026-12-01T00:55:14Z 2026-12-01T00:55:44.3Z none \
+    "1; 99.000 ms execute \`SELECT outside\`")"* ]] \
+    || die "self-test: refused_halves listed an ANALYZE outside the head's first half, or missed its slow statement:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 base 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z none none)"* ]] \
     || die "self-test: refused_halves left out the base's halves:"$'\n'"$got"
   [[ "$got" != *$'\n'"$(printf '| %s ' 9)"* ]] \
     || die "self-test: refused_halves listed a pair the summary did not refuse:"$'\n'"$got"

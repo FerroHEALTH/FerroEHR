@@ -293,34 +293,105 @@ pub(super) fn covered(
 /// with the dates read as
 /// [`crate::party_binding::grants::caller::care_of::CareOf::live_on`] reads
 /// them.
-const HELD_ANY: &str = "access_care_row.carer_id = ANY($2) \
-     AND (access_care_row.provider_issuer, access_care_row.provider_id) IN \
-         (SELECT * FROM unnest(CAST($5 AS text[]), CAST($6 AS text[]))) \
-     AND (access_care_row.care_from IS NULL OR access_care_row.care_from <= CAST($3 AS date)) \
-     AND (access_care_row.care_until IS NULL \
-          OR CAST($3 AS date) < access_care_row.care_until \
-          OR CAST($3 AS date) < access_care_row.care_until + CAST($4 AS interval))";
-
-/// [`HELD_ANY`], of the rows scoped to no episode alone when `unscoped`: a
-/// condition that leaves no coverage to the statement counts no row scoped
-/// to an episode as care of the whole record, even one the projection holds
-/// before the caller facts copy does.
-fn held(unscoped: bool) -> String {
-    if unscoped {
-        format!("{HELD_ANY} AND access_care_row.episode_digest IS NULL")
-    } else {
-        HELD_ANY.to_owned()
-    }
+macro_rules! held_any {
+    () => {
+        "access_care_row.carer_id = ANY($2) \
+         AND (access_care_row.provider_issuer, access_care_row.provider_id) IN \
+             (SELECT * FROM unnest(CAST($5 AS text[]), CAST($6 AS text[]))) \
+         AND (access_care_row.care_from IS NULL OR access_care_row.care_from <= CAST($3 AS date)) \
+         AND (access_care_row.care_until IS NULL \
+              OR CAST($3 AS date) < access_care_row.care_until \
+              OR CAST($3 AS date) < access_care_row.care_until + CAST($4 AS interval))"
+    };
 }
 
-/// Of [`HELD_ANY`], a row that admits the caller as
+/// [`held_any!`] of the rows scoped to no episode alone: a condition that
+/// leaves no coverage to the statement counts no row scoped to an episode as
+/// care of the whole record, even one the projection holds before the caller
+/// facts copy does.
+macro_rules! held_unscoped {
+    () => {
+        concat!(held_any!(), " AND access_care_row.episode_digest IS NULL")
+    };
+}
+
+/// Of [`held_any!`], a row that admits the caller as
 /// [`crate::party_binding::grants::caller::care_of::CareOf::admits_writer`]
 /// does: a self-declared one only where the policy turns that path on
 /// (`$7`), any other one only when no principal of the caller wrote it.
-const ADMITS: &str = "CASE WHEN access_care_row.self_declared THEN CAST($7 AS boolean) \
-     ELSE access_care_row.writer_id IS NULL OR access_care_row.writer_id <> ALL($2) END";
+macro_rules! admits {
+    () => {
+        "CASE WHEN access_care_row.self_declared THEN CAST($7 AS boolean) \
+         ELSE access_care_row.writer_id IS NULL OR access_care_row.writer_id <> ALL($2) END"
+    };
+}
 
-/// The values [`HELD_ANY`] and [`ADMITS`] bind as `$2` to `$7`, after the EHR
+/// A relationship no principal of the caller wrote, assigned by its provider.
+macro_rules! assigned {
+    () => {
+        "NOT access_care_row.self_declared \
+         AND (access_care_row.writer_id IS NULL OR access_care_row.writer_id <> ALL($2))"
+    };
+}
+
+/// A relationship in one of the roles `$9` and `$10` name.
+macro_rules! roles {
+    () => {
+        " AND (access_care_row.role_terminology, access_care_row.role_code) IN \
+             (SELECT * FROM unnest(CAST($9 AS text[]), CAST($10 AS text[])))"
+    };
+}
+
+/// `$statement` over [`held_unscoped!`] when `$unscoped`, else over
+/// [`held_any!`], each a static text.
+macro_rules! by_held {
+    ($statement:ident, $unscoped:expr) => {
+        if $unscoped {
+            $statement!(held_unscoped!())
+        } else {
+            $statement!(held_any!())
+        }
+    };
+}
+
+/// `$statement` over the filter of the form `$need` ([`NeedForm`]): its
+/// held rows, its path and, when it names roles, [`roles!`], each a static
+/// text.
+macro_rules! by_need {
+    ($statement:ident, $need:expr) => {
+        match ($need.unscoped, $need.roles) {
+            (false, false) => by_need!(@path $statement, $need.path, held_any!(), ""),
+            (false, true) => by_need!(@path $statement, $need.path, held_any!(), roles!()),
+            (true, false) => by_need!(@path $statement, $need.path, held_unscoped!(), ""),
+            (true, true) => by_need!(@path $statement, $need.path, held_unscoped!(), roles!()),
+        }
+    };
+    (@path $statement:ident, $path:expr, $held:expr, $roles:expr) => {
+        match $path {
+            NeedPath::Any => $statement!(concat!($held, " AND ", admits!(), $roles)),
+            NeedPath::Direct => $statement!(concat!(
+                $held,
+                " AND access_care_row.carer_id = ANY($8) AND ",
+                assigned!(),
+                $roles
+            )),
+            NeedPath::Team => $statement!(concat!(
+                $held,
+                " AND access_care_row.carer_id <> ALL($8) AND ",
+                assigned!(),
+                $roles
+            )),
+            NeedPath::SelfDeclared => $statement!(concat!(
+                $held,
+                " AND access_care_row.carer_id = ANY($8) \
+                 AND access_care_row.self_declared AND CAST($7 AS boolean)",
+                $roles
+            )),
+        }
+    };
+}
+
+/// The values [`held_any!`] and [`admits!`] bind as `$2` to `$7`, after the EHR
 /// `target` as `$1`.
 fn held_values(care: &ProjectedCare, target: Expr) -> Vec<Expr> {
     vec![
@@ -338,19 +409,24 @@ fn held_values(care: &ProjectedCare, target: Expr) -> Vec<Expr> {
 /// caller's principals, in the care of a provider it acts for, read from the
 /// clinical care projection by the EHR row's subject digest: one probe of
 /// `ix_access_care_subject`, binding the principals, the providers, the day
-/// and the grace ([`held`], [`ADMITS`]). No openEHR spec governs this: our
+/// and the grace ([`held_any!`], [`admits!`]). No openEHR spec governs this: our
 /// own design (#5699, #6055, #6073).
 fn projected(care: &ProjectedCare, target: Expr, unscoped: bool) -> Expr {
-    let held = held(unscoped);
-    Expr::cust_with_exprs(
-        format!(
-            "EXISTS (SELECT 1 FROM ehr access_care_ehr \
-             JOIN access_care access_care_row \
-               ON access_care_row.subject_digest = access_care_ehr.subject_digest \
-             WHERE access_care_ehr.id = $1 AND {held} AND {ADMITS})"
-        ),
-        held_values(care, target),
-    )
+    macro_rules! statement {
+        ($held:expr) => {
+            concat!(
+                "EXISTS (SELECT 1 FROM ehr access_care_ehr \
+                 JOIN access_care access_care_row \
+                   ON access_care_row.subject_digest = access_care_ehr.subject_digest \
+                 WHERE access_care_ehr.id = $1 AND ",
+                $held,
+                " AND ",
+                admits!(),
+                ")"
+            )
+        };
+    }
+    Expr::cust_with_exprs(by_held!(statement, unscoped), held_values(care, target))
 }
 
 /// The caseload bound on the EHR `target` of a statement whose condition
@@ -365,23 +441,30 @@ fn projected(care: &ProjectedCare, target: Expr, unscoped: bool) -> Expr {
 /// `ix_access_care_caseload` (PostgreSQL 18 §14.1). No openEHR spec governs
 /// this: our own design (#6074).
 pub(super) fn caseload(condition: &ConditionGroups, target: Expr, known: Vec<i64>) -> Option<Expr> {
+    macro_rules! statement {
+        ($held:expr) => {
+            concat!(
+                "$1 IN (SELECT access_care_ehr.id FROM access_care access_care_row \
+                 JOIN ehr access_care_ehr \
+                   ON access_care_ehr.subject_digest = access_care_row.subject_digest \
+                 WHERE ",
+                $held,
+                " AND ",
+                admits!(),
+                " UNION ALL SELECT access_unknown.ehr_id FROM access_settings access_unknown \
+                 WHERE access_unknown.class_id IN \
+                     (SELECT access_known.id FROM access_class access_known \
+                      WHERE access_known.id <> ALL($8)))"
+            )
+        };
+    }
     let Care::Projected(care) = &condition.cared else {
         return None;
     };
     let mut values = held_values(care, target);
     values.push(Expr::val(known));
-    let held = held(!condition.episodic);
     Some(Expr::cust_with_exprs(
-        format!(
-            "$1 IN (SELECT access_care_ehr.id FROM access_care access_care_row \
-             JOIN ehr access_care_ehr \
-               ON access_care_ehr.subject_digest = access_care_row.subject_digest \
-             WHERE {held} AND {ADMITS} \
-             UNION ALL SELECT access_unknown.ehr_id FROM access_settings access_unknown \
-             WHERE access_unknown.class_id IN \
-                 (SELECT access_known.id FROM access_class access_known \
-                  WHERE access_known.id <> ALL($8)))"
-        ),
+        by_held!(statement, !condition.episodic),
         values,
     ))
 }
@@ -400,18 +483,22 @@ pub(super) fn projected_need(
     target: Expr,
     unscoped: bool,
 ) -> Expr {
-    let Some((filter, values)) = need_rows(care, Some(need), target, unscoped) else {
+    macro_rules! statement {
+        ($filter:expr) => {
+            concat!(
+                "EXISTS (SELECT 1 FROM ehr access_care_ehr \
+                 JOIN access_care access_care_row \
+                   ON access_care_row.subject_digest = access_care_ehr.subject_digest \
+                 WHERE access_care_ehr.id = $1 AND ",
+                $filter,
+                ")"
+            )
+        };
+    }
+    let Some((form, values)) = need_rows(care, Some(need), target, unscoped) else {
         return Expr::val(false);
     };
-    Expr::cust_with_exprs(
-        format!(
-            "EXISTS (SELECT 1 FROM ehr access_care_ehr \
-             JOIN access_care access_care_row \
-               ON access_care_row.subject_digest = access_care_ehr.subject_digest \
-             WHERE access_care_ehr.id = $1 AND {filter})"
-        ),
-        values,
-    )
+    Expr::cust_with_exprs(by_need!(statement, form), values)
 }
 
 /// The episodes of the projection's rows by which the caller holds the
@@ -419,41 +506,67 @@ pub(super) fn projected_need(
 /// as [`projected_need`] reads them: an empty `bytea` for a row scoped to
 /// none; NULL when no row holds.
 fn projected_episodes(care: &ProjectedCare, need: Option<&CareNeed>, target: Expr) -> Expr {
-    let Some((filter, values)) = need_rows(care, need, target, false) else {
+    macro_rules! statement {
+        ($filter:expr) => {
+            concat!(
+                "(SELECT array_agg(COALESCE(access_care_row.episode_digest, CAST('' AS bytea))) \
+                 FROM ehr access_care_ehr \
+                 JOIN access_care access_care_row \
+                   ON access_care_row.subject_digest = access_care_ehr.subject_digest \
+                 WHERE access_care_ehr.id = $1 AND ",
+                $filter,
+                ")"
+            )
+        };
+    }
+    let Some((form, values)) = need_rows(care, need, target, false) else {
         return Expr::cust("CAST(NULL AS bytea[])");
     };
-    Expr::cust_with_exprs(
-        format!(
-            "(SELECT array_agg(COALESCE(access_care_row.episode_digest, CAST('' AS bytea))) \
-             FROM ehr access_care_ehr \
-             JOIN access_care access_care_row \
-               ON access_care_row.subject_digest = access_care_ehr.subject_digest \
-             WHERE access_care_ehr.id = $1 AND {filter})"
-        ),
-        values,
-    )
+    Expr::cust_with_exprs(by_need!(statement, form), values)
 }
 
-/// The condition on a row of the projection, joined to the EHR `$1`, by
-/// which the caller holds its subject by a relationship that meets `need`,
-/// any one it holds for `None`, with the values it binds; `None` for a need
-/// no row meets.
+/// The care path of a [`NeedForm`]: any relationship [`admits!`], or the
+/// path a need names.
+#[derive(Debug, Clone, Copy)]
+enum NeedPath {
+    /// Any relationship the caller is admitted by.
+    Any,
+    /// A direct principal's assigned relationship.
+    Direct,
+    /// An assigned relationship of a principal that is no direct one.
+    Team,
+    /// A direct principal's self-declared relationship.
+    SelfDeclared,
+}
+
+/// The shape of the condition [`need_rows`] reads, which picks its static
+/// text ([`by_need!`]).
+#[derive(Debug, Clone, Copy)]
+struct NeedForm {
+    /// The held rows are those scoped to no episode ([`held_unscoped!`]).
+    unscoped: bool,
+    /// The care path.
+    path: NeedPath,
+    /// The need names roles ([`roles!`]).
+    roles: bool,
+}
+
+/// The form of the condition on a row of the projection, joined to the EHR
+/// `$1`, by which the caller holds its subject by a relationship that meets
+/// `need`, any one it holds for `None`, with the values it binds; `None` for
+/// a need no row meets.
 fn need_rows(
     care: &ProjectedCare,
     need: Option<&CareNeed>,
     target: Expr,
     unscoped: bool,
-) -> Option<(String, Vec<Expr>)> {
+) -> Option<(NeedForm, Vec<Expr>)> {
     use openehr_rm::draft::access_control::terminology::care::CarePath;
-    let assigned = "NOT access_care_row.self_declared \
-         AND (access_care_row.writer_id IS NULL OR access_care_row.writer_id <> ALL($2))";
     let path = match need.and_then(CareNeed::path) {
-        None => ADMITS.to_owned(),
-        Some(CarePath::Direct) => format!("access_care_row.carer_id = ANY($8) AND {assigned}"),
-        Some(CarePath::Team) => format!("access_care_row.carer_id <> ALL($8) AND {assigned}"),
-        Some(CarePath::SelfDeclared) => "access_care_row.carer_id = ANY($8) \
-                 AND access_care_row.self_declared AND CAST($7 AS boolean)"
-            .to_owned(),
+        None => NeedPath::Any,
+        Some(CarePath::Direct) => NeedPath::Direct,
+        Some(CarePath::Team) => NeedPath::Team,
+        Some(CarePath::SelfDeclared) => NeedPath::SelfDeclared,
         Some(CarePath::Attested) => return None,
     };
     let named = need.and_then(CareNeed::roles);
@@ -462,14 +575,11 @@ fn need_rows(
         .iter()
         .map(|role| (role.terminology.clone(), role.code.clone()))
         .unzip();
-    let roles = if named.is_some() {
-        " AND (access_care_row.role_terminology, access_care_row.role_code) IN \
-             (SELECT * FROM unnest(CAST($9 AS text[]), CAST($10 AS text[])))"
-    } else {
-        ""
+    let form = NeedForm {
+        unscoped,
+        path,
+        roles: named.is_some(),
     };
-    let held = held(unscoped);
-    let filter = format!("{held} AND {path}{roles}");
     let mut values = held_values(care, target);
     if need.is_some() {
         values.extend([
@@ -478,5 +588,5 @@ fn need_rows(
             Expr::val(codes),
         ]);
     }
-    Some((filter, values))
+    Some((form, values))
 }

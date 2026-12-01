@@ -15,14 +15,12 @@
               FHIR Feed an already-rendered FHIR document"
 )]
 
-use std::sync::LazyLock;
-
 use secrecy::SecretSlice;
 use sqlx::Row;
 
 use super::chains::AuditChain;
 use super::delivery::{Due, Sink};
-use super::{AuditStore, RECORD_COLUMNS};
+use super::{AuditStore, record_columns};
 use crate::db::acquire::acquire;
 use crate::system_log::AuditError;
 use crate::system_log::fhir::value_of;
@@ -33,55 +31,60 @@ mod plans;
 /// The statement that reads what `$1`, a sink, delivers next: the oldest
 /// parked record an operator asked to retry, and each log's next record past
 /// the sink's cursor up to the delivery frontier that is not parked, each
-/// with `retry` beside [`RECORD_COLUMNS`].
+/// with `retry` beside the columns of [`record_columns!`].
 ///
 /// Each record is read by its key: the retried one per parked row, and each
 /// log's next from the key range between the bounds, which reach the plan
 /// as `InitPlan`s (#6427, #6385).
 pub(super) fn next_statement() -> &'static str {
-    static NEXT: LazyLock<String> = LazyLock::new(|| {
-        let columns: Vec<String> = RECORD_COLUMNS
-            .iter()
-            .map(|column| format!("e.{column}"))
-            .collect();
-        let columns = columns.join(", ");
-        format!(
-            "(SELECT true AS retry, {columns} FROM audit.delivery_parked p \
-             CROSS JOIN LATERAL (SELECT * FROM audit.audit_record r \
-                                  WHERE r.chain = p.chain AND r.chain_seq = p.record_id \
-                                  LIMIT 1) e \
-             WHERE p.sink = $1 AND p.retry ORDER BY p.parked_at, p.chain, p.record_id LIMIT 1) \
-             UNION ALL \
-             (SELECT false AS retry, {columns} FROM audit.audit_record e \
-              WHERE e.chain = 'system' AND e.chain_seq = \
-                    (SELECT a.seq FROM audit.audit_event a \
-                      WHERE a.seq > (SELECT c.through_id FROM audit.delivery_cursor c \
-                                      WHERE c.sink = $1 AND c.chain = 'system') \
-                        AND a.seq <= (SELECT f.through_id FROM audit.delivery_frontier f \
-                                       WHERE f.chain = 'system') \
-                        AND NOT EXISTS (SELECT 1 FROM audit.audit_event_hold h \
-                                         WHERE h.seq = a.seq) \
-                        AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p \
-                                         WHERE p.sink = $1 AND p.chain = 'system' \
-                                           AND p.record_id = a.seq) \
-                      ORDER BY a.seq LIMIT 1)) \
-             UNION ALL \
-             (SELECT false AS retry, {columns} FROM audit.audit_record e \
-              WHERE e.chain = 'access_log' AND e.chain_seq = \
-                    (SELECT r.chain_seq FROM audit.access_log_record r \
-                      WHERE r.chain_seq > (SELECT c.through_id FROM audit.delivery_cursor c \
-                                            WHERE c.sink = $1 AND c.chain = 'access_log') \
-                        AND r.chain_seq <= (SELECT f.through_id FROM audit.delivery_frontier f \
-                                             WHERE f.chain = 'access_log') \
-                        AND EXISTS (SELECT 1 FROM audit.audit_render_policy rp \
-                                     WHERE rp.id = r.render_policy_id) \
-                        AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p \
-                                         WHERE p.sink = $1 AND p.chain = 'access_log' \
-                                           AND p.record_id = r.chain_seq) \
-                      ORDER BY r.chain_seq LIMIT 1))"
-        )
-    });
-    NEXT.as_str()
+    // The columns `record_columns!` writes once, each spelled `e.<column>`.
+    macro_rules! read_columns {
+        ($first:ident $(, $column:ident)*) => {
+            concat!("e.", stringify!($first) $(, ", e.", stringify!($column))*)
+        };
+    }
+    const NEXT: &str = concat!(
+        "(SELECT true AS retry, ",
+        record_columns!(read_columns),
+        " FROM audit.delivery_parked p \
+         CROSS JOIN LATERAL (SELECT * FROM audit.audit_record r \
+                              WHERE r.chain = p.chain AND r.chain_seq = p.record_id \
+                              LIMIT 1) e \
+         WHERE p.sink = $1 AND p.retry ORDER BY p.parked_at, p.chain, p.record_id LIMIT 1) \
+         UNION ALL \
+         (SELECT false AS retry, ",
+        record_columns!(read_columns),
+        " FROM audit.audit_record e \
+          WHERE e.chain = 'system' AND e.chain_seq = \
+                (SELECT a.seq FROM audit.audit_event a \
+                  WHERE a.seq > (SELECT c.through_id FROM audit.delivery_cursor c \
+                                  WHERE c.sink = $1 AND c.chain = 'system') \
+                    AND a.seq <= (SELECT f.through_id FROM audit.delivery_frontier f \
+                                   WHERE f.chain = 'system') \
+                    AND NOT EXISTS (SELECT 1 FROM audit.audit_event_hold h \
+                                     WHERE h.seq = a.seq) \
+                    AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p \
+                                     WHERE p.sink = $1 AND p.chain = 'system' \
+                                       AND p.record_id = a.seq) \
+                  ORDER BY a.seq LIMIT 1)) \
+         UNION ALL \
+         (SELECT false AS retry, ",
+        record_columns!(read_columns),
+        " FROM audit.audit_record e \
+          WHERE e.chain = 'access_log' AND e.chain_seq = \
+                (SELECT r.chain_seq FROM audit.access_log_record r \
+                  WHERE r.chain_seq > (SELECT c.through_id FROM audit.delivery_cursor c \
+                                        WHERE c.sink = $1 AND c.chain = 'access_log') \
+                    AND r.chain_seq <= (SELECT f.through_id FROM audit.delivery_frontier f \
+                                         WHERE f.chain = 'access_log') \
+                    AND EXISTS (SELECT 1 FROM audit.audit_render_policy rp \
+                                 WHERE rp.id = r.render_policy_id) \
+                    AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p \
+                                     WHERE p.sink = $1 AND p.chain = 'access_log' \
+                                       AND p.record_id = r.chain_seq) \
+                  ORDER BY r.chain_seq LIMIT 1))"
+    );
+    NEXT
 }
 
 /// The statement that counts what `$1`, a sink, has still to deliver: the

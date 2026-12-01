@@ -108,6 +108,74 @@ impl<'a> Sharing<'a> {
     }
 }
 
+/// Joins the pieces of an SQL expression written for a run-time alias, the
+/// form [`member_data`] and [`resolved_data`] take beside the `concat!` of a
+/// literal one, so the text is written once.
+macro_rules! joined {
+    ($($piece:expr),* $(,)?) => {
+        [$($piece),*].concat()
+    };
+}
+
+/// The pieces of [`member_data`] over `alias` and `key`, handed to `join`:
+/// `concat` for literals, [`joined!`] for run-time text.
+macro_rules! member_data_text {
+    ($join:ident, $alias:expr, $key:expr) => {
+        $join!(
+            "CASE WHEN (\"",
+            $alias,
+            "\".shared ->> ",
+            $key,
+            ") IS NOT NULL \
+             THEN jsonb_build_object(",
+            $key,
+            ", node_shared_member(",
+            $key,
+            ", \
+             (\"",
+            $alias,
+            "\".shared ->> ",
+            $key,
+            ")::integer, \"",
+            $alias,
+            "\".tier, \"",
+            $alias,
+            "\".vo_id, \"",
+            $alias,
+            "\".sys_version)) ELSE \"",
+            $alias,
+            "\".data END"
+        )
+    };
+}
+pub(crate) use member_data_text;
+
+/// The pieces of [`resolved_data`] over `alias`, handed to `join` as
+/// [`member_data_text!`] hands its own.
+macro_rules! resolved_data_text {
+    ($join:ident, $alias:expr) => {
+        $join!(
+            "CASE WHEN \"",
+            $alias,
+            "\".shared IS NULL THEN \"",
+            $alias,
+            "\".data \
+             ELSE COALESCE(\"",
+            $alias,
+            "\".data, '{}'::jsonb) || node_shared(\"",
+            $alias,
+            "\".shared, \"",
+            $alias,
+            "\".tier, \"",
+            $alias,
+            "\".vo_id, \"",
+            $alias,
+            "\".sys_version) END"
+        )
+    };
+}
+pub(crate) use resolved_data_text;
+
 /// The `data` of the row `alias` as a path that starts at the member `key`
 /// reads it (an SQL expression).
 ///
@@ -119,41 +187,27 @@ impl<'a> Sharing<'a> {
 /// members, the writer, and a reader of a root row alone.
 #[must_use]
 pub fn member_data(alias: &str, key: &str) -> String {
-    format!(
-        "CASE WHEN (\"{alias}\".shared ->> {key}) IS NOT NULL \
-         THEN jsonb_build_object({key}, node_shared_member({key}, \
-         (\"{alias}\".shared ->> {key})::integer, \"{alias}\".tier, \"{alias}\".vo_id, \
-         \"{alias}\".sys_version)) ELSE \"{alias}\".data END"
-    )
+    member_data_text!(joined, alias, key)
 }
 
 /// The whole `data` of the row `alias`, every shared member put back from its
 /// holder by the domain's `node_shared` (an SQL expression).
 #[must_use]
 pub fn resolved_data(alias: &str) -> String {
-    format!(
-        "CASE WHEN \"{alias}\".shared IS NULL THEN \"{alias}\".data \
-         ELSE COALESCE(\"{alias}\".data, '{{}}'::jsonb) || node_shared(\"{alias}\".shared, \
-         \"{alias}\".tier, \"{alias}\".vo_id, \"{alias}\".sys_version) END"
-    )
+    resolved_data_text!(joined, alias)
 }
 
-/// Whether every reference of the row `alias` holds (an SQL boolean).
+/// Whether every reference of the row `"n"` holds (an SQL boolean).
 ///
 /// Each names an earlier row of the same tier and version that stores the
 /// member itself and does not share it. A row that shares nothing holds
 /// trivially.
-#[must_use]
-pub fn references_hold(alias: &str) -> String {
-    format!(
-        "(\"{alias}\".shared IS NULL OR NOT EXISTS (SELECT 1 FROM \
-         jsonb_each_text(\"{alias}\".shared) AS s(key, num) WHERE NOT EXISTS (SELECT 1 \
-         FROM node h WHERE h.tier = \"{alias}\".tier AND h.vo_id = \"{alias}\".vo_id \
-         AND h.sys_version = \"{alias}\".sys_version AND h.num = s.num::int \
-         AND h.num < \"{alias}\".num AND (h.data -> s.key) IS NOT NULL \
-         AND (h.shared ->> s.key) IS NULL)))"
-    )
-}
+pub const REFERENCES_HOLD: &str = "(\"n\".shared IS NULL OR NOT EXISTS (SELECT 1 FROM \
+     jsonb_each_text(\"n\".shared) AS s(key, num) WHERE NOT EXISTS (SELECT 1 \
+     FROM node h WHERE h.tier = \"n\".tier AND h.vo_id = \"n\".vo_id \
+     AND h.sys_version = \"n\".sys_version AND h.num = s.num::int \
+     AND h.num < \"n\".num AND (h.data -> s.key) IS NOT NULL \
+     AND (h.shared ->> s.key) IS NULL)))";
 
 #[cfg(test)]
 mod tests {

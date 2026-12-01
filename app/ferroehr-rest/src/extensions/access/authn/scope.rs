@@ -4,8 +4,9 @@
 //! The request scope of a caller a gate other than the API's admitted, such
 //! as the SCIM endpoint's: the committer, the roles and the binding record
 //! the API's authentication layer sets for its own callers, so a commit names
-//! the caller and its access record carries the same fields. No openEHR spec
-//! governs access logging or the committer of a request: our own design.
+//! the caller and its access record carries the same fields (EHDS Annex II
+//! 3.2(a) and (b), `docs/law/eu/ehds/text.html`). Carrying the scope across a
+//! gate other than the API's is our own design.
 
 use std::sync::Arc;
 

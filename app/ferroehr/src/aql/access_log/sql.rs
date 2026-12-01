@@ -107,7 +107,7 @@ enum Reach {
     Single(&'static str, String),
     /// The canonical form, at every member of a container: the part that
     /// holds it, and the SQL/JSON path in it.
-    Many(&'static str, String),
+    Many(Part, String),
     /// Nowhere the reader may see.
     Withheld,
 }
@@ -222,7 +222,7 @@ impl Builder<'_> {
         if let Some((_, name, typed)) = COLUMNS.iter().find(|(steps, ..)| *steps == names) {
             return Reach::Column(name, *typed);
         }
-        let part = holder(path.steps.first().map(String::as_str));
+        let part = Part::of(path.steps.first().map(String::as_str));
         if path.multiple {
             let members = path.steps.iter().map(|step| format!(".\"{step}\""));
             return Reach::Many(
@@ -230,7 +230,7 @@ impl Builder<'_> {
                 std::iter::once("$".to_owned()).chain(members).collect(),
             );
         }
-        Reach::Single(part, format!("{{{}}}", path.steps.join(",")))
+        Reach::Single(part.sql(), format!("{{{}}}", path.steps.join(",")))
     }
 
     /// The SQL of `condition`.
@@ -266,7 +266,7 @@ impl Builder<'_> {
                 Expr::cust_with_values(format!("({part} #> $1::text[]) IS NOT NULL"), [steps])
             }
             Reach::Many(part, jsonpath) => Expr::cust_with_values(
-                format!("jsonb_path_exists({part}, $1::jsonpath)"),
+                format!("jsonb_path_exists({}, $1::jsonpath)", part.sql()),
                 [jsonpath],
             ),
         }
@@ -290,10 +290,7 @@ impl Builder<'_> {
                 typed,
             )?,
             Reach::Many(part, jsonpath) => Expr::cust_with_exprs(
-                format!(
-                    "EXISTS (SELECT 1 FROM jsonb_path_query({part}, $1::jsonpath) AS m(v) \
-                     WHERE $2)"
-                ),
+                part.any_member(),
                 [
                     Expr::val(jsonpath),
                     on(Expr::cust("(m.v #>> '{}')"), typed)?,
@@ -372,7 +369,7 @@ impl Builder<'_> {
         }
         // NOTE: QUERY §LIKE, a date-time matches by its string representation.
         let operand = if typed == Typed::Instant {
-            let part = holder(path.steps.first().map(String::as_str));
+            let part = Part::of(path.steps.first().map(String::as_str)).sql();
             Expr::cust_with_values(
                 format!("({part} #>> $1::text[])"),
                 [format!("{{{}}}", path.steps.join(","))],
@@ -412,28 +409,96 @@ impl Builder<'_> {
     }
 }
 
-/// The SQL of the stored part that holds the top-level member `first` of an
-/// entry's canonical form: the shared part for a member only it keeps, the
-/// row part for one only the row keeps, and the record as one document
-/// (`audit.access_log_document`) for a member both parts or the columns
-/// hold, `items` (whose only item's categories the shared part keeps,
-/// #6322), `outcome`, `query`, the access details, `_type`, `uid`,
-/// `time_recorded` and `ehr_id`, and the row part with the members its
-/// index columns give back for `channel` (#6005).
-fn holder(first: Option<&str>) -> &'static str {
-    const DOCUMENT: &str = "audit.access_log_document(r.content, sh.content, r.record_type, \
-                            r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id)";
-    const ROW_PART: &str =
-        "audit.access_log_row_part(r.content::jsonb, r.request_id, r.resource_id)";
-    match first {
-        Some(name) if crate::access_log::stored_form::SHARED.contains(&name) => "sh.content::jsonb",
-        Some("channel") => ROW_PART,
-        Some(
-            "items" | "outcome" | "query" | "other_details" | "_type" | "uid" | "time_recorded"
-            | "ehr_id",
+/// The stored part of an entry a path is read in ([`Part::of`]).
+#[derive(Debug, Clone, Copy)]
+enum Part {
+    /// The record as one document, `audit.access_log_document`.
+    Document,
+    /// The row part with the members its index columns give back.
+    Restored,
+    /// The shared part.
+    Shared,
+    /// The row part as stored.
+    Row,
+}
+
+macro_rules! document {
+    () => {
+        "audit.access_log_document(r.content, sh.content, r.record_type, \
+         r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id)"
+    };
+}
+
+macro_rules! row_part {
+    () => {
+        "audit.access_log_row_part(r.content::jsonb, r.request_id, r.resource_id)"
+    };
+}
+
+macro_rules! shared {
+    () => {
+        "sh.content::jsonb"
+    };
+}
+
+macro_rules! row {
+    () => {
+        "r.content::jsonb"
+    };
+}
+
+/// Whether some member the SQL/JSON path `$1` reaches in the part `$part!`
+/// writes meets the test `$2`, over the member as `m.v`.
+macro_rules! any_member {
+    ($part:ident) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM jsonb_path_query(",
+            $part!(),
+            ", $1::jsonpath) AS m(v) WHERE $2)"
         )
-        | None => DOCUMENT,
-        Some(_) => "r.content::jsonb",
+    };
+}
+
+impl Part {
+    /// The stored part that holds the top-level member `first` of an entry's
+    /// canonical form: the shared part for a member only it keeps, the row
+    /// part for one only the row keeps, and the record as one document for a
+    /// member both parts or the columns hold, `items` (whose only item's
+    /// categories the shared part keeps, #6322), `outcome`, `query`, the
+    /// access details, `_type`, `uid`, `time_recorded` and `ehr_id`, and the
+    /// row part with the members its index columns give back for `channel`
+    /// (#6005).
+    fn of(first: Option<&str>) -> Self {
+        match first {
+            Some(name) if crate::access_log::stored_form::SHARED.contains(&name) => Self::Shared,
+            Some("channel") => Self::Restored,
+            Some(
+                "items" | "outcome" | "query" | "other_details" | "_type" | "uid" | "time_recorded"
+                | "ehr_id",
+            )
+            | None => Self::Document,
+            Some(_) => Self::Row,
+        }
+    }
+
+    /// The SQL of this part.
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Document => document!(),
+            Self::Restored => row_part!(),
+            Self::Shared => shared!(),
+            Self::Row => row!(),
+        }
+    }
+
+    /// [`any_member!`] over this part.
+    fn any_member(self) -> &'static str {
+        match self {
+            Self::Document => any_member!(document),
+            Self::Restored => any_member!(row_part),
+            Self::Shared => any_member!(shared),
+            Self::Row => any_member!(row),
+        }
     }
 }
 
