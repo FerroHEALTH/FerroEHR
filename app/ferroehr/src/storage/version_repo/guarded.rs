@@ -240,14 +240,14 @@ const DOOR_REVISIONS: &str =
 /// alone requires no modifiable EHR, or for a party the key-space gate;
 /// each target's head row (`targets`, each object with the head it must
 /// still have), the policy and definition revisions against `revisions`, and
-/// every head no later than the commit instant `time`, and the access
-/// fences at the parameter `fence` names (#6851). `g` holds a row only when
+/// every head no later than the commit instant `time`, and, when `fence`, the
+/// access fences of [`super::fence::HELD`] (#6851). `g` holds a row only when
 /// every requirement holds; `k` names each one's flag.
 fn guard_ctes(
     ehr: &str,
     targets: &[(String, String)],
     time: &str,
-    (revisions, lead, fence): ((&str, &str), Lead, Option<usize>),
+    (revisions, lead, fence): ((&str, &str), Lead, bool),
 ) -> String {
     use std::fmt::Write as _;
     let (mut sql, writable, revised, gated) = match lead {
@@ -330,7 +330,7 @@ fn guard_ctes(
             format!("{definitions}::bigint"),
         )
     };
-    let fence_held = super::fence::held(fence);
+    let fence_held = if fence { super::fence::HELD } else { "true" };
     let _ = write!(
         sql,
         ", k AS ( \
@@ -540,8 +540,6 @@ pub(super) fn statement(
         Beside::Nothing => 0,
     };
     let episodes = after_nodes + beside_params;
-    let fenced =
-        fence.then(|| episodes + usize::from(placement == super::head_upsert::Placement::Placed));
     let (sync, notified) = match beside {
         Beside::Status => (
             status_ctes("$7", after_nodes),
@@ -569,7 +567,7 @@ pub(super) fn statement(
             "$7",
             &[("$8".to_owned(), "$28".to_owned())],
             "$22",
-            (("$29", "$30"), lead, fenced)
+            (("$29", "$30"), lead, fence)
         ),
         plan.ctes(&[1]),
         audit_cte("a", 1, "$22", "g", plan.audit(0)),
@@ -590,9 +588,10 @@ pub(super) fn statement(
         reservation_cte("$32"),
         flags_row("a", &format!("{notified}{}", plan.learned_column()))
     );
-    match fenced {
-        Some(at) => super::fence::leading(&text, at),
-        None => text,
+    if fence {
+        super::fence::leading(&text)
+    } else {
+        text
     }
 }
 
@@ -643,13 +642,6 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> S
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
     let base = |i: usize| 13 + i * stride;
     let mut next_episodes = base(n);
-    let placed = members
-        .iter()
-        .filter(|m| {
-            super::head_upsert::Placement::of(&m.version) == super::head_upsert::Placement::Placed
-        })
-        .count();
-    let fenced = fence.then_some(base(n) + placed);
     let targets: Vec<(String, String)> = (0..n)
         .map(|i| (format!("${}", base(i) + 5), format!("${}", base(i) + 25)))
         .collect();
@@ -659,7 +651,7 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> S
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
              SELECT $1, $2, ca.id FROM ca RETURNING id \
          )",
-        guard_ctes("$2", &targets, "$6", (("$3", "$4"), Lead::Content, fenced)),
+        guard_ctes("$2", &targets, "$6", (("$3", "$4"), Lead::Content, fence)),
         plan.ctes(&firsts),
         audit_cte("ca", 7, "$6", "g", plan.audit(0)),
     );
@@ -689,9 +681,10 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> S
         reservation_cte("$12"),
         flags_row("ca", &plan.learned_column())
     );
-    match fenced {
-        Some(at) => super::fence::leading(&sql, at),
-        None => sql,
+    if fence {
+        super::fence::leading(&sql)
+    } else {
+        sql
     }
 }
 

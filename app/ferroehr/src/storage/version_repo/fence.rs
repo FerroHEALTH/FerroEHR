@@ -31,44 +31,35 @@ pub struct FenceHeld {
     pub epoch: i64,
 }
 
-/// Whether the fences of the digests at parameter `at` hold for the snapshot
-/// at `at + 1` in the epoch at `at + 2`, read from `access_fence` by its
-/// primary key: no fence of that epoch was raised by a transaction the
-/// snapshot does not see, and the sentinel (16 zero bytes) names no other
-/// epoch, which a store restored or rekeyed since the decision does; `true`
-/// when the statement checks none.
-pub(super) fn held(fence: Option<usize>) -> String {
-    fence.map_or_else(
-        || "true".to_owned(),
-        |at| {
-            format!(
-                "NOT EXISTS (SELECT 1 FROM access_fence f \
-                             WHERE f.key = ANY(${at}::bytea[] || \
-                                               '\\x00000000000000000000000000000000'::bytea) \
-                               AND CASE WHEN f.epoch = ${e}::bigint \
-                                        THEN NOT pg_visible_in_snapshot(f.xact, ${s}::pg_snapshot) \
-                                        ELSE f.key = '\\x00000000000000000000000000000000'::bytea \
-                                   END)",
-                s = at + 1,
-                e = at + 2
-            )
-        },
-    )
-}
+/// Whether the fences of the digests at `$F1` hold for the snapshot at `$F2`
+/// in the epoch at `$F3`, read from `access_fence` by its primary key: no
+/// fence of that epoch was raised by a transaction the snapshot does not see,
+/// and the sentinel (16 zero bytes) names no other epoch, which a store
+/// restored or rekeyed since the decision does. [`leading`] numbers the
+/// markers.
+pub(super) const HELD: &str = "NOT EXISTS (SELECT 1 FROM access_fence f \
+     WHERE f.key = ANY($F1::bytea[] || '\\x00000000000000000000000000000000'::bytea) \
+       AND CASE WHEN f.epoch = $F3::bigint \
+                THEN NOT pg_visible_in_snapshot(f.xact, $F2::pg_snapshot) \
+                ELSE f.key = '\\x00000000000000000000000000000000'::bytea \
+           END)";
 
-/// The guarded statement `text`, whose three fence parameters are numbered
-/// from `at` after every other one, with them moved first (`$1` to `$3`) and
-/// every other parameter after them.
+/// The statement `text` with the fence markers of [`HELD`] numbered first
+/// (`$F1` to `$F3` as `$1` to `$3`) and every other parameter after them.
 ///
 /// The snapshot's bind grows its buffer by design (`db::snapshot`), so it
 /// is bound while the buffer is small, ahead of a version's content.
-pub(super) fn leading(text: &str, at: usize) -> String {
+pub(super) fn leading(text: &str) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(text.len().saturating_add(64));
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
+        let marker = c == '$' && chars.next_if_eq(&'F').is_some();
         if c != '$' || !chars.peek().is_some_and(char::is_ascii_digit) {
             out.push(c);
+            if marker {
+                out.push('F');
+            }
             continue;
         }
         let mut n: usize = 0;
@@ -78,10 +69,8 @@ pub(super) fn leading(text: &str, at: usize) -> String {
                 .map_or(0, |d| usize::try_from(d).unwrap_or(0));
             n = n.saturating_mul(10).saturating_add(digit);
         }
-        let moved = n
-            .checked_sub(at)
-            .map_or(n.saturating_add(3), |k| k.saturating_add(1));
-        let _ = write!(out, "${moved}");
+        let numbered = if marker { n } else { n.saturating_add(3) };
+        let _ = write!(out, "${numbered}");
     }
     out
 }
@@ -104,7 +93,7 @@ pub(super) fn bind<'q>(
 
 /// The statement of [`check`].
 static CHECK: std::sync::LazyLock<String> =
-    std::sync::LazyLock::new(|| ["SELECT ", &held(Some(1))].concat());
+    std::sync::LazyLock::new(|| leading(&["SELECT ", HELD].concat()));
 
 /// Whether the fences `held` hold, on the write's transaction `tx`, read at
 /// its own snapshot after its last write, by the predicate a guarded
@@ -123,12 +112,14 @@ pub async fn check(tx: &mut sqlx::PgConnection, held: &FenceHeld) -> Result<bool
 
 /// The statement of [`reserve`].
 static RESERVE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    [
-        "INSERT INTO audit_reservation (id) SELECT $4 WHERE ",
-        &held(Some(1)),
-        " ON CONFLICT (id) DO NOTHING",
-    ]
-    .concat()
+    leading(
+        &[
+            "INSERT INTO audit_reservation (id) SELECT $1 WHERE ",
+            HELD,
+            " ON CONFLICT (id) DO NOTHING",
+        ]
+        .concat(),
+    )
 });
 
 /// Inserts the write's audit `reservation` on its transaction `tx` only when
@@ -157,13 +148,13 @@ pub async fn reserve(
 mod tests {
     use crate::db::domain::{Domain, DomainPools};
 
-    /// The fence parameters, numbered last, move first and every other one
+    /// The fence markers become the first parameters and every other one
     /// moves after them; a `$` that names no parameter stays as it is.
     #[test]
     fn the_fence_parameters_lead_the_statement() {
         assert_eq!(
-            super::leading("SELECT $1, $2, $10 WHERE $11 AND $12 OR $13 = '$x'", 11),
-            "SELECT $4, $5, $13 WHERE $1 AND $2 OR $3 = '$x'"
+            super::leading("SELECT $1, $2, $10 WHERE $F1 AND $F2 OR $F3 = '$x' AND '$Fy'"),
+            "SELECT $4, $5, $13 WHERE $1 AND $2 OR $3 = '$x' AND '$Fy'"
         );
     }
 
@@ -190,9 +181,9 @@ mod tests {
         let held = |snapshot: String| {
             let (clinical, key) = (clinical.clone(), key.clone());
             async move {
-                sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(
-                    ["SELECT ", &super::held(Some(1))].concat(),
-                ))
+                sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(super::leading(
+                    &["SELECT ", super::HELD].concat(),
+                )))
                 .bind(vec![key])
                 .bind(snapshot)
                 .bind(9_i64)
