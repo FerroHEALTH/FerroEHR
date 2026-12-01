@@ -208,10 +208,18 @@ const ROUND: &str = "WITH x AS MATERIALIZED (SELECT \
             pg_snapshot_xmin(pg_current_snapshot())::text \
        FROM x";
 
+/// The text of [`LAST_VALUES`], as a literal `concat!` joins.
+macro_rules! last_values {
+    () => {
+        "SELECT \
+         pg_sequence_last_value(pg_get_serial_sequence('audit.access_log_entry', 'id')::regclass), \
+         pg_sequence_last_value(pg_get_serial_sequence('audit.audit_event', 'seq')::regclass)"
+    };
+}
+pub(crate) use last_values;
+
 /// The last value of each log's id sequence, `NULL` before the first.
-pub const LAST_VALUES: &str = "SELECT \
-     pg_sequence_last_value(pg_get_serial_sequence('audit.access_log_entry', 'id')::regclass), \
-     pg_sequence_last_value(pg_get_serial_sequence('audit.audit_event', 'seq')::regclass)";
+pub const LAST_VALUES: &str = last_values!();
 
 #[cfg(test)]
 mod tests {

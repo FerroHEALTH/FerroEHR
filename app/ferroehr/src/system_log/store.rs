@@ -134,54 +134,72 @@ const INSERT_BATCH: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_c
      INSERT INTO audit.audit_event_hold (seq, reserved_by) \
      SELECT w.seq, $53::uuid FROM written w WHERE $53::uuid IS NOT NULL";
 
-/// The columns a stored record is read back from, in the order the ITI-81
-/// search and the FHIR Feed select them.
+/// Hands the columns a stored record is read back from, in the order the
+/// ITI-81 search and the FHIR Feed select them, to `$then` as identifiers.
 #[cfg(feature = "fhir")]
-const RECORD_COLUMNS: [&str; 43] = [
-    "chain",
-    "chain_seq",
-    "recorded_at",
-    "stored_at",
-    "action",
-    "outcome",
-    "operation",
-    "principal",
-    "patient_id",
-    "resource_class",
-    "resource_id",
-    "client_ip",
-    "token_id",
-    "domain",
-    "purpose",
-    "legal_basis",
-    "result_count",
-    "request_id",
-    "roles",
-    "origins",
-    "origin_count",
-    "category_map_digest",
-    "acting_mode",
-    "assurance_level",
-    "assurance_value",
-    "professional_id",
-    "justification",
-    "permit",
-    "issuer",
-    "client_id",
-    "ehr_id",
-    "subject_namespace",
-    "subject_lookup_failed",
-    "review",
-    "category_content",
-    "render_policy",
-    "token_attributes",
-    "row_part",
-    "shared_part",
-    "entry_type",
-    "entry_uid",
-    "entry_ehr",
-    "stored_form",
-];
+macro_rules! record_columns {
+    ($then:ident) => {
+        $then!(
+            chain,
+            chain_seq,
+            recorded_at,
+            stored_at,
+            action,
+            outcome,
+            operation,
+            principal,
+            patient_id,
+            resource_class,
+            resource_id,
+            client_ip,
+            token_id,
+            domain,
+            purpose,
+            legal_basis,
+            result_count,
+            request_id,
+            roles,
+            origins,
+            origin_count,
+            category_map_digest,
+            acting_mode,
+            assurance_level,
+            assurance_value,
+            professional_id,
+            justification,
+            permit,
+            issuer,
+            client_id,
+            ehr_id,
+            subject_namespace,
+            subject_lookup_failed,
+            review,
+            category_content,
+            render_policy,
+            token_attributes,
+            row_part,
+            shared_part,
+            entry_type,
+            entry_uid,
+            entry_ehr,
+            stored_form
+        )
+    };
+}
+#[cfg(feature = "fhir")]
+pub(crate) use record_columns;
+
+/// The names [`record_columns!`] hands over, as an array.
+#[cfg(feature = "fhir")]
+macro_rules! column_names {
+    ($($column:ident),*) => {
+        [$(stringify!($column)),*]
+    };
+}
+
+/// The columns a stored record is read back from ([`record_columns!`]).
+#[cfg(feature = "fhir")]
+const RECORD_COLUMNS: [&str; 43] = record_columns!(column_names);
 
 /// The first date a stored record may be deleted on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
