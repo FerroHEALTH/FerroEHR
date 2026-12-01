@@ -51,7 +51,8 @@
 #   `format!` whose interpolated SQL literal sits on the line after the macro,
 #   which must be rejected, and the same call with nothing interpolated, which
 #   must be accepted, and the interpolated call again with an exemption whose
-#   needle is one line of it, which must be accepted; then --all over that one violation against a count of 1,
+#   needle is one line of it, which must be accepted; then the `SqlText` writes in a file
+#   other than its own, which must be rejected; then --all over that one violation against a count of 1,
 #   which must pass, and against a count of 0, which must fail. The exemption list is
 #   read line by line, and an iteration never shown to honour a needle with a
 #   space is a green light nobody has tested (reliability.md §enforcement tiers).
@@ -133,6 +134,20 @@ if [[ "${1:-}" == "--self-test" ]]; then
     echo "  self-test: a needle from one line of a multi-line call → exit 0 as expected"
   fi
 
+  # The SqlText exemption holds in its own file alone: the same push_str in any
+  # other file fails, under the real exemption list (#6921).
+  self_text='app/ferroehr/src/storage/self_test_text.rs'
+  printf 'fn push(&mut self, piece: &str) {\n    self.text.push_str(piece);\n}\n' > "$self_root/$self_text"
+  got=0
+  (cd "$self_root" && bash scripts/checks/sql-string-building.sh "$self_text" >/dev/null 2>&1) || got=1
+  if [[ "$got" != 1 ]]; then
+    echo "::error::--self-test: the SqlText push_str outside its file — expected exit 1, got ${got}." >&2
+    self_fail=1
+  else
+    echo "  self-test: the SqlText push_str outside its file → exit 1 as expected"
+  fi
+  rm -f "$self_root/$self_text"
+
   # The ratchet: --all holds the one remaining violation to the count.
   printf 'fn q(id: u32) -> String {\n    format!(\n        "SELECT a FROM t WHERE id = {}",\n        id\n    )\n}\n' \
     > "$self_root/$self_multi"
@@ -203,6 +218,15 @@ KEYWORDS='SELECT|FROM|WHERE|ORDER[[:space:]]+BY|GROUP[[:space:]]+BY|HAVING|JOIN|
 # constant and the facts the module's constants spell. Owner ruling of
 # 2026-11-30 on #6839: the leanest design, about ten allocations a build
 # against about 310 for the typed form.
+#
+# `storage/sql_text.rs` is `SqlText`, the one type a statement whose shape
+# varies with a count is written through (owner ruling of 2026-12-01 on
+# #6921). Its two `push_str` calls write a `&'static str` piece and another
+# `SqlText`; its other inputs are `usize` placeholder numbers and CTE
+# indices. It takes no `String`, no `&str` of a shorter life, no `Display`
+# and no generic, so no request or stored text reaches its statement, and
+# every value is bound. The exemption names that file alone: the same
+# `push_str` anywhere else still fails, which --self-test proves.
 EXEMPT='app/ferroehr/src/storage/node_write.rs:push_str(sea_query::Iden::unquoted(&leaf.column))
 app/ferroehr/src/storage/ddl_template.rs:out.push_str(&line.replace(KINDS, &kinds))
 app/ferroehr/src/storage/version_repo/audit_shared.rs:text.push_str(piece)
@@ -217,7 +241,9 @@ app/ferroehr/src/storage/render/nodes.rs:out.push_str(value)
 app/ferroehr/src/aql/sql/served.rs:format!("ORDER BY {order}")
 app/ferroehr/src/aql/sql/served.rs:format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q")
 app/ferroehr/src/aql/sql/served.rs:format!(" ORDER BY {order}")
-app/ferroehr/src/aql/sql/served.rs:WITH \"q\" AS MATERIALIZED ({inner})'
+app/ferroehr/src/aql/sql/served.rs:WITH \"q\" AS MATERIALIZED ({inner})
+app/ferroehr/src/storage/sql_text.rs:self.text.push_str(piece)
+app/ferroehr/src/storage/sql_text.rs:self.text.push_str(&other.text)'
 
 # The committed ratchet count.
 COUNT_FILE=scripts/checks/sql-string-building.count

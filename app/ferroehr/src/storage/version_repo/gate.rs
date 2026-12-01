@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::ids::{EhrId, VoId};
 use crate::storage::ehr_repo::Restriction;
 use crate::storage::error::StorageError;
+use crate::storage::sql_text::SqlText;
 use crate::storage::version_repo::content::ServedContent;
 use crate::storage::version_repo::placement::{Placement, TipRow};
 
@@ -296,38 +297,29 @@ fn statement(form: Form) -> String {
     } else {
         "false"
     };
+    let mut sql = SqlText::new();
+    sql.push(concat!(
+        "SELECT e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
+        access_revision!("e.id"),
+        ", now() AS ts, "
+    ))
+    .push(persistent)
+    .push(" AS persistent_exists, ");
     if form.count == Count::None {
-        return format!(
-            concat!(
-                "SELECT e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
-                access_revision!("e.id"),
-                ", now() AS ts, {} AS persistent_exists, NULL::uuid AS target ",
-                "FROM (VALUES (1)) AS one (x) LEFT JOIN ehr e ON e.id = $1"
-            ),
-            persistent
-        );
+        sql.push("NULL::uuid AS target FROM (VALUES (1)) AS one (x) LEFT JOIN ehr e ON e.id = $1");
+        return sql.finish();
     }
-    format!(
-        concat!(
-            "SELECT e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
-            access_revision!("e.id"),
-            ", now() AS ts, {persistent} AS persistent_exists, ",
-            "{tip_columns}{}{}{}{} ",
-            "FROM (VALUES (1)) AS one (x) ",
-            "LEFT JOIN ehr e ON e.id = $1 ",
-            "{tip_join}{}{} ",
-            "ORDER BY t.ord"
-        ),
-        update,
-        delete,
-        addressed(shape),
-        known_items(shape),
-        update_join,
-        delete_join,
-        persistent = persistent,
-        tip_columns = TIP_COLUMNS,
-        tip_join = tip_join(&targets(form)),
-    )
+    sql.push(TIP_COLUMNS)
+        .push(update)
+        .push(delete)
+        .push(addressed(shape))
+        .push(known_items(shape))
+        .push(" FROM (VALUES (1)) AS one (x) LEFT JOIN ehr e ON e.id = $1 ");
+    tip_join(&mut sql, &targets(form));
+    sql.push(update_join)
+        .push(delete_join)
+        .push(" ORDER BY t.ord");
+    sql.finish()
 }
 
 /// Brings the archived `targets` a gate read found back to the hot tier; the
@@ -361,23 +353,20 @@ const TIP_COLUMNS: &str = concat!(
 
 /// The joins of a gate read's targets `t` from the relation `targets` and the
 /// trunk tip `tip` of each.
-fn tip_join(targets: &str) -> String {
-    format!(
-        concat!(
-            "LEFT JOIN LATERAL {} ON true ",
-            // The trunk tip is the newest ordinal on branch 0, which no later
-            // ordinal of its own branch supersedes, so it is open by definition.
-            "LEFT JOIN LATERAL ( ",
-            "    SELECT v.ehr_id, v.kind, v.sys_version, v.trunk_version, v.branch_number, ",
-            "           v.branch_version, v.creating_system_id, v.lifecycle_state, ",
-            "           v.committed_at, v.content_digest, v.content_key, v.template_id, v.tier, ",
-            "           v.body IS NOT NULL AS has_body ",
-            "    FROM version v WHERE v.vo_id = t.vo_id AND v.branch_number = 0 ",
-            "    ORDER BY v.sys_version DESC LIMIT 1 ",
-            ") tip ON true"
-        ),
-        targets
-    )
+fn tip_join(sql: &mut SqlText, targets: &SqlText) {
+    sql.push("LEFT JOIN LATERAL ").append(targets).push(concat!(
+        " ON true ",
+        // The trunk tip is the newest ordinal on branch 0, which no later
+        // ordinal of its own branch supersedes, so it is open by definition.
+        "LEFT JOIN LATERAL ( ",
+        "    SELECT v.ehr_id, v.kind, v.sys_version, v.trunk_version, v.branch_number, ",
+        "           v.branch_version, v.creating_system_id, v.lifecycle_state, ",
+        "           v.committed_at, v.content_digest, v.content_key, v.template_id, v.tier, ",
+        "           v.body IS NOT NULL AS has_body ",
+        "    FROM version v WHERE v.vo_id = t.vo_id AND v.branch_number = 0 ",
+        "    ORDER BY v.sys_version DESC LIMIT 1 ",
+        ") tip ON true"
+    ));
 }
 
 /// The template of the version a delete addresses ([`Shape::Delete`]), which
@@ -420,7 +409,8 @@ fn known_items(shape: Shape) -> &'static str {
 ///
 /// A scalar and `generate_subscripts` give the custom and generic plans one
 /// row estimate, where an `unnest` of a bound array does not (#6392).
-fn targets(form: Form) -> String {
+fn targets(form: Form) -> SqlText {
+    let mut sql = SqlText::new();
     let found = match form.shape {
         Shape::Status => concat!(
             "ARRAY(SELECT sv.vo_id FROM version sv JOIN vo_head sh ON sh.vo_id = sv.vo_id ",
@@ -434,19 +424,31 @@ fn targets(form: Form) -> String {
             "WHERE df.ehr_id = $1 ORDER BY (dv.lifecycle_state = '523'), df.rank LIMIT 1)"
         ),
         _ if form.count == Count::Many => {
-            return "(SELECT ($2::uuid[])[i] AS vo_id, i AS ord \
-                    FROM generate_subscripts($2::uuid[], 1) AS g (i)) t"
-                .to_owned();
+            sql.push(
+                "(SELECT ($2::uuid[])[i] AS vo_id, i AS ord \
+                 FROM generate_subscripts($2::uuid[], 1) AS g (i)) t",
+            );
+            return sql;
         }
-        _ => return ONE_TARGET.replace("{target}", "$2"),
+        _ => return one_target(2),
     };
-    format!("unnest({found}) WITH ORDINALITY AS t (vo_id, ord)")
+    sql.push("unnest(")
+        .push(found)
+        .push(") WITH ORDINALITY AS t (vo_id, ord)");
+    sql
 }
 
-/// The one target `{target}` of a statement as its targets `t (vo_id, ord)`,
+/// The one target `$target` of a statement as its targets `t (vo_id, ord)`,
 /// none when it is `NULL`.
-const ONE_TARGET: &str =
-    "(SELECT {target}::uuid AS vo_id, 1 AS ord WHERE {target}::uuid IS NOT NULL) t";
+fn one_target(target: usize) -> SqlText {
+    let mut sql = SqlText::new();
+    sql.push("(SELECT ")
+        .param(target)
+        .push("::uuid AS vo_id, 1 AS ord WHERE ")
+        .param(target)
+        .push("::uuid IS NOT NULL) t");
+    sql
+}
 
 /// Runs one gate read ([`Ask`]) on `conn`.
 ///
@@ -671,28 +673,31 @@ static PARTY_DOOR: LazyLock<String> = LazyLock::new(|| party_statement(policy_re
 
 /// The statement of [`party`] for an existing target `$1`, selecting `door`
 /// first.
-fn party_statement(door: &str) -> String {
-    format!(
-        concat!(
-            "SELECT {door}now() AS ts, {tip_columns}, ",
-            "(SELECT n.body IS NOT NULL FROM version n WHERE n.vo_id = t.vo_id ",
+fn party_statement(door: &'static str) -> String {
+    let mut sql = SqlText::new();
+    sql.push("SELECT ")
+        .push(door)
+        .push("now() AS ts, ")
+        .push(TIP_COLUMNS)
+        .push(concat!(
+            ", (SELECT n.body IS NOT NULL FROM version n WHERE n.vo_id = t.vo_id ",
             " ORDER BY n.sys_version DESC LIMIT 1) AS newest_held, ",
             "(SELECT h.lifecycle_state FROM vo_head h WHERE h.vo_id = t.vo_id) AS head_lifecycle, ",
             "COALESCE((SELECT h.policy_party_at IS NOT NULL FROM vo_head h ",
             "          WHERE h.vo_id = t.vo_id), false) AS policy_marked, ",
             "lb.sys_version AS last_body_version, lb.lifecycle_state AS last_body_lifecycle, ",
             "lb.body AS last_body ",
-            "FROM (VALUES (1)) AS one (x) {tip_join} ",
-            "LEFT JOIN LATERAL ( ",
-            "    SELECT b.sys_version, b.lifecycle_state, b.body FROM version b ",
-            "    WHERE b.vo_id = t.vo_id AND b.body IS NOT NULL ",
-            "    ORDER BY b.sys_version DESC LIMIT 1 ",
-            ") lb ON true"
-        ),
-        door = door,
-        tip_columns = TIP_COLUMNS,
-        tip_join = tip_join(&ONE_TARGET.replace("{target}", "$1")),
-    )
+            "FROM (VALUES (1)) AS one (x) "
+        ));
+    tip_join(&mut sql, &one_target(1));
+    sql.push(concat!(
+        " LEFT JOIN LATERAL ( ",
+        "    SELECT b.sys_version, b.lifecycle_state, b.body FROM version b ",
+        "    WHERE b.vo_id = t.vo_id AND b.body IS NOT NULL ",
+        "    ORDER BY b.sys_version DESC LIMIT 1 ",
+        ") lb ON true"
+    ));
+    sql.finish()
 }
 
 /// Runs the gate read of a party write of `target` on `conn` ([`PartyGate`]).
