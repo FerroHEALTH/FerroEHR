@@ -33,7 +33,7 @@ keep() { [[ -s "$dir/$1" ]]; }
 
 # The overlay's PostgreSQL image (docker-compose.ferrosmart.yml), a Debian
 # trixie image whose OpenSSL makes ML-DSA keys.
-OPENSSL_IMAGE="postgres:19.0@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1"
+OPENSSL_IMAGE="postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e"
 
 # Runs openssl with ML-DSA: the local one when it has ML-DSA-65, else the
 # image's, reading stdin and writing stdout.

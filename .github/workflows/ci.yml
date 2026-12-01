@@ -888,6 +888,9 @@ jobs:
       - name: shellcheck / The perf gate's access-log summaries read only audit tables a migration creates
         if: ${{ !cancelled() }}
         run: bash scripts/perf/gate.sh tables-self-test
+      - name: shellcheck / The perf gate's autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log
+        if: ${{ !cancelled() }}
+        run: bash scripts/perf/gate.sh autovacuum-self-test
       - name: shellcheck / The storage sizing driver reports bytes per create, update, delete and read in the shape the book's sizing section cites
         if: ${{ !cancelled() }}
         run: bash scripts/perf/storage-sizing.sh --self-test
@@ -1380,10 +1383,10 @@ jobs:
       # Prevention Cheat Sheet's "validated data is not necessarily safe to insert
       # into SQL queries via string building". `--all` from the start: the tree is
       # clean, and the one legitimate site is a named exemption in the script.
-      - name: sql-string-building / The exemption list honours a needle with spaces
+      - name: sql-string-building / The exemption list, a call read across lines and the count hold
         if: ${{ !cancelled() }}
         run: bash scripts/checks/sql-string-building.sh --self-test
-      - name: sql-string-building / No string-built SQL in the query engine
+      - name: sql-string-building / No more string-built SQL in the query engine than the count
         if: ${{ !cancelled() }}
         run: bash scripts/checks/sql-string-building.sh --all
 

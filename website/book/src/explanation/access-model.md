@@ -20,7 +20,7 @@ point. There are four kinds of fact:
 - **The patient's choices**, in the `EHR_ACCESS` object of each EHR. openEHR
   makes that object the authority: "All access decisions to data in the EHR
   must be made in accordance with the policies and rules in this object"
-  ([RM EHR IM, `EHR_ACCESS`](https://specifications.openehr.org/releases/RM/Release-1.2.0/ehr.html#_ehr_access_class)).
+  ([RM EHR IM, `EHR_ACCESS`](https://specifications.openehr.org/releases/RM/development/ehr.html#_ehr_access_class)).
 - **Who the caller is**: the demographic parties the caller's login is bound
   to, the roles they perform, the operations they are granted, and the care
   teams they belong to.

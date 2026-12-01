@@ -18,11 +18,13 @@ use crate::aql::lineage::ArchetypeLineage;
 
 /// What the running request's task decides of the text: whether the EHDS
 /// Art. 3(3) delay withholds held data, and whether a statement of its ride
-/// reads the party store's revisions (#6320).
+/// reads the party store's revisions or, through the clinical door, the
+/// policy revisions (#6320).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Ambient {
     person_withheld: bool,
     ride: bool,
+    clinical_door: bool,
 }
 
 impl Ambient {
@@ -31,6 +33,7 @@ impl Ambient {
         Self {
             person_withheld: crate::system_log::access_context::access_delay_enforced(),
             ride: crate::party_binding::request::reads_door(),
+            clinical_door: crate::policy_register::observed::reads_clinical_door(),
         }
     }
 }

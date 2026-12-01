@@ -1248,7 +1248,7 @@ fn media_type_code_list() {
 // ── closed-archetype walk ─────────────────────────────────────────
 
 use openehr_sdt::flat::webtemplate::constraint::{
-    WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+    SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
 };
 
 /// A COMPOSITION whose `content` is closed to `openEHR-EHR-SECTION.x.v1`: the
@@ -1331,8 +1331,14 @@ fn obs_slot(includes: &[&str], excludes: &[&str], min: i32, max: i32) -> WebTemp
             rm_type: "OBSERVATION".to_owned(),
             min,
             max,
-            includes: includes.iter().map(|s| (*s).to_owned()).collect(),
-            excludes: excludes.iter().map(|s| (*s).to_owned()).collect(),
+            includes: includes
+                .iter()
+                .map(|s| SlotAssertion::Pattern((*s).to_owned()))
+                .collect(),
+            excludes: excludes
+                .iter()
+                .map(|s| SlotAssertion::Pattern((*s).to_owned()))
+                .collect(),
         }],
     }];
     root

@@ -3341,7 +3341,7 @@ pub mod client {
         /// The `201` answer.
         Created {
             /// The body as received; the request `Accept` selected its form and the `Content-Type` response header names it.
-            body: Vec<u8>,
+            body: bytes::Bytes,
             /// The response headers the OAS declares for this answer.
             headers: DefinitionTemplateAdl14UploadCreatedHeaders,
         },
@@ -3369,7 +3369,7 @@ pub mod client {
         /// The `200` answer.
         Ok {
             /// The body as received; the request `Accept` selected its form and the `Content-Type` response header names it.
-            body: Vec<u8>,
+            body: bytes::Bytes,
             /// The response headers the OAS declares for this answer.
             headers: DefinitionTemplateAdl14GetOkHeaders,
         },
@@ -3438,7 +3438,7 @@ pub mod client {
         /// The `201` answer.
         Created {
             /// The body as received; the request `Accept` selected its form and the `Content-Type` response header names it.
-            body: Vec<u8>,
+            body: bytes::Bytes,
             /// The response headers the OAS declares for this answer.
             headers: DefinitionTemplateAdl2UploadCreatedHeaders,
         },
@@ -3466,7 +3466,7 @@ pub mod client {
         /// The `200` answer.
         Ok {
             /// The body as received; the request `Accept` selected its form and the `Content-Type` response header names it.
-            body: Vec<u8>,
+            body: bytes::Bytes,
             /// The response headers the OAS declares for this answer.
             headers: DefinitionTemplateAdl2GetOkHeaders,
         },
@@ -3517,7 +3517,7 @@ pub mod client {
         /// The `200` answer.
         Ok {
             /// The body as received; the request `Accept` selected its form and the `Content-Type` response header names it.
-            body: Vec<u8>,
+            body: bytes::Bytes,
             /// The response headers the OAS declares for this answer.
             headers: DefinitionTemplateAdl2VersionGetOkHeaders,
         },
@@ -3702,7 +3702,7 @@ pub mod client {
             let answer = self.client.execute(request).await?;
             match answer.status() {
                 http::StatusCode::CREATED => Ok(DefinitionTemplateAdl14UploadOutcome::Created {
-                    body: answer.body().to_vec(),
+                    body: answer.body_bytes(),
                     headers: DefinitionTemplateAdl14UploadCreatedHeaders {
                         location: answer.header("Location"),
                         etag: answer.header("ETag"),
@@ -3753,7 +3753,7 @@ pub mod client {
             let answer = self.client.execute(request).await?;
             match answer.status() {
                 http::StatusCode::OK => Ok(DefinitionTemplateAdl14GetOutcome::Ok {
-                    body: answer.body().to_vec(),
+                    body: answer.body_bytes(),
                     headers: DefinitionTemplateAdl14GetOkHeaders {
                         etag: answer.header("ETag"),
                         content_type: answer.header("Content-Type"),
@@ -3905,7 +3905,7 @@ pub mod client {
             let answer = self.client.execute(request).await?;
             match answer.status() {
                 http::StatusCode::CREATED => Ok(DefinitionTemplateAdl2UploadOutcome::Created {
-                    body: answer.body().to_vec(),
+                    body: answer.body_bytes(),
                     headers: DefinitionTemplateAdl2UploadCreatedHeaders {
                         location: answer.header("Location"),
                         etag: answer.header("ETag"),
@@ -3956,7 +3956,7 @@ pub mod client {
             let answer = self.client.execute(request).await?;
             match answer.status() {
                 http::StatusCode::OK => Ok(DefinitionTemplateAdl2GetOutcome::Ok {
-                    body: answer.body().to_vec(),
+                    body: answer.body_bytes(),
                     headers: DefinitionTemplateAdl2GetOkHeaders {
                         content_type: answer.header("Content-Type"),
                     },
@@ -4050,7 +4050,7 @@ pub mod client {
             let answer = self.client.execute(request).await?;
             match answer.status() {
                 http::StatusCode::OK => Ok(DefinitionTemplateAdl2VersionGetOutcome::Ok {
-                    body: answer.body().to_vec(),
+                    body: answer.body_bytes(),
                     headers: DefinitionTemplateAdl2VersionGetOkHeaders {
                         content_type: answer.header("Content-Type"),
                     },

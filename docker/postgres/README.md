@@ -45,13 +45,6 @@ Run once, on an empty data directory, as the bootstrap superuser
   **`party`**, is left to the server: `ferroehr::db::prepare` creates all four
   itself before the first migrator runs, and the app role owns the database, so
   it needs no help with the one this script omits.
-- `autovacuum_naptime = '15s'`, written with `ALTER SYSTEM`
-  (`initdb/20-ferroehr-tuning.sh`), so it holds under any command line that
-  does not set it. The audit hold and reservation tables collect dead rows at
-  the request rate, and at the default 60 s each autovacuum wake spent its CPU
-  in one burst that the performance gate measured as a p95 rise (#6879). Our
-  own tuning; the book's database page says to set it on an external
-  PostgreSQL too.
 
 The server's own bootstrap then finds this in place: its
 `CREATE SCHEMA IF NOT EXISTS {ext,clinical,party,audit}` becomes a no-op for

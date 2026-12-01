@@ -75,12 +75,13 @@ async fn migrations_apply_cleanly_and_idempotently() {
             .unwrap_or_else(|e| panic!("{schema} bookkeeping: {e}"))
         }
     };
-    // The v6.0.0 baseline: one file per subject, numbered per domain with no
-    // gaps, so `_sqlx_migrations` reads as the set's table of contents.
+    // The v6.0.0 baseline is one file per subject and later files follow it,
+    // numbered per domain with no gaps, so `_sqlx_migrations` reads as the
+    // set's table of contents.
     assert_eq!(applied("ext").await, 5);
     assert_eq!(applied("clinical").await, 10);
     assert_eq!(applied("party").await, 10);
-    assert_eq!(applied("audit").await, 8);
+    assert_eq!(applied("audit").await, 9);
 
     let tables = |schema: &'static str| {
         let pool = pool.clone();

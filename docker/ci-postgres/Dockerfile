@@ -12,7 +12,7 @@
 # pg_stat_statements preloaded for the statement budgets, and the connection
 # ceiling the parallel suite needs. The base is docker/postgres's, digest for
 # digest; ci-postgres.yml refuses a drift between the two.
-FROM postgres:19.0@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1
+FROM postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 
 LABEL org.opencontainers.image.title="FerroEHR CI PostgreSQL" \
       org.opencontainers.image.description="PostgreSQL 19 for FerroEHR's CI database jobs: non-durable, pg_stat_statements preloaded. Not for deployment." \
