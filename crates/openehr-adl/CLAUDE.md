@@ -198,9 +198,13 @@ else; each helper has exactly ONE home.
   master05's `{1..1}` defaults (and the `use_node` inheritance rule) on read;
   an absent value stays absent in the parsed AOM. Only the 1.4→2 CONVERTER
   writes a default out, because ADL 2 infers a different one.
-- **ADL 1.4→2 conversion (`adl14/`) has NO spec basis** — the whole module is
-  our own design (archie is prior art only), flagged as such; every heuristic
-  is pinned by the paired `upgrade_from_14` corpus fixtures, not a spec clause.
+- **ADL 1.4→2 conversion (`adl14/`) is governed in part:** the output form by
+  `ADL2/master01-preface.adoc` §ADL 2.0 and §ADL 2.4, the meta-data by
+  `AOM2/master01-preface.adoc` §Release 2.3 to 2.4 and
+  `ADL1.4/masterAppB-extended_metadata.adoc` §Standardised Items, and the
+  lifecycle by BASE `artefact_identification/master06`. The rest (id-code
+  numbering, the step order, the code log) is our own design (archie is prior
+  art only), each heuristic pinned by the `upgrade_from_14` corpus fixtures.
   `ConvertConfig::coding` picks the node code system: at-coded ADL 2.4 (the
   default, the openEHR primary code system, `AOM2` `ADL_CODE_DEFINITIONS`)
   keeps every 1.4 code as written so 1.4 data stays valid; id-coded ADL2 is

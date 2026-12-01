@@ -5,7 +5,9 @@
 //! default `occurrences` is materialised, then RM-default multiplicity elided,
 //! in that order.
 //!
-//! NOTE: no openEHR spec governs 1.4→2 conversion: our own design.
+//! NOTE: the 1.4 default is `{1..1}` (`ADL1.4/master05-cadl.adoc` §Occurrences) and
+//! an elided value takes the reference model's (`AOM2/master04.5` VCAEX, VCACA); the
+//! order of the two steps is our own design.
 
 use openehr_am::v2_4::aom2::constraint_model::c_attribute::CAttribute;
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
