@@ -712,7 +712,7 @@ autovacuum_analyzes() {
 
 # refused_halves <summary> <report.json> <log-dir>: each half of each pair the
 # summary names as not steady, its window by the wall clock from the report's
-# `halves` (ferrohealth-perf 0.24.0), and the ANALYZE runs of that arm's
+# `halves` (ferrohealth-perf 0.24.1), and the ANALYZE runs of that arm's
 # instance whose time falls inside it, from <log-dir>/postgres<suffix>.log
 # (#6943). A report without `halves` shows the window as unknown.
 refused_halves() {
