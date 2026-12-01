@@ -206,6 +206,7 @@ pub mod render;
 pub mod row;
 pub mod shared;
 pub mod slim;
+pub(crate) mod sql_text;
 pub mod statistics;
 pub mod stored_query_repo;
 pub mod stored_text;
