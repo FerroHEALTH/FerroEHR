@@ -879,9 +879,9 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     }
 
     service
-        .warn_commit_regrant_window()
+        .prepare_fences()
         .await
-        .context("reading whether the clinical pool reaches the party door")?;
+        .context("reading the access fence key and raising the fences a crash left")?;
     let binding_lease = party_binding::prepare(&service, &config).await?;
     // The policy in force before the listeners take traffic, and the retention
     // register keyed on the category register in force.

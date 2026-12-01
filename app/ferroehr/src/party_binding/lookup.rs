@@ -172,6 +172,7 @@ pub async fn memberships(
     members: &[Uuid],
     issuer: &str,
 ) -> Result<Vec<MembershipRow>, StorageError> {
+    crate::party_binding::request::consulted_all(members.iter().copied());
     let rows = sqlx::query(
         "SELECT m.member_id, g.party_id AS group_id, g.value AS external_id \
          FROM binding_membership m \
@@ -219,6 +220,7 @@ pub async fn representations(
     representatives: &[Uuid],
     today: &str,
 ) -> Result<Vec<RepresentationRow>, StorageError> {
+    crate::party_binding::request::consulted_all(representatives.iter().copied());
     let rows = sqlx::query(
         "SELECT representative_id, subject_id, relationship FROM binding_representation \
          WHERE representative_id = ANY($1) AND retired_at IS NULL AND validity @> $2::date \
@@ -267,6 +269,7 @@ pub async fn representation_of(
     today: &str,
     providers: &[ProviderKey],
 ) -> Result<Option<Option<LiveRepresentation>>, StorageError> {
+    crate::party_binding::request::consulted_all([representative, subject]);
     let issuers: Vec<&str> = providers.iter().map(|p| p.issuer.as_str()).collect();
     let ids: Vec<&str> = providers.iter().map(|p| p.id.as_str()).collect();
     let row: Option<(bool, Uuid, Option<String>)> = sqlx::query_as(

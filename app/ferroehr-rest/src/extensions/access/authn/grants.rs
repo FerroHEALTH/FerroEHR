@@ -54,6 +54,11 @@ pub(crate) async fn resolve(
     let Some(caller) = principal.access.caller() else {
         return Ok(Arc::default());
     };
+    // NOTE: our own design (#6851), a writing request confirms the copies its decision may read
+    // whatever its caller holds, so its writes rest on a snapshot of the store.
+    if ferroehr::party_binding::request::writing() {
+        confirmed(grants).await?;
+    }
     // NOTE: the local party source names each party by its container's UUID,
     // so another id names no party of this store and no grant.
     let bound = caller
@@ -72,13 +77,7 @@ pub(crate) async fn resolve(
         (_, _, _, Some(party)) => Actor::Party(party),
         _ => return Ok(Arc::default()),
     };
-    if let Err(error) = grants.confirm().await {
-        tracing::warn!(
-            error = %ferroehr::error::ErrorChain::new(&error),
-            "the policy grants could not be read"
-        );
-        return Err(AuthError::PartyUnavailable { retry_after: None });
-    }
+    confirmed(grants).await?;
     let provider = deployment.and_then(super::party::Deployment::provider_named);
     Ok(grants.resolved(actor, provider, jiff::Timestamp::now()))
 }
@@ -212,4 +211,19 @@ pub(super) fn basic(
         .with_granted_scope(&scopes)
         .with_granted_roles(&roles);
     Principal::new(Access::Caller(Arc::new(holding)), held, principal.honoured)
+}
+
+/// Confirms the copies `grants` holds against the party store
+/// ([`LiveGrants::confirm`]).
+///
+/// # Errors
+/// [`AuthError::PartyUnavailable`] when the party store cannot answer.
+async fn confirmed(grants: &LiveGrants) -> Result<(), AuthError> {
+    grants.confirm().await.map_err(|error| {
+        tracing::warn!(
+            error = %ferroehr::error::ErrorChain::new(&error),
+            "the policy grants could not be read"
+        );
+        AuthError::PartyUnavailable { retry_after: None }
+    })
 }

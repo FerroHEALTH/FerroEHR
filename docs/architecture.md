@@ -2151,6 +2151,55 @@ writer's change and its own, and the writing replica confirms both copies at
 the revision its committed transaction produced (#6265). **Our own design:** the revision and the
 confirmation.
 
+**The access fences** (#6851, #6854). A clinical write is decided on the
+party copies, so a party change committed between that decision and the
+write's commit must refuse the write. Every change of a binding row a copy
+is read by (`binding_capability` by performer, `binding_client` by `ACTOR`
+and provider, `binding_provider`, `binding_caller_fact` by the party it is
+about and its target, `binding_record_subject`, `binding_patient_identifier`,
+`binding_identifier`, `binding_membership` by member and `GROUP`,
+`binding_representation` by representative and subject) raises the fence of
+each of those parties from a row trigger (`party/0011`): the party's row in
+`party.access_fence_party` takes the next revision and the changing
+transaction's id, under that row's lock alone, so only changes of one party
+queue on each other, and the newest fence's transaction committed after
+every earlier one of that party. A `TRUNCATE`, a key space change, a
+refill, an erasure, a new key and a boot that finds the epoch moved (a
+restore) raise the sentinel's row, which
+every write checks. The clinical database holds `clinical.access_fence`,
+one row per party by the HMAC-SHA256 digest of its id (truncated to 16
+bytes) with its revision, its transaction and the party store's epoch: a
+digest of its cluster, timeline, database and key generation, so a restored
+or rekeyed store's fences replace every older row. The key lives in
+`party.access_fence_key`, drawn once from the operating system's random
+source by the schema-preparation credential, so the clinical database alone
+cannot reverse a digest. Where both domains share a database
+(`party.access_fence_mode`, set at boot through
+`party.access_fence_set_mode`), the trigger raises the clinical fence in the
+same transaction through `clinical_door.raise_fences`, the clinical door's
+second function; elsewhere the service copies the fences the clinical
+database has not seen, holding one pool's connection at a time
+(`FerroEhrService::raise_fences`). A request that changed binding rows
+answers only once its fences hold and no session of the clinical role holds
+a snapshot horizon or a transaction id at or below a transaction id taken
+after them (`pg_stat_activity.backend_xmin`, `backend_xid`), at most the
+twice the clinical statement timeout, and answers `503` otherwise (a
+longer transaction, an administrative load among them, makes the change
+answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`); a reconciler
+copies what a crash left, at boot and each second of the upkeep. A writing
+request's read of the party store's revisions also returns that read's
+snapshot, and the request records it with every party it read a copy by
+(`party_binding::request::decision`). A guarded statement reads those
+parties' fences and the sentinel's by primary key, at its own snapshot; a
+recorded clinical write reads them after its last write and before its
+commit (`FerroEhrService::fence_hold`, or folded into the audit reservation insert when records are written). Either writes nothing, answering
+`access-refreshing`, when a fence of its epoch was raised by a transaction
+its snapshot does not see, or when the sentinel names another epoch. A
+write that read a copy no read confirmed, or holds no key, is refused.
+Once a withdrawal has answered, no write decided under the withdrawn grant
+can still land, in either layout. **Our own design:** the fences, their
+keys, their epochs and the wait.
+
 **The patient's EHRs** (#5648, #5649). `FerroEhrService::subject_ehrs`, the
 index lookup a subject cohort makes, answers the EHR the clinical subject
 names and the EHR of every other record subject of the `PERSON` that declares

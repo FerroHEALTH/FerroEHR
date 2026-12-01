@@ -385,7 +385,7 @@ statement_timeout = "1min"
 | `max_connections` | int | unset | The size of each domain's pool (clinical, party and audit each have one). Unset, it is four per core the server may run on, at least 10, within the pool's share of `connection_budget`, and never more than `server.max_concurrent_requests`. See [Sizing the pool](#sizing-the-pool). |
 | `min_connections` | int | unset | Connections each pool keeps open while idle, which the server opens before it answers ready. Unset, the server keeps every connection of the pool. A one-shot command (`ferroehr db migrate`, `party-binding refill`) opens only what it uses. |
 | `acquire_timeout` | duration | `"30s"` | How long to wait for a free connection before failing. |
-| `statement_timeout` | duration | `"1min"` | `statement_timeout` applied to every pooled connection; `"0s"` leaves the server default. |
+| `statement_timeout` | duration | `"1min"` | `statement_timeout` and `idle_in_transaction_session_timeout` applied to every pooled connection; `"0s"` leaves the server defaults. |
 
 ### Sizing the pool
 

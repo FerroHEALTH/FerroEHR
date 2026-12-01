@@ -50,6 +50,10 @@ pub struct Guard {
     /// What a party commit's statement takes and writes beside its version
     /// (#6257); `None` for a write in the clinical domain.
     pub party: Option<Box<PartySync>>,
+    /// The fence revision and party digests the write's decision rested on,
+    /// whose access fences a clinical statement reads and requires no higher
+    /// (#6851); `None` where the request decided on no party copy.
+    pub fence: Option<Box<super::fence::FenceHeld>>,
 }
 
 /// What a directory write's guarded statement requires of the EHR's
@@ -152,6 +156,8 @@ pub struct GuardFlags {
     pub policy: bool,
     /// The write's commit instant is not earlier than the head's.
     pub order: bool,
+    /// No access fence of a party the decision read is above its revision.
+    pub fence: bool,
     /// The policy revision the statement read.
     pub policy_now: Option<i64>,
     /// The definition revision the statement read.
@@ -162,7 +168,7 @@ impl GuardFlags {
     /// Whether every requirement held.
     #[must_use]
     pub fn held(&self) -> bool {
-        self.ehr && self.tip && self.mark && self.policy && self.order
+        self.ehr && self.tip && self.mark && self.policy && self.order && self.fence
     }
 
     /// The flags off the last row of a guarded statement.
@@ -177,6 +183,7 @@ impl GuardFlags {
             mark: row.try_get("mark_held")?,
             policy: row.try_get("policy_held")?,
             order: row.try_get("order_held")?,
+            fence: row.try_get("fence_held")?,
             policy_now: row.try_get("policy_now")?,
             definitions_now: row.try_get("definitions_now")?,
         })
@@ -233,13 +240,14 @@ const DOOR_REVISIONS: &str =
 /// alone requires no modifiable EHR, or for a party the key-space gate;
 /// each target's head row (`targets`, each object with the head it must
 /// still have), the policy and definition revisions against `revisions`, and
-/// every head no later than the commit instant `time`. `g` holds a row only
-/// when every requirement holds; `k` names each one's flag.
+/// every head no later than the commit instant `time`, and, when `fence`, the
+/// access fences of [`super::fence::HELD`] (#6851). `g` holds a row only when
+/// every requirement holds; `k` names each one's flag.
 fn guard_ctes(
     ehr: &str,
     targets: &[(String, String)],
     time: &str,
-    (revisions, lead): ((&str, &str), Lead),
+    (revisions, lead, fence): ((&str, &str), Lead, bool),
 ) -> String {
     use std::fmt::Write as _;
     let (mut sql, writable, revised, gated) = match lead {
@@ -322,6 +330,7 @@ fn guard_ctes(
             format!("{definitions}::bigint"),
         )
     };
+    let fence_held = if fence { super::fence::HELD } else { "true" };
     let _ = write!(
         sql,
         ", k AS ( \
@@ -329,11 +338,13 @@ fn guard_ctes(
                     ({tips}) AS tip_held, NOT ({marks}) AS mark_held, \
                     {policy_held} AS policy_held, \
                     ({orders}) AS order_held, \
+                    {fence_held} AS fence_held, \
                     {policy_now} AS policy_now, \
                     {definitions_now} AS definitions_now \
          ), g AS ( \
              SELECT 1 AS held FROM k{gated} \
              WHERE k.ehr_held AND k.tip_held AND k.mark_held AND k.policy_held AND k.order_held \
+               AND k.fence_held \
          )"
     );
     sql
@@ -441,7 +452,7 @@ fn reservation_cte(reservation: &str) -> String {
 fn flags_row(audit: &str, extra: &str) -> String {
     format!(
         " SELECT k.ehr_held, k.tip_held, k.mark_held, k.policy_held, k.order_held, \
-                k.policy_now, k.definitions_now, \
+                k.fence_held, k.policy_now, k.definitions_now, \
                 {audit}.id AS commit_audit_id, {audit}.time_committed, c.id AS contribution_id{extra} \
          FROM k LEFT JOIN {audit} ON true LEFT JOIN c ON true"
     )
@@ -511,13 +522,15 @@ fn audit_cte(name: &str, first: usize, time: &str, from: &str, shared: SharedRef
 /// definition revision, `$31` the outbox envelope, `$32` the audit
 /// reservation and the node arrays from `$33`; then the columns of
 /// [`status_ctes`], a [`DirectorySlot`], or the key-space flag and reverse
-/// targets of [`party_ctes`]; and last the episodes `placement` writes.
+/// targets of [`party_ctes`]; then the episodes `placement` writes; and last,
+/// when `fence`, the digests and revision of [`super::fence::HELD`].
 /// Every insert reads from the one before it, so nothing is written unless
 /// every requirement holds; the last row names a flag per requirement.
 pub(super) fn statement(
     beside: Beside,
     placement: super::head_upsert::Placement,
     plan: &SharedPlan,
+    fence: bool,
 ) -> String {
     let after_nodes = 33 + crate::storage::node_write::node_array_count();
     let beside_params = match beside {
@@ -545,7 +558,7 @@ pub(super) fn statement(
         Beside::Folder => Lead::Directory { first: after_nodes },
         Beside::Nothing => Lead::Content,
     };
-    format!(
+    let text = format!(
         "{}{}, {}, c AS ( \
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
              SELECT $6, $7, a.id FROM a RETURNING id \
@@ -554,7 +567,7 @@ pub(super) fn statement(
             "$7",
             &[("$8".to_owned(), "$28".to_owned())],
             "$22",
-            (("$29", "$30"), lead)
+            (("$29", "$30"), lead, fence)
         ),
         plan.ctes(&[1]),
         audit_cte("a", 1, "$22", "g", plan.audit(0)),
@@ -574,7 +587,12 @@ pub(super) fn statement(
         ),
         reservation_cte("$32"),
         flags_row("a", &format!("{notified}{}", plan.learned_column()))
-    )
+    );
+    if fence {
+        super::fence::leading(&text)
+    } else {
+        text
+    }
 }
 
 /// One member of a guarded CONTRIBUTION statement ([`commit_set`]): a version
@@ -615,9 +633,10 @@ const MEMBER_SCALARS: usize = 26;
 /// then each member's audit,
 /// version, expected head and node arrays in turn. Each member repeats the
 /// single write's audit, version, head-upsert and node CTEs under its own
-/// names. The members whose placement writes their episodes bind them last,
-/// in member order.
-fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan) -> String {
+/// names. The members whose placement writes their episodes bind them next,
+/// in member order, and last, when `fence`, the digests and revision of
+/// [`super::fence::HELD`].
+fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> String {
     use std::fmt::Write as _;
     let n = members.len();
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
@@ -632,7 +651,7 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan) -> String {
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
              SELECT $1, $2, ca.id FROM ca RETURNING id \
          )",
-        guard_ctes("$2", &targets, "$6", (("$3", "$4"), Lead::Content)),
+        guard_ctes("$2", &targets, "$6", (("$3", "$4"), Lead::Content, fence)),
         plan.ctes(&firsts),
         audit_cte("ca", 7, "$6", "g", plan.audit(0)),
     );
@@ -662,7 +681,11 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan) -> String {
         reservation_cte("$12"),
         flags_row("ca", &plan.learned_column())
     );
-    sql
+    if fence {
+        super::fence::leading(&sql)
+    } else {
+        sql
+    }
 }
 
 /// Write a CONTRIBUTION and every one of its `members` in one guarded
@@ -690,14 +713,17 @@ pub async fn commit_set(
         known,
         std::iter::once(&head.audit.shared).chain(members.iter().map(|m| &m.audit.shared)),
     );
-    let sql = set_statement(members, &plan);
-    let query = sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(head.id)
-        .bind(head.ehr_id)
-        .bind(guard.policy)
-        .bind(guard.definitions)
-        .bind(&guard.outbox)
-        .bind(head.time_committed.to_string());
+    let sql = set_statement(members, &plan, guard.fence.is_some());
+    let query = super::fence::bind(
+        sqlx::query(sqlx::AssertSqlSafe(sql)),
+        guard.fence.as_deref(),
+    )
+    .bind(head.id)
+    .bind(head.ehr_id)
+    .bind(guard.policy)
+    .bind(guard.definitions)
+    .bind(&guard.outbox)
+    .bind(head.time_committed.to_string());
     let mut query =
         super::commit::bind_audit(query, &head.audit, plan.audit(0)).bind(guard.reservation);
     for (at, member) in members.iter().enumerate() {

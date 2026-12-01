@@ -382,6 +382,7 @@ impl FerroEhrService {
         self.grants
             .refresh()
             .await
+            .map(|_fence| ())
             .map_err(|unavailable| FillError::Storage(unavailable.into_inner()))
     }
 

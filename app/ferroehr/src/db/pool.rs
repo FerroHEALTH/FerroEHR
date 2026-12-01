@@ -255,10 +255,11 @@ pub(crate) fn options(settings: &DbConfig, domain: Domain) -> PgPoolOptions {
     // from our own configuration, never client input, and it is bound as a
     // literal because PostgreSQL's `SET` takes no parameter placeholder.
     let statement_timeout = (!settings.statement_timeout.is_zero()).then(|| {
-        format!(
-            "SET statement_timeout = {}",
-            settings.statement_timeout.as_millis()
-        )
+        let millis = settings.statement_timeout.as_millis();
+        vec![
+            format!("SET statement_timeout = {millis}"),
+            format!("SET idle_in_transaction_session_timeout = {millis}"),
+        ]
     });
     let search_path = domain.search_path();
     let retirement = Arc::new(Retirement::new(settings.pool_size()));
@@ -296,12 +297,8 @@ pub(crate) fn options(settings: &DbConfig, domain: Domain) -> PgPoolOptions {
             let statement_timeout = statement_timeout.clone();
             Box::pin(
                 async move {
-                    crate::db::session::open_session(
-                        conn,
-                        search_path,
-                        statement_timeout.as_deref(),
-                    )
-                    .await
+                    crate::db::session::open_session(conn, search_path, statement_timeout.as_ref())
+                        .await
                 }
                 .instrument(tracing::debug_span!(SESSION_SETUP_SPAN)),
             )

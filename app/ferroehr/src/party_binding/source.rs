@@ -222,7 +222,16 @@ impl LocalPartySource {
     ) -> Result<Lookup, LookupError> {
         let store = self.read_store(issuer, identifier_type, value, group_issuer, today);
         let Some(live) = self.live.as_ref().filter(|live| !live.unlistened()) else {
-            return Ok(store.await?.lookup);
+            // NOTE: our own design (#6851), a writing request's decision rests on a snapshot taken
+            // no later than the rows it reads, which the store's revisions read gives.
+            if crate::party_binding::request::writing() && !crate::party_binding::request::riding()
+            {
+                let held = self.facts.as_ref().map(|facts| facts.held_snapshot());
+                crate::party_binding::request::revisions(&self.pool, held.as_ref()).await?;
+            }
+            let filled = store.await?;
+            crate::party_binding::request::consulted_all(filled.parties.iter().copied());
+            return Ok(filled.lookup);
         };
         // NOTE: our own design (#6048), a held lookup is taken only at the binding revision the
         // request reads from the store, or, in a ride, judged against it after the run (#6320).

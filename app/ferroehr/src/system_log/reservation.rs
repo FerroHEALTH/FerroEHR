@@ -53,6 +53,9 @@ use crate::service::FerroEhrService;
 pub(crate) struct RecordedConn {
     audit: Option<Checkout>,
     conn: Checkout,
+    /// Whether `conn` serves the clinical domain, whose writes check the
+    /// access fences before they commit (#6851).
+    clinical: bool,
 }
 
 impl RecordedConn {
@@ -61,10 +64,15 @@ impl RecordedConn {
     /// # Errors
     /// The database error of a failed `BEGIN`.
     pub(crate) async fn begin(&mut self) -> Result<RecordedTx<'_>, sqlx::Error> {
-        let Self { audit, conn } = self;
+        let Self {
+            audit,
+            conn,
+            clinical,
+        } = self;
         Ok(RecordedTx {
             tx: conn.begin().await?,
             audit: audit.as_deref_mut(),
+            clinical: *clinical,
         })
     }
 }
@@ -90,6 +98,7 @@ impl DerefMut for RecordedConn {
 pub(crate) struct RecordedTx<'c> {
     tx: Transaction<'c, Postgres>,
     audit: Option<&'c mut PgConnection>,
+    clinical: bool,
 }
 
 impl RecordedTx<'_> {
@@ -161,6 +170,10 @@ impl FerroEhrService {
         Ok(RecordedConn {
             audit,
             conn: acquire(pool).await?,
+            clinical: crate::db::pool_name::name_of(pool)
+                == Some(crate::db::pool_name::PoolName::Domain(
+                    crate::db::domain::Domain::Clinical,
+                )),
         })
     }
 
@@ -172,22 +185,36 @@ impl FerroEhrService {
     /// The records are written into the audit intake held under the
     /// request's reservation before the commit, and the reservation joins
     /// the commit, so a committed write always has its records. Outside a
-    /// request's recorder the reservation is confirmed at once.
+    /// request's recorder the reservation is confirmed at once. A clinical
+    /// write first checks the access fences of its decision
+    /// ([`FerroEhrService::fence_hold`]).
     ///
     /// # Errors
-    /// [`ServiceError::Unrecorded`] when the records cannot be written, and
-    /// the database error of a failed reservation or commit; nothing is
-    /// committed then.
+    /// [`ServiceError::Unrecorded`] when the records cannot be written,
+    /// `access-refreshing` when a fence refuses the write, and the database
+    /// error of a failed reservation or commit; nothing is committed then.
     pub(crate) async fn commit_recorded(
         &self,
         tx: RecordedTx<'_>,
         facts: &WriteFacts,
         records: Vec<AuditEvent>,
     ) -> Result<(), ServiceError> {
-        let RecordedTx { mut tx, audit } = tx;
+        let RecordedTx {
+            mut tx,
+            audit,
+            clinical,
+        } = tx;
+        // NOTE: our own design (#6851), checked after the last write and before the commit, so a
+        // withdrawal's answer waits for this transaction once it holds its transaction id.
+        let fence = if clinical {
+            self.fence_to_check().await?
+        } else {
+            None
+        };
         let (Some(sender), Some(audit)) =
             (self.audit.as_ref().filter(|sender| sender.enabled()), audit)
         else {
+            self.fence_hold(&mut tx, fence.as_ref()).await?;
             tx.commit().await?;
             return Ok(());
         };
@@ -206,6 +233,7 @@ impl FerroEhrService {
             events.push(record);
         }
         if events.is_empty() {
+            self.fence_hold(&mut tx, fence.as_ref()).await?;
             tx.commit().await?;
             return Ok(());
         }
@@ -226,19 +254,32 @@ impl FerroEhrService {
             ));
         }
         let committed = async {
-            sqlx::query(RESERVE)
-                .bind(reservation)
-                .execute(&mut *tx)
-                .await?;
-            tx.commit().await
+            let reserved = if let Some(held) = fence.as_ref() {
+                crate::storage::version_repo::fence::reserve(&mut tx, reservation, held).await?
+            } else {
+                sqlx::query(RESERVE)
+                    .bind(reservation)
+                    .execute(&mut *tx)
+                    .await?;
+                true
+            };
+            if !reserved {
+                self.forget_fence_if_rekeyed(&mut tx).await;
+                return Ok(false);
+            }
+            tx.commit().await?;
+            Ok::<bool, crate::storage::error::StorageError>(true)
         }
         .await;
-        if let Err(error) = committed {
+        if !matches!(committed, Ok(true)) {
             unbuild();
             // NOTE: our own design (#5762), a held record of a write that never committed
             // records no access; the reconciler discards it when this fails.
             let _discarded = super::store::AuditStore::discard(audit, &[reservation]).await;
-            return Err(error.into());
+            return Err(match committed {
+                Err(error) => error.into(),
+                Ok(_refused) => ServiceError::access_refreshing(),
+            });
         }
         let reserved = Reserved { id: reservation };
         match &recorder {
@@ -270,6 +311,7 @@ impl FerroEhrService {
         let RecordedConn {
             audit,
             conn: clinical,
+            ..
         } = conn;
         let (Some(sender), Some(audit)) = (
             self.audit.as_ref().filter(|sender| sender.enabled()),

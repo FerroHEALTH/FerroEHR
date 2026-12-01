@@ -244,3 +244,79 @@ async fn a_refused_schema_names_the_schema_and_the_role() {
         "and it must be the privilege refusal, kept as the cause: {source}"
     );
 }
+
+/// The access fences under the production role layout: the fence functions
+/// owned by a migrator that is no superuser, as a deployment's
+/// `ferroehr_migrator` owns them, and run by the runtime roles. The boot
+/// reads the epoch from the control data (`pg_control_system`,
+/// `pg_control_checkpoint`), and a party change raises its fence through the
+/// clinical door.
+#[tokio::test]
+async fn the_access_fences_run_under_the_production_roles() {
+    let db = testkit::db().await.expect("testkit database");
+    let migrator = {
+        let owner: String = sqlx::query_scalar("SELECT current_user::text")
+            .fetch_one(&db.pool())
+            .await
+            .expect("read the harness role");
+        login_role(&db, "fencemig", &owner).await.0
+    };
+    for function in [
+        "party.access_fence_epoch()",
+        "party.access_fence_epoch_moved()",
+        "party.access_fence_refresh_epoch(bigint)",
+        "party.access_fence_set_mode(text, text, bigint)",
+        "party.access_fence_raise(uuid[])",
+        "clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint, bigint)",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "ALTER FUNCTION {function} OWNER TO {migrator}"
+        )))
+        .execute(&db.pool())
+        .await
+        .unwrap_or_else(|error| panic!("{function} owned by the migrator: {error}"));
+    }
+    let superuser: bool = sqlx::query_scalar("SELECT rolsuper FROM pg_roles WHERE rolname = $1")
+        .bind(&migrator)
+        .fetch_one(&db.pool())
+        .await
+        .expect("the migrator's attributes");
+    assert!(!superuser, "the owner is no superuser");
+    let storage = DbConfig {
+        url: SecretUrl::new(login_role(&db, "fenceclin", "ferroehr_clinical").await.1),
+        party: DomainDsn {
+            url: Some(SecretUrl::new(
+                login_role(&db, "fencedemo", "ferroehr_party").await.1,
+            )),
+            ..Default::default()
+        },
+        ..DbConfig::default()
+    };
+    let pools = ferroehr::db::connect_domains(&storage)
+        .await
+        .expect("the domain pools connect");
+    let svc = ferroehr::service::FerroEhrService::new(&pools);
+    svc.prepare_fences()
+        .await
+        .expect("the boot reads the epoch and the key as the runtime roles");
+    let state = svc.grants().load_fence().await.expect("the key");
+    assert_ne!(state.epoch, 0, "the epoch comes from the control data");
+    let member = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO party.binding_membership (group_id, member_id) VALUES ($1, $2)")
+        .bind(uuid::Uuid::now_v7())
+        .bind(member)
+        .execute(&pools.party)
+        .await
+        .expect("a party change as the party role");
+    let raised: Option<i64> =
+        sqlx::query_scalar("SELECT revision FROM clinical.access_fence WHERE key = $1")
+            .bind(state.key.digest(member))
+            .fetch_optional(&pools.clinical)
+            .await
+            .expect("the clinical role reads the fence");
+    assert_eq!(
+        raised,
+        Some(1),
+        "the door raised the fence in the party change"
+    );
+}

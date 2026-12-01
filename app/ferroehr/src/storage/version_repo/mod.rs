@@ -99,6 +99,7 @@ pub mod commit;
 pub mod content;
 pub mod contribution;
 pub mod ehr_access;
+pub mod fence;
 pub mod gate;
 pub mod guarded;
 pub(crate) mod head_upsert;

@@ -52,9 +52,9 @@ use crate::party_binding::grants::store::{self, CHANNEL, CapabilityRow, Loaded};
 use crate::party_binding::grants::trust::{AgreementPosture, FederationTrust};
 use crate::policy_register::listen::{Listened, Subscriber};
 use crate::storage::error::StorageError;
-use openehr_rm::draft::access_control::terminology::ForeignCode;
 
 mod episodic;
+mod fence;
 mod held;
 mod resolved;
 pub mod revisions;
@@ -68,8 +68,10 @@ tokio::task_local! {
 }
 
 /// Records that the running request's commit changed a grant row, so the
-/// request reads the grants again before it answers.
+/// request reads the grants again before it answers, and answers once the
+/// access fences of the change hold (#6851).
 pub(crate) fn note_change() {
+    crate::party_binding::fence::changed();
     // NOTE: tokio LocalKey::try_with, outside a tracked request (a refill, a
     // test) there is no request to answer, and the notification covers it.
     match CHANGED.try_with(|changed| changed.store(true, Ordering::Release)) {
@@ -220,6 +222,13 @@ pub struct LiveGrants {
     care: Arc<CareCopy>,
     /// The capabilities resolved from the copy, by actor.
     resolved: RwLock<resolved::Resolved>,
+    /// The access fence key and epoch, read on first use ([`fence`]).
+    fence: RwLock<Option<Arc<crate::party_binding::fence::FenceState>>>,
+    /// How often the fence key and epoch were forgotten, so a read a forget
+    /// overtook is not kept.
+    fence_forgets: AtomicU64,
+    /// What a test runs between a fence read and its keeping.
+    after_fence_read: std::sync::OnceLock<crate::service::seams::Step>,
 }
 
 impl fmt::Debug for LiveGrants {
@@ -257,6 +266,9 @@ impl LiveGrants {
             #[cfg(test)]
             loads: std::sync::atomic::AtomicUsize::new(0),
             resolved: RwLock::default(),
+            fence: RwLock::default(),
+            fence_forgets: AtomicU64::new(0),
+            after_fence_read: std::sync::OnceLock::new(),
         }
     }
 
@@ -361,13 +373,16 @@ impl LiveGrants {
     /// moved past the one held, else the facts of the parties stamped by
     /// transactions the snapshot held did not see, when the store holds any.
     ///
+    /// The snapshot of the read, every change visible in which the copy then
+    /// holds (#6851); `None` for a copy held back in a test.
+    ///
     /// # Errors
     /// [`GrantsUnavailable`] when the party store does not answer; the copy
     /// held stays, and the next request reads again.
-    pub async fn refresh(&self) -> Result<(), GrantsUnavailable> {
+    pub async fn refresh(&self) -> Result<Option<Arc<Snapshot>>, GrantsUnavailable> {
         #[cfg(test)]
         if self.held_back.load(Ordering::Acquire) {
-            return Ok(());
+            return Ok(None);
         }
         let started = std::time::Instant::now();
         let mut kind = "unchanged";
@@ -376,14 +391,15 @@ impl LiveGrants {
             let Revisions {
                 grants: revision,
                 facts: facts_read,
+                fence,
                 ..
-            } = store::revisions(&mut conn, Some(&self.held_snapshot())).await?;
+            } = store::revisions(&mut conn, Some(&self.held_snapshot()), true).await?;
             // NOTE: our own design (#6343), a refresh queued behind one that installed the
             // revision it read reads nothing more.
             if Some(revision) != self.revision() {
                 let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
                 if self.revision().is_some_and(|held| held >= revision) {
-                    return Ok(());
+                    return Ok(fence);
                 }
                 kind = "grants";
                 #[cfg(test)]
@@ -394,7 +410,7 @@ impl LiveGrants {
             } else if !self.facts_hold(&facts_read) {
                 let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
                 if self.facts_hold(&facts_read) {
-                    return Ok(());
+                    return Ok(fence);
                 }
                 kind = "facts";
                 let since = self.facts_snapshot();
@@ -413,7 +429,7 @@ impl LiveGrants {
                         Arc::new(held.with(changed, read));
                 }
             }
-            Ok::<(), StorageError>(())
+            Ok::<Option<Arc<Snapshot>>, StorageError>(fence)
         };
         let read = read.await;
         crate::telemetry::access_path::metrics()
@@ -426,7 +442,7 @@ impl LiveGrants {
                 ],
             );
         match read {
-            Ok(()) => Ok(()),
+            Ok(fence) => Ok(fence),
             Err(error) => {
                 self.listened.mark_stale();
                 Err(GrantsUnavailable(error))
@@ -512,6 +528,7 @@ impl LiveGrants {
             }
             Actor::Party(party) => (None, party),
         };
+        crate::party_binding::request::consulted(performer);
         let ceiling = self.ceiling();
         let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         let grants = held
@@ -542,47 +559,13 @@ impl LiveGrants {
         Capabilities::new(client, grants).with_facts(facts)
     }
 
-    /// The `GROUP`s the `ORGANISATION` `organisation` is a member of at
-    /// `now`, from the copy held: each membership (`member_of`) relationship of its live
-    /// head that holds on the date of `now` in UTC.
-    #[must_use]
-    pub fn memberships(&self, organisation: Uuid, now: jiff::Timestamp) -> Vec<Uuid> {
-        let held = self.held_facts();
-        let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
-        held.by_party
-            .get(&organisation)
-            .into_iter()
-            .flat_map(|rows| rows.iter())
-            .filter(|row| row.kind == FactKind::MemberOf && row.term.holds(today, now))
-            .filter_map(|row| match row.value {
-                FactValue::Team(group) => Some(group),
-                FactValue::Code(_) | FactValue::Care(_) | FactValue::Kin(_) => None,
-            })
-            .collect()
-    }
-
-    /// The types the coded name of the `ORGANISATION` `organisation` names, from the copy held.
-    #[must_use]
-    pub fn organisation_types(&self, organisation: Uuid) -> Vec<ForeignCode> {
-        self.held_facts()
-            .by_party
-            .get(&organisation)
-            .into_iter()
-            .flat_map(|rows| rows.iter())
-            .filter(|row| row.kind == FactKind::OrganisationType)
-            .filter_map(|row| match &row.value {
-                FactValue::Code(code) => Some(code.clone()),
-                FactValue::Team(_) | FactValue::Care(_) | FactValue::Kin(_) => None,
-            })
-            .collect()
-    }
-
     /// The caller facts of the party `party` at `now`, from the copy held:
     /// the `ROLE`s it performs that hold on the date of `now` in UTC with
     /// their roles, the care teams it is a member of on that date by a
     /// membership it did not write itself, and the persons it is kin to.
     #[must_use]
     pub fn facts_of(&self, party: Uuid, now: jiff::Timestamp) -> CallerFacts {
+        crate::party_binding::request::consulted(party);
         let held = self.held_facts();
         let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         let (mut roles, mut performed, mut care_teams, mut kin) = (vec![], vec![], vec![], vec![]);

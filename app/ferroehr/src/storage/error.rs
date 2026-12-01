@@ -121,6 +121,15 @@ pub enum StorageError {
     /// codec-produced value never does; the serializer's error is the source.
     #[error("the body to store does not serialize")]
     BodyEncode(#[source] serde_json::Error),
+
+    /// The access fence key the party store holds cannot be read (#6851).
+    #[error("the access fence key {0}")]
+    FenceKey(&'static str),
+
+    /// The operating system's random source failed while the access fence
+    /// key was drawn (#6851).
+    #[error("the random source failed while the access fence key was drawn")]
+    FenceRandom(#[source] rand::Error),
 }
 
 pub(crate) mod session;
@@ -179,6 +188,15 @@ pub(crate) fn classify_storage(e: StorageError) -> ServiceError {
             let error: &(dyn std::error::Error + 'static) = &e;
             tracing::error!(error, "storage bridge: node-codec invariant violated → 500");
             ServiceError::fault_caused(CODEC_MESSAGE, e)
+        }
+        // The access fence key cannot be read or drawn (#6851): a server fault → `500`.
+        StorageError::FenceKey(_) | StorageError::FenceRandom(_) => {
+            let error: &(dyn std::error::Error + 'static) = &e;
+            tracing::error!(
+                error,
+                "storage bridge: the access fence key is unavailable → 500"
+            );
+            ServiceError::fault_caused(INTERNAL_MESSAGE, e)
         }
     }
 }

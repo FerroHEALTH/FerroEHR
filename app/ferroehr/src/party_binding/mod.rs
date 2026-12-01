@@ -20,6 +20,7 @@
 
 pub mod check;
 pub(crate) mod derive;
+pub mod fence;
 pub mod fill;
 pub mod grants;
 pub mod key_space;

@@ -62,8 +62,10 @@ tokio::task_local! {
 }
 
 /// Records that the running request's commit changed the binding side table,
-/// so the request drops this replica's copy before it answers.
+/// so the request drops this replica's copy before it answers, and answers
+/// once the access fences of the change hold (#6851).
 pub(crate) fn note_change() {
+    crate::party_binding::fence::changed();
     // NOTE: tokio LocalKey::try_with, outside a tracked request (a refill, a
     // test) there is no request to answer, and the notification covers it.
     match CHANGED.try_with(|changed| changed.store(true, Ordering::Release)) {
@@ -445,6 +447,7 @@ impl LiveBindings {
         match self.copy.lookups.get(&key).await {
             Some(kept) if current(kept.at) => {
                 crate::party_binding::request::held_binding(kept.at.max(confirmed));
+                crate::party_binding::request::consulted_all(kept.parties.iter().copied());
                 looked_up(LOOKUPS, "hit");
                 return Ok(kept.lookup.clone());
             }
@@ -472,6 +475,7 @@ impl LiveBindings {
                 && current(kept.at)
             {
                 crate::party_binding::request::held_binding(kept.at);
+                crate::party_binding::request::consulted_all(kept.parties.iter().copied());
                 return Ok(kept.lookup.clone());
             }
             reading
@@ -487,6 +491,7 @@ impl LiveBindings {
         crate::party_binding::request::held_binding(at);
         parties.sort_unstable();
         parties.dedup();
+        crate::party_binding::request::consulted_all(parties.iter().copied());
         let kept = Kept {
             lookup: lookup.clone(),
             at,

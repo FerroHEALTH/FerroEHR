@@ -41,6 +41,12 @@ use crate::storage::error::StorageError;
 tokio::task_local! {
     /// The revisions the running request read; empty until its first read.
     static READ: OnceCell<Revisions>;
+    /// The fence revision the running request's copies were confirmed at
+    /// and the parties it read them by, which its decisions rest on.
+    static DECIDED: std::sync::Mutex<Decided>;
+    /// Whether the running request may write, so its read of the store's
+    /// revisions takes the fence revision too.
+    static WRITES: bool;
     /// The running ride: what the copies held and what the store's
     /// revisions were read as.
     static RIDE: Ride;
@@ -152,7 +158,7 @@ impl Ridden {
             store
         } else {
             let mut conn = acquire(pool).await?;
-            store::revisions(&mut conn, self.held.facts.as_ref()).await?
+            store::revisions(&mut conn, self.held.facts.as_ref(), false).await?
         };
         let held = self.held.covers(&store);
         if held {
@@ -265,6 +271,7 @@ pub(crate) fn observe_door(grants: i64, facts_behind: bool, bindings: i64) {
             grants,
             facts: door_read(ride.door.as_ref(), facts_behind),
             bindings,
+            fence: None,
         };
         let mut observed = ride.observed.borrow_mut();
         let next = match observed.take() {
@@ -272,6 +279,7 @@ pub(crate) fn observe_door(grants: i64, facts_behind: bool, bindings: i64) {
                 grants: seen.grants.max(store.grants),
                 facts: newer(seen.facts, store.facts),
                 bindings: seen.bindings.max(store.bindings),
+                fence: None,
             },
             None => store,
         };
@@ -300,9 +308,103 @@ pub fn defer(count: impl FnOnce() + Send + 'static) {
 }
 
 /// Runs `fut` as one request: the first read of the store's revisions inside
-/// it serves every later one.
-pub fn scope<F: Future>(fut: F) -> impl Future<Output = F::Output> {
-    READ.scope(OnceCell::new(), fut)
+/// it serves every later one, and takes the fence revision when the request
+/// `writes`.
+pub fn scope<F: Future>(writes: bool, fut: F) -> impl Future<Output = F::Output> {
+    READ.scope(
+        OnceCell::new(),
+        DECIDED.scope(std::sync::Mutex::default(), WRITES.scope(writes, fut)),
+    )
+}
+
+/// Whether the running request may write, so its read of the store's
+/// revisions takes their snapshot: inside a request that may write, and
+/// outside every request.
+#[must_use]
+pub fn writing() -> bool {
+    WRITES.try_with(|writes| *writes).unwrap_or(true)
+}
+
+/// What the running request's decisions rest on: the snapshot of the first
+/// read its copies were confirmed at, and every party it read a copy by.
+#[derive(Debug, Default)]
+struct Decided {
+    fence: Option<Arc<Snapshot>>,
+    parties: std::collections::BTreeSet<uuid::Uuid>,
+}
+
+/// Notes that the running request confirmed a copy by a read under the
+/// snapshot `fence`; the first stands, as every later copy holds what it saw.
+pub(crate) fn confirmed(fence: &Arc<Snapshot>) {
+    // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
+    let _outside = DECIDED.try_with(|decided| {
+        decided
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fence
+            .get_or_insert_with(|| Arc::clone(fence));
+    });
+}
+
+/// Notes that the running request read a party copy by `party`, so its
+/// writes check that party's fence; a request that may not write, and a
+/// ride, which never writes, note nothing.
+pub(crate) fn consulted(party: uuid::Uuid) {
+    if !writing() || riding() {
+        return;
+    }
+    // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.
+    let _outside = DECIDED.try_with(|decided| {
+        decided
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .parties
+            .insert(party);
+    });
+}
+
+/// Notes [`consulted`] for each of `parties`.
+pub(crate) fn consulted_all(parties: impl IntoIterator<Item = uuid::Uuid>) {
+    for party in parties {
+        consulted(party);
+    }
+}
+
+/// What the running request's decisions rest on (#6851), as `on` reads it.
+///
+/// A request that confirmed its copies decided on the snapshot of the first
+/// read of the party store they were confirmed at, and the parties it read
+/// them by, which `on` is given. One that read a copy and confirmed none is
+/// unconfirmed, and its writes are refused; one that read none, and every
+/// caller outside a request, decided on no party copy.
+#[must_use]
+pub fn decision<T>(
+    on: impl FnOnce(&Arc<Snapshot>, &std::collections::BTreeSet<uuid::Uuid>) -> T,
+) -> Decision<T> {
+    DECIDED
+        .try_with(|decided| {
+            let decided = decided
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match &decided.fence {
+                Some(fence) => Decision::On(on(fence, &decided.parties)),
+                None if decided.parties.is_empty() => Decision::Unchecked,
+                None => Decision::Unconfirmed,
+            }
+        })
+        .unwrap_or(Decision::Unchecked)
+}
+
+/// What a request's decisions rest on ([`decision`]).
+#[derive(Debug, Clone)]
+pub enum Decision<T> {
+    /// It decided on no party copy.
+    Unchecked,
+    /// It read a party copy that no read of the store confirmed.
+    Unconfirmed,
+    /// It decided on copies confirmed at a snapshot of the store, as the
+    /// reader of [`decision`] took them.
+    On(T),
 }
 
 /// The revisions in force in the party store, the caller facts judged
@@ -319,7 +421,7 @@ pub(crate) async fn revisions(
 ) -> Result<Revisions, StorageError> {
     let read = || async {
         let mut conn = acquire(pool).await?;
-        store::revisions(&mut conn, held).await
+        store::revisions(&mut conn, held, writing()).await
     };
     // NOTE: tokio LocalKey::try_with, outside a request (a background task, a
     // test of a service) there is nothing to share the read with.
@@ -332,6 +434,9 @@ pub(crate) async fn revisions(
     }
     let fresh = read().await?;
     noted_read(&fresh);
+    if let Some(fence) = &fresh.fence {
+        confirmed(fence);
+    }
     // NOTE: tokio OnceCell::set, a read a sibling future of the request
     // finished first stands, and both are revisions the store held.
     Ok(READ

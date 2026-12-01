@@ -104,6 +104,11 @@ impl FerroEhrService {
         let named: Vec<_> = changes.iter().map(|(_, change)| target(change)).collect();
         let materials = Materials::once(changes);
         let signing_ctx = self.signing_ctx();
+        let fence = match self.fenced() {
+            super::access_fence::Fenced::Unchecked => None,
+            super::access_fence::Fenced::Refused => return Err(ServiceError::access_refreshing()),
+            super::access_fence::Fenced::Held(held) => Some(Box::new(held)),
+        };
         for attempt in 0..ATTEMPTS {
             let mut conn = self.recorded_conn(&self.pool).await?;
             // The first attempt commits on the gate read the set's planning made.
@@ -144,6 +149,7 @@ impl FerroEhrService {
                 guard: Guard {
                     policy: gate.policy,
                     definitions: gate.definitions,
+                    fence: fence.clone(),
                     ..Guard::default()
                 },
             };
@@ -170,8 +176,15 @@ impl FerroEhrService {
                 let mut tx = sqlx::Connection::begin(&mut *conn).await?;
                 // NOTE: our own design (#5762), the records are held (#6256) before this commit,
                 // and its statement inserts their reservation, so they commit with it.
-                match Box::pin(ready.commit(&mut tx, &signing_ctx, reservation)).await {
-                    Ok(outcome) => tx.commit().await.map(|()| outcome).map_err(Into::into),
+                let written = Box::pin(ready.commit(&mut tx, &signing_ctx, reservation)).await;
+                self.seams.before_commit_check().await;
+                match written {
+                    Ok(outcome) => match self.fence_hold(&mut tx, fence.as_deref()).await {
+                        // NOTE: our own design (#5762), the reservation commits here, after a last
+                        // statement read the fences (#6851) past any lock the write waited on.
+                        Ok(()) => tx.commit().await.map(|()| outcome).map_err(Into::into),
+                        Err(refused) => Err(refused),
+                    },
                     Err(error) => Err(error),
                 }
             } else {

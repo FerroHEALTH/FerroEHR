@@ -139,6 +139,9 @@ pub(crate) async fn app_over_pools(
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone())),
     );
+    svc.prepare_fences()
+        .await
+        .expect("the access fences prepare, as the server's boot does");
     let mut config = common::api_config(true);
     common::with_basic_users(
         &mut config,

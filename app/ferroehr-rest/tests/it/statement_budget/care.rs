@@ -69,16 +69,18 @@ const LAUNCHED_READ: Ceiling = READ;
 const EPISODE_CASELOAD: Ceiling = CASELOAD;
 
 /// A care relationship's commit (#6074).
+// NOTE: owner approval of 2026-11-30 (#6851), the access fences' drain, fence rows and door raise
+// set these to their measured counts, and the WAL to 16 bytes above the highest measured (7786).
 const COMMIT: Ceiling = Ceiling {
-    round_trips: 22,
-    nested: 4,
+    round_trips: 23,
+    nested: 7,
     notifies: 0,
-    wal: 7354,
+    wal: 7802,
 };
 
 /// A care relationship's commit, then the caseload query that reads the copy it kept (#6074).
 const RECARE: Ceiling = Ceiling {
-    round_trips: 27,
+    round_trips: 28,
     nested: COMMIT.nested + CASELOAD.nested,
     notifies: COMMIT.notifies + CASELOAD.notifies,
     wal: COMMIT.wal + CASELOAD.wal,

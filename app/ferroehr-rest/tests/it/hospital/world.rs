@@ -367,6 +367,9 @@ pub(crate) async fn replica(
     svc.take_binding_lease(uuid::Uuid::now_v7())
         .await
         .expect("the side table is prepared");
+    svc.prepare_fences()
+        .await
+        .expect("the access fences prepare, as the server's boot does");
     svc
 }
 

@@ -167,9 +167,20 @@ impl FerroEhrService {
                 let mut conn = self.recorded_conn(pool).await?;
                 let write = judge()(&mut conn).await?;
                 let ehr_id = write.ehr_id;
-                let guard = write.guard.clone().ok_or_else(|| {
+                let mut guard = write.guard.clone().ok_or_else(|| {
                     ServiceError::exception("a COMPOSITION write reached its commit unguarded")
                 })?;
+                if guard.party.is_none() {
+                    guard.fence = match self.fenced() {
+                        super::access_fence::Fenced::Unchecked => None,
+                        super::access_fence::Fenced::Refused => {
+                            return Err(ServiceError::access_refreshing());
+                        }
+                        super::access_fence::Fenced::Held(held) => Some(Box::new(held)),
+                    };
+                }
+                self.seams.after_gate().await;
+                let fence = guard.fence.clone();
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
                 let facts = Self::written_facts(ehr_id, ready.committed());
                 // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
@@ -181,14 +192,22 @@ impl FerroEhrService {
                     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
                     // NOTE: our own design (#5762), the records are held (#6256) before this commit,
                     // and its statement inserts their reservation, so they commit with it.
-                    match ready.commit(&mut tx, &signing_ctx, reservation).await {
-                        Ok(committed) => {
-                            // NOTE: our own design (#5762), a party commit's record subjects are
-                            // checked by their deferred key at this COMMIT (#6257).
-                            let done = tx.commit().await;
-                            done.map(|()| committed)
-                                .map_err(crate::party_binding::grants::caller::subject::collision)
-                        }
+                    let written = ready.commit(&mut tx, &signing_ctx, reservation).await;
+                    self.seams.before_commit_check().await;
+                    match written {
+                        // NOTE: our own design (#6851), the transaction's last statement reads
+                        // the fences again, past any row lock its guarded statement waited on.
+                        Ok(committed) => match self.fence_hold(&mut tx, fence.as_deref()).await {
+                            Ok(()) => {
+                                // NOTE: our own design (#5762), a party commit's record subjects
+                                // are checked by their deferred key at this COMMIT (#6257).
+                                let done = tx.commit().await;
+                                done.map(|()| committed).map_err(
+                                    crate::party_binding::grants::caller::subject::collision,
+                                )
+                            }
+                            Err(refused) => Err(refused),
+                        },
                         Err(error) => Err(error),
                     }
                 } else {
@@ -216,6 +235,13 @@ impl FerroEhrService {
         held: Option<crate::system_log::reservation::Held>,
         outcome: Result<T, ServiceError>,
     ) -> Result<Option<T>, ServiceError> {
+        // NOTE: our own design (#6851), a fence that refused under another epoch makes the next
+        // writing request read the key and epoch again.
+        if let Err(ServiceError::Storage(StorageError::GuardMoved(flags))) = &outcome
+            && !flags.fence
+        {
+            self.forget_fence_if_rekeyed(conn).await;
+        }
         match (outcome, held) {
             (Ok(written), held) => {
                 if let Some(held) = held {
@@ -325,18 +351,20 @@ struct Spent;
 /// Whether a guarded write that wrote nothing is judged again: `Ok` when
 /// what its gate read judged moved or a concurrent commit took its version's
 /// place, after counting the retry; otherwise the write's answer, which for a
-/// moved policy is `access-refreshing` with the new revisions noted, so the
-/// request runs once more behind the up-front confirm.
+/// moved policy or a raised access fence is `access-refreshing` with the new
+/// policy revisions noted, so the request is decided again.
 ///
 /// # Errors
 /// `error` itself when the write is not judged again, and
-/// `access-refreshing` for a moved policy.
+/// `access-refreshing` for a moved policy or a raised access fence.
 fn moved(error: ServiceError) -> Result<(), ServiceError> {
     match error {
         ServiceError::Storage(StorageError::GuardMoved(flags)) => {
             crate::policy_register::observed::not_written();
             crate::telemetry::access_path::count_commit_retry(moved_reason(&flags));
-            if flags.policy {
+            // NOTE: our own design (#6851), an access fence raised since the decision is a
+            // decision to make again, as a moved policy is, and never a retry of the write.
+            if flags.policy && flags.fence {
                 return Ok(());
             }
             if let (Some(policy), Some(definitions)) = (flags.policy_now, flags.definitions_now) {
@@ -412,6 +440,8 @@ fn place_taken(error: &ServiceError) -> bool {
 fn moved_reason(flags: &GuardFlags) -> &'static str {
     if !flags.policy {
         "policy"
+    } else if !flags.fence {
+        "fence"
     } else if !flags.ehr {
         "ehr"
     } else if !flags.tip {

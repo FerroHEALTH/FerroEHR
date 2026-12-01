@@ -244,8 +244,6 @@ enum Shape {
     Standalone,
     /// [`Folded::Into`].
     Into,
-    /// [`Folded::Guarded`].
-    Guarded,
 }
 
 /// The statement text of one [`Folded`] shape, for a version of
@@ -256,9 +254,6 @@ enum Shape {
 /// version, `$27` the version's root archetype, `$28` on the node arrays and
 /// then a placed version's episodes, so one binder serves all three.
 fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> String {
-    if matches!(shape, Shape::Guarded) {
-        return super::guarded::statement(super::guarded::Beside::Nothing, placement, plan);
-    }
     let contribution = matches!(shape, Shape::Contribution | Shape::Standalone);
     let version = matches!(shape, Shape::Standalone | Shape::Into);
     let audit_time = if version { ", time_committed" } else { "" };
@@ -438,11 +433,22 @@ fn by_part<T>(texts: &ByPart<T>, new: bool) -> &T {
     if new { inserting } else { known }
 }
 
-/// The texts of one guarded shape `beside`, by part and placement.
-fn guarded_texts(beside: super::guarded::Beside) -> ByPart<[String; 3]> {
+/// The texts of one guarded shape `beside`, by part and placement, checking
+/// the access fences when `fence` (#6851).
+fn guarded_texts(beside: super::guarded::Beside, fence: bool) -> ByPart<[String; 3]> {
     [false, true].map(|new| {
-        Placement::ALL.map(|p| super::guarded::statement(beside, p, &SharedPlan::single(new)))
+        Placement::ALL
+            .map(|p| super::guarded::statement(beside, p, &SharedPlan::single(new), fence))
     })
+}
+
+/// The texts of one guarded shape `beside` without and with the check of the
+/// access fences (#6851).
+type ByFence = [ByPart<[String; 3]>; 2];
+
+/// [`guarded_texts`] of `beside` both ways.
+fn guarded_both(beside: super::guarded::Beside) -> ByFence {
+    [false, true].map(|fence| guarded_texts(beside, fence))
 }
 
 /// The texts of one folded shape, by part and placement.
@@ -468,26 +474,34 @@ fn folded_text(folded: &Folded<'_>, new: bool) -> &'static str {
     static STANDALONE: LazyLock<ByPart<[String; 3]>> =
         LazyLock::new(|| folded_texts(Shape::Standalone));
     static INTO: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| folded_texts(Shape::Into));
-    static GUARDED: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| folded_texts(Shape::Guarded));
-    static STATUS: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| guarded_texts(Beside::Status));
-    static FOLDER: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| guarded_texts(Beside::Folder));
+    static GUARDED: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Nothing));
+    static STATUS: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Status));
+    static FOLDER: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Folder));
     static PARTY: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: false }));
+        LazyLock::new(|| guarded_texts(Beside::Party { door: false }, false));
     static PARTY_DOOR: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: true }));
-    let (texts, version): (&'static LazyLock<ByPart<[String; 3]>>, _) = match folded {
+        LazyLock::new(|| guarded_texts(Beside::Party { door: true }, false));
+    let pick = |both: &'static ByFence, fence: bool| -> &'static ByPart<[String; 3]> {
+        let [plain, fenced] = both;
+        if fence { fenced } else { plain }
+    };
+    let (texts, version): (&'static ByPart<[String; 3]>, _) = match folded {
         Folded::Contribution { .. } => return by_part(&CONTRIBUTION, new).as_str(),
-        Folded::Standalone { version, .. } => (&STANDALONE, version),
-        Folded::Into { version, .. } => (&INTO, version),
-        Folded::Guarded { version, guard, .. } if guard.status.is_some() => (&STATUS, version),
-        Folded::Guarded { version, guard, .. } if guard.directory.is_some() => (&FOLDER, version),
+        Folded::Standalone { version, .. } => (&*STANDALONE, version),
+        Folded::Into { version, .. } => (&*INTO, version),
+        Folded::Guarded { version, guard, .. } if guard.status.is_some() => {
+            (pick(&STATUS, guard.fence.is_some()), version)
+        }
+        Folded::Guarded { version, guard, .. } if guard.directory.is_some() => {
+            (pick(&FOLDER, guard.fence.is_some()), version)
+        }
         Folded::Guarded { version, guard, .. } if guard.party.is_some() => {
             // NOTE: our own design (#6252), a party gate read returns the revisions only through
             // the clinical door, so only then does its statement require them unchanged.
             let door = guard.policy.is_some() && guard.definitions.is_some();
-            (if door { &PARTY_DOOR } else { &PARTY }, version)
+            (if door { &*PARTY_DOOR } else { &*PARTY }, version)
         }
-        Folded::Guarded { version, .. } => (&GUARDED, version),
+        Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard.fence.is_some()), version),
     };
     Placement::of(version).pick(by_part(texts, new))
 }
@@ -525,9 +539,14 @@ pub async fn commit_folded(
         }
         Folded::Guarded { id, version, guard } => (id, version.ehr_id, Some(version), Some(guard)),
     };
-    let query = bind_audit(sqlx::query(sqlx::AssertSqlSafe(sql)), audit, shared)
-        .bind(id)
-        .bind(ehr_id);
+    let fence = guard.as_ref().and_then(|guard| guard.fence.as_deref());
+    let query = bind_audit(
+        super::fence::bind(sqlx::query(sqlx::AssertSqlSafe(sql)), fence),
+        audit,
+        shared,
+    )
+    .bind(id)
+    .bind(ehr_id);
     let (row, blobs) = match version {
         None => (
             query
@@ -594,7 +613,7 @@ pub async fn commit_folded(
 async fn fetch_beside<'q>(
     tx: &mut PgConnection,
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
-    guard: Option<&super::guarded::Guard>,
+    guard: Option<&'q super::guarded::Guard>,
     v: &FoldedVersion<'q>,
 ) -> Result<sqlx::postgres::PgRow, StorageError> {
     let party = guard.and_then(|guard| guard.party.as_deref());

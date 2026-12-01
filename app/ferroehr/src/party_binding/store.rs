@@ -354,6 +354,7 @@ async fn write_performers(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(), StorageError> {
+    crate::party_binding::fence::everyone(&mut *tx).await?;
     crate::party_binding::live::note_change();
     crate::party_binding::policy_mark::mark_stored(tx, None).await?;
     for statement in [
@@ -395,6 +396,7 @@ pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(
 /// [`StorageError::Database`] on a driver failure, the unique violation of
 /// two `AGENT`s naming one client included.
 pub async fn refill_grants(tx: &mut PgConnection) -> Result<(), StorageError> {
+    crate::party_binding::fence::everyone(&mut *tx).await?;
     grants::store::clear(tx).await?;
     for kind in grants::store::HOLDERS {
         let mut after = None;
@@ -638,6 +640,7 @@ pub(crate) fn parsed(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn erase(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), StorageError> {
+    crate::party_binding::fence::everyone(&mut *tx).await?;
     crate::party_binding::live::note_change();
     sqlx::query("DELETE FROM binding_identifier WHERE party_id = ANY($1)")
         .bind(vo_ids)
@@ -659,5 +662,6 @@ pub async fn erase(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), Storage
         .execute(&mut *tx)
         .await?;
     let ids: Vec<Uuid> = vo_ids.iter().map(|id| id.0).collect();
-    grants::store::erase(tx, &ids).await
+    grants::store::erase(tx, &ids).await?;
+    crate::party_binding::fence::erase(tx, &ids).await
 }

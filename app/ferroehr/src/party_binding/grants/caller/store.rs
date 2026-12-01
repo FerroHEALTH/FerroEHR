@@ -419,8 +419,10 @@ pub(crate) fn changed(rows: &[Returned]) -> Vec<Uuid> {
 }
 
 /// Stamps `parties` with the xid of `tx`, on `tx`: the rows of those parties
-/// alone, and no notification (#6074).
+/// alone, and no notification (#6074); the running request answers once
+/// their access fences hold (#6851).
 async fn stamp(tx: &mut PgConnection, parties: &[Uuid]) -> Result<(), StorageError> {
+    crate::party_binding::fence::changed();
     sqlx::query(
         "INSERT INTO binding_caller_fact_party (party_id, stamped_xid) \
          SELECT p, pg_current_xact_id() FROM unnest($1::uuid[]) AS p \
