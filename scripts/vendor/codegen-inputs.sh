@@ -122,14 +122,27 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# One tarball per (repo, commit), fetched once.
+# Downloads URL $1 to $2. A reset connection or a 5xx is retried five times
+# with curl's doubling pause (1 s to 16 s), and a lasting failure still fails
+# the run (#6951); the pinned commit in the URL and --check's byte comparison
+# are what hold the content.
+fetch() {
+  curl -fsSL --proto '=https' --proto-redir '=https' \
+    --retry 5 --retry-all-errors --retry-max-time 300 --max-time 300 \
+    -o "$2" "$1"
+}
+
+# One tarball per (repo, commit), fetched once and whole before it is
+# extracted, so a retried download never leaves a partial tree.
 checkout() {
-  local repo=$1 sha=$2 dir="$WORK/src/$1@$2"
+  local repo=$1 sha=$2 dir="$WORK/src/$1@$2" tarball
   if [[ ! -d "$dir" ]]; then
+    tarball="$WORK/src/$1@$2.tar.gz"
+    mkdir -p "$WORK/src"
+    fetch "https://codeload.github.com/openEHR/$repo/tar.gz/$sha" "$tarball"
     mkdir -p "$dir"
-    curl -fsSL --proto '=https' --proto-redir '=https' \
-      "https://codeload.github.com/openEHR/$repo/tar.gz/$sha" |
-      tar -xz -C "$dir" --strip-components=1
+    tar -xz -C "$dir" --strip-components=1 -f "$tarball"
+    rm "$tarball"
   fi
   printf '%s\n' "$dir"
 }
@@ -184,8 +197,7 @@ for entry in "${OVERLAYS[@]}"; do
   IFS='|' read -r dest repo sha path _record <<<"$entry"
   echo "==> overlay $(basename "$dest") ($repo @ ${sha:0:12})"
   mkdir -p "$(dirname "$STAGE/$dest")"
-  curl -fsSL --proto '=https' --proto-redir '=https' -o "$STAGE/$dest" \
-    "https://raw.githubusercontent.com/openEHR/$repo/$sha/$path"
+  fetch "https://raw.githubusercontent.com/openEHR/$repo/$sha/$path" "$STAGE/$dest"
 done
 
 normalize "$STAGE"

@@ -59,6 +59,9 @@
 #   scripts/perf/gate.sh tables-self-test
 #       every audit table the access-log summaries read is created by an
 #       audit migration (no container needed)
+#   scripts/perf/gate.sh autovacuum-self-test
+#       the autovacuum summary sums each table's vacuum and analyze CPU from
+#       a PostgreSQL log (no container needed)
 #   scripts/perf/gate.sh replicas <image> <pg-image> [<instances>...]
 #       the reload load of 1, 2 and 3 instances (or the counts given) on one
 #       PostgreSQL, one JSON line per count and change in $PERF_OUT/replicas.jsonl
@@ -191,6 +194,7 @@ teardown() {
       suffix=$(instance_suffix "$arm" "$n")
       if [[ "${STARTED:-0}" == 1 ]]; then
         docker logs --tail 40 "$SERVER$suffix" >"$OUT/server$suffix.log" 2>&1 || true
+        docker logs "$PG$suffix" >"$OUT/postgres$suffix.log" 2>&1 || true
       fi
       docker rm -f "$SERVER$suffix" "$PG$suffix" >/dev/null 2>&1 || true
     done
@@ -274,6 +278,8 @@ up() {
   [[ "$suffix" == -base* ]] && CODE_TREE="$BASE_TREE"
   local http_port pg_port
   local pg="$PG$suffix" server="$SERVER$suffix" keys
+  local -a autovacuum_log
+  mapfile -t autovacuum_log < <(autovacuum_log_flags "$pg_image")
   keys=$(signing_dir "$suffix")
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
   # The cluster lives in memory (#5866): every request commits before it
@@ -284,7 +290,8 @@ up() {
     --tmpfs /var/lib/postgresql:rw,mode=0755 \
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
-    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on >/dev/null
+    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
+    "${autovacuum_log[@]}" >/dev/null
   pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
@@ -586,6 +593,242 @@ wal_summary() {
   cat "$OUT/wal.md" >>"$1"
 }
 
+# autovacuum_log_flags <pg-image>: the settings that log every autovacuum
+# vacuum and analyze with its CPU (#6941), one word a line. PostgreSQL 19
+# logs analyze under log_autoanalyze_min_duration of its own, which an older
+# image refuses, so that one is set only where the image knows it.
+autovacuum_log_flags() {
+  local config
+  config=$(docker run --rm --user postgres "$1" postgres --describe-config 2>/dev/null) || config=""
+  echo -c
+  echo log_autovacuum_min_duration=0
+  if grep -q '^log_autoanalyze_min_duration' <<<"$config"; then
+    echo -c
+    echo log_autoanalyze_min_duration=0
+  fi
+}
+
+# autovacuum_tables: from a PostgreSQL log on stdin, one line a table with
+# "<table>\t<vacuums>\t<analyzes>\t<vacuum CPU s>\t<analyze CPU s>\t<tuples
+# removed>", the CPU being the user and system time each entry's "system
+# usage" line reports, sorted by CPU, most first.
+autovacuum_tables() {
+  awk '
+    /automatic [a-z ]*(vacuum|analyze) of table "/ {
+      kind = ($0 ~ /analyze of table "/) ? "analyze" : "vacuum"
+      table = $0
+      sub(/.* of table "/, "", table)
+      sub(/".*/, "", table)
+      seen[table] = 1
+      if (kind == "vacuum") vacuums[table]++; else analyzes[table]++
+      next
+    }
+    table != "" && /^\t/ {
+      if ($0 ~ /tuples: [0-9]+ removed/) {
+        n = $0
+        sub(/.*tuples: /, "", n)
+        sub(/ removed.*/, "", n)
+        removed[table] += n
+      }
+      if ($0 ~ /system usage: CPU: user: /) {
+        user = $0
+        sub(/.*user: /, "", user)
+        sub(/ s,.*/, "", user)
+        sys = $0
+        sub(/.*system: /, "", sys)
+        sub(/ s,.*/, "", sys)
+        if (kind == "vacuum") vcpu[table] += user + sys; else acpu[table] += user + sys
+      }
+      next
+    }
+    { table = "" }
+    END {
+      for (t in seen)
+        printf "%s\t%d\t%d\t%.2f\t%.2f\t%d\n", t, vacuums[t], analyzes[t], vcpu[t], acpu[t], removed[t]
+    }' | awk -F'\t' '{ print $4 + $5 "\t" $0 }' | sort -t $'\t' -k1,1gr -k2,2 | cut -f2-
+}
+
+# autovacuum_summary <summary>: each instance's autovacuum over the measured
+# run, from its PostgreSQL log since the statement counters were reset: the
+# vacuum and analyze runs and CPU of the ten tables that cost the most, and
+# the instance's totals (#6941). The whole log of each instance is in the
+# report as postgres<suffix>.log. Measurement only: nothing here is judged.
+autovacuum_summary() {
+  local instance container rows
+  {
+    echo
+    echo "### Autovacuum over the measured run"
+    while read -r instance container; do
+      rows=$(docker logs --since "${MEASURED_SINCE:-0}" "$container" 2>&1 | autovacuum_tables) \
+        || rows=""
+      echo
+      echo "#### $instance"
+      echo
+      if [[ -z "$rows" ]]; then
+        echo "No autovacuum or analyze was logged."
+        continue
+      fi
+      echo "| table | vacuums | analyzes | vacuum CPU s | analyze CPU s | tuples removed |"
+      echo "|---|---:|---:|---:|---:|---:|"
+      head -n 10 <<<"$rows" | awk -F'\t' '{ printf "| `%s` | %s | %s | %s | %s | %s |\n", $1, $2, $3, $4, $5, $6 }'
+      awk -F'\t' '{ v += $2; a += $3; vc += $4; ac += $5; r += $6 }
+        END { printf "| all %d tables | %d | %d | %.2f | %.2f | %d |\n", NR, v, a, vc, ac, r }' <<<"$rows"
+    done < <(instance_databases)
+    while read -r instance container; do
+      docker logs "$container" >"$OUT/postgres$(instance_suffix "${instance%-*}" "${instance##*-}").log" 2>&1 || true
+    done < <(instance_databases)
+    refused_halves "$1" "$OUT/latest.json" "$OUT"
+  } >"$OUT/autovacuum.md"
+  cat "$OUT/autovacuum.md" >>"$1"
+}
+
+# autovacuum_analyzes: from a PostgreSQL log on stdin, one line an ANALYZE
+# autovacuum ran, "<time>\t<table>\t<CPU s>", the time as the log writes it
+# (UTC).
+autovacuum_analyzes() {
+  awk '
+    /automatic analyze of table "/ {
+      at = $1 " " $2
+      table = $0
+      sub(/.* of table "/, "", table)
+      sub(/".*/, "", table)
+      next
+    }
+    table != "" && /^\t/ {
+      if ($0 ~ /system usage: CPU: user: /) {
+        user = $0
+        sub(/.*user: /, "", user)
+        sub(/ s,.*/, "", user)
+        sys = $0
+        sub(/.*system: /, "", sys)
+        sub(/ s,.*/, "", sys)
+        printf "%s\t%s\t%.2f\n", at, table, user + sys
+        table = ""
+      }
+      next
+    }
+    { table = "" }'
+}
+
+# refused_halves <summary> <report.json> <log-dir>: each half of each pair the
+# summary names as not steady, its window by the wall clock from the report's
+# `halves` (ferrohealth-perf 0.24.1), and the ANALYZE runs of that arm's
+# instance whose time falls inside it, from <log-dir>/postgres<suffix>.log
+# (#6943). A report without `halves` shows the window as unknown.
+refused_halves() {
+  local summary="$1" report="$2" dir="$3" pair arm instance half from to inside
+  local -a refused
+  mapfile -t refused < <(sed -nE 's/^- pair ([0-9]+): the comparison is not steady.*/\1/p' "$summary" | sort -un)
+  echo
+  echo "#### The refused pairs' halves and the ANALYZE runs inside them"
+  echo
+  if ((${#refused[@]} == 0)); then
+    echo "No pair was refused as unsteady."
+    return 0
+  fi
+  echo "| pair | arm | instance | half | from (UTC) | to (UTC) | ANALYZE inside: table, start, CPU |"
+  echo "|---:|---|---:|---|---|---|---|"
+  for pair in "${refused[@]}"; do
+    for arm in head base; do
+      instance=$(jq -r --argjson i "$((pair - 1))" --arg key "${arm}_instance" \
+        '.pairs[$i][$key] // empty' "$report" 2>/dev/null) || instance=""
+      [[ "$instance" =~ ^[0-9]+$ ]] || continue
+      for half in first second; do
+        read -r from to < <(jq -r --argjson i "$((pair - 1))" --arg arm "$arm" --arg half "$half" \
+          '.pairs[$i][$arm].halves[$half] // {} | "\(.from // "unknown") \(.to // "unknown")"' \
+          "$report" 2>/dev/null || echo "unknown unknown")
+        inside="window unknown"
+        if [[ "$from" != unknown && "$to" != unknown ]]; then
+          inside=$(autovacuum_analyzes <"$dir/postgres$(instance_suffix "$arm" "$((instance + 1))").log" 2>/dev/null \
+            | awk -F'\t' -v from="$from" -v to="$to" '
+              function norm(t,   n, day, frac) {
+                sub(/Z$/, "", t)
+                sub(/ /, "T", t)
+                n = index(t, ".")
+                if (n == 0) { day = t; frac = "" } else { day = substr(t, 1, n - 1); frac = substr(t, n + 1) }
+                while (length(frac) < 9) frac = frac "0"
+                return day "." frac
+              }
+              BEGIN { lo = norm(from); hi = norm(to) }
+              { at = norm($1) }
+              at >= lo && at < hi {
+                printf "%s`%s` %s, %s s", (n++ ? "; " : ""), $2, substr($1, 12), $3
+              }')
+          [[ -n "$inside" ]] || inside="none"
+        fi
+        echo "| $pair | $arm | $((instance + 1)) | $half | $from | $to | $inside |"
+      done
+    done
+  done
+}
+
+# autovacuum_self_test: autovacuum_tables sums each table's runs, CPU and
+# removed tuples from the entries PostgreSQL 19 writes, an aggressive vacuum
+# among them, and leaves out the lines between entries.
+autovacuum_self_test() {
+  local log got want
+  log=$(printf '%s\n' \
+    '2026-11-30 22:23:07.534 UTC [208]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1' \
+    $'\ttuples: 54 removed, 1 remain, 0 are dead but not yet removable' \
+    $'\tsystem usage: CPU: user: 0.01 s, system: 0.00 s, elapsed: 0.02 s' \
+    '2026-11-30 22:23:07.600 UTC [208]  LOG:  automatic analyze of table "ferroehr.audit.access_log_entry"' \
+    $'\tbuffer usage: 2180 hits, 0 reads, 4 dirtied' \
+    $'\tsystem usage: CPU: user: 0.15 s, system: 0.04 s, elapsed: 0.22 s' \
+    '2026-11-30 22:23:08.000 UTC [83]  LOG:  checkpoint starting: time' \
+    $'\tsystem usage: CPU: user: 9.00 s, system: 9.00 s, elapsed: 9.00 s' \
+    '2026-11-30 22:24:07.600 UTC [209]  LOG:  automatic aggressive vacuum of table "ferroehr.audit.access_log_hold": index scans: 0' \
+    $'\ttuples: 6 removed, 0 remain, 0 are dead but not yet removable' \
+    $'\tsystem usage: CPU: user: 0.02 s, system: 0.01 s, elapsed: 0.03 s' \
+    '2026-11-30 22:24:07.700 UTC [209]  LOG:  automatic analyze of table "ferroehr.audit.access_log_entry"' \
+    $'\tsystem usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.12 s')
+  got=$(autovacuum_tables <<<"$log")
+  want=$(printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+    ferroehr.audit.access_log_entry 0 2 0.00 0.30 0 \
+    ferroehr.audit.access_log_hold 2 0 0.04 0.00 60)
+  [[ "$got" == "$want" ]] \
+    || die "self-test: autovacuum_tables read the log as"$'\n'"$got"$'\n'"want"$'\n'"$want"
+  halves_self_test
+  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, and sets each refused half beside the ANALYZE runs inside it)"
+}
+
+# halves_self_test: refused_halves names only the pairs the summary refused,
+# reads each arm's instance and windows from the report, and lists an ANALYZE
+# of that instance inside a half and none outside it.
+halves_self_test() {
+  local dir got
+  dir=$(mktemp -d)
+  printf '%s\n' '- pair 2: the comparison is not steady: the head''s second half ...' \
+    '- pair 9: something else' >"$dir/summary.md"
+  cat >"$dir/latest.json" <<'JSON'
+{"pairs": [
+ {"first": "base", "base_instance": 0, "head_instance": 0, "base": {}, "head": {}},
+ {"first": "head", "base_instance": 1, "head_instance": 1,
+  "base": {"halves": {"first": {"from": "2026-12-01T00:55:14Z", "to": "2026-12-01T00:55:44.3Z"},
+                      "second": {"from": "2026-12-01T00:55:44.3Z", "to": "2026-12-01T00:56:14.3Z"}}},
+  "head": {"halves": {"first": {"from": "2026-12-01T00:55:14Z", "to": "2026-12-01T00:55:44.3Z"},
+                      "second": {"from": "2026-12-01T00:55:44.3Z", "to": "2026-12-01T00:56:14.3Z"}}}}
+]}
+JSON
+  printf '%s\n' \
+    '2026-12-01 00:56:04.584 UTC [301]  LOG:  automatic analyze of table "ferroehr.clinical.node_hot"' \
+    $'\tsystem usage: CPU: user: 0.25 s, system: 0.03 s, elapsed: 0.31 s' \
+    '2026-12-01 00:57:04.625 UTC [302]  LOG:  automatic analyze of table "ferroehr.clinical.version_hot"' \
+    $'\tsystem usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.12 s' >"$dir/postgres-2.log"
+  : >"$dir/postgres-base-2.log"
+  got=$(refused_halves "$dir/summary.md" "$dir/latest.json" "$dir")
+  rm -rf "$dir"
+  row() { printf '| %s | %s | %s | %s | %s | %s | %s |' "$@"; }
+  [[ "$got" == *"$(row 2 head 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z \
+    "\`ferroehr.clinical.node_hot\` 00:56:04.584, 0.28 s")"* ]] \
+    || die "self-test: refused_halves did not set the head's second half beside its ANALYZE:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 head 2 first 2026-12-01T00:55:14Z 2026-12-01T00:55:44.3Z none)"* ]] \
+    || die "self-test: refused_halves listed an ANALYZE outside the head's first half:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 base 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z none)"* ]] \
+    || die "self-test: refused_halves left out the base's halves:"$'\n'"$got"
+  [[ "$got" != *$'\n'"$(printf '| %s ' 9)"* ]] \
+    || die "self-test: refused_halves listed a pair the summary did not refuse:"$'\n'"$got"
+}
+
 # gate_verdict <tool-status> <wal-status> <wal-verdict> <wal-section>: the
 # gate's exit status from the ferrohealth-perf run's and the WAL judge's, with
 # the WAL section added to the job summary and every failing judgement named
@@ -857,6 +1100,7 @@ ab() {
     for entry in "${SEED[@]}"; do args+=(--base-var "$n:$entry"); done
   done
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
+  MEASURED_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   statements_reset
   "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
     --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
@@ -864,6 +1108,7 @@ ab() {
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"
   wal_summary "$OUT/summary.md" "$OUT/latest.json"
+  autovacuum_summary "$OUT/summary.md"
   gate_verdict "$status" "$WAL_STATUS" "$WAL_VERDICT" "$OUT/wal.md"
 }
 
@@ -878,6 +1123,7 @@ short_plan() { # <out>
 self_test() { # <image> <pg-image>
   local bin status=0 plan="$OUT/self-test-plan.toml"
   wal_self_test
+  autovacuum_self_test
   tables_self_test
   bin=$(binary)
   prepare "$@"
@@ -916,6 +1162,7 @@ case "$command" in
 pin) pin ;;
 install) install ;;
 tables-self-test) tables_self_test ;;
+autovacuum-self-test) autovacuum_self_test ;;
 ab | self-test)
   trap teardown EXIT
   case "$command" in

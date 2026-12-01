@@ -2236,7 +2236,7 @@ fn emit_outcome(b: &mut String, op: &Operation, ctx: &Ctx) {
                 "The body as received; the request `Accept` selected its form and the \
                  `Content-Type` response header names it."
                     .to_string(),
-                "body: Vec<u8>".to_string(),
+                "body: bytes::Bytes".to_string(),
             )),
         }
         if !resp.headers.is_empty() {
@@ -2394,7 +2394,7 @@ fn emit_client_arm(b: &mut String, op: &Operation, resp: &Response, ctx: &Ctx, o
         } else {
             "body: answer.json()?".to_string()
         }),
-        ClientBody::Raw => fields.push("body: answer.body().to_vec()".to_string()),
+        ClientBody::Raw => fields.push("body: answer.body_bytes()".to_string()),
     }
     if !resp.headers.is_empty() {
         let members: Vec<String> = resp

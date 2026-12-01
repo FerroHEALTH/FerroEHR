@@ -15,8 +15,8 @@
 | Part | Passed | Failed | Warning | Errored | Skipped | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | BASE | 2583 | 3 | 0 | 1 | 3 | 2590 |
-| OPTIONS | 364 | 1 | 0 | 0 | 119 | 484 |
-| **Every row** | **2947** | **4** | **0** | **1** | **122** | **3074** |
+| OPTIONS | 365 | 0 | 0 | 0 | 119 | 484 |
+| **Every row** | **2948** | **3** | **0** | **1** | **122** | **3074** |
 
 > [!NOTE]
 > A **failed** row counts against the server. A **warning** row is a SHOULD the server did not follow, and it never counts against the server. An **errored** row is inconclusive when its record names the instrument, which could not judge it, and counts against the server when its record names the server or no one. A **skipped** row was not run.
@@ -96,9 +96,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Delete the COMPOSITION with a description in openehr-audit-details. |
 | **Expected** | status 204 |
 | **Received** | status 403 |
-| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/66d3415b-3511-4a2b-806c-1f49ae2bb0df/composition/01a21d7d-fb19-73f9-a3b3-8f39bacebe48%3A%3Alocalhost%3A%3A1` answered 403, recording entry 277 |
+| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/f77d3542-6cdd-47ed-8ba3-d18350ddfa01/composition/01a2328a-4600-752d-8839-ebe1d6d66ba6%3A%3Alocalhost%3A%3A1` answered 403, recording entry 277 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"66d3415b-3511-4a2b-806c-1f49ae2bb0df"` (generated) |
+| **Inputs** | `ehr_id` = `"f77d3542-6cdd-47ed-8ba3-d18350ddfa01"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/204\_version\_deleted.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/specifications/responses/204_version_deleted.yaml)
 
@@ -135,9 +135,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Commit a CONTRIBUTION whose member committer is a PARTY\_RELATED, and keep its version\_uid. |
 | **Expected** | status 201 |
 | **Received** | status 403 |
-| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/3ef68c76-dcd0-4296-85ef-1e24d8d7bc57/contribution` answered 403, recording entry 5525 |
+| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/7ef905cb-56bd-44f4-9de5-d8a787fccdc1/contribution` answered 403, recording entry 5525 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"3ef68c76-dcd0-4296-85ef-1e24d8d7bc57"` (generated) |
+| **Inputs** | `ehr_id` = `"7ef905cb-56bd-44f4-9de5-d8a787fccdc1"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/201\_CONTRIBUTION.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/specifications/responses/201_CONTRIBUTION.yaml)
 
@@ -155,7 +155,7 @@ Rows to look at (open one for its explanation):
 | **Expected** | the control \`contribution\_create/commit\_contribution-committer\_related\` accepted |
 | **Received** | not judged: the control \`contribution\_create/commit\_contribution-committer\_related\` ended FAILED |
 | **Whose problem** | The instrument could not judge it. The row does not count against the server. |
-| **Inputs** | `ehr_id` = `"a7c61866-f275-4759-9ea7-bee9b23b0ee2"` (generated) |
+| **Inputs** | `ehr_id` = `"85ce1037-b484-4411-881f-e13b02457274"` (generated) |
 
 **Why it is required:** no citation resolved.
 
@@ -396,7 +396,7 @@ What the statement selected. Each option is labelled with its kind: **Recommende
 | `template-web-template` | Recommended (SHOULD) | `template-web-template-supported` | 2 | 0 | 0 | 0 | 3 |
 | `template-example-xml-read` | Optional (MAY) | not selected |  | | | |  |
 | `adl2-id-coded` | Optional (MAY) | `adl2-id-coded-supported` | 22 | 0 | 0 | 0 | 9 |
-| `xml-namespace` | `@SpecDiverge` | `xml-namespace-v2` | 1 | 1 | 0 | 0 | 0 |
+| `xml-namespace` | `@SpecDiverge` | `xml-namespace-v2` | 2 | 0 | 0 | 0 | 0 |
 
 <details>
 <summary>What these options decide</summary>
@@ -407,27 +407,6 @@ What the statement selected. Each option is labelled with its kind: **Recommende
 - **`template-example-xml-read`** (Canonical XML): Whether the service serves the example data instance of a stored ADL 1.4 or ADL 2 operational template in canonical XML when a client asks for it with Accept application/xml.
 - **`adl2-id-coded`** (Behaviour the release leaves open): Whether the service accepts id-coded ADL 2 material: id-coded operational templates on upload, and compositions whose node ids are id-codes against them. The development text makes the at-code system the one an openEHR system must support ("The \*\*at-code coding system\*\* must be used for systems that need to be conformant to the \_openEHR Reference Model (RM)\_", ADL2 master02-overview.adoc §An Example) and requires id-coded support of no server, nor its refusal. The option exists under the development profile alone: the release shows no other ADL 2 coding, so a released run reads these documents as BASE. The unsupported arm has no document, since no sentence requires a refusal.
 - **`xml-namespace`** (Canonical XML): Whether the service also accepts canonical XML request payloads in the TRIAL Release-2.0.0 lineage, namespace http://schemas.openehr.org/v2. The release requires conformance to "the published XSDs" and names no lineage, while ITS-XML marks Release-1.0.2 (namespace http://schemas.openehr.org/v1) STABLE and Release-2.0.0 TRIAL, and the operation examples are v1. Acceptance of v1 is therefore BASE, and this option asks only about v2. The xml-namespace-v1 arm is the service that accepts v1 alone and has no document, since no sentence requires a refusal of v2. The xml-namespace-v2 arm's documents are development-only, because they rest on the development AM 1.4 schemas. Upstream report [#759](https://github.com/Vernum-Projecten/Veredictum/issues/759): ITS-REST: the Simplified Formats and canonical XML chapters require what they leave undefined (open).
-
-</details>
-
-Rows to look at (open one for its explanation):
-
-<details>
-<summary><b>Failed</b>: <code>template_adl14_xml_v2/upload_template-v2_ordinal_old_shape</code> row 0, option xml-namespace, TRIAL text, @SpecDiverge</summary>
-
-| | |
-| --- | --- |
-| **Step** | `upload` |
-| **What was checked** | Upload the template whose ordinal list entries carry xsi:type DV\_ORDINAL. |
-| **Expected** | status 400 |
-| **Received** | status 201 |
-| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/definition/template/adl1.4` answered 201, recording entry 5760 |
-| **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `run` = `"652ac200-0475-4740-ab1b-90d370483c9c"` (generated), `uid` = `"a30930b0-ad13-47d2-bf07-cd3b72c658d1"` (generated) |
-
-**Why it is required:** [specs/openehr/ITS-REST/specifications/responses/400.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/specifications/responses/400.yaml)
-
-> \`400 Bad Request\` is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content).
 
 </details>
 

@@ -136,7 +136,7 @@ async fn forward_returns_every_status_as_an_answer() -> TestResult {
         .forward(&Request::new(Method::GET, format!("/ehr/{EHR_ID}")), false)
         .await?;
     assert_eq!(failed.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(failed.into_body(), b"upstream down");
+    assert_eq!(failed.into_body(), b"upstream down".as_slice());
     let refused = client
         .forward(&Request::new(Method::GET, "/ehr".to_owned()), false)
         .await?;
