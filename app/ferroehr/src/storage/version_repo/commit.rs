@@ -539,9 +539,14 @@ pub async fn commit_folded(
         }
         Folded::Guarded { id, version, guard } => (id, version.ehr_id, Some(version), Some(guard)),
     };
-    let query = bind_audit(sqlx::query(sqlx::AssertSqlSafe(sql)), audit, shared)
-        .bind(id)
-        .bind(ehr_id);
+    let fence = guard.as_ref().and_then(|guard| guard.fence.as_deref());
+    let query = bind_audit(
+        super::fence::bind(sqlx::query(sqlx::AssertSqlSafe(sql)), fence),
+        audit,
+        shared,
+    )
+    .bind(id)
+    .bind(ehr_id);
     let (row, blobs) = match version {
         None => (
             query
@@ -613,7 +618,6 @@ async fn fetch_beside<'q>(
 ) -> Result<sqlx::postgres::PgRow, StorageError> {
     let party = guard.and_then(|guard| guard.party.as_deref());
     let status = guard.and_then(|guard| guard.status.as_deref());
-    let fence = guard.and_then(|guard| guard.fence.as_deref());
     Ok(match (status, party) {
         (None, Some(party)) => {
             bind_episodes(
@@ -623,43 +627,33 @@ async fn fetch_beside<'q>(
             .fetch_one(&mut *tx)
             .await?
         }
-        (Some(status), _) => super::fence::bind(
-            bind_episodes(
-                query
-                    .bind(status.subject_id.as_deref())
-                    .bind(status.subject_namespace.as_deref())
-                    .bind(status.is_queryable)
-                    .bind(status.is_modifiable)
-                    .bind(status.subject_digest.as_deref())
-                    .bind(crate::storage::access_projection::CHANNEL),
-                v,
-            ),
-            fence,
+        (Some(status), _) => bind_episodes(
+            query
+                .bind(status.subject_id.as_deref())
+                .bind(status.subject_namespace.as_deref())
+                .bind(status.is_queryable)
+                .bind(status.is_modifiable)
+                .bind(status.subject_digest.as_deref())
+                .bind(crate::storage::access_projection::CHANNEL),
+            v,
         )
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| subject_in_use(e, status))?,
         (None, None) => match guard.and_then(|guard| guard.directory) {
             Some(slot) => {
-                super::fence::bind(
-                    bind_episodes(
-                        query
-                            .bind(slot.highest)
-                            .bind(slot.tip.map(|(vo, _)| vo))
-                            .bind(slot.tip.and_then(|(_, head)| head))
-                            .bind(slot.new),
-                        v,
-                    ),
-                    fence,
+                bind_episodes(
+                    query
+                        .bind(slot.highest)
+                        .bind(slot.tip.map(|(vo, _)| vo))
+                        .bind(slot.tip.and_then(|(_, head)| head))
+                        .bind(slot.new),
+                    v,
                 )
                 .fetch_one(&mut *tx)
                 .await?
             }
-            None => {
-                super::fence::bind(bind_episodes(query, v), fence)
-                    .fetch_one(&mut *tx)
-                    .await?
-            }
+            None => bind_episodes(query, v).fetch_one(&mut *tx).await?,
         },
     })
 }

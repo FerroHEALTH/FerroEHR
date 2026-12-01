@@ -56,8 +56,39 @@ pub(super) fn held(fence: Option<usize>) -> String {
     )
 }
 
+/// The guarded statement `text`, whose three fence parameters are numbered
+/// from `at` after every other one, with them moved first (`$1` to `$3`) and
+/// every other parameter after them.
+///
+/// The snapshot's bind grows its buffer by design (`db::snapshot`), so it
+/// is bound while the buffer is small, ahead of a version's content.
+pub(super) fn leading(text: &str, at: usize) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(text.len().saturating_add(64));
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '$' || !chars.peek().is_some_and(char::is_ascii_digit) {
+            out.push(c);
+            continue;
+        }
+        let mut n: usize = 0;
+        while let Some(d) = chars.next_if(char::is_ascii_digit) {
+            let digit = d
+                .to_digit(10)
+                .map_or(0, |d| usize::try_from(d).unwrap_or(0));
+            n = n.saturating_mul(10).saturating_add(digit);
+        }
+        let moved = n
+            .checked_sub(at)
+            .map_or(n.saturating_add(3), |k| k.saturating_add(1));
+        let _ = write!(out, "${moved}");
+    }
+    out
+}
+
 /// Bind the digests, the snapshot and the epoch a guarded statement checks,
-/// after every other parameter, when `fence` holds them.
+/// first, before every other parameter, when `fence` holds them
+/// ([`leading`]).
 pub(super) fn bind<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     fence: Option<&'q FenceHeld>,
@@ -125,6 +156,16 @@ pub async fn reserve(
 #[cfg(test)]
 mod tests {
     use crate::db::domain::{Domain, DomainPools};
+
+    /// The fence parameters, numbered last, move first and every other one
+    /// moves after them; a `$` that names no parameter stays as it is.
+    #[test]
+    fn the_fence_parameters_lead_the_statement() {
+        assert_eq!(
+            super::leading("SELECT $1, $2, $10 WHERE $11 AND $12 OR $13 = '$x'", 11),
+            "SELECT $4, $5, $13 WHERE $1 AND $2 OR $3 = '$x'"
+        );
+    }
 
     /// The guard compares the party store's transaction ids with the party
     /// store's snapshot alone, as values: ids from a party cluster whose

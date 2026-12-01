@@ -560,7 +560,7 @@ pub(super) fn statement(
         Beside::Folder => Lead::Directory { first: after_nodes },
         Beside::Nothing => Lead::Content,
     };
-    format!(
+    let text = format!(
         "{}{}, {}, c AS ( \
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
              SELECT $6, $7, a.id FROM a RETURNING id \
@@ -589,7 +589,11 @@ pub(super) fn statement(
         ),
         reservation_cte("$32"),
         flags_row("a", &format!("{notified}{}", plan.learned_column()))
-    )
+    );
+    match fenced {
+        Some(at) => super::fence::leading(&text, at),
+        None => text,
+    }
 }
 
 /// One member of a guarded CONTRIBUTION statement ([`commit_set`]): a version
@@ -685,7 +689,10 @@ fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> S
         reservation_cte("$12"),
         flags_row("ca", &plan.learned_column())
     );
-    sql
+    match fenced {
+        Some(at) => super::fence::leading(&sql, at),
+        None => sql,
+    }
 }
 
 /// Write a CONTRIBUTION and every one of its `members` in one guarded
@@ -714,13 +721,16 @@ pub async fn commit_set(
         std::iter::once(&head.audit.shared).chain(members.iter().map(|m| &m.audit.shared)),
     );
     let sql = set_statement(members, &plan, guard.fence.is_some());
-    let query = sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(head.id)
-        .bind(head.ehr_id)
-        .bind(guard.policy)
-        .bind(guard.definitions)
-        .bind(&guard.outbox)
-        .bind(head.time_committed.to_string());
+    let query = super::fence::bind(
+        sqlx::query(sqlx::AssertSqlSafe(sql)),
+        guard.fence.as_deref(),
+    )
+    .bind(head.id)
+    .bind(head.ehr_id)
+    .bind(guard.policy)
+    .bind(guard.definitions)
+    .bind(&guard.outbox)
+    .bind(head.time_committed.to_string());
     let mut query =
         super::commit::bind_audit(query, &head.audit, plan.audit(0)).bind(guard.reservation);
     for (at, member) in members.iter().enumerate() {
@@ -734,7 +744,6 @@ pub async fn commit_set(
     for member in members {
         query = super::commit::bind_episodes(query, &member.version);
     }
-    let query = super::fence::bind(query, guard.fence.as_deref());
     let row = query
         .fetch_one(&mut *conn)
         .await
