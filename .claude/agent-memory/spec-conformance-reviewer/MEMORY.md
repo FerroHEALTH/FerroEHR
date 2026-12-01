@@ -1,6 +1,6 @@
 # Spec-conformance-reviewer memory index
 
-- **Read first:** the openEHR Service Model (SM) is not an authority (owner ruling 2026-10-27, `.claude/memory/sm-not-an-authority.md`). Entries below that call SM an oracle or ground a verdict on it predate the ruling: re-ground such a verdict on BASE, RM, AM, TERM, QUERY or the ITS docs text, or record it as our own design.
+- **Read first:** the openEHR Service Model (SM) is never cited and no longer vendored (owner ruling 2026-12-01, `.claude/memory/sm-not-an-authority.md`). Entries below that call SM an oracle or ground a verdict on it predate the ruling: re-ground such a verdict on BASE, RM, AM, TERM, QUERY or the ITS docs text, or record it as our own design.
 
 - [CDR extension surfaces — recurring checks](cdr-extension-surfaces.md) — what to verify on "our own extension" REST surfaces (flag discipline, error mapping, ABAC mode, call chains re-derived from code)
 - [Error status mapping chain](error-status-mapping-chain.md): ServiceError→ApiError→HTTP table location + FK-violation classification path

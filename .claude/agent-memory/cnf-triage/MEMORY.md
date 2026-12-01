@@ -1,6 +1,6 @@
 # CNF triage memory index
 
-- **Read first:** the openEHR Service Model (SM) is not an authority (owner ruling 2026-10-27, `.claude/memory/sm-not-an-authority.md`). Entries below that call SM an oracle or ground a verdict on it predate the ruling: re-ground such a verdict on BASE, RM, AM, TERM, QUERY or the ITS docs text, or record it as our own design.
+- **Read first:** the openEHR Service Model (SM) is never cited and no longer vendored (owner ruling 2026-12-01, `.claude/memory/sm-not-an-authority.md`). Entries below that call SM an oracle or ground a verdict on it predate the ruling: re-ground such a verdict on BASE, RM, AM, TERM, QUERY or the ITS docs text, or record it as our own design.
 
 - [Results/wire evidence locations](results-evidence-locations.md) — where the observation, catalogue, and spec live
 - [SUT reproduction setup](sut-reproduction-setup.md) — composed SUT curl access + credentials

@@ -32,11 +32,11 @@ You never edit files: findings only.
    right** — RM, BASE, AM/ADL, QUERY (AQL), TERM, ITS-XML, and the
    ITS-REST **docs text** (Release 1.1.0), all under `docs/specs/openehr/`.
    These have real releases; derive the correct behaviour from them first-hand.
-   The Service Model (SM) is NOT an oracle (owner ruling 2026-10-27,
-   superseding 2026-07-24): Veredictum keeps SM operation names as
-   identifiers only (`catalogue/id-map.yaml`), and an SM operation the
-   released ITS-REST does not realize has no wire contract, never a gap
-   FerroEHR owes. The released components are
+   The openEHR Service Model is never cited and not vendored (owner ruling
+   2026-12-01): Veredictum's case ids keep its operation names as identifiers
+   only (`catalogue/id-map.yaml`), and an operation the released ITS-REST does
+   not realize has no wire contract, never a gap FerroEHR owes. The released
+   components are
    never a suspect and never edited to make a run green.
    **STALLED — guides/reference only, NEVER the authority for a verdict (owner
    ruling 2026-07-24):** the CNF Platform Conformance Test Schedule

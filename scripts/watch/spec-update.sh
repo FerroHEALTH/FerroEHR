@@ -80,7 +80,7 @@ US=$'\x1f'
 # The load-bearing SPEC* projects: the ones with a vendored pin + a spec:*
 # label, plus SPECPR (cross-cutting problem reports). SPECPROC/CDS/INTG/PUB
 # have neither a pin nor a label and are deliberately excluded.
-PROJECTS="SPECRM,SPECBASE,SPECAM,SPECLANG,SPECQUERY,SPECITS,SPECTERM,SPECSM,SPECCNF,SPECPR"
+PROJECTS="SPECRM,SPECBASE,SPECAM,SPECLANG,SPECQUERY,SPECITS,SPECTERM,SPECCNF,SPECPR"
 # The markers around the part of a rolling issue body the watcher owns.
 BLOCK_BEGIN="<!-- spec-update:count -->"
 BLOCK_END="<!-- /spec-update:count -->"
@@ -488,7 +488,7 @@ component_for_project() {
   case "$1" in
     SPECRM) echo "RM" ;; SPECBASE) echo "BASE" ;; SPECAM) echo "AM" ;;
     SPECLANG) echo "LANG" ;; SPECQUERY) echo "QUERY" ;; SPECITS) echo "ITS-REST" ;;
-    SPECTERM) echo "TERM" ;; SPECSM) echo "SM" ;; SPECCNF) echo "CNF" ;;
+    SPECTERM) echo "TERM" ;; SPECCNF) echo "CNF" ;;
     *) echo "" ;;
   esac
 }
@@ -496,7 +496,7 @@ label_for_component() { # vendored component dir -> label
   case "$1" in
     RM) echo "spec:RM" ;; BASE) echo "spec:BASE" ;; AM|ADL-ANTLR) echo "spec:AM" ;;
     LANG|LANG-ANTLR) echo "spec:LANG" ;; QUERY) echo "spec:QUERY" ;; TERM) echo "spec:TERM" ;;
-    SM) echo "spec:SM" ;; CNF) echo "spec:CNF" ;; ITS-*) echo "spec:ITS" ;;
+    CNF) echo "spec:CNF" ;; ITS-*) echo "spec:ITS" ;;
     *) echo "" ;;
   esac
 }
@@ -537,7 +537,7 @@ component_for_fixversion() {
     RM\ *) echo "RM" ;; BASE\ *) echo "BASE" ;;
     AM\ *|ADL\ *|AOM\ *|OPT\ *) echo "AM" ;;
     LANG\ *) echo "LANG" ;; QUERY\ *|AQL\ *) echo "QUERY" ;;
-    TERM\ *) echo "TERM" ;; SM\ *) echo "SM" ;; CNF\ *) echo "CNF" ;;
+    TERM\ *) echo "TERM" ;; CNF\ *) echo "CNF" ;;
     ITS-REST*|*REST\ *) echo "ITS-REST" ;;
     *) echo "$fallback" ;;
   esac

@@ -42,28 +42,6 @@ text only in `overview/Specifications.md` (the API list),
   in the vendored OAS (invalid OAS 3.0.3 path templating) and collides with
   `/admin/ehr/{ehr_id}` for the literal token `all`.
 
-## SM reference text (not an authority) — `SM/docs/openehr_platform/master15-admin_service.adoc`
-Full ch.15 map (calls, args, diagram-only features, the 11-orphan census, the
-duplicate-name pairs) now lives in [[sm-admin-service-ch15-location]] — extend
-that file, not this one. 10 operations across `I_ADMIN_SERVICE` (6),
-`I_ADMIN_ARCHIVE` (2), `I_ADMIN_DUMP_LOAD` (2).
-**Corrections to earlier notes:** the orphaned enumerations are FOUR, not three
-(`platform_service` too — it types 4 of the 6 `I_ADMIN_SERVICE` calls);
-`DUMP_LOAD_FAIL_REPORT` IS referenced, but only by a **diagram-only** attribute
-`I_ADMIN_DUMP_LOAD.export_fail_list : DUMP_LOAD_FAIL_REPORT [*] {readOnly}` that
-the class table omits; `EXPORT_SPEC` is the one genuinely referenced by nothing.
-**`I_EHR_SERVICE` declares NO delete at all** — `physical_ehr_delete` is the SM's
-only EHR deletion (grep-verified over every `delete*` in the SM class set), and it
-takes `an_ehr_id: UUID [1]` — ONE mandatory id, no list form, no all-EHRs form —
-so the released `admin_ehr_delete_all` route realizes NO SM operation.
-**Do NOT write "nothing else in the SM is set-scoped"**: `i_query_service.adoc`
-L20 + L43 (`execute_stored_query`, `execute_ad_hoc_query`) both take
-`ehr_ids: List<UUID>[0..1]` and their `.Parameters` blocks spell out the
-optional-means-all rule explicitly ("If none supplied, a full population query
-will be performed on all EHRs whose status has the `is_queryable` flag set"),
-which is a STRONGER statement of that shape than `I_ADMIN_ARCHIVE` gives.
-The archive pair (`i_admin_archive.adoc`) is the only set-scoped *write*.
-
 ## RM tension (the load-bearing one)
 `RM/docs/common/master06-change_control_package.adoc` §Logical Deletion (L192):
 "information can only ever be logically deleted"; §Contributions (L58): "a

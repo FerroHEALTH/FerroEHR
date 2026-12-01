@@ -132,7 +132,7 @@ target schema carries, with the element that carries it.
 | S17 | the latest version uid must be cheap for `If-Match`/412, `DELETE`/409, `ETag` (Requests_and_responses.md §If-Match, §ETag) | `vo_head` row per container, one PK probe |
 | S18 | date/time literals are preserved as the client sent them and returned in the original format (ITS-REST Resources.md §Datetime format) | `version.body text` verbatim for every served body; `node.data jsonb` serves AQL leaves (jsonb keeps string scalars verbatim; numbers keep their scale) |
 | S19 | `admin_ehr_delete` physically deletes the EHR and everything it owns including historical versions, possibly asynchronously (`admin_ehr_delete.yaml`) | one `DELETE FROM ehr` cascades through every partition; linkage, outbox, research tombstone, multimedia follow in the same service transaction or a tracked job (202) |
-| S20 | `I_ADMIN_ARCHIVE.archive_ehrs` moves EHRs "to archival storage"; no form defined (SM `i_admin_archive.adoc`) | the `tier` partition key: archive = `UPDATE ... SET tier = 'cold'`, restore = the reverse; one set of relations, FKs and RLS intact |
+| S20 | Archiving moves whole EHRs to archival storage; no openEHR specification defines the form (our own design) | the `tier` partition key: archive = `UPDATE ... SET tier = 'cold'`, restore = the reverse; one set of relations, FKs and RLS intact |
 | S21 | `I_EHR_INDEX` is the EHR-id/subject cross-reference service (SM master02 table; `i_ehr_index.adoc`) | realised by `linkage`, not by a table in the clinical schema |
 | S22 | every Party in its own version container; relationships stored in the source party; a reverse index is implied (RM demographic master02 §Versioning Semantics, §Party Relationships) | the same `version`/`node`/`vo_head` DDL in the `demographic` domain (LIKE-built), plus `party_relationship_target (target_party_id, source_vo_id)` for `reverse_relationships` |
 | S23 | tags do not re-version and want an index on the key (RM ehr master04 §Tags) | `item_tag` unchanged, indexed by `(ehr_id, key)` |
@@ -410,7 +410,7 @@ unique constraint (§5.1), so the PK widens by one short column; a point read
 on the parent probes both partitions' PK indexes (two probes, one empty); and
 the archive statement is still a row copy, so it leaves dead tuples for
 VACUUM exactly as the mirror's `DELETE ... RETURNING` did (§5.8). The per-EHR
-archival unit is what the SM asks for (`I_ADMIN_ARCHIVE.archive_ehrs`), so
+archival unit is our own design (one EHR moves as a whole), so
 time-bucketed partitions that could be detached wholesale do not fit it;
 the plan names that as the measured alternative if archival volume ever
 dominates.
@@ -442,7 +442,7 @@ the party relations.
 | `party_id uuid` | the party's versioned-object id in `party`; no FK across the boundary. NULL on a row that records only an index association |
 | `ehr_id uuid` | the EHR; no FK across the boundary |
 | `subject_id text`, `subject_namespace text`, `subject_type text` | the identifier the clinical side carries in `EHR_STATUS.subject.external_ref` (the opaque pseudonym), so `I_EHR_INDEX` lookups resolve here. NULL on a row that records only a party mapping |
-| `status jsonb`, `location jsonb` | `RESOURCE_STATUS` and `LOCATION_DESC` verbatim (`I_EHR_INDEX.add_ehr_subject(status, loc_desc)`); `jsonb` rather than `text` because `RESOURCE_STATUS` carries four attributes and `LOCATION_DESC` three, and flattening them would drop the validity bounds, the notes and the location the SM defines |
+| `status jsonb`, `location jsonb` | the subject link's status and location, our own design; `jsonb` rather than `text` because each carries several attributes (validity bounds, notes, a location) that flattening would drop |
 | `sys_period tstzrange` | `UNIQUE (party_id, sys_period WITHOUT OVERLAPS)`, kept: a merge closes a row (report 1 §3.1 confirms the GiST key). `UNIQUE` rather than `PRIMARY KEY` because the key part is nullable and because master07 §Overview forbids making the constraint total — "There is no limit on the number of subject identifiers associated with a given EHR id, and vice versa, since in real environments both situations commonly occur", and the two N:M states are exactly what the index metadata exists "to detect and rectify". A partial unique index over `(ehr_id, subject_id, subject_namespace)` among the rows in force carries the association identity beside it |
 
 This absorbs today's `ehr.ehr_index` and the subject columns of the
