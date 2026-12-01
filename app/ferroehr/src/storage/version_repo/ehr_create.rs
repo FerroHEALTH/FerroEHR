@@ -91,7 +91,7 @@ pub(super) fn row(learned: String, create: bool) -> String {
     }
 }
 
-/// Bind the parameters of `new` in the order [`insert_cte`] reads them, when
+/// Bind the parameters of `new` in the order [`INSERT`] reads them, when
 /// the statement creates its EHR.
 pub(super) fn bind<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
