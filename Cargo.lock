@@ -2464,9 +2464,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-session"
-version = "0.37.0"
+version = "0.37.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5dd484b58256a991a821a2d127aa86802068884a5c32c227145d77b02383bc86"
+checksum = "63a6adfca4b9721cbbcb6f37266ef14e53e402b41f0f383458ccc7956daa3017"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -2489,9 +2489,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-smart"
-version = "0.39.0"
+version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4117da99fc3b475b7edc5aae2cd1d63d4f3f784ef598277cb1d1829c19029e3"
+checksum = "08eda456703b4c5be7f6499447c8261e1532cc7a4687d0b3b6ba86d2295fb235"
 dependencies = [
  "argon2 0.6.0",
  "aws-lc-rs",
@@ -2519,9 +2519,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-telemetry"
-version = "0.6.0"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f9cdb82afb97045f65bdc85d2913b5ab88bd27fea4eda99630b9978486b410e1"
+checksum = "96918389969d57ec3629dbc9ab7b795bb523f1ef5673b0a4eefd46543f8dda0b"
 dependencies = [
  "axum",
  "ferrohealth-config",
@@ -3517,9 +3517,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-iti"
-version = "0.32.1"
+version = "0.32.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5189acc2672aaaa8d3a9b49a536335f99648fa2c1b2ded39ecfc14b70181cdea"
+checksum = "398e20b1ed00613c2c20e2d347ef110474f27bad75bd75e2983e53946c2e170e"
 dependencies = [
  "ferrohealth-smart",
  "fhir-search",
