@@ -107,7 +107,7 @@ impl FerroEhrService {
         let fence = match self.fenced() {
             super::access_fence::Fenced::Unchecked => None,
             super::access_fence::Fenced::Refused => return Err(ServiceError::access_refreshing()),
-            super::access_fence::Fenced::Held(held) => Some(held),
+            super::access_fence::Fenced::Held(held) => Some(Box::new(held)),
         };
         for attempt in 0..ATTEMPTS {
             let mut conn = self.recorded_conn(&self.pool).await?;

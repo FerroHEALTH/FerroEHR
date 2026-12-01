@@ -176,7 +176,7 @@ impl FerroEhrService {
                         super::access_fence::Fenced::Refused => {
                             return Err(ServiceError::access_refreshing());
                         }
-                        super::access_fence::Fenced::Held(held) => Some(held),
+                        super::access_fence::Fenced::Held(held) => Some(Box::new(held)),
                     };
                 }
                 self.seams.after_gate().await;

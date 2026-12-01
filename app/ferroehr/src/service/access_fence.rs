@@ -255,15 +255,13 @@ impl FerroEhrService {
         use crate::party_binding::request::Decision;
         let state = self.grants.fence_state();
         let decided = crate::party_binding::request::decision(|snapshot, parties| {
-            state.map(|state| {
-                Box::new(FenceHeld {
-                    snapshot: Arc::clone(snapshot),
-                    keys: parties
-                        .iter()
-                        .map(|party| state.key.digest(*party))
-                        .collect(),
-                    epoch: state.epoch,
-                })
+            state.map(|state| FenceHeld {
+                snapshot: Arc::clone(snapshot),
+                keys: parties
+                    .iter()
+                    .map(|party| state.key.digest(*party))
+                    .collect(),
+                epoch: state.epoch,
             })
         });
         match decided {
@@ -279,7 +277,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// `access-refreshing` when it is refused before any check.
-    pub(crate) async fn fence_to_check(&self) -> Result<Option<Box<FenceHeld>>, ServiceError> {
+    pub(crate) async fn fence_to_check(&self) -> Result<Option<FenceHeld>, ServiceError> {
         self.seams.before_fence_check().await;
         match self.fenced() {
             Fenced::Unchecked => Ok(None),
@@ -342,7 +340,7 @@ pub(crate) enum Fenced {
     /// It is refused before it is written.
     Refused,
     /// The fences it reads.
-    Held(Box<FenceHeld>),
+    Held(FenceHeld),
 }
 
 #[cfg(test)]

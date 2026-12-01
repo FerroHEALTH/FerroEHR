@@ -214,7 +214,7 @@ impl FerroEhrService {
         let (Some(sender), Some(audit)) =
             (self.audit.as_ref().filter(|sender| sender.enabled()), audit)
         else {
-            self.fence_hold(&mut tx, fence.as_deref()).await?;
+            self.fence_hold(&mut tx, fence.as_ref()).await?;
             tx.commit().await?;
             return Ok(());
         };
@@ -233,7 +233,7 @@ impl FerroEhrService {
             events.push(record);
         }
         if events.is_empty() {
-            self.fence_hold(&mut tx, fence.as_deref()).await?;
+            self.fence_hold(&mut tx, fence.as_ref()).await?;
             tx.commit().await?;
             return Ok(());
         }
@@ -254,7 +254,7 @@ impl FerroEhrService {
             ));
         }
         let committed = async {
-            let reserved = if let Some(held) = fence.as_deref() {
+            let reserved = if let Some(held) = fence.as_ref() {
                 crate::storage::version_repo::fence::reserve(&mut tx, reservation, held).await?
             } else {
                 sqlx::query(RESERVE)
