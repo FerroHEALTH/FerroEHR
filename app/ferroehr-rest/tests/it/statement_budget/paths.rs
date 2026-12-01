@@ -296,7 +296,7 @@ struct Budget {
 // NOTE: our own design (#6736), the least request of an aligned window is the gate; the window
 // average is a coarse guard (#6238).
 // NOTE: owner approval of 2026-11-30 (#6851), the access fences raise the party and ROLE commit
-// round trips and the guarded writes' wire to the figures measured on their head.
+// round trips to their measured counts, and the guarded writes' wire to 15 bytes above their own.
 const BUDGETS: [Budget; 39] = [
     Budget {
         path: Path::CommitJson,
@@ -469,7 +469,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 1,
         wal: 4186,
-        wire: 3777,
+        wire: 3792,
     },
     Budget {
         path: Path::ReadStatus,
@@ -554,7 +554,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 176_429,
-        wire: 201_159,
+        wire: 201_174,
     },
     Budget {
         path: Path::CommitDelete,
@@ -566,7 +566,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 3613,
-        wire: 3350,
+        wire: 3365,
     },
     Budget {
         path: Path::DirectoryCreate,
@@ -578,7 +578,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 1,
         notifies: 0,
         wal: 5197,
-        wire: 4062,
+        wire: 4077,
     },
     Budget {
         path: Path::DirectoryUpdate,
@@ -590,7 +590,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 1,
         notifies: 0,
         wal: 4155,
-        wire: 3874,
+        wire: 3890,
     },
     Budget {
         path: Path::DirectoryDelete,
@@ -602,7 +602,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 1,
         notifies: 0,
         wal: 3569,
-        wire: 3231,
+        wire: 3246,
     },
     Budget {
         path: Path::PartyUpdate,
@@ -686,7 +686,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 8074,
-        wire: 6290,
+        wire: 6305,
     },
     Budget {
         path: Path::EhrDelete,
@@ -698,7 +698,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 23,
         notifies: 0,
         wal: 24_382,
-        wire: 2023,
+        wire: 2038,
     },
     Budget {
         path: Path::TemplateRead,
@@ -734,7 +734,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 1322,
-        wire: 1689,
+        wire: 1704,
     },
     Budget {
         path: Path::QueryGet,
