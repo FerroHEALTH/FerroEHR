@@ -208,7 +208,7 @@ const ROUND: &str = "WITH x AS MATERIALIZED (SELECT \
             pg_snapshot_xmin(pg_current_snapshot())::text \
        FROM x";
 
-/// The last value of each log's id sequence, `NULL` before the first.
+/// The text of [`LAST_VALUES`], as a literal `concat!` joins.
 macro_rules! last_values {
     () => {
         "SELECT \
@@ -218,7 +218,7 @@ macro_rules! last_values {
 }
 pub(crate) use last_values;
 
-/// The statement [`last_values!`] writes, as a constant.
+/// The last value of each log's id sequence, `NULL` before the first.
 pub const LAST_VALUES: &str = last_values!();
 
 #[cfg(test)]

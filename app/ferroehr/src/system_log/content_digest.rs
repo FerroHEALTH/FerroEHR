@@ -433,8 +433,7 @@ pub fn of_stored(document: Value) -> Result<[u8; 32], Unwritable> {
         .map_err(Unwritable)
 }
 
-/// The object [`of_stored`] digests, built from the row `e` of
-/// `audit.audit_event` with every value written as this module documents.
+/// The text of [`STORED`], as a literal `concat!` joins.
 macro_rules! stored {
     () => {
         "jsonb_build_object(\
@@ -471,7 +470,8 @@ macro_rules! stored {
 }
 pub(crate) use stored;
 
-/// The object [`stored!`] writes, as a constant.
+/// The object [`of_stored`] digests, built from the row `e` of
+/// `audit.audit_event` with every value written as this module documents.
 pub const STORED: &str = stored!();
 
 #[cfg(test)]
