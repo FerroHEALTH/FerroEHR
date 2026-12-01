@@ -15,6 +15,7 @@
 //! fences of the parties its decision read ([`FerroEhrService::fenced`]).
 //! No openEHR spec governs the copies or their fences: our own design.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::db::acquire::acquire;
@@ -227,7 +228,8 @@ impl FerroEhrService {
     pub(crate) async fn erase_fences(&self, parties: &[crate::ids::VoId]) {
         let removed = async {
             let state = self.grants.load_fence().await?;
-            let keys: Vec<Vec<u8>> = parties.iter().map(|p| state.key.digest(p.0)).collect();
+            let keys: Vec<[u8; fence::DIGEST]> =
+                parties.iter().map(|p| state.key.digest(p.0)).collect();
             sqlx::query("DELETE FROM access_fence WHERE key = ANY($1)")
                 .bind(&keys)
                 .execute(&mut *acquire(&self.pool).await?)
@@ -251,21 +253,23 @@ impl FerroEhrService {
     #[must_use]
     pub(crate) fn fenced(&self) -> Fenced {
         use crate::party_binding::request::Decision;
-        match crate::party_binding::request::decision() {
-            Decision::Unchecked => Fenced::Unchecked,
-            Decision::Unconfirmed => Fenced::Refused,
-            Decision::On(decided) => match self.grants.fence_state() {
-                None => Fenced::Refused,
-                Some(state) => Fenced::Held(Box::new(FenceHeld {
-                    snapshot: decided.fence,
-                    keys: decided
-                        .parties
+        let state = self.grants.fence_state();
+        let decided = crate::party_binding::request::decision(|snapshot, parties| {
+            state.map(|state| {
+                Box::new(FenceHeld {
+                    snapshot: Arc::clone(snapshot),
+                    keys: parties
                         .iter()
                         .map(|party| state.key.digest(*party))
                         .collect(),
                     epoch: state.epoch,
-                })),
-            },
+                })
+            })
+        });
+        match decided {
+            Decision::Unchecked => Fenced::Unchecked,
+            Decision::Unconfirmed | Decision::On(None) => Fenced::Refused,
+            Decision::On(Some(held)) => Fenced::Held(held),
         }
     }
 

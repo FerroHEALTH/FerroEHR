@@ -26,7 +26,7 @@ pub struct FenceHeld {
     /// The party store snapshot the decision rested on.
     pub snapshot: Arc<Snapshot>,
     /// The digests whose fences the statement reads.
-    pub keys: Vec<Vec<u8>>,
+    pub keys: Vec<[u8; crate::party_binding::fence::DIGEST]>,
     /// The party store's fence epoch the digests were taken in.
     pub epoch: i64,
 }

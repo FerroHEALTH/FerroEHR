@@ -65,15 +65,14 @@ impl FenceKey {
 
     /// The digest the clinical database knows `party` by.
     #[must_use]
-    pub fn digest(&self, party: Uuid) -> Vec<u8> {
+    pub fn digest(&self, party: Uuid) -> [u8; DIGEST] {
         let mut mac = self.mac.clone();
         mac.update(party.as_bytes());
-        mac.finalize()
-            .into_bytes()
-            .iter()
-            .take(DIGEST)
-            .copied()
-            .collect()
+        let mut digest = [0; DIGEST];
+        for (slot, byte) in digest.iter_mut().zip(mac.finalize().into_bytes()) {
+            *slot = byte;
+        }
+        digest
     }
 }
 

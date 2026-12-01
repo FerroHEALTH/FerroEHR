@@ -370,25 +370,24 @@ pub(crate) fn consulted_all(parties: impl IntoIterator<Item = uuid::Uuid>) {
     }
 }
 
-/// What the running request's decisions rest on (#6851).
+/// What the running request's decisions rest on (#6851), as `on` reads it.
 ///
 /// A request that confirmed its copies decided on the snapshot of the first
 /// read of the party store they were confirmed at, and the parties it read
-/// them by. One that read a copy and confirmed none is unconfirmed, and its
-/// writes are refused; one that read none, and every caller outside a
-/// request, decided on no party copy.
+/// them by, which `on` is given. One that read a copy and confirmed none is
+/// unconfirmed, and its writes are refused; one that read none, and every
+/// caller outside a request, decided on no party copy.
 #[must_use]
-pub fn decision() -> Decision {
+pub fn decision<T>(
+    on: impl FnOnce(&Arc<Snapshot>, &std::collections::BTreeSet<uuid::Uuid>) -> T,
+) -> Decision<T> {
     DECIDED
         .try_with(|decided| {
             let decided = decided
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             match &decided.fence {
-                Some(fence) => Decision::On(DecidedOn {
-                    fence: Arc::clone(fence),
-                    parties: decided.parties.iter().copied().collect(),
-                }),
+                Some(fence) => Decision::On(on(fence, &decided.parties)),
                 None if decided.parties.is_empty() => Decision::Unchecked,
                 None => Decision::Unconfirmed,
             }
@@ -398,24 +397,14 @@ pub fn decision() -> Decision {
 
 /// What a request's decisions rest on ([`decision`]).
 #[derive(Debug, Clone)]
-pub enum Decision {
+pub enum Decision<T> {
     /// It decided on no party copy.
     Unchecked,
     /// It read a party copy that no read of the store confirmed.
     Unconfirmed,
-    /// It decided on copies confirmed at a snapshot of the store.
-    On(DecidedOn),
-}
-
-/// The party store snapshot a request's copies were confirmed at, and the
-/// parties it read them by.
-#[derive(Debug, Clone)]
-pub struct DecidedOn {
-    /// The party store snapshot every copy it decided on holds the changes
-    /// visible in.
-    pub fence: Arc<Snapshot>,
-    /// The parties it read its copies by.
-    pub parties: Vec<uuid::Uuid>,
+    /// It decided on copies confirmed at a snapshot of the store, as the
+    /// reader of [`decision`] took them.
+    On(T),
 }
 
 /// The revisions in force in the party store, the caller facts judged
