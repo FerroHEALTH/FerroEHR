@@ -523,7 +523,7 @@ fn audit_cte(name: &str, first: usize, time: &str, from: &str, shared: SharedRef
 /// reservation and the node arrays from `$33`; then the columns of
 /// [`status_ctes`], a [`DirectorySlot`], or the key-space flag and reverse
 /// targets of [`party_ctes`]; then the episodes `placement` writes; and last,
-/// when `fence`, the digests and revision of [`super::fence::held`].
+/// when `fence`, the digests and revision of [`super::fence::HELD`].
 /// Every insert reads from the one before it, so nothing is written unless
 /// every requirement holds; the last row names a flag per requirement.
 pub(super) fn statement(
@@ -635,7 +635,7 @@ const MEMBER_SCALARS: usize = 26;
 /// single write's audit, version, head-upsert and node CTEs under its own
 /// names. The members whose placement writes their episodes bind them next,
 /// in member order, and last, when `fence`, the digests and revision of
-/// [`super::fence::held`].
+/// [`super::fence::HELD`].
 fn set_statement(members: &[SetMember<'_>], plan: &SharedPlan, fence: bool) -> String {
     use std::fmt::Write as _;
     let n = members.len();
