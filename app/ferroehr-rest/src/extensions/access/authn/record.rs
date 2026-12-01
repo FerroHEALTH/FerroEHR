@@ -4,7 +4,7 @@
 //! The binding outcome every access record of an admitted request carries:
 //! how the caller was bound and the fields that outcome needs (EHDS
 //! Annex II 3.2(a) and (b), `docs/law/eu/ehds/text.html`). Which fields carry
-//! the binding is our own design, as no openEHR spec governs access logging.
+//! the binding is our own design.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};

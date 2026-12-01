@@ -11,7 +11,9 @@
 //! `fetch.yaml`) and ISO 8601 date-times. A parameter a resource does not
 //! offer, or a value outside its form, is a `400`, so no parameter widens a
 //! view. A list answers no total count, since a count over a large log costs a
-//! scan. No openEHR spec governs the access log: our own design.
+//! scan. The log serves the person's right to the information on each access
+//! (EHDS Art 9(1) and (2), `docs/law/eu/ehds/text.html`) and its review (Annex
+//! II 3.3); the parameters, the paging and the absent count are our own design.
 
 #![expect(
     clippy::disallowed_types,
