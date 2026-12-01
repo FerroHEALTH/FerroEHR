@@ -818,12 +818,14 @@ autovacuum_phases() {
 # replaces constants with `$n` in its text anyway, and the sampler writes the
 # group alone. `total_plan_time` counts because both arms preload the module
 # with `pg_stat_statements.track_planning = on` (postgres_start), which is
-# off by default (PostgreSQL 19, pg_stat_statements, F.32.1 and F.32.3).
+# off by default (PostgreSQL 19, pg_stat_statements, F.32.1 and F.32.3). The
+# session connects to the `postgres` database, so its own queries count in no
+# transaction of the gate database, whose rate the idle phase judges.
 statement_sampler_start() {
   local instance container
   SAMPLERS=()
   while read -r instance container; do
-    docker exec -i "$container" psql -U postgres -d ferroehr -Atq -F $'\t' \
+    docker exec -i "$container" psql -U postgres -d postgres -Atq -F $'\t' \
       >"$OUT/statements-$instance.tsv" 2>/dev/null <<'SQL' &
 SELECT round((extract(epoch FROM clock_timestamp()) % 86400)::numeric, 3),
        CASE WHEN query ~ '"[a-z]+[0-9]+"\.' THEN 'aql' ELSE 'other' END,
