@@ -335,6 +335,9 @@ jobs:
           auth: basic
           admin-auth: basic
           profile: released
+          # The verdict step annotates what counts; a listed deviation is a notice
+          # there, never a failed-row error (#6952). The job summary lists every row.
+          annotations: false
           out-dir: conformance-results/released
           image: ghcr.io/vernum-projecten/veredictum@sha256:4416e6701883fba427a97d05b915ed9552253edf5b010cc30ad9eebd5271687e
       # Fresh volumes again, so the development run starts on the ground the
@@ -371,6 +374,9 @@ jobs:
           auth: basic
           admin-auth: basic
           profile: development
+          # The verdict step annotates what counts; a listed deviation is a notice
+          # there, never a failed-row error (#6952). The job summary lists every row.
+          annotations: false
           out-dir: conformance-results/development
           image: ghcr.io/vernum-projecten/veredictum@sha256:4416e6701883fba427a97d05b915ed9552253edf5b010cc30ad9eebd5271687e
       # The views each run's outputs name, one directory per profile, so the
@@ -432,36 +438,45 @@ jobs:
           set -euo pipefail
           bad=0
           problems=()
+          # Every line but a problem is held back, so the cause of a red
+          # verdict leads the step's output (#6952).
+          details=()
           case "$DEVELOPMENT_EXIT" in
-            0) echo "the development-profile run passed" ;;
-            1) echo "::warning::the development-profile run has failed or errored rows; it is published beside the record and is no verdict" ;;
-            3) echo "::warning::the development-profile run has inconclusive rows; it is published beside the record and is no verdict" ;;
+            0) details+=("the development-profile run passed") ;;
+            1) details+=("::warning::the development-profile run has failed or errored rows; it is published beside the record and is no verdict") ;;
+            3) details+=("::warning::the development-profile run has inconclusive rows; it is published beside the record and is no verdict") ;;
             *) problems+=("the development-profile run could not run (exit status ${DEVELOPMENT_EXIT:-none})"); bad=1 ;;
           esac
           # A released run whose only red rows are the deviations FerroEHR carries on
           # purpose passes; each stays red in the results (deviations.json).
-          bash scripts/conformance-deviations.sh --self-test
+          details+=("$(bash scripts/conformance-deviations.sh --self-test)")
           # The committed record must hold this run's statuses, so a change
           # that moves a row commits the record of its own run (#6747).
-          bash scripts/conformance-record.sh --self-test
+          details+=("$(bash scripts/conformance-record.sh --self-test)")
+          # take <output>: the ::error:: lines become problems, the rest details.
+          take() {
+            local line
+            while IFS= read -r line; do
+              case "$line" in
+                "::error::"*) problems+=("${line#::error::}") ;;
+                "") ;;
+                *) details+=("$line") ;;
+              esac
+            done <<<"$1"
+          }
           case "$RELEASED_EXIT" in
             0 | 1)
-              status=0
               if [ ! -f "${RELEASED_RESULTS:-}" ]; then
-                judged="::error::the released-profile run wrote no results.json to judge"
-                status=1
+                problems+=("the released-profile run wrote no results.json to judge")
+                bad=1
               else
+                status=0
                 judged="$(bash scripts/conformance-deviations.sh "$RELEASED_RESULTS" \
                   docs/conformance/party/ferroehr/deviations.json "$GITHUB_STEP_SUMMARY" 2>&1)" || status=$?
                 compared="$(bash scripts/conformance-record.sh compare "$RELEASED_RESULTS" 2>&1)" || status=$?
-                printf -v judged '%s\n%s' "$judged" "$compared"
-              fi
-              grep -v '^::error::' <<<"$judged" || true
-              if [ "$status" != 0 ]; then
-                while IFS= read -r line; do
-                  case "$line" in "::error::"*) problems+=("${line#::error::}") ;; esac
-                done <<<"$judged"
-                bad=1
+                take "$compared"
+                take "$judged"
+                [ "$status" = 0 ] || bad=1
               fi
               ;;
             *)
@@ -476,14 +491,11 @@ jobs:
               if [ ! -f "${DEVELOPMENT_RESULTS:-}" ]; then
                 problems+=("the development-profile run wrote no results.json to compare")
                 bad=1
-              elif ! compared="$(bash scripts/conformance-record.sh compare "$DEVELOPMENT_RESULTS" 2>&1)"; then
-                grep -v '^::error::' <<<"$compared" || true
-                while IFS= read -r line; do
-                  case "$line" in "::error::"*) problems+=("${line#::error::}") ;; esac
-                done <<<"$compared"
-                bad=1
               else
-                echo "$compared"
+                status=0
+                compared="$(bash scripts/conformance-record.sh compare "$DEVELOPMENT_RESULTS" 2>&1)" || status=$?
+                take "$compared"
+                [ "$status" = 0 ] || bad=1
               fi
               ;;
           esac
@@ -500,6 +512,7 @@ jobs:
             echo "::$level::$problem"
             printf -- '- %s\n' "$problem" >> "$GITHUB_STEP_SUMMARY"
           done
+          printf '%s\n' ${details[@]+"${details[@]}"}
           if [ "$ADVISORY" = true ]; then
             exit 0
           fi
