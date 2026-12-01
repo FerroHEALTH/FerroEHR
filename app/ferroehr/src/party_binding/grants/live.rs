@@ -229,6 +229,9 @@ pub struct LiveGrants {
     fence_forgets: AtomicU64,
     /// What a test runs between a fence read and its keeping.
     after_fence_read: std::sync::OnceLock<crate::service::seams::Step>,
+    /// The lookup copy whose snapshot every read of the store's revisions
+    /// judges the binding stamps against (#6875).
+    bindings: std::sync::OnceLock<Arc<crate::party_binding::live::LiveBindings>>,
 }
 
 impl fmt::Debug for LiveGrants {
@@ -269,6 +272,7 @@ impl LiveGrants {
             fence: RwLock::default(),
             fence_forgets: AtomicU64::new(0),
             after_fence_read: std::sync::OnceLock::new(),
+            bindings: std::sync::OnceLock::new(),
         }
     }
 
@@ -393,7 +397,7 @@ impl LiveGrants {
                 facts: facts_read,
                 fence,
                 ..
-            } = store::revisions(&mut conn, Some(&self.held_snapshot()), true).await?;
+            } = store::read::revisions(&mut conn, Some(&self.held_snapshot()), None, true).await?;
             // NOTE: our own design (#6343), a refresh queued behind one that installed the
             // revision it read reads nothing more.
             if Some(revision) != self.revision() {

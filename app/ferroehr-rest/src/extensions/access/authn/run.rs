@@ -167,8 +167,10 @@ async fn riding(layer: AuthLayer, req: Request, kept: Option<Bytes>, mut next: N
     // POST's body, the same bytes.
     let again = parts.clone();
     let door = Some(layer.service.grants().held_snapshot());
+    let bindings = Some(layer.service.bindings().confirmed_at());
     let (resp, ridden) = ferroehr::party_binding::request::ride(
         door,
+        bindings,
         Box::pin(decided(
             &layer,
             access.clone(),

@@ -5,30 +5,32 @@
 //! `PERSON`.
 //!
 //! It holds the lookups of the binding side table and the names of the bound
-//! `PERSON`s, so a request whose caller is held reads neither (#5771).
-//! An entry is read on a miss and kept until a notification on [`CHANNEL`]
-//! drops it (`migrations/party/0006_baseline_binding.sql`). A transaction that
-//! changes the side table notifies, at commit, the binding revision it moved
-//! to and its change set: the parties, the keys and the group issuers of the
-//! rows it wrote. Each replica drops the lookups whose key, group issuer or
-//! read parties the change set names, and holds the others at that revision
-//! (`BindingCopy::apply`); a change set it cannot apply in revision order
-//! drops every lookup. A write of a `PERSON`'s version drops its name. A
-//! listener that connects or loses its connection drops everything, and while
-//! it is down every request reads the store. A request whose own commit changed
-//! the side table drops every name before it answers ([`tracking`]); its
-//! lookups are read again on its replica's next request, which reads the moved
-//! revision. A lookup is held for the date it was read on, since the
-//! professional and representation states it carries are judged on that date.
-//! A read that a drop overtook keeps nothing. No openEHR spec governs resolving
+//! `PERSON`s, so a request whose caller is held reads neither (#5771). Each
+//! change of the side table stamps the parties, the keys and the group issuers
+//! of the rows it wrote with its transaction id (`binding_stamp`,
+//! `migrations/party/0012_binding_stamps.sql`, #6875). The copy holds the
+//! snapshot it was confirmed at, and every lookup it holds reflects each
+//! change that snapshot saw. The request's one read of the store's revisions
+//! returns the changes stamped by transactions that snapshot did not see; the
+//! copy drops the lookups they reach and moves to the snapshot of that read
+//! (`BindingCopy::confirm`), so a lookup is taken only when no change to it is
+//! unseen at the request's read (#5891). The notification each change sends
+//! on [`CHANNEL`] at commit drops the lookups it reaches before that read,
+//! and a write of a `PERSON`'s version drops its name. A listener that
+//! connects or loses its connection drops everything, and while it is down
+//! every request reads the store. A request whose own commit changed the side
+//! table drops every name before it answers ([`tracking`]). A lookup is held
+//! for the date it was read on, since the professional and representation
+//! states it carries are judged on that date. A read that a drop overtook
+//! keeps nothing. No openEHR spec governs resolving
 //! a login to a party: our own design.
 
 use crate::db::domain::Domain;
 use futures::FutureExt as _;
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use ferrohealth_smart::party::source::{Lookup, PartyRecord};
 use ferrohealth_smart::party::{Membership, PartyRef, Represented};
@@ -36,7 +38,9 @@ use moka::future::Cache;
 use opentelemetry::KeyValue;
 use uuid::Uuid;
 
+use crate::db::snapshot::Snapshot;
 use crate::memory::{self, Held, Weigh};
+use crate::party_binding::grants::live::revisions::BindingsRead;
 use crate::policy_register::listen::{Dropping, Listened, Subscriber};
 
 /// The channel a change of the binding side table or of a `PERSON`'s version
@@ -155,25 +159,21 @@ fn reference_heap(reference: &PartyRef) -> usize {
         .saturating_add(reference.id().len())
 }
 
-/// A lookup as the store answered it: the lookup, the binding revision it
-/// was read at, and the parties of the rows it read.
+/// A lookup as the store answered it: the lookup and the parties of the rows
+/// it read.
 #[derive(Debug)]
 pub(crate) struct Filled {
     /// The lookup.
     pub(crate) lookup: Lookup,
-    /// The binding revision the first statement read.
-    pub(crate) revision: i64,
     /// Every key row's party, membership group and represented subject the
     /// read met, so a change of any of their rows drops the lookup.
     pub(crate) parties: Vec<Uuid>,
 }
 
-/// A held lookup with the revision it was read at and the parties it rests
-/// on, sorted.
+/// A held lookup with the parties it rests on, sorted.
 #[derive(Debug)]
 struct Kept {
     lookup: Lookup,
-    at: i64,
     parties: Box<[Uuid]>,
 }
 
@@ -185,25 +185,32 @@ impl Weigh for Kept {
     }
 }
 
-/// The change set a transaction that moved the binding revision notifies.
+/// The change set a transaction that changed the side table notifies.
 #[derive(Debug, serde::Deserialize)]
 struct Changed {
-    /// The binding revision the transaction moved to.
-    r: i64,
     /// What it changed.
     c: Vec<Change>,
 }
 
-/// One change of a [`Changed`] set.
-#[derive(Debug, serde::Deserialize)]
+/// One change of a change set, as a stamp or a notification names it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(untagged)]
-enum Change {
+pub enum Change {
     /// The rows of a party changed.
-    Party { p: Uuid },
+    Party {
+        /// The party.
+        p: Uuid,
+    },
     /// The key rows of a login key changed: its issuer, type and value.
-    Key { k: (String, String, String) },
+    Key {
+        /// The issuer, the type and the value.
+        k: (String, String, String),
+    },
     /// A group identifier under an issuer changed.
-    Groups { g: String },
+    Groups {
+        /// The issuer.
+        g: String,
+    },
     /// A change no row names, `"*"`, or one this copy does not read.
     Every(String),
 }
@@ -224,19 +231,34 @@ impl Change {
             Self::Every(_) => true,
         }
     }
+
+    /// The changes the store's text `changes` names; one that does not read
+    /// is a change no row names, which drops every lookup.
+    pub(crate) fn read_all(changes: &str) -> Arc<[Change]> {
+        serde_json::from_str::<Vec<Change>>(changes).map_or_else(
+            |_unread| Arc::from([Change::Every(String::new())]),
+            Arc::from,
+        )
+    }
 }
 
-/// The lookups and names this replica holds, dropped by the notifications of
-/// [`CHANNEL`].
+/// The snapshot the lookup copy was confirmed at, numbered by its moves: each
+/// lookup it holds reflects every change that snapshot saw.
+#[derive(Debug, Clone, Default)]
+pub struct HeldBindings {
+    /// How many times the copy moved its snapshot.
+    pub(crate) generation: u64,
+    /// `None` before the copy's first confirmation.
+    pub(crate) snapshot: Option<Arc<Snapshot>>,
+}
+
+/// The lookups and names this replica holds.
 #[derive(Debug)]
 struct BindingCopy {
-    /// Each lookup with the binding revision of the store it was read at.
     lookups: Cache<LookupKey, Arc<Kept>>,
     names: Cache<Uuid, Option<String>>,
-    /// The binding revision whose change set, and every one before it back
-    /// to the last drop of every lookup, this copy applied: a held lookup
-    /// answers for every revision from its own to this one.
-    confirmed: AtomicI64,
+    /// The snapshot every held lookup reflects.
+    held: RwLock<Arc<HeldBindings>>,
     /// Moved by every drop, so a read that started before one keeps nothing.
     drops: AtomicU64,
     /// A lookup's store read runs under the stripe its key hashes to.
@@ -252,7 +274,7 @@ impl BindingCopy {
         Self {
             lookups: Cache::builder().max_capacity(capacity).build(),
             names: Cache::builder().max_capacity(capacity).build(),
-            confirmed: AtomicI64::new(i64::MIN),
+            held: RwLock::default(),
             drops: AtomicU64::new(0),
             reading: (0..stripes.max(1))
                 .map(|_| tokio::sync::Mutex::new(()))
@@ -272,12 +294,14 @@ impl BindingCopy {
         &self.reading[usize::from(low) % self.reading.len()]
     }
 
-    /// Applies the change set `changed`: drops every lookup it reaches and
-    /// confirms the others at its revision, or drops every lookup when it
-    /// does not follow the confirmed revision or names a change no row names.
-    async fn apply(&self, changed: Changed) {
-        let follows = changed.r.checked_sub(1) == Some(self.confirmed.load(Ordering::Acquire));
-        let every = changed.c.iter().find_map(|change| match change {
+    fn held(&self) -> Arc<HeldBindings> {
+        Arc::clone(&self.held.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Drops every lookup `changes` reaches, or every lookup when one of them
+    /// is a change no row names.
+    async fn drop_reached(&self, changes: &[Change]) {
+        let every = changes.iter().find_map(|change| match change {
             Change::Every(text) => Some(text.as_str()),
             Change::Party { .. } | Change::Key { .. } | Change::Groups { .. } => None,
         });
@@ -285,22 +309,49 @@ impl BindingCopy {
             tracing::debug!(change, "a binding change no row names drops every lookup");
         }
         self.drops.fetch_add(1, Ordering::AcqRel);
-        if !follows || every.is_some() {
+        if every.is_some() {
             dropped(LOOKUPS);
             self.lookups.invalidate_all();
-        } else {
-            let reached: Vec<Arc<LookupKey>> = self
-                .lookups
-                .iter()
-                .filter(|(key, kept)| changed.c.iter().any(|change| change.reaches(key, kept)))
-                .map(|(key, _)| key)
-                .collect();
-            for key in reached {
-                dropped(REACHED);
-                self.lookups.invalidate(key.as_ref()).await;
-            }
+            return;
         }
-        self.confirmed.store(changed.r, Ordering::Release);
+        let reached: Vec<Arc<LookupKey>> = self
+            .lookups
+            .iter()
+            .filter(|(key, kept)| changes.iter().any(|change| change.reaches(key, kept)))
+            .map(|(key, _)| key)
+            .collect();
+        for key in reached {
+            dropped(REACHED);
+            self.lookups.invalidate(key.as_ref()).await;
+        }
+    }
+
+    /// Applies the changes a read under `snapshot` found unseen by the
+    /// snapshot of `generation`: drops every lookup they reach, then moves to
+    /// `snapshot` unless another read moved the copy first. A copy another read
+    /// already moved to a snapshot that sees every transaction `snapshot` sees
+    /// applied these changes or more, and drops nothing. A lookup read
+    /// before the drops is dropped by them or kept by none (`drops`), so each
+    /// held lookup reflects every change the snapshot held saw.
+    async fn confirm(&self, changes: &[Change], snapshot: Option<&Arc<Snapshot>>, generation: u64) {
+        let held = self.held();
+        if let (Some(read), Some(moved)) = (snapshot, held.snapshot.as_deref())
+            && held.generation != generation
+            && moved.covers(read)
+        {
+            return;
+        }
+        self.drop_reached(changes).await;
+        let Some(snapshot) = snapshot else {
+            return;
+        };
+        let mut held = self.held.write().unwrap_or_else(PoisonError::into_inner);
+        if held.generation == generation {
+            *held = Arc::new(HeldBindings {
+                generation: generation.saturating_add(1),
+                snapshot: Some(Arc::clone(snapshot)),
+            });
+        }
     }
 
     /// Drop the name of `party`.
@@ -317,11 +368,10 @@ impl BindingCopy {
         self.names.invalidate_all();
     }
 
-    /// Drop every lookup and every name, and confirm no revision.
+    /// Drop every lookup and every name.
     fn forget_all(&self) {
         self.drops.fetch_add(1, Ordering::AcqRel);
         dropped("every");
-        self.confirmed.store(i64::MIN, Ordering::Release);
         self.lookups.invalidate_all();
         self.names.invalidate_all();
     }
@@ -336,7 +386,7 @@ impl Subscriber for BindingCopy {
                 self.forget_name(party).await;
             } else {
                 match serde_json::from_str::<Changed>(payload) {
-                    Ok(changed) => self.apply(changed).await,
+                    Ok(changed) => self.drop_reached(&changed.c).await,
                     Err(_) => self.forget_all(),
                 }
             }
@@ -402,11 +452,11 @@ impl LiveBindings {
         self.copy.forget_all();
     }
 
-    /// The binding revision whose change set this replica applied last;
-    /// `None` until it applies one in order after a drop of every lookup.
+    /// The snapshot the lookups are confirmed at, which a read of the
+    /// store's revisions judges the binding stamps against.
     #[must_use]
-    pub fn confirmed(&self) -> Option<i64> {
-        Some(self.copy.confirmed.load(Ordering::Acquire)).filter(|at| *at != i64::MIN)
+    pub fn confirmed_at(&self) -> Arc<HeldBindings> {
+        self.copy.held()
     }
 
     /// Drop every name this replica holds.
@@ -420,41 +470,54 @@ impl LiveBindings {
         self.listened.unlistened()
     }
 
-    /// The lookup held for `key` when it answers for the store's binding
-    /// revision `revision`, which the request read: it was read at that
-    /// revision or a later one, or this copy confirmed the change sets up to
-    /// it and none reached the lookup; else `read` it and hold it unless a
-    /// drop overtook the read. Any other held lookup is older than a change of
-    /// the side table whose notification has not arrived, and is read again
-    /// (#6048, #6403). With no `revision`, a ride's, any held lookup is
-    /// taken and the revision it was read at noted for the ride (#6320).
-    /// Concurrent misses of one key wait for one read under the key's stripe,
-    /// and each reads on its own only when that read failed (#6374).
+    /// The lookup held for `key` when no change to it is unseen at the
+    /// store's revisions the request read (`store`): the copy first applies
+    /// the stamps the read found unseen ([`BindingCopy::confirm`]); else
+    /// `read` it and hold it unless a drop overtook the read (#5891, #6875).
+    /// A read that judged no stamp reads the store and holds nothing. With
+    /// no `store`, a ride's, any held lookup is taken and the ride is judged
+    /// against the snapshot it began at (#6320). Concurrent misses of one key
+    /// wait for one read under the key's stripe, and each reads on its own
+    /// only when that read failed (#6374).
     ///
     /// # Errors
     /// The error of `read`, which is never held.
     pub(crate) async fn lookup<E>(
         &self,
         key: LookupKey,
-        revision: Option<i64>,
+        store: Option<&BindingsRead>,
         read: impl Future<Output = Result<Filled, E>>,
     ) -> Result<Lookup, E> {
-        // NOTE: our own design (#6403), the confirmed revision is read before the entry, so a
-        // change set applied after the read cannot confirm an entry it dropped.
-        let confirmed = self.copy.confirmed.load(Ordering::Acquire);
-        let current =
-            |at: i64| revision.is_none_or(|revision| at >= revision || confirmed >= revision);
-        match self.copy.lookups.get(&key).await {
-            Some(kept) if current(kept.at) => {
-                crate::party_binding::request::held_binding(kept.at.max(confirmed));
-                crate::party_binding::request::consulted_all(kept.parties.iter().copied());
-                looked_up(LOOKUPS, "hit");
-                return Ok(kept.lookup.clone());
+        match store {
+            Some(BindingsRead::Unread) => {
+                looked_up(LOOKUPS, "unconfirmed");
+                let read = read.await;
+                refilled(LOOKUPS, read.is_ok());
+                let filled = read?;
+                crate::party_binding::request::consulted_all(filled.parties.iter().copied());
+                return Ok(filled.lookup);
             }
-            Some(_) => looked_up(LOOKUPS, "behind"),
-            None => looked_up(LOOKUPS, "miss"),
+            Some(BindingsRead::Behind {
+                changes,
+                snapshot,
+                generation,
+            }) => {
+                let every = [Change::Every(String::new())];
+                let changes = changes.as_deref().unwrap_or(&every);
+                self.copy
+                    .confirm(changes, snapshot.as_ref(), *generation)
+                    .await;
+            }
+            Some(BindingsRead::Seen) | None => {}
         }
-        self.read_through(key, current, read).await
+        if let Some(kept) = self.copy.lookups.get(&key).await {
+            crate::party_binding::request::held_binding();
+            crate::party_binding::request::consulted_all(kept.parties.iter().copied());
+            looked_up(LOOKUPS, "hit");
+            return Ok(kept.lookup.clone());
+        }
+        looked_up(LOOKUPS, "miss");
+        self.read_through(key, read).await
     }
 
     /// [`Self::lookup`] past a miss: under `key`'s stripe, the lookup a miss
@@ -463,7 +526,6 @@ impl LiveBindings {
     async fn read_through<E>(
         &self,
         key: LookupKey,
-        current: impl Fn(i64) -> bool,
         read: impl Future<Output = Result<Filled, E>>,
     ) -> Result<Lookup, E> {
         let stripe = self.copy.stripe(&key);
@@ -471,10 +533,8 @@ impl LiveBindings {
             reading
         } else {
             let reading = stripe.lock().await;
-            if let Some(kept) = self.copy.lookups.get(&key).await
-                && current(kept.at)
-            {
-                crate::party_binding::request::held_binding(kept.at);
+            if let Some(kept) = self.copy.lookups.get(&key).await {
+                crate::party_binding::request::held_binding();
                 crate::party_binding::request::consulted_all(kept.parties.iter().copied());
                 return Ok(kept.lookup.clone());
             }
@@ -485,16 +545,14 @@ impl LiveBindings {
         refilled(LOOKUPS, read.is_ok());
         let Filled {
             lookup,
-            revision: at,
             mut parties,
         } = read?;
-        crate::party_binding::request::held_binding(at);
+        crate::party_binding::request::held_binding();
         parties.sort_unstable();
         parties.dedup();
         crate::party_binding::request::consulted_all(parties.iter().copied());
         let kept = Kept {
             lookup: lookup.clone(),
-            at,
             parties: parties.into_boxed_slice(),
         };
         self.copy.lookups.insert(key.clone(), Arc::new(kept)).await;

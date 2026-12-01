@@ -220,29 +220,40 @@ impl LocalPartySource {
         group_issuer: Option<&str>,
         today: &str,
     ) -> Result<Lookup, LookupError> {
-        let store = self.read_store(issuer, identifier_type, value, group_issuer, today);
+        let read = self.read_store(issuer, identifier_type, value, group_issuer, today);
         let Some(live) = self.live.as_ref().filter(|live| !live.unlistened()) else {
             // NOTE: our own design (#6851), a writing request's decision rests on a snapshot taken
             // no later than the rows it reads, which the store's revisions read gives.
             if crate::party_binding::request::writing() && !crate::party_binding::request::riding()
             {
                 let held = self.facts.as_ref().map(|facts| facts.held_snapshot());
-                crate::party_binding::request::revisions(&self.pool, held.as_ref()).await?;
+                let bindings = self.live.as_ref().map(|live| live.confirmed_at());
+                crate::party_binding::request::revisions(
+                    &self.pool,
+                    held.as_ref(),
+                    bindings.as_deref(),
+                )
+                .await?;
             }
-            let filled = store.await?;
+            let filled = read.await?;
             crate::party_binding::request::consulted_all(filled.parties.iter().copied());
             return Ok(filled.lookup);
         };
-        // NOTE: our own design (#6048), a held lookup is taken only at the binding revision the
-        // request reads from the store, or, in a ride, judged against it after the run (#6320).
-        let revision = if crate::party_binding::request::riding() {
+        // NOTE: our own design (#6875), a held lookup is taken only when no binding stamp is unseen
+        // at the store's revisions the request reads, or, in a ride, judged after the run (#6320).
+        let store = if crate::party_binding::request::riding() {
             None
         } else {
             let held = self.facts.as_ref().map(|facts| facts.held_snapshot());
+            let bindings = live.confirmed_at();
             Some(
-                crate::party_binding::request::revisions(&self.pool, held.as_ref())
-                    .await?
-                    .bindings,
+                crate::party_binding::request::revisions(
+                    &self.pool,
+                    held.as_ref(),
+                    Some(&bindings),
+                )
+                .await?
+                .bindings,
             )
         };
         let key = LookupKey {
@@ -252,12 +263,11 @@ impl LocalPartySource {
             group_issuer: group_issuer.map(str::to_owned),
             today: today.to_owned(),
         };
-        live.lookup(key, revision, store).await
+        live.lookup(key, store.as_ref(), read).await
     }
 
-    /// [`Self::read`] from the party pool, with the binding revision of the
-    /// store the first statement read, which the later ones are never behind,
-    /// and the parties of the rows it read.
+    /// [`Self::read`] from the party pool, with the parties of the rows it
+    /// read.
     async fn read_store(
         &self,
         issuer: &str,
@@ -267,8 +277,7 @@ impl LocalPartySource {
         today: &str,
     ) -> Result<Filled, LookupError> {
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
-        let (rows, revision) =
-            lookup::key_rows(&mut conn, issuer, identifier_type, value, today).await?;
+        let rows = lookup::key_rows(&mut conn, issuer, identifier_type, value, today).await?;
         let mut parties: Vec<Uuid> = rows.iter().map(|row| row.party_id).collect();
         let (live, tombstones): (Vec<KeyRow>, Vec<KeyRow>) =
             rows.into_iter().partition(|row| row.live);
@@ -278,11 +287,7 @@ impl LocalPartySource {
             } else {
                 Lookup::Deprovisioned
             };
-            return Ok(Filled {
-                lookup,
-                revision,
-                parties,
-            });
+            return Ok(Filled { lookup, parties });
         }
         let ids: Vec<Uuid> = live.iter().map(|row| row.party_id).collect();
         let mut groups: BTreeMap<Uuid, Vec<Membership>> = BTreeMap::new();
@@ -332,7 +337,6 @@ impl LocalPartySource {
             .collect();
         Ok(Filled {
             lookup: Lookup::Parties(records),
-            revision,
             parties,
         })
     }

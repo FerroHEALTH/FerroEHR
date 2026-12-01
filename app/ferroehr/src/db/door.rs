@@ -59,7 +59,7 @@ const BREACH_SQL: &str = "SELECT object, problem FROM (
 
 /// The exceptions to the grant sweep: the schema `party_door`, which the
 /// clinical roles may enter, holds exactly the function
-/// `party_revisions(pg_snapshot)`, and the schema `clinical_door`, which the
+/// `party_revisions(pg_snapshot[])`, and the schema `clinical_door`, which the
 /// party roles may enter, exactly `policy_revisions()` and
 /// `raise_fences(bytea[], bigint[], xid8[], bigint, bigint)`, each running as its owner with a fixed
 /// `search_path`, and nothing else. A database without a door passes.
@@ -69,7 +69,7 @@ const BREACH_SQL: &str = "SELECT object, problem FROM (
 /// the object, or [`DbError::Sqlx`] when a catalog read fails.
 pub(super) async fn verify_doors(pool: &PgPool) -> Result<(), DbError> {
     if let Some((object, problem)) =
-        breach(pool, PARTY_DOOR, &["party_revisions(pg_snapshot)"]).await?
+        breach(pool, PARTY_DOOR, &["party_revisions(pg_snapshot[])"]).await?
     {
         return Err(DbError::PartyDoorBreached { object, problem });
     }

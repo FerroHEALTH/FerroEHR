@@ -673,7 +673,7 @@ async fn the_party_door_holds_its_one_function_and_nothing_else() {
         .await
         .expect("a correctly migrated database passes the boot gate");
     let (door, tables): (bool, bool) = sqlx::query_as(
-        "SELECT has_function_privilege('ferroehr_clinical', 'party_door.party_revisions(pg_snapshot)', \
+        "SELECT has_function_privilege('ferroehr_clinical', 'party_door.party_revisions(pg_snapshot[])', \
          'EXECUTE'), has_table_privilege('ferroehr_clinical', 'party.binding_grant_revision', \
          'SELECT')",
     )
@@ -706,13 +706,13 @@ async fn the_party_door_holds_its_one_function_and_nothing_else() {
             "is not the door's function",
         ),
         (
-            "ALTER FUNCTION party_door.party_revisions(pg_snapshot) SECURITY INVOKER",
-            "ALTER FUNCTION party_door.party_revisions(pg_snapshot) SECURITY DEFINER",
+            "ALTER FUNCTION party_door.party_revisions(pg_snapshot[]) SECURITY INVOKER",
+            "ALTER FUNCTION party_door.party_revisions(pg_snapshot[]) SECURITY DEFINER",
             "does not run as its owner",
         ),
         (
-            "ALTER FUNCTION party_door.party_revisions(pg_snapshot) RESET search_path",
-            "ALTER FUNCTION party_door.party_revisions(pg_snapshot) SET search_path = party, pg_catalog",
+            "ALTER FUNCTION party_door.party_revisions(pg_snapshot[]) RESET search_path",
+            "ALTER FUNCTION party_door.party_revisions(pg_snapshot[]) SET search_path = party, pg_catalog",
             "runs on the caller's search_path",
         ),
     ] {

@@ -635,11 +635,7 @@ pub async fn read_one(
             .bind(at.to_string()),
         VersionAt::Directory(ehr_id) => sqlx::query(READ_CURRENT_DIRECTORY.chosen()).bind(ehr_id),
     };
-    let query = if ride {
-        query.bind(door.as_deref())
-    } else {
-        query
-    };
+    let query = if ride { query.bind(&door) } else { query };
     let Some(row) = query.fetch_optional(&mut *acquire(pool).await?).await? else {
         return Ok(None);
     };

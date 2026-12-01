@@ -15,9 +15,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{GrantsUnavailable, LiveGrants};
 use crate::db::snapshot::Snapshot;
+use crate::party_binding::live::Change;
 
-/// The revisions of the party store: of the grants and of the binding side
-/// table, and whether the caller facts copy saw every stamp.
+/// The revisions of the party store: of the grants, and whether the caller
+/// facts copy and the lookup copy saw every stamp.
 ///
 /// A read for a writing request also returns its snapshot, which the
 /// request's access fences are judged against (#6851); a read through the
@@ -26,7 +27,7 @@ use crate::db::snapshot::Snapshot;
 pub struct Revisions {
     pub(crate) grants: i64,
     pub(crate) facts: FactsRead,
-    pub(crate) bindings: i64,
+    pub(crate) bindings: BindingsRead,
     pub(crate) fence: Option<Arc<Snapshot>>,
 }
 
@@ -47,6 +48,28 @@ pub enum FactsRead {
     Behind {
         /// The facts reads the copy had started when this read returned.
         after: Option<u64>,
+    },
+}
+
+/// What a read of the store's revisions found of the binding stamps, against
+/// the snapshot the lookup copy held when it was asked
+/// (`party.binding_changes`, `party.binding_behind`, #6875).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BindingsRead {
+    /// The read was given no lookup copy's snapshot, so it judged no stamp.
+    Unread,
+    /// The store holds no stamp the copy's snapshot did not see.
+    Seen,
+    /// It holds one, or the copy held no snapshot: the changes the stamps name
+    /// and the snapshot of the read, which a read through the party door
+    /// leaves unknown, against the copy confirmed at `generation`.
+    Behind {
+        /// The changes the unseen stamps name.
+        changes: Option<Arc<[Change]>>,
+        /// The snapshot the read saw them under.
+        snapshot: Option<Arc<Snapshot>>,
+        /// The move of the lookup copy that was asked.
+        generation: u64,
     },
 }
 
@@ -93,6 +116,20 @@ impl HeldSnapshot {
 }
 
 impl LiveGrants {
+    /// Judges the binding stamps of every read of the store's revisions against
+    /// the snapshot `bindings` is confirmed at; the first attached stands.
+    pub fn attach_bindings(&self, bindings: Arc<crate::party_binding::live::LiveBindings>) {
+        // NOTE: std OnceLock::set, a service attaches its one lookup copy once.
+        match self.bindings.set(bindings) {
+            Ok(()) | Err(_) => {}
+        }
+    }
+
+    /// The snapshot the attached lookup copy is confirmed at; `None` without one.
+    pub(crate) fn bindings_held(&self) -> Option<Arc<crate::party_binding::live::HeldBindings>> {
+        self.bindings.get().map(|bindings| bindings.confirmed_at())
+    }
+
     /// The revision this replica holds; `None` before its first read.
     #[must_use]
     pub fn revision(&self) -> Option<i64> {
@@ -139,7 +176,12 @@ impl LiveGrants {
             crate::party_binding::request::held(grants, &held);
             return Ok(None);
         }
-        let store = crate::party_binding::request::revisions(&self.pool, Some(&held)).await?;
+        let store = crate::party_binding::request::revisions(
+            &self.pool,
+            Some(&held),
+            self.bindings_held().as_deref(),
+        )
+        .await?;
         if let Some(fence) = &store.fence {
             crate::party_binding::request::confirmed(fence);
         }
@@ -158,8 +200,13 @@ impl LiveGrants {
         let mut conn = crate::db::acquire::acquire(&self.pool)
             .await
             .map_err(crate::storage::error::StorageError::from)?;
-        let store =
-            crate::party_binding::grants::store::revisions(&mut conn, Some(&held), false).await?;
+        let store = crate::party_binding::grants::store::read::revisions(
+            &mut conn,
+            Some(&held),
+            None,
+            false,
+        )
+        .await?;
         Ok((!self.holds(&store)).then_some(store))
     }
 

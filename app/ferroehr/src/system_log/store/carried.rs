@@ -27,26 +27,26 @@ pub struct Carried {
 /// revisions at the statement's own snapshot, and three NULLs where a ride's
 /// party store revisions go ([`PARTY`]).
 pub(super) const POLICY: &str = "(SELECT ROW(rr.policy, rr.definitions, NULL::bigint, \
-     NULL::boolean, NULL::bigint) FROM clinical.request_revisions rr)";
+     NULL::boolean, NULL::boolean) FROM clinical.request_revisions rr)";
 
-/// The select item of [`POLICY`] with the party store's grant and binding
-/// revisions and whether a caller facts stamp exists that the snapshot bound
-/// at `$1` did not see, read through the party door (#6074).
+/// The select item of [`POLICY`] with the party store's grant revision and
+/// whether a caller facts stamp or a binding stamp exists that the snapshots
+/// bound at `$1` did not see, read through the party door (#6074, #6875).
 pub(super) const PARTY: &str = "(SELECT ROW(rr.policy, rr.definitions, pr.grants, \
-     pr.facts_behind, pr.bindings) FROM clinical.request_revisions rr, \
-     party_door.party_revisions($1::pg_snapshot) pr)";
+     pr.facts_behind, pr.bindings_behind) FROM clinical.request_revisions rr, \
+     party_door.party_revisions(string_to_array($1::text, '|', '')::pg_snapshot[]) pr)";
 
 /// The column the page's first record carries the revisions in.
 pub(super) const CARRIED: &str = "carried_revisions";
 
 /// The record [`POLICY`] and [`PARTY`] read.
-type Revisions = (i64, i64, Option<i64>, Option<bool>, Option<i64>);
+type Revisions = (i64, i64, Option<i64>, Option<bool>, Option<bool>);
 
 /// The cluster and database a pool serves, and whether its role may read
 /// `clinical.request_revisions` and run the party door there.
 const WHERE_SQL: &str = "SELECT s.system_identifier::text, current_database()::text, \
      COALESCE(has_table_privilege(to_regclass('clinical.request_revisions'), 'SELECT'), false), \
-     COALESCE(has_function_privilege(to_regprocedure('party_door.party_revisions(pg_snapshot)'), \
+     COALESCE(has_function_privilege(to_regprocedure('party_door.party_revisions(pg_snapshot[])'), \
      'EXECUTE'), false) FROM pg_control_system() s";
 
 impl Carried {

@@ -324,18 +324,19 @@ async fn a_change_whose_notification_is_withheld_decides_the_next_lookup() {
     assert_eq!(parties(&lookup(&second, other).await), [person_ref(bound)]);
 }
 
-/// The binding revision moves, and `ferroehr_party_binding` hears of it,
-/// once in each transaction that changes at least one key row, membership,
-/// representation or key space state, however many statements change rows
-/// (#6048), with its change set at commit (#6403); a statement that changes
-/// no row, a key space's fill, an unchanged state and a rolled-back change
-/// move and notify nothing (#6284).
+/// Each transaction that changes at least one key row, membership,
+/// representation or key space state stamps each change of its change set
+/// with its transaction id, however many statements change rows, and
+/// `ferroehr_party_binding` hears of it once, at commit, with its change set
+/// (#6048, #6403, #6875); a statement that changes no row, a key space's
+/// fill, an unchanged state and a rolled-back change stamp and notify nothing
+/// (#6284).
 #[tokio::test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test reads the database on a raw pool connection, outside any request"
 )]
-async fn only_a_change_of_the_side_table_moves_the_binding_revision_once() {
+async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
     let (db, _svc) = crate::fixtures::service().await;
     let pool = db.pool();
     let mut heard = sqlx::postgres::PgListener::connect_with(&pool)
@@ -345,11 +346,25 @@ async fn only_a_change_of_the_side_table_moves_the_binding_revision_once() {
         .listen(ferroehr::party_binding::live::CHANNEL)
         .await
         .expect("the listener listens");
-    let revision = || async {
-        sqlx::query_scalar::<_, i64>("SELECT binding_revision FROM party.binding_grant_revision")
+    let snapshot = || async {
+        sqlx::query_scalar::<_, String>("SELECT pg_current_snapshot()::text")
             .fetch_one(&pool)
             .await
-            .expect("the revision reads")
+            .expect("the snapshot reads")
+    };
+    let unseen = |before: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (i64, i64, bool)>(
+                "SELECT count(*), count(DISTINCT s.stamped_xid), party.binding_behind($1::pg_snapshot) \
+                 FROM party.binding_stamp s \
+                 WHERE NOT pg_visible_in_snapshot(s.stamped_xid, $1::pg_snapshot)",
+            )
+            .bind(before)
+            .fetch_one(&pool)
+            .await
+            .expect("the stamps read")
+        }
     };
     let changed = [
         [
@@ -376,13 +391,13 @@ async fn only_a_change_of_the_side_table_moves_the_binding_revision_once() {
         ],
     ];
     let named = [
-        r#"{"k": ["urn:probe", "guid", "probe-1"]}"#,
-        r#"{"p": "#,
-        r#"{"p": "#,
-        r#""c": ["*"]"#,
+        (r#"{"k": ["urn:probe", "guid", "probe-1"]}"#, 2),
+        (r#"{"p": "#, 2),
+        (r#"{"p": "#, 2),
+        (r#""c": ["*"]"#, 1),
     ];
-    for (statements, named) in changed.into_iter().zip(named) {
-        let before = revision().await;
+    for (statements, (named, stamps)) in changed.into_iter().zip(named) {
+        let before = snapshot().await;
         let mut tx = pool.begin().await.expect("begin");
         for statement in statements {
             let rows = sqlx::query(statement)
@@ -393,18 +408,18 @@ async fn only_a_change_of_the_side_table_moves_the_binding_revision_once() {
             assert!(rows > 0, "{statement} changes a row");
         }
         tx.commit().await.expect("commit");
-        assert_eq!(revision().await, before + 1, "{statements:?}");
+        assert_eq!(
+            unseen(before).await,
+            (stamps, 1, true),
+            "{statements:?} stamps each change once, all with its transaction id"
+        );
         let payloads = heard_now(&mut heard).await;
         let [payload] = payloads.as_slice() else {
             panic!("one notification at commit for {statements:?}: {payloads:?}");
         };
-        let moved = format!(r#""r": {}"#, before + 1);
-        assert!(
-            payload.contains(&moved) && payload.contains(named),
-            "{statements:?}: {payload}"
-        );
+        assert!(payload.contains(named), "{statements:?}: {payload}");
     }
-    let before = revision().await;
+    let before = snapshot().await;
     for unchanged in [
         "UPDATE party.binding_identifier SET value = value WHERE false",
         "DELETE FROM party.binding_identifier WHERE false",
@@ -428,10 +443,10 @@ async fn only_a_change_of_the_side_table_moves_the_binding_revision_once() {
         .expect("the change applies");
     tx.rollback().await.expect("rollback");
     assert_eq!(
-        revision().await,
-        before,
+        unseen(before).await,
+        (0, 0, false),
         "a statement that changes no row, an unchanged state, a fill and a rolled-back change \
-         move nothing"
+         stamp nothing"
     );
     assert_eq!(
         heard_now(&mut heard).await,

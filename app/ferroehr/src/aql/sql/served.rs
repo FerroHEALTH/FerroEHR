@@ -53,14 +53,15 @@ const CONTENT: &str = "(SELECT coalesce(jsonb_agg(jsonb_build_array(c.ehr_id, c.
 const POLICY: &str = "(SELECT rr.policy FROM request_revisions rr)";
 /// The definition revision beside [`POLICY`].
 const DEFINITIONS: &str = "(SELECT rr.definitions FROM request_revisions rr)";
-/// The party store's revisions through the door, the held snapshot at the
-/// placeholder `$1` names, which [`wrap`] renumbers.
-const PARTY_THROUGH_DOOR: &str = "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings) \
-     FROM party_door.party_revisions($1::pg_snapshot) pr)";
-/// The party store's revisions read on the party pool, the held snapshot at
+/// The party store's revisions through the door, the held snapshots at the
+/// placeholder `$1` name, which [`wrap`] renumbers.
+const PARTY_THROUGH_DOOR: &str = "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings_behind) \
+     FROM party_door.party_revisions(string_to_array($1::text, '|', '')::pg_snapshot[]) pr)";
+/// The party store's revisions read on the party pool, the held snapshots at
 /// `$1`.
-const PARTY_HERE: &str = "(SELECT ROW(r.revision, party.facts_behind($1::pg_snapshot), \
-     r.binding_revision) FROM party.binding_grant_revision r)";
+const PARTY_HERE: &str = "(SELECT ROW(r.revision, party.facts_behind(h.held[1]), \
+     party.binding_behind(h.held[2])) FROM party.binding_grant_revision r, \
+     (SELECT string_to_array($1::text, '|', '')::pg_snapshot[] AS held) h)";
 /// The policy and definition revisions through the clinical door.
 const POLICY_THROUGH_DOOR: &str =
     "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions() cr)";

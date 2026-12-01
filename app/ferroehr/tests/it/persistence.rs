@@ -80,7 +80,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // set's table of contents.
     assert_eq!(applied("ext").await, 5);
     assert_eq!(applied("clinical").await, 11);
-    assert_eq!(applied("party").await, 11);
+    assert_eq!(applied("party").await, 12);
     assert_eq!(applied("audit").await, 9);
 
     let tables = |schema: &'static str| {
@@ -165,6 +165,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "binding_provider",
             "binding_record_subject",
             "binding_representation",
+            "binding_stamp",
             "binding_state",
             "blob_ref",
             "commit_audit_facts",
@@ -1336,8 +1337,8 @@ async fn a_wiped_party_schema_is_rebuilt_over_the_door_it_left() {
     db::run_migrations(&pool)
         .await
         .expect("the party set rebuilds its schema over the door a wipe left");
-    let door: (i64, bool, i64) = sqlx::query_as(
-        "SELECT grants, facts_behind, bindings FROM party_door.party_revisions(NULL)",
+    let door: (i64, bool, bool) = sqlx::query_as(
+        "SELECT grants, facts_behind, bindings_behind FROM party_door.party_revisions(NULL)",
     )
     .fetch_one(&pool)
     .await
