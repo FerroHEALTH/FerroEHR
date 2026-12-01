@@ -20,6 +20,7 @@ use serde_json::Value;
 
 use super::audit_shared::{SharedPlan, SharedRef, shared_value};
 use crate::storage::error::StorageError;
+use crate::storage::sql_text::{SqlText, Token};
 
 /// What a guarded commit ([`super::commit::Folded::Guarded`]) still requires when it runs:
 /// the facts its gate read judged the write on.
@@ -536,12 +537,19 @@ fn audit_cte(name: &str, first: usize, time: &str, from: &str, shared: SharedRef
              SELECT {}, ${}, ${}::jsonb, ${}::jsonb, ${}, {time}::timestamptz FROM {from} \
              RETURNING id, time_committed \
          )",
-        shared_value(shared, first),
+        rendered(|sql| shared_value(sql, shared, first)),
         first + 1,
         first + 2,
         first + 3,
         first + 4
     )
+}
+
+/// The text `write` writes to an empty [`SqlText`].
+fn rendered(write: impl FnOnce(&mut SqlText)) -> String {
+    let mut sql = SqlText::new();
+    write(&mut sql);
+    sql.finish()
 }
 
 /// The statement text of [`super::commit::Folded::Guarded`].
@@ -598,14 +606,22 @@ pub(super) fn statement(
             "$22",
             (("$29", "$30"), lead, fence)
         ),
-        plan.ctes(&[1]),
+        rendered(|sql| {
+            plan.ctes(sql, &[1], ", ");
+        }),
         audit_cte("a", 1, "$22", "g", plan.audit(0)),
-        super::commit::version_ctes(
-            "",
-            ("$7", "c.id", "a.id", "a, c"),
+        rendered(|sql| super::commit::version_ctes(
+            sql,
+            None,
+            [
+                Token::Param(7),
+                Token::Text("c.id"),
+                Token::Text("a.id"),
+                Token::Text("a, c"),
+            ],
             8,
             (33, placement, episodes, false),
-        ),
+        )),
         sync,
         outbox_cte(
             "$6",
@@ -615,7 +631,10 @@ pub(super) fn statement(
             !matches!(beside, Beside::Party { .. })
         ),
         reservation_cte("$32"),
-        flags_row("a", &format!("{notified}{}", plan.learned_column()))
+        flags_row(
+            "a",
+            &format!("{notified}{}", rendered(|sql| plan.learned_column(sql)))
+        )
     );
     if fence {
         super::fence::leading(&text)
@@ -691,7 +710,9 @@ fn set_statement(
              SELECT $1, $2, ca.id FROM ca RETURNING id \
          )",
         guard_ctes("$2", &targets, "$6", (("$3", "$4"), lead, fence)),
-        plan.ctes(&firsts),
+        rendered(|sql| {
+            plan.ctes(sql, &firsts, ", ");
+        }),
         audit_cte("ca", 7, "$6", from, plan.audit(0)),
     );
     for (i, member) in members.iter().enumerate() {
@@ -705,12 +726,18 @@ fn set_statement(
             sql,
             ", {}{}",
             audit_cte(&format!("a{i}"), b, "$6", "c", plan.audit(i + 1)),
-            super::commit::version_ctes(
-                &i.to_string(),
-                ("$2", "c.id", &format!("a{i}.id"), &format!("a{i}, c")),
+            rendered(|sql| super::commit::version_ctes(
+                sql,
+                Some(i),
+                [
+                    Token::Param(2),
+                    Token::Text("c.id"),
+                    Token::Named("a", Some(i), ".id"),
+                    Token::Named("a", Some(i), ", c"),
+                ],
                 b + 5,
                 (b + MEMBER_SCALARS, placement, episodes, create),
-            )
+            ))
         );
     }
     let _ = write!(
@@ -718,7 +745,10 @@ fn set_statement(
         "{}{}{}",
         outbox_cte("$1", "$2", ("$5", "$6"), "c", !create),
         reservation_cte("$12"),
-        flags_row("ca", &super::ehr_create::row(plan.learned_column(), create))
+        flags_row(
+            "ca",
+            &super::ehr_create::row(rendered(|sql| plan.learned_column(sql)), create)
+        )
     );
     if fence {
         super::fence::leading(&sql)

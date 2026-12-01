@@ -23,6 +23,7 @@ use super::audit_shared::{AuditShares, SharedPart, SharedPlan, SharedRef, shared
 use super::head_upsert::{HeadEpisodes, HeadUpsert, Placement};
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::sql_text::{SqlText, Token};
 
 /// The `AUDIT_DETAILS` fields to persist: the facts of the audit's own row,
 /// and its shared part (#6395).
@@ -256,18 +257,35 @@ enum Shape {
 fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> String {
     let contribution = matches!(shape, Shape::Contribution | Shape::Standalone);
     let version = matches!(shape, Shape::Standalone | Shape::Into);
-    let audit_time = if version { ", time_committed" } else { "" };
-    let audit_time_value = if version { ", $22::timestamptz" } else { "" };
-    let contribution_cte = if contribution {
-        ", c AS ( \
+    let mut sql = SqlText::new();
+    sql.push("WITH");
+    if plan.ctes(&mut sql, &[1], " ") {
+        sql.push(",");
+    }
+    sql.push(
+        " a AS ( INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
+         attestation",
+    );
+    if version {
+        sql.push(", time_committed");
+    }
+    sql.push(") VALUES (");
+    shared_value(&mut sql, plan.audit(0), 1);
+    sql.push(", $2, $3::jsonb, $4::jsonb, $5");
+    if version {
+        sql.push(", $22::timestamptz");
+    }
+    sql.push(") RETURNING id, time_committed )");
+    if contribution {
+        sql.push(
+            ", c AS ( \
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
              SELECT $6, $7, a.id FROM a \
              RETURNING id \
-         )"
-    } else {
-        ""
-    };
-    let version_cte = if version {
+             )",
+        );
+    }
+    if version {
         let (contribution_id, from) = if contribution {
             ("c.id", "a, c")
         } else {
@@ -275,41 +293,30 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
         };
         let after_nodes = 28 + crate::storage::node_write::node_array_count();
         version_ctes(
-            "",
-            ("$7", contribution_id, "a.id", from),
+            &mut sql,
+            None,
+            [
+                Token::Param(7),
+                Token::Text(contribution_id),
+                Token::Text("a.id"),
+                Token::Text(from),
+            ],
             8,
             (28, placement, after_nodes, false),
-        )
+        );
+    }
+    if contribution {
+        sql.push(" SELECT a.id AS commit_audit_id, a.time_committed, c.id AS contribution_id");
     } else {
-        String::new()
-    };
-    let learned = plan.learned_column();
-    let select = if contribution {
-        format!(
-            " SELECT a.id AS commit_audit_id, a.time_committed, c.id AS contribution_id{learned} \
-              FROM a LEFT JOIN c ON true"
-        )
+        sql.push(" SELECT a.id AS commit_audit_id, a.time_committed, k.id AS contribution_id");
+    }
+    plan.learned_column(&mut sql);
+    if contribution {
+        sql.push(" FROM a LEFT JOIN c ON true");
     } else {
-        format!(
-            " SELECT a.id AS commit_audit_id, a.time_committed, k.id AS contribution_id{learned} \
-              FROM a LEFT JOIN contribution k ON k.id = $6"
-        )
-    };
-    let shared = shared_value(plan.audit(0), 1);
-    let parts = plan.ctes(&[1]);
-    let head = if parts.is_empty() {
-        "WITH".to_owned()
-    } else {
-        format!("WITH {},", parts.trim_start_matches(", "))
-    };
-    format!(
-        "{head} a AS ( \
-             INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
-                                             attestation{audit_time}) \
-             VALUES ({shared}, $2, $3::jsonb, $4::jsonb, $5{audit_time_value}) \
-             RETURNING id, time_committed \
-         ){contribution_cte}{version_cte}{select}"
-    )
+        sql.push(" FROM a LEFT JOIN contribution k ON k.id = $6");
+    }
+    sql.finish()
 }
 
 /// The columns a version insert names, in the order every folded statement
@@ -319,68 +326,86 @@ const VERSION_COLUMNS: &str = "vo_id, kind, ehr_id, sys_version, trunk_version, 
      commit_audit_id, template_id, signature, signature_client_supplied, stable_compatible, body, \
      origins, committed_at, other_input_version_uids, content_digest, content_sys_version";
 
-/// The version-row, head-upsert and node CTEs of one version, named `v`, `h`
-/// and `n` with `suffix`: the version's twenty parameters start at `first`
-/// in the order [`bind_version`] binds them, its node arrays at `nodes`, its
-/// episodes at `episodes` when its `placement` writes them
-/// ([`bind_episodes`]), and
-/// `(ehr, contribution, audit, from)` name the owning EHR, the CONTRIBUTION
-/// and audit ids and the CTEs the version row is selected from. A `created`
-/// version, the first of its object, takes the head insert alone.
+/// Writes to `sql` the version-row, head-upsert and node CTEs of one
+/// version, named `v`, `h` and `n` with the index `suffix`: the version's
+/// twenty parameters start at `first` in the order [`bind_version`] binds
+/// them, its node arrays at `nodes`, its episodes at `episodes` when its
+/// `placement` writes them ([`bind_episodes`]), and `[ehr, contribution,
+/// audit, from]` name the owning EHR, the CONTRIBUTION and audit ids and the
+/// CTEs the version row is selected from. A `created` version, the first of
+/// its object, takes the head insert alone.
 pub(super) fn version_ctes(
-    suffix: &str,
-    (ehr, contribution, audit, from): (&str, &str, &str, &str),
+    sql: &mut SqlText,
+    suffix: Option<usize>,
+    [ehr, contribution, audit, from]: [Token; 4],
     first: usize,
     (nodes, placement, episodes, created): (usize, Placement, usize, bool),
-) -> String {
-    let p = |offset: usize| format!("${}", first + offset);
-    let list = |offsets: &[usize]| {
-        offsets
-            .iter()
-            .map(|offset| p(*offset))
-            .collect::<Vec<_>>()
-            .join(", ")
+) {
+    let p = |offset: usize| Token::Param(first + offset);
+    let list = |sql: &mut SqlText, offsets: &[usize]| {
+        for (i, offset) in offsets.iter().enumerate() {
+            if i > 0 {
+                sql.push(", ");
+            }
+            sql.param(first + offset);
+        }
     };
-    let version = format!("v{suffix}");
+    let version = Token::Named("v", suffix, "");
+    let named = |sql: &mut SqlText, stem: &'static str| {
+        sql.token(Token::Named(stem, suffix, ""));
+    };
     let head = HeadUpsert {
-        vo: &p(0),
-        kind: &p(1),
+        vo: p(0),
+        kind: p(1),
         ehr,
-        ordinal: &p(2),
-        branch: &p(4),
-        lifecycle: &p(6),
-        template: &p(9),
-        archetype: &p(19),
+        ordinal: p(2),
+        branch: p(4),
+        lifecycle: p(6),
+        template: p(9),
+        archetype: p(19),
         episodes: match placement {
             Placement::Untouched => HeadEpisodes::Untouched,
             Placement::Cleared => HeadEpisodes::Cleared,
             Placement::Placed => HeadEpisodes::Placed(episodes),
         },
-        committed_at: &p(14),
-        version: &version,
+        committed_at: p(14),
+        version,
     };
-    let heads = if created {
-        format!("h{suffix} AS ( {} )", head.insert("= 1"))
+    sql.push(", ")
+        .token(version)
+        .push(" AS ( INSERT INTO version (")
+        .push(VERSION_COLUMNS)
+        .push(") SELECT ");
+    list(sql, &[0, 1]);
+    sql.push(", ").token(ehr).push(", ");
+    list(sql, &[2, 3, 4, 5, 6, 7, 8]);
+    sql.push(", ")
+        .token(contribution)
+        .push(", ")
+        .token(audit)
+        .push(", ");
+    list(sql, &[9, 10, 11, 12, 13, 15]);
+    sql.push(", ").token(p(14)).push("::timestamptz, ");
+    list(sql, &[16, 17, 18]);
+    sql.push(" FROM ")
+        .token(from)
+        .push(" RETURNING content_key ), ");
+    named(sql, "h");
+    sql.push(" AS ( ");
+    if created {
+        head.insert(sql, "= 1");
     } else {
-        format!(
-            "h{suffix} AS ( {} ), hc{suffix} AS ( {} )",
-            head.advance(),
-            head.insert("= 1")
-        )
-    };
-    format!(
-        ", {version} AS ( \
-             INSERT INTO version ({VERSION_COLUMNS}) \
-             SELECT {}, {ehr}, {}, {contribution}, {audit}, {}, {}::timestamptz, {} \
-             FROM {from} RETURNING content_key \
-         ), {heads}, n{suffix} AS ( {} )",
-        list(&[0, 1]),
-        list(&[2, 3, 4, 5, 6, 7, 8]),
-        list(&[9, 10, 11, 12, 13, 15]),
-        p(14),
-        list(&[16, 17, 18]),
-        crate::storage::node_write::node_insert_cte((&p(0), &p(2), ehr), &version, nodes)
-    )
+        head.advance(sql);
+        sql.push(" ), ");
+        named(sql, "hc");
+        sql.push(" AS ( ");
+        head.insert(sql, "= 1");
+    }
+    sql.push(" ), ");
+    named(sql, "n");
+    sql.push(" AS ( ");
+    crate::storage::node_write::node_insert_cte(sql, [p(0), p(2), ehr], version, nodes);
+    sql.push(" )");
 }
 
 /// Bind the twenty parameters of `v` that [`version_ctes`] reads.

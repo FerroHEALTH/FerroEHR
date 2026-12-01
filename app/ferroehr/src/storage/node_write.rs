@@ -17,38 +17,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::render::Decomposed;
 use crate::storage::render::nodes::StoredNode;
-
-/// The promoted-leaf parts of a node insert: the column list, the converting
-/// selects, the array parameters from `first_param` on, and the `unnest`
-/// column names.
-fn promoted_insert_parts(first_param: usize) -> (String, String, String, String) {
-    use std::fmt::Write;
-    let mut columns = String::new();
-    let mut selects = String::new();
-    let mut arrays = String::new();
-    let mut names = String::new();
-    for (i, leaf) in crate::storage::promoted::PROMOTED_LEAVES.iter().enumerate() {
-        columns.push_str(", ");
-        columns.push_str(sea_query::Iden::unquoted(&leaf.column));
-        match leaf.kind {
-            crate::storage::promoted::PromotedKind::Timestamp => {
-                let _ = write!(selects, ", ext.openehr_timestamp(t.p{i})");
-            }
-        }
-        let _ = write!(arrays, ", ${}::text[]", first_param + i);
-        let _ = write!(names, ", p{i}");
-    }
-    // The shared members (crate::storage::shared) bind after the promoted leaves.
-    columns.push_str(", shared");
-    selects.push_str(", t.shared::jsonb");
-    let _ = write!(
-        arrays,
-        ", ${}::text[]",
-        first_param + crate::storage::promoted::PROMOTED_LEAVES.len()
-    );
-    names.push_str(", shared");
-    (columns, selects, arrays, names)
-}
+use crate::storage::sql_text::{SqlText, Token};
 
 /// The `event_time` of an inserted row `t`: the time of an event row or the
 /// origin of a history row, read by the function an AQL comparison reads it
@@ -124,81 +93,112 @@ const SPARSE: [(&str, &[(&str, &str)]); 4] = [
 /// dense columns, `data`, and each sparse group's positions and columns.
 const FIXED_ARRAYS: usize = 25 + SPARSE.len();
 
-/// The FIXED-text node insert: the dense columns and `data` unnested with
-/// their ordinality, each sparse group unnested and joined to its rows by
-/// position, so the statement carries the same parameter count at ANY row
-/// count, with no per-row placeholders (PostgreSQL caps a statement at 65,535
-/// parameters), one prepared statement forever. The arrays start at
-/// `first_param`. `context` is the storage context's select and, when it
-/// unnests per row, its arrays and names; with `version`, the insert cross
-/// joins that CTE of the caller's.
+/// Writes to `sql` the FIXED-text node insert: the dense columns and `data`
+/// unnested with their ordinality, each sparse group unnested and joined to
+/// its rows by position, so the statement carries the same parameter count at
+/// ANY row count, with no per-row placeholders (PostgreSQL caps a statement at
+/// 65,535 parameters), one prepared statement forever. The arrays start at
+/// `first_param`: the dense ones, each sparse group's, then one per promoted
+/// leaf and the shared members. `context` is the storage context's select and,
+/// when it unnests per row, its arrays and names; with `version`, the insert
+/// cross joins that CTE of the caller's.
 fn node_insert(
-    context: (&str, Option<(&str, &str)>),
+    sql: &mut SqlText,
+    context: ([Token; 3], Option<(&'static str, &'static str)>),
     first_param: usize,
-    version: Option<&str>,
-) -> String {
-    use std::fmt::Write as _;
-    let (context_select, per_row) = context;
-    let mut param = first_param;
-    let mut dense_arrays = String::new();
-    let mut dense_names = String::new();
-    if let Some((arrays, names)) = per_row {
-        let _ = write!(dense_arrays, "{arrays}, ");
-        let _ = write!(dense_names, "{names}, ");
-    }
-    for (column, ty) in DENSE.iter().chain(&[("data", "text")]) {
-        let _ = write!(dense_arrays, "${param}::{ty}[], ");
-        let _ = write!(dense_names, "{column}, ");
-        param += 1;
-    }
-    dense_arrays.truncate(dense_arrays.len().saturating_sub(2));
-    dense_names.truncate(dense_names.len().saturating_sub(2));
-    let mut joins = String::new();
-    for (alias, columns) in SPARSE {
-        // NOTE: our own design (#6244), `NULL` positions say the group is dense: every row in
-        // order, as many as its first column holds.
-        let first_ty = columns.first().map_or("text", |(_, ty)| *ty);
-        let _ = write!(
-            joins,
-            " LEFT JOIN unnest(coalesce(${param}::int[], \
-             array(SELECT generate_series(1, cardinality(${}::{first_ty}[]))))",
-            param + 1
-        );
-        param += 1;
-        for (_, ty) in columns {
-            let _ = write!(joins, ", ${param}::{ty}[]");
-            param += 1;
-        }
-        let _ = write!(joins, ") AS {alias}(pos");
-        for (column, _) in columns {
-            let _ = write!(joins, ", {column}");
-        }
-        let _ = write!(joins, ") ON {alias}.pos = t.ord");
-    }
-    let (columns, selects, arrays, names) = promoted_insert_parts(param);
-    let cross = if version.is_some() {
-        " CROSS JOIN "
-    } else {
-        ""
-    };
-    let version = version.unwrap_or_default();
-    format!(
+    version: Option<Token>,
+) {
+    let ([vo, sys, ehr], per_row) = context;
+    let leaves = crate::storage::promoted::PROMOTED_LEAVES;
+    let promoted = first_param + FIXED_ARRAYS;
+    sql.push(
         "INSERT INTO node (vo_id, sys_version, ehr_id, num, num_cap, parent_num, \
          rm_type, archetype, arch_entity, arch_concept, arch_major, name, name_code, \
          name_terminology, path, data, value_type, value_num, value_text, value_code, \
          value_terminology, rm_version, language, encoding, origin_compact, time_compact, \
-         party_self, uid_derived, event_time{columns}) \
-         SELECT {context_select}, t.num, t.num_cap, t.parent_num, t.rm_type, \
-         t.archetype, t.arch_entity, t.arch_concept, t.arch_major, t.name, \
-         node_names.name_code, node_names.name_terminology, t.path, t.data::jsonb, \
-         node_values.value_type, node_values.value_num::numeric, node_values.value_text, \
-         node_values.value_code, node_values.value_terminology, node_headers.rm_version, \
-         node_headers.language, node_headers.encoding, node_marks.origin_compact, \
-         node_marks.time_compact, node_marks.party_self, node_marks.uid_derived, \
-         {EVENT_TIME}{selects} \
-         FROM unnest({dense_arrays}{arrays}) WITH ORDINALITY \
-         AS t({dense_names}{names}, ord){joins}{cross}{version}"
-    )
+         party_self, uid_derived, event_time",
+    );
+    for leaf in leaves {
+        sql.push(", ").push(sea_query::Iden::unquoted(&leaf.column));
+    }
+    // The shared members (crate::storage::shared) bind after the promoted leaves.
+    sql.push(", shared) SELECT ")
+        .token(vo)
+        .push(", ")
+        .token(sys)
+        .push(", ")
+        .token(ehr)
+        .push(
+            ", t.num, t.num_cap, t.parent_num, t.rm_type, \
+             t.archetype, t.arch_entity, t.arch_concept, t.arch_major, t.name, \
+             node_names.name_code, node_names.name_terminology, t.path, t.data::jsonb, \
+             node_values.value_type, node_values.value_num::numeric, node_values.value_text, \
+             node_values.value_code, node_values.value_terminology, node_headers.rm_version, \
+             node_headers.language, node_headers.encoding, node_marks.origin_compact, \
+             node_marks.time_compact, node_marks.party_self, node_marks.uid_derived, ",
+        )
+        .push(EVENT_TIME);
+    for (i, leaf) in leaves.iter().enumerate() {
+        match leaf.kind {
+            crate::storage::promoted::PromotedKind::Timestamp => {
+                sql.push(", ext.openehr_timestamp(t.p").index(i).push(")");
+            }
+        }
+    }
+    sql.push(", t.shared::jsonb FROM unnest(");
+    if let Some((arrays, _)) = per_row {
+        sql.push(arrays).push(", ");
+    }
+    let mut param = first_param;
+    for (i, (_, ty)) in DENSE.iter().chain(&[("data", "text")]).enumerate() {
+        if i > 0 {
+            sql.push(", ");
+        }
+        sql.param(param).push("::").push(ty).push("[]");
+        param += 1;
+    }
+    for i in 0..=leaves.len() {
+        sql.push(", ").param(promoted + i).push("::text[]");
+    }
+    sql.push(") WITH ORDINALITY AS t(");
+    if let Some((_, names)) = per_row {
+        sql.push(names).push(", ");
+    }
+    for (i, (column, _)) in DENSE.iter().chain(&[("data", "text")]).enumerate() {
+        if i > 0 {
+            sql.push(", ");
+        }
+        sql.push(column);
+    }
+    for i in 0..leaves.len() {
+        sql.push(", p").index(i);
+    }
+    sql.push(", shared, ord)");
+    for (alias, columns) in SPARSE {
+        // NOTE: our own design (#6244), `NULL` positions say the group is dense: every row in
+        // order, as many as its first column holds.
+        let first_ty = columns.first().map_or("text", |(_, ty)| *ty);
+        sql.push(" LEFT JOIN unnest(coalesce(")
+            .param(param)
+            .push("::int[], array(SELECT generate_series(1, cardinality(")
+            .param(param + 1)
+            .push("::")
+            .push(first_ty)
+            .push("[]))))");
+        param += 1;
+        for (_, ty) in columns {
+            sql.push(", ").param(param).push("::").push(ty).push("[]");
+            param += 1;
+        }
+        sql.push(") AS ").push(alias).push("(pos");
+        for (column, _) in columns {
+            sql.push(", ").push(column);
+        }
+        sql.push(") ON ").push(alias).push(".pos = t.ord");
+    }
+    if let Some(version) = version {
+        sql.push(" CROSS JOIN ").token(version);
+    }
 }
 
 /// Build the single-version node insert, or with `per_row_context` the
@@ -206,10 +206,16 @@ fn node_insert(
 /// unnests per row (the archive load) where the single version binds it as
 /// three constant scalars (the commit write).
 fn write_nodes_sql(per_row_context: bool) -> String {
+    let mut sql = SqlText::new();
     if per_row_context {
         node_insert(
+            &mut sql,
             (
-                "t.vo_id, t.sys_version, t.ehr_id",
+                [
+                    Token::Text("t.vo_id"),
+                    Token::Text("t.sys_version"),
+                    Token::Text("t.ehr_id"),
+                ],
                 Some((
                     "$1::uuid[], $2::int[], $3::uuid[]",
                     "vo_id, sys_version, ehr_id",
@@ -217,10 +223,16 @@ fn write_nodes_sql(per_row_context: bool) -> String {
             ),
             4,
             None,
-        )
+        );
     } else {
-        node_insert(("$1, $2, $3", None), 4, None)
+        node_insert(
+            &mut sql,
+            ([Token::Param(1), Token::Param(2), Token::Param(3)], None),
+            4,
+            None,
+        );
     }
+    sql.finish()
 }
 
 /// The parameters [`node_insert_cte`] reads from its first array on, which
@@ -244,15 +256,12 @@ static WRITE_NODES_SQL: std::sync::LazyLock<String> =
 /// statement. Empty arrays insert nothing: a logical delete folds through
 /// unchanged.
 pub(crate) fn node_insert_cte(
-    (vo, sys, ehr): (&str, &str, &str),
-    version: &str,
+    sql: &mut SqlText,
+    context: [Token; 3],
+    version: Token,
     first_array_param: usize,
-) -> String {
-    node_insert(
-        (&format!("{vo}, {sys}, {ehr}"), None),
-        first_array_param,
-        Some(version),
-    )
+) {
+    node_insert(sql, (context, None), first_array_param, Some(version));
 }
 
 /// The cross-version batch node insert (per-row storage context).
