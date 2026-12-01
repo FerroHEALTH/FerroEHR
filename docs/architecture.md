@@ -2811,10 +2811,9 @@ layer itself is #3086.
 
 No openEHR specification governs how a CDR is built inside. The oracles are
 what goes in and comes out: BASE, RM, AM, TERM, QUERY/AQL, ITS-REST, ITS-JSON,
-ITS-XML and the serialisation formats. The openEHR Service Model (SM) text is
-vendored under `docs/specs/openehr/SM/` as reference only: it describes
-internal service interfaces, openEHR holds no implementation to them, and no
-feature is added, kept or reported missing because SM names it.
+ITS-XML and the serialisation formats. The openEHR Service Model is never
+cited and not vendored (owner ruling 2026-12-01: it is being deprecated), and
+no feature is added, kept or reported missing because it names one.
 
 `ferroehr::service` holds one module per domain area, each a set of concrete
 `FerroEhrService` methods (there is no trait catalog) that the protocol

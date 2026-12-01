@@ -46,7 +46,7 @@ Prefixes: SPEC = docs/specs/openehr, LAW = docs/law.
 25. Root EHR records three immutables: system_id, ehr_id, time_created; references, not containment, to VERSIONED_X.
 26. EHR invariants: ehr_access, ehr_status, compositions all VERSIONED_COMPOSITION, folders.item(1) = directory, tags within the same EHR.
 27. EHR creation = root + EHR_STATUS + EHR_ACCESS "plus any other house-keeping information the versioning implementation requires"; a cloned EHR re-uses the source ehr_id.
-28. EHR_STATUS: subject PARTY_SELF 1..1, is_queryable ("included in population queries"), is_modifiable ("the EHR, other than the EHR_STATUS object"), other_details archetyped. SM i_query_service: population query "on all EHRs whose status has the is_queryable flag set to True".
+28. EHR_STATUS: subject PARTY_SELF 1..1, is_queryable ("included in population queries"), is_modifiable ("the EHR, other than the EHR_STATUS object"), other_details archetyped.
 29. Subject association: external_ref "can be used ... Alternatively, the association between patients and their records may be done elsewhere for security reasons"; anonymous form → "a cross-reference table".
 30. Three schemes (RM common master04 §PARTY_SELF): (1) no external_ref anywhere, link outside the EHR by ehr_id ↔ PMI id, "the most secure approach"; (2) once in EHR_STATUS.subject; (3) everywhere. BASE master07 §Anonymity: "a hacker has to steal not just EHR data but also separate demographic records and an identity cross-reference database, both of which can be located on different machines ... The identity cross-reference database would be easy to encrypt".
 31. PARTY_REF = OBJECT_REF {namespace, type, id}, type ∈ PERSON/ORGANISATION/GROUP/AGENT/ROLE/PARTY/ACTOR.
@@ -77,7 +77,7 @@ Prefixes: SPEC = docs/specs/openehr, LAW = docs/law.
 50. ETag from VERSION.uid etc., weak allowed; Last-Modified from commit_audit.time_committed.
 51. versioned_* quartets (get, revision_history, version at time, version by id) for COMPOSITION, EHR_STATUS, PARTY; directory_get_at_time with path.
 52. ehr_create: EHR_STATUS always created; 409 on an existing EHR with the same (subject id, namespace) → the pair unique per service.
-53. ehr_get_by_subject matches EHR_STATUS.subject.external_ref.id.value + namespace (wire binds subject lookup to EHR_STATUS content; SM get_ehrs_for_subject admits a list, REST narrows to one).
+53. ehr_get_by_subject matches EHR_STATUS.subject.external_ref.id.value + namespace (wire binds subject lookup to EHR_STATUS content).
 54. contribution_create: client uid accepted if unused; time_committed always server; system_id validated.
 55. admin_ehr_delete: "All resources associated with or owned by the specified EHR (such as COMPOSITION, EHR_STATUS, ITEM_TAG, CONTRIBUTION, and their historical versions) will also be permanently and physically deleted, in compliance with applicable data protection regulations (e.g., the GDPR in the European Union). The server may execute this operation asynchronously ... 202 Accepted." delete_all may be disabled in production (405). Silent on backups, logs, derived stores.
 56. Datetime fidelity (Resources.md): body date/time values "will be preserved as it was sent by the client ... Retrieval or querying those resources SHOULD return date, datetime, or time values in the (original) format". Storage keeps the literal.
@@ -90,17 +90,6 @@ Prefixes: SPEC = docs/specs/openehr, LAW = docs/law.
 61. TERMINOLOGY() resolved at planning time.
 62. LATEST_VERSION / ALL_VERSIONS: released PROSE IS SILENT; only the grammar (AqlParser.g4 versionPredicate: LATEST_VERSION | ALL_VERSIONS | standardPredicate). Semantics (trunk only? branches? deleted?) unspecified. RM latest_version = any branch; latest_trunk_version separate.
 63. RESULT_SET 2-D; NULL for missing.
-
-## A.9 SM
-64. I_EHR_SERVICE: has_ehr_for_subject, create_ehr_for_subject, get_ehrs_for_subject: List<EHR_SUMMARY>.
-65. I_EHR_STATUS: at_time (default latest), set/clear queryable/modifiable, at_version, versioned.
-66. I_EHR_COMPOSITION: latest/at_time/at_version/versioned/create/update/delete (523 version).
-67. I_EHR_CONTRIBUTION: commit_contribution, list_contributions(time_range, offset, fetch), contribution_count.
-68. I_ADMIN_SERVICE: list_contributions, counts, physical_ehr_delete, physical_party_delete.
-69. I_ADMIN_ARCHIVE: archive_ehrs "Move selected EHRs to archival storage"; archive_parties. No storage form.
-70. I_ADMIN_DUMP_LOAD: export_ehrs, load_ehrs (duplicate ids fail).
-71. I_EHR_INDEX = "EHR id / demographic subject cross-reference service": add_ehr_subject(ehr_id, subject_id OBJECT_REF, status, loc_desc), update_ehr_subject_status, remove_ehr_subject, remove_subject.
-72. Multi-call realisations must be "transactionally protected".
 
 ## B. Law × storage columns: (a) separation (b) erasure reach (c) restriction marking (d) retention (e) access logging (f) encryption (g) residency (h) derived-store pseudonymisation
 
@@ -163,7 +152,7 @@ GDPR 5(2), 30 (docs only), 33(3)(a); EHDS 51, 60; UAVG 46; DSG 7, 8, 28. Address
 ## C. Cross-check of the current design
 
 ### C.1 Served (evidence)
-Three-part OBJECT_VERSION_ID, per-version creating_system_id, stored preceding_version_uid (ehr/0001 vo_version); 523 logical delete, nullable content; contribution + audit transactional, server time_committed; IMPORTED_VERSION verbatim (wrapped_original), local sys_period; vo_attestation; signature stored; immutable EHR triple, promoted is_queryable/is_modifiable; separation scheme 2 with opaque pseudonym; linkage.party_ehr realises the cross-reference database; audit schema separate from ehr, append-only; uq_ehr_subject partial unique; physical delete over both tiers via FK cascade + cold purge + audit rows; cold tier for I_ADMIN_ARCHIVE; nested-set CONTAINS, promoted predicate columns, ext.openehr_magnitude; national identifier sealed AES-256-GCM + HMAC lookup under per-tenant subkey with RLS; NL 5-year floor as 1830 days; per-domain dumps; FORCE RLS incl. cold.
+Three-part OBJECT_VERSION_ID, per-version creating_system_id, stored preceding_version_uid (ehr/0001 vo_version); 523 logical delete, nullable content; contribution + audit transactional, server time_committed; IMPORTED_VERSION verbatim (wrapped_original), local sys_period; vo_attestation; signature stored; immutable EHR triple, promoted is_queryable/is_modifiable; separation scheme 2 with opaque pseudonym; linkage.party_ehr realises the cross-reference database; audit schema separate from ehr, append-only; uq_ehr_subject partial unique; physical delete over both tiers via FK cascade + cold purge + audit rows; cold tier for archiving; nested-set CONTAINS, promoted predicate columns, ext.openehr_magnitude; national identifier sealed AES-256-GCM + HMAC lookup under per-tenant subkey with RLS; NL 5-year floor as 1830 days; per-domain dumps; FORCE RLS incl. cold.
 
 ### C.2 Gaps
 1. Restriction marking (Art. 18/4(3), BDSG § 35, EPDV 10(2)(a)-(b)): none at any grain; is_queryable narrows population AQL only, is_modifiable writes only; point reads, exports, get_by_subject unaffected. #3324 admits the grain.
@@ -186,5 +175,5 @@ Three-part OBJECT_VERSION_ID, per-version creating_system_id, stored preceding_v
 - storage.md: "ALL_VERSIONS is the unfiltered table; LATEST_VERSION is that partial index": no released prose defines the tokens.
 - storage.md: temporal single table "cheaper than current/history pairs": no measurement cited.
 - storage.md: "seven schemas", ext/audit CREATE SCHEMA not in migrations read (migrator?).
-- linkage header: SM get_ehrs_for_subject admits several EHRs per subject; REST 409 makes one-per-pair hard.
+- linkage header: REST 409 makes one EHR per subject pair hard.
 - demographic/linkage headers: "EDPB requires separation to hold against operators with database access" is a reading of §40-41, not its words.

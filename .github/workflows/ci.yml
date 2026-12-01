@@ -965,6 +965,9 @@ jobs:
         run: bash scripts/checks/comment-style.sh --all
 
       # ---- spec-citations ----------------------------------------------
+      - name: spec-citations / A citation in a new migration still fails, a frozen one is skipped
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/spec-citations.sh --self-test
       - name: spec-citations / Every cited openEHR spec file exists
         if: ${{ !cancelled() }}
         run: bash scripts/checks/spec-citations.sh --all
