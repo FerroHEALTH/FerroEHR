@@ -21,7 +21,7 @@
 //! backoff that would end after it. No openEHR spec governs client deadlines,
 //! credential refresh or request forwarding; they are our own design.
 
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, PROXY_AUTHORIZATION, WWW_AUTHENTICATE};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use secrecy::{ExposeSecret as _, SecretString};
@@ -50,9 +50,9 @@ pub struct RequestTimeout(pub Duration);
 /// challenge (RFC 9449 §8, §9). A wrapping engine may add headers, as a DPoP
 /// client without a [`DpopProver`] adds its proof (RFC 9449 §4.2).
 ///
-/// The request body is [`Bytes`], so a wrapping engine that re-sends a
-/// request (once after a `401` under a renewed token) clones it without
-/// copying the body.
+/// Both bodies are [`Bytes`]: a wrapping engine that re-sends a request
+/// (once after a `401` under a renewed token) clones it without copying the
+/// body, and one that keeps the answer body shares the engine's buffer.
 #[async_trait::async_trait]
 pub trait Transport: Send + Sync {
     /// Sends `request` and reads the whole response.
@@ -64,7 +64,7 @@ pub trait Transport: Send + Sync {
     async fn send(
         &self,
         request: http::Request<Bytes>,
-    ) -> Result<http::Response<Vec<u8>>, TransportError>;
+    ) -> Result<http::Response<Bytes>, TransportError>;
 }
 
 /// A request that did not complete, as the engine reported it.
@@ -176,12 +176,15 @@ fn engine_error(source: reqwest::Error) -> TransportError {
 }
 
 /// Reads the body of `response` whole, or refuses it once it passes `limit`.
+///
+/// The body comes back as the engine read it: one chunk is handed over as
+/// is, and only a body of several chunks is joined into one buffer.
 async fn read_body(
     mut response: reqwest::Response,
     limit: Option<usize>,
-) -> Result<Vec<u8>, TransportError> {
+) -> Result<Bytes, TransportError> {
     let Some(limit) = limit else {
-        return Ok(response.bytes().await.map_err(engine_error)?.to_vec());
+        return response.bytes().await.map_err(engine_error);
     };
     let too_large = TransportError::BodyTooLarge {
         status: response.status(),
@@ -194,14 +197,25 @@ async fn read_body(
         Some(Ok(declared)) if declared <= limit => declared,
         Some(_) => return Err(too_large),
     };
-    let mut body = Vec::with_capacity(declared);
+    let mut first = Bytes::new();
+    let mut joined: Option<BytesMut> = None;
     while let Some(chunk) = response.chunk().await.map_err(engine_error)? {
-        if chunk.len() > limit.saturating_sub(body.len()) {
+        let read = joined.as_ref().map_or(first.len(), BytesMut::len);
+        if chunk.len() > limit.saturating_sub(read) {
             return Err(too_large);
         }
-        body.extend_from_slice(&chunk);
+        if let Some(joined) = joined.as_mut() {
+            joined.extend_from_slice(&chunk);
+        } else if first.is_empty() {
+            first = chunk;
+        } else {
+            let mut both = BytesMut::with_capacity(declared.max(read + chunk.len()));
+            both.extend_from_slice(&first);
+            both.extend_from_slice(&chunk);
+            joined = Some(both);
+        }
     }
-    Ok(body)
+    Ok(joined.map_or(first, BytesMut::freeze))
 }
 
 #[async_trait::async_trait]
@@ -209,7 +223,7 @@ impl Transport for ReqwestTransport {
     async fn send(
         &self,
         request: http::Request<Bytes>,
-    ) -> Result<http::Response<Vec<u8>>, TransportError> {
+    ) -> Result<http::Response<Bytes>, TransportError> {
         let budget = request.extensions().get::<RequestTimeout>().map(|t| t.0);
         let mut request =
             reqwest::Request::try_from(request).map_err(|source| TransportError::Send {
@@ -985,7 +999,7 @@ fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
 /// said is lost.
 #[derive(Clone)]
 pub struct ErrorBody {
-    raw: Vec<u8>,
+    raw: Bytes,
     // Boxed: the decoded forms ride inside every `ClientError` variant.
     error: Option<Box<Error>>,
     problem: Option<Box<Problem>>,
@@ -1097,9 +1111,11 @@ impl Problem {
 }
 
 impl ErrorBody {
-    /// The error body read from `raw`.
+    /// The error body read from `raw`; a `Vec<u8>` or a `Bytes` moves in
+    /// without a copy.
     #[must_use]
-    pub fn from_bytes(raw: Vec<u8>) -> Self {
+    pub fn from_bytes(raw: impl Into<Bytes>) -> Self {
+        let raw = raw.into();
         // NOTE: ITS-REST (`400` response component) says "The response body
         // MAY contain error details", so a body that is not an `Error` is
         // legitimately absent detail, not a defect; the bytes stay in `raw`.
@@ -1389,7 +1405,7 @@ pub struct Answer {
     path: String,
     status: StatusCode,
     headers: HeaderMap,
-    body: Vec<u8>,
+    body: Bytes,
 }
 
 impl Answer {
@@ -1432,9 +1448,15 @@ impl Answer {
         &self.body
     }
 
+    /// The body as received, sharing the answer's buffer.
+    #[must_use]
+    pub fn body_bytes(&self) -> Bytes {
+        self.body.clone()
+    }
+
     /// The body as received, taken out of the answer.
     #[must_use]
-    pub fn into_body(self) -> Vec<u8> {
+    pub fn into_body(self) -> Bytes {
         self.body
     }
 
@@ -1691,7 +1713,11 @@ impl ClientError {
 
 #[cfg(test)]
 mod tests {
-    use super::{Client, Credentials, ErrorBody, Request, ReqwestTransport, path_segment};
+    use super::{
+        Answer, Client, Credentials, ErrorBody, Request, ReqwestTransport, TransportError,
+        path_segment, read_body,
+    };
+    use bytes::Bytes;
     use http::Method;
 
     #[test]
@@ -1800,6 +1826,52 @@ mod tests {
         );
         assert_eq!(resent.as_ptr(), held, "a clone shares the buffer");
         assert_eq!(resent.len(), 4096);
+    }
+
+    /// A `reqwest` answer whose body is `body`, as one chunk.
+    fn answer_over(body: &Bytes) -> reqwest::Response {
+        reqwest::Response::from(http::Response::new(body.clone()))
+    }
+
+    #[tokio::test]
+    async fn an_answer_body_is_handed_over_without_a_copy() {
+        let sent = Bytes::from(vec![b'y'; 4096]);
+
+        let whole = read_body(answer_over(&sent), None).await.expect("a body");
+        let limited = read_body(answer_over(&sent), Some(4096))
+            .await
+            .expect("a body");
+
+        assert_eq!(
+            whole.as_ptr(),
+            sent.as_ptr(),
+            "an unlimited read copies nothing"
+        );
+        assert_eq!(
+            limited.as_ptr(),
+            sent.as_ptr(),
+            "a one-chunk limited read copies nothing"
+        );
+        assert_eq!(limited, sent);
+        assert!(matches!(
+            read_body(answer_over(&sent), Some(4095)).await,
+            Err(TransportError::BodyTooLarge { limit: 4095, .. })
+        ));
+    }
+
+    #[test]
+    fn an_answer_and_its_error_body_share_the_buffer() {
+        let sent = Bytes::from_static(br#"{"message":"unknown template"}"#);
+        let answer = Answer {
+            method: Method::GET,
+            path: "/definition/template/adl1.4/t".to_owned(),
+            status: http::StatusCode::NOT_FOUND,
+            headers: http::HeaderMap::new(),
+            body: sent.clone(),
+        };
+        assert_eq!(answer.body_bytes().as_ptr(), sent.as_ptr());
+        assert_eq!(answer.error_body().raw().as_ptr(), sent.as_ptr());
+        assert_eq!(answer.into_body().as_ptr(), sent.as_ptr());
     }
 
     #[test]
