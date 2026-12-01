@@ -92,9 +92,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Delete the COMPOSITION with a description in openehr-audit-details. |
 | **Expected** | status 204 |
 | **Received** | status 403 |
-| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/8fd22967-5fac-4029-af7f-241f0a2d466e/composition/01a21d01-4170-77bb-a40b-9b73cf9c99c9%3A%3Alocalhost%3A%3A1` answered 403, recording entry 282 |
+| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/cf93e45f-caaa-4e41-bcc4-ba4ff8376740/composition/01a23289-424c-71b6-b319-49c5c097ce95%3A%3Alocalhost%3A%3A1` answered 403, recording entry 282 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"8fd22967-5fac-4029-af7f-241f0a2d466e"` (generated) |
+| **Inputs** | `ehr_id` = `"cf93e45f-caaa-4e41-bcc4-ba4ff8376740"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/204\_version\_deleted.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/specifications/responses/204_version_deleted.yaml)
 
@@ -131,9 +131,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Commit a CONTRIBUTION whose member committer is a PARTY\_RELATED, and keep its version\_uid. |
 | **Expected** | status 201 |
 | **Received** | status 403 |
-| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/2edd988a-2306-4dab-8603-08dc8ce72739/contribution` answered 403, recording entry 5460 |
+| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/0f788e5f-fa7b-4da7-899b-bd02de2c65f0/contribution` answered 403, recording entry 5460 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"2edd988a-2306-4dab-8603-08dc8ce72739"` (generated) |
+| **Inputs** | `ehr_id` = `"0f788e5f-fa7b-4da7-899b-bd02de2c65f0"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/201\_CONTRIBUTION.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/specifications/responses/201_CONTRIBUTION.yaml)
 
@@ -151,7 +151,7 @@ Rows to look at (open one for its explanation):
 | **Expected** | the control \`contribution\_create/commit\_contribution-committer\_related\` accepted |
 | **Received** | not judged: the control \`contribution\_create/commit\_contribution-committer\_related\` ended FAILED |
 | **Whose problem** | The instrument could not judge it. The row does not count against the server. |
-| **Inputs** | `ehr_id` = `"caaadbda-2045-4ca3-84d8-abe09eff26b0"` (generated) |
+| **Inputs** | `ehr_id` = `"a97c1fb7-653f-4230-88e7-c1ae382d4e71"` (generated) |
 
 **Why it is required:** no citation resolved.
 
