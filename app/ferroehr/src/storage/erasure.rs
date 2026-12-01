@@ -162,18 +162,16 @@ pub async fn relationships_naming(
     party_id: VoId,
 ) -> Result<Vec<VoId>, StorageError> {
     // The two refs are read as every reader reads a member (crate::storage::shared).
-    static SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let member = |key: &str| crate::storage::shared::member_data("n", &format!("'{key}'"));
-        format!(
-            "SELECT DISTINCT n.vo_id FROM node n \
-             JOIN version v ON v.vo_id = n.vo_id AND v.sys_version = n.sys_version \
-             WHERE v.kind = 'PARTY_RELATIONSHIP' \
-               AND (({}) #>> '{{source,id,value}}' = $1 OR ({}) #>> '{{target,id,value}}' = $1)",
-            member("source"),
-            member("target")
-        )
-    });
-    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(SQL.as_str()))
+    const SQL: &str = concat!(
+        "SELECT DISTINCT n.vo_id FROM node n \
+         JOIN version v ON v.vo_id = n.vo_id AND v.sys_version = n.sys_version \
+         WHERE v.kind = 'PARTY_RELATIONSHIP' AND ((",
+        crate::storage::shared::member_data_text!(concat, "n", "'source'"),
+        ") #>> '{source,id,value}' = $1 OR (",
+        crate::storage::shared::member_data_text!(concat, "n", "'target'"),
+        ") #>> '{target,id,value}' = $1)"
+    );
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(SQL))
         .bind(party_id.to_string())
         .fetch_all(tx)
         .await?)

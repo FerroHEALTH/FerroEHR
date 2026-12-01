@@ -435,36 +435,44 @@ pub fn of_stored(document: Value) -> Result<[u8; 32], Unwritable> {
 
 /// The object [`of_stored`] digests, built from the row `e` of
 /// `audit.audit_event` with every value written as this module documents.
-pub const STORED: &str = "jsonb_build_object(\
-     'id', e.id::text, \
-     'recorded_at', to_char(e.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), \
-     'stored_at', to_char(e.stored_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), \
-     'action', e.action, 'outcome', e.outcome::text, 'event_code', e.event_code, \
-     'operation', e.operation, 'principal', e.principal, 'patient_id', e.patient_id, \
-     'resource_class', e.resource_class, 'resource_id', e.resource_id, \
-     'client_ip', e.client_ip, 'token_id', e.token_id, 'domain', e.domain, \
-     'purpose', e.purpose, 'legal_basis', e.legal_basis, \
-     'result_count', e.result_count::text, 'request_id', e.request_id, \
-     'roles', e.roles, 'origins', e.origins, 'origin_count', e.origin_count::text, \
-     'categories', e.categories, 'category_basis', e.category_basis, \
-     'category_evidence', e.category_evidence, 'category_map_digest', e.category_map_digest) \
-     || jsonb_build_object(\
-     'acting_mode', e.acting_mode, 'assurance_level', e.assurance_level, \
-     'assurance_value', e.assurance_value, 'professional_id', e.professional_id, \
-     'justification', e.justification, \
-     'retention_ends', to_char(e.retention_ends, 'YYYY-MM-DD'), \
-     'retention_stated', e.retention_stated, 'permit', e.permit, 'issuer', e.issuer, \
-     'client_id', e.client_id, 'ehr_id', e.ehr_id, 'subject_namespace', e.subject_namespace, \
-     'subject_lookup_failed', e.subject_lookup_failed, 'review', e.review, \
-     'category_content', e.category_content, \
-     'render_policy', encode(e.render_policy, 'hex'), \
-     'binding', e.binding) \
-     || jsonb_build_object(\
-     'party', e.party, 'party_groups', e.party_groups, 'provider', e.provider, \
-     'representation', e.representation, 'external_fields', e.external_fields, \
-     'agreement', e.agreement, 'actor_chain', e.actor_chain, 'facilities', e.facilities, \
-     'binding_detail', e.binding_detail, 'summary', e.summary, \
-     'digest_version', e.digest_version::text, 'token_attributes', e.token_attributes)";
+macro_rules! stored {
+    () => {
+        "jsonb_build_object(\
+         'id', e.id::text, \
+         'recorded_at', to_char(e.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), \
+         'stored_at', to_char(e.stored_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), \
+         'action', e.action, 'outcome', e.outcome::text, 'event_code', e.event_code, \
+         'operation', e.operation, 'principal', e.principal, 'patient_id', e.patient_id, \
+         'resource_class', e.resource_class, 'resource_id', e.resource_id, \
+         'client_ip', e.client_ip, 'token_id', e.token_id, 'domain', e.domain, \
+         'purpose', e.purpose, 'legal_basis', e.legal_basis, \
+         'result_count', e.result_count::text, 'request_id', e.request_id, \
+         'roles', e.roles, 'origins', e.origins, 'origin_count', e.origin_count::text, \
+         'categories', e.categories, 'category_basis', e.category_basis, \
+         'category_evidence', e.category_evidence, 'category_map_digest', e.category_map_digest) \
+         || jsonb_build_object(\
+         'acting_mode', e.acting_mode, 'assurance_level', e.assurance_level, \
+         'assurance_value', e.assurance_value, 'professional_id', e.professional_id, \
+         'justification', e.justification, \
+         'retention_ends', to_char(e.retention_ends, 'YYYY-MM-DD'), \
+         'retention_stated', e.retention_stated, 'permit', e.permit, 'issuer', e.issuer, \
+         'client_id', e.client_id, 'ehr_id', e.ehr_id, 'subject_namespace', e.subject_namespace, \
+         'subject_lookup_failed', e.subject_lookup_failed, 'review', e.review, \
+         'category_content', e.category_content, \
+         'render_policy', encode(e.render_policy, 'hex'), \
+         'binding', e.binding) \
+         || jsonb_build_object(\
+         'party', e.party, 'party_groups', e.party_groups, 'provider', e.provider, \
+         'representation', e.representation, 'external_fields', e.external_fields, \
+         'agreement', e.agreement, 'actor_chain', e.actor_chain, 'facilities', e.facilities, \
+         'binding_detail', e.binding_detail, 'summary', e.summary, \
+         'digest_version', e.digest_version::text, 'token_attributes', e.token_attributes)"
+    };
+}
+pub(crate) use stored;
+
+/// The object [`stored!`] writes, as a constant.
+pub const STORED: &str = stored!();
 
 #[cfg(test)]
 mod tests {

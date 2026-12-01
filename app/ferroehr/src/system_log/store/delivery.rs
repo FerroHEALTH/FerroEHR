@@ -20,8 +20,6 @@
 //! reads next and renders is `super::outbox`. No specification governs where
 //! a record waits for its delivery: our own design.
 
-use std::sync::LazyLock;
-
 use super::AuditStore;
 use super::chains::AuditChain;
 use crate::db::acquire::acquire;
@@ -139,26 +137,35 @@ impl Due {
 
 /// The statement that starts the cursor of each sink `$1` names that has
 /// none at the last id each log has drawn.
-static START_CURSORS: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        "WITH drawn(access_log, system) AS ({}) \
-             INSERT INTO audit.delivery_cursor (sink, chain, through_id) \
-             SELECT s.sink, l.chain, coalesce(l.last, 0) FROM drawn \
-              CROSS JOIN LATERAL (VALUES ('access_log', drawn.access_log), \
-                                         ('system', drawn.system)) AS l(chain, last) \
-              CROSS JOIN unnest($1::text[]) AS s(sink) \
-             ON CONFLICT (sink, chain) DO NOTHING",
-        crate::access_log::frontier::LAST_VALUES
-    )
-});
+const START_CURSORS: &str = concat!(
+    "WITH drawn(access_log, system) AS (",
+    crate::access_log::frontier::last_values!(),
+    ") INSERT INTO audit.delivery_cursor (sink, chain, through_id) \
+     SELECT s.sink, l.chain, coalesce(l.last, 0) FROM drawn \
+      CROSS JOIN LATERAL (VALUES ('access_log', drawn.access_log), \
+                                 ('system', drawn.system)) AS l(chain, last) \
+      CROSS JOIN unnest($1::text[]) AS s(sink) \
+     ON CONFLICT (sink, chain) DO NOTHING"
+);
+
+/// The records past a cursor `c` of its log that its sink has still to
+/// receive, up to no frontier: what a sink taken out of the configuration
+/// missed.
+macro_rules! behind {
+    () => {
+        "CASE c.chain \
+         WHEN 'system' THEN (SELECT count(*) FROM audit.audit_event e WHERE e.seq > c.through_id) \
+         ELSE (SELECT count(*) FROM audit.access_log_entry e \
+                WHERE e.id > c.through_id AND e.render_policy_id IS NOT NULL) END"
+    };
+}
 
 /// The statement that reads every cursor with how far it is behind.
-static CURSORS: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        "SELECT c.sink, c.chain, c.through_id, {BEHIND} FROM audit.delivery_cursor c \
-         ORDER BY c.sink, c.chain"
-    )
-});
+const CURSORS: &str = concat!(
+    "SELECT c.sink, c.chain, c.through_id, ",
+    behind!(),
+    " FROM audit.delivery_cursor c ORDER BY c.sink, c.chain"
+);
 
 impl AuditStore {
     /// Notes that `sink`'s repository accepted `owed`: a retried parked
@@ -256,14 +263,6 @@ pub struct DeliveryView {
 /// The most parked records [`AuditStore::delivery_view`] lists.
 pub const PARKED_LISTED: i64 = 1000;
 
-/// The records past a cursor `c` of its log that its sink has still to
-/// receive, up to no frontier: what a sink taken out of the configuration
-/// missed.
-const BEHIND: &str = "CASE c.chain \
-     WHEN 'system' THEN (SELECT count(*) FROM audit.audit_event e WHERE e.seq > c.through_id) \
-     ELSE (SELECT count(*) FROM audit.access_log_entry e \
-            WHERE e.id > c.through_id AND e.render_policy_id IS NOT NULL) END";
-
 impl AuditStore {
     /// Starts the cursor of each configured sink that has none at the last
     /// id each log has drawn: a sink delivers every record written from the
@@ -280,7 +279,7 @@ impl AuditStore {
         if sinks.is_empty() {
             return Ok(());
         }
-        sqlx::query(sqlx::AssertSqlSafe(START_CURSORS.as_str()))
+        sqlx::query(sqlx::AssertSqlSafe(START_CURSORS))
             .bind(&sinks)
             .execute(&mut *acquire(&self.pool).await?)
             .await?;
@@ -306,10 +305,9 @@ impl AuditStore {
     /// not hold.
     pub async fn delivery_view(&self) -> Result<DeliveryView, AuditError> {
         let mut conn = acquire(&self.pool).await?;
-        let cursors: Vec<(String, String, i64, i64)> =
-            sqlx::query_as(sqlx::AssertSqlSafe(CURSORS.as_str()))
-                .fetch_all(&mut *conn)
-                .await?;
+        let cursors: Vec<(String, String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(CURSORS))
+            .fetch_all(&mut *conn)
+            .await?;
         let parked: Vec<(String, String, i64, String, jiff_sqlx::Timestamp, bool)> =
             sqlx::query_as(
                 "SELECT sink, chain, record_id, reason, parked_at, retry \

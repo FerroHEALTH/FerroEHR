@@ -209,9 +209,17 @@ const ROUND: &str = "WITH x AS MATERIALIZED (SELECT \
        FROM x";
 
 /// The last value of each log's id sequence, `NULL` before the first.
-pub const LAST_VALUES: &str = "SELECT \
-     pg_sequence_last_value(pg_get_serial_sequence('audit.access_log_entry', 'id')::regclass), \
-     pg_sequence_last_value(pg_get_serial_sequence('audit.audit_event', 'seq')::regclass)";
+macro_rules! last_values {
+    () => {
+        "SELECT \
+         pg_sequence_last_value(pg_get_serial_sequence('audit.access_log_entry', 'id')::regclass), \
+         pg_sequence_last_value(pg_get_serial_sequence('audit.audit_event', 'seq')::regclass)"
+    };
+}
+pub(crate) use last_values;
+
+/// The statement [`last_values!`] writes, as a constant.
+pub const LAST_VALUES: &str = last_values!();
 
 #[cfg(test)]
 mod tests {

@@ -64,7 +64,7 @@ async fn breaches(pool: &PgPool, schema: &str) -> (i64, i64, i64, i64) {
     .expect("count the bodiless versions with rows");
     let dangling: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
         "SELECT count(*) FROM {schema}.node n WHERE NOT {}",
-        ferroehr::storage::shared::references_hold("n")
+        ferroehr::storage::shared::REFERENCES_HOLD
             .replace(" node h ", &format!(" {schema}.node h "))
     )))
     .fetch_one(pool)
