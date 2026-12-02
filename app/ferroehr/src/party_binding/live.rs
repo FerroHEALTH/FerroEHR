@@ -216,7 +216,8 @@ pub enum Change {
         /// The issuer, the type and the value.
         k: (String, String, String),
     },
-    /// A group identifier under an issuer changed.
+    /// A group's `externalId` row under an issuer changed, the only
+    /// identifier row a lookup reads under its group issuer (#6974).
     Groups {
         /// The issuer.
         g: String,

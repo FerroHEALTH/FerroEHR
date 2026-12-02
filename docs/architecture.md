@@ -1851,9 +1851,10 @@ judged on) and each bound `PERSON`'s name, read on a miss, the names kept
 by `ferroehr_party_binding`. Each transaction that changes a key row, a
 membership, a representation or a key space's state stamps each change of its
 change set in `binding_stamp` with its transaction id (#6875): the parties of
-the rows it wrote, the key of each key row and the issuer of each other
-identifier row, or `*` for a key space's state, one row per change, so
-commits about different parties never queue on one row. The lookup copy
+the rows it wrote, the key of each key row and the issuer of each group
+`externalId` row, the only identifier rows a lookup reads (#6974), or `*`
+for a key space's state, one row per change, so commits about different
+parties never queue on one row. The lookup copy
 holds the snapshot it was confirmed at. The request's one read of the
 store's revisions returns the transaction of the newest stamp
 (`party.binding_newest`) where it returned the binding revision: a stamp a
