@@ -725,6 +725,7 @@ autovacuum_summary() {
       docker logs "$container" >"$OUT/postgres$(instance_suffix "${instance%-*}" "${instance##*-}").log" 2>&1 || true
     done < <(instance_databases)
     autovacuum_phases
+    worker_costs
     refused_halves "$1" "$OUT/latest.json" "$OUT"
   } >"$OUT/autovacuum.md"
   cat "$OUT/autovacuum.md" >>"$1"
@@ -803,6 +804,114 @@ autovacuum_phases() {
       d = a - b; if (d < 0) d = -d; if (d > nap / 2) d = nap - d; printf "%.1f", d }')
     echo "| $n | ${head[0]} (${head[1]}) | ${base[0]} (${base[1]}) | $offset |"
   done
+}
+
+# statement_sampler_start: one psql session per instance, printing once a
+# second, until statement_sampler_stop, the cumulative pg_stat_statements
+# counters of the gate database's statements in two groups (#6960). `aql`
+# is the statements the AQL builder writes, which it recognises by their
+# numbered, quoted table aliases (`"b1".`); `other` is every other statement.
+# Each line is "<second of the day, UTC>\t<group>\t<calls>\t<planning
+# ms>\t<execution ms>", so a reader takes differences between samples; the
+# counters are reset once, before the run (statements_reset), never inside
+# it. No query text and no literal leaves the database: pg_stat_statements
+# replaces constants with `$n` in its text anyway, and the sampler writes the
+# group alone. `total_plan_time` counts because both arms preload the module
+# with `pg_stat_statements.track_planning = on` (postgres_start), which is
+# off by default (PostgreSQL 19, pg_stat_statements, F.32.1 and F.32.3). The
+# session connects to the `postgres` database, where it creates the module's
+# view, so its own queries count in no transaction of the gate database,
+# whose rate the idle phase judges.
+statement_sampler_start() {
+  local instance container
+  SAMPLERS=()
+  while read -r instance container; do
+    docker exec -i "$container" psql -U postgres -d postgres -Atq -F $'\t' \
+      >"$OUT/statements-$instance.tsv" 2>/dev/null <<'SQL' &
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+SELECT round((extract(epoch FROM clock_timestamp()) % 86400)::numeric, 3),
+       CASE WHEN query ~ '"[a-z]+[0-9]+"\.' THEN 'aql' ELSE 'other' END,
+       sum(calls), round(sum(total_plan_time)::numeric, 3), round(sum(total_exec_time)::numeric, 3)
+  FROM pg_stat_statements
+ WHERE dbid = (SELECT oid FROM pg_database WHERE datname = 'ferroehr')
+ GROUP BY 2 ORDER BY 2 \watch i=1 c=3600
+SQL
+    SAMPLERS+=("$!")
+  done < <(instance_databases)
+}
+
+# statement_sampler_stop: ends the samplers statement_sampler_start began.
+statement_sampler_stop() {
+  local pid
+  for pid in "${SAMPLERS[@]}"; do kill "$pid" 2>/dev/null || true; done
+  for pid in "${SAMPLERS[@]}"; do wait "$pid" 2>/dev/null || true; done
+  SAMPLERS=()
+}
+
+# worker_cost <samples.tsv> <postgres.log>: around each autovacuum worker run
+# the samples cover from 10 s before to 10 s after, the AQL statements'
+# planning and execution time per call in the 10 s before and the 10 s after,
+# and their planning plus execution per call in each second after, summed
+# over the runs, as "<runs>\t<plan before>\t<plan after>\t<exec
+# before>\t<exec after>\t<second 0> .. <second 9>" in ms, "-" where no call
+# fell (#6960). Every figure is a difference of two samples' cumulative
+# counters, each read as the last sample at or before its instant.
+worker_cost() {
+  awk -F'\t' '
+    FNR == NR {
+      if ($0 ~ /automatic [a-z ]*(vacuum|analyze) of table "/) {
+        split($0, f, " ")
+        split(f[2], t, ":")
+        s = t[1] * 3600 + t[2] * 60 + t[3]
+        if (last == "" || s - last >= 10) runs[nr++] = s
+        last = s
+      }
+      next
+    }
+    $2 == "aql" && $1 ~ /^[0-9.]+$/ {
+      at[n] = $1 + 0; calls[n] = $3 + 0; plan[n] = $4 + 0; exec[n] = $5 + 0; n++
+    }
+    function idx(x,   i) {
+      for (i = n - 1; i >= 0; i--) if (at[i] <= x) return i
+      return -1
+    }
+    function per(d_ms, d_calls) { return d_calls > 0 ? sprintf("%.3f", d_ms / d_calls) : "-" }
+    END {
+      used = 0
+      for (r = 0; r < nr; r++) {
+        x = runs[r]
+        b0 = idx(x - 10); b1 = idx(x); a1 = idx(x + 10)
+        if (b0 < 0 || a1 < 0 || at[n - 1] < x + 10) continue
+        used++
+        bc += calls[b1] - calls[b0]; bp += plan[b1] - plan[b0]; be += exec[b1] - exec[b0]
+        ac += calls[a1] - calls[b1]; ap += plan[a1] - plan[b1]; ae += exec[a1] - exec[b1]
+        for (k = 0; k < 10; k++) {
+          i0 = idx(x + k); i1 = idx(x + k + 1)
+          kc[k] += calls[i1] - calls[i0]
+          kt[k] += plan[i1] - plan[i0] + exec[i1] - exec[i0]
+        }
+      }
+      line = used "\t" per(bp, bc) "\t" per(ap, ac) "\t" per(be, bc) "\t" per(ae, ac) "\t"
+      for (k = 0; k < 10; k++) line = line (k ? " " : "") per(kt[k], kc[k])
+      print line
+    }' "$2" "$1"
+}
+
+# worker_costs: per instance, what worker_cost reads from that instance's
+# samples and the log autovacuum_summary saved (#6960).
+worker_costs() {
+  local instance container suffix row
+  echo
+  echo "#### The AQL statements' time per call around each autovacuum worker run, per instance"
+  echo
+  echo "| instance | runs | planning ms before | planning ms after | execution ms before | execution ms after | planning plus execution ms in each second after the run, 0 to 9 |"
+  echo "|---|---:|---:|---:|---:|---:|---|"
+  while read -r instance container; do
+    suffix=$(instance_suffix "${instance%-*}" "${instance##*-}")
+    row=$(worker_cost "$OUT/statements-$instance.tsv" "$OUT/postgres$suffix.log" 2>/dev/null) || row=""
+    [[ -n "$row" ]] || row=$'0\t-\t-\t-\t-\t-'
+    awk -F'\t' -v i="$instance" '{ printf "| %s | %s | %s | %s | %s | %s | %s |\n", i, $1, $2, $3, $4, $5, $6 }' <<<"$row"
+  done < <(instance_databases)
 }
 
 # slow_statements: from a PostgreSQL log on stdin, one line a statement it
@@ -928,8 +1037,31 @@ autovacuum_self_test() {
   [[ "$got" == "3.3 3" ]] || die "self-test: autovacuum_phase read three runs as '$got', want '3.3 3'"
   got=$(printf '%s\n' '2026-12-01 19:28:03.338 UTC [1]  LOG:  checkpoint starting: time' | autovacuum_phase 60)
   [[ "$got" == "none 0" ]] || die "self-test: autovacuum_phase read a log without runs as '$got'"
+  worker_cost_self_test
   halves_self_test
-  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, and sets each refused half beside the ANALYZE runs and slow statements inside it)"
+  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, sets each refused half beside the ANALYZE runs and slow statements inside it, and reads the AQL time per call around each worker run)"
+}
+
+# worker_cost_self_test: around a worker run at 00:02:00, with 10 AQL calls a
+# second at 1 ms planning and 2 ms execution, 3 ms planning for the 3 s after
+# the run, worker_cost reads 1.000 ms planning before and 1.600 after, the
+# execution unchanged, and 5.000 ms a call in each of those 3 s.
+worker_cost_self_test() {
+  local dir got s calls=0 plan=0 exec=0 ms
+  dir=$(mktemp -d)
+  for ((s = 100; s <= 140; s++)); do
+    printf '%s.000	aql	%s	%s.000	%s.000
+%s.000	other	1	1	1
+' "$s" "$calls" "$plan" "$exec" "$s"
+    ms=1
+    ((s >= 120 && s < 123)) && ms=3
+    calls=$((calls + 10)) plan=$((plan + 10 * ms)) exec=$((exec + 20))
+  done >"$dir/samples.tsv"
+  printf '%s
+' '2026-12-01 00:02:00.000 UTC [1]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1'     >"$dir/postgres.log"
+  got=$(worker_cost "$dir/samples.tsv" "$dir/postgres.log")
+  rm -rf "$dir"
+  [[ "$got" == $'1	1.000	1.600	2.000	2.000	5.000 5.000 5.000 3.000 3.000 3.000 3.000 3.000 3.000 3.000' ]]     || die "self-test: worker_cost read the samples as '$got'"
 }
 
 # halves_self_test: refused_halves names only the pairs the summary refused,
@@ -1252,8 +1384,10 @@ ab() {
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
   MEASURED_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   statements_reset
+  statement_sampler_start
   "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
     --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
+  statement_sampler_stop
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"
