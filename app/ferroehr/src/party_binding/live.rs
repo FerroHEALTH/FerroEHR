@@ -10,20 +10,20 @@
 //! of the rows it wrote with its transaction id (`binding_stamp`,
 //! `migrations/party/0013_binding_stamps.sql`, #6875). The copy holds the
 //! snapshot it was confirmed at, and every lookup it holds reflects each
-//! change that snapshot saw. The request's read of the store's revisions proves
-//! it current by a newest stamp below that snapshot's xmin, or reads the
-//! changes the snapshot did not see; the copy drops the lookups they reach and
-//! moves to the snapshot of that read (`BindingCopy::confirm`), so a lookup is
-//! taken only when no change to it is unseen at the request's read (#5891). The notification each change sends
-//! on [`CHANNEL`] at commit drops the lookups it reaches before that read,
-//! and a write of a `PERSON`'s version drops its name. A listener that
-//! connects or loses its connection drops everything, and while it is down
-//! every request reads the store. A request whose own commit changed the side
-//! table drops every name before it answers ([`tracking`]). A lookup is held
-//! for the date it was read on, since the professional and representation
-//! states it carries are judged on that date. A read that a drop overtook
-//! keeps nothing. No openEHR spec governs resolving
-//! a login to a party: our own design.
+//! change that snapshot saw. The request's read of the store's revisions
+//! proves it current by a newest stamp below that snapshot's xmin, or reads
+//! the changes the snapshot did not see; the copy drops the lookups they
+//! reach and moves to the snapshot of that read (`BindingCopy::confirm`), so
+//! a lookup is taken only when no change to it is unseen at the request's
+//! read (#5891). A binding change sends no notification (#6972). A write of a
+//! `PERSON`'s version notifies its container on [`CHANNEL`], which drops its
+//! name. A listener that connects or loses its connection drops everything,
+//! and while it is down every request reads the store. A request whose own
+//! commit changed the side table drops every name before it answers
+//! ([`tracking`]). A lookup is held for the date it was read on, since the
+//! professional and representation states it carries are judged on that date.
+//! A read that a drop overtook keeps nothing. No openEHR spec governs
+//! resolving a login to a party: our own design.
 
 use crate::db::domain::Domain;
 use futures::FutureExt as _;
@@ -43,8 +43,8 @@ use crate::memory::{self, Held, Weigh};
 use crate::party_binding::grants::live::revisions::BindingsRead;
 use crate::policy_register::listen::{Dropping, Listened, Subscriber};
 
-/// The channel a change of the binding side table or of a `PERSON`'s version
-/// notifies, and every replica listens on.
+/// The channel a write of a `PERSON`'s version notifies, and every replica
+/// listens on.
 pub const CHANNEL: &str = "ferroehr_party_binding";
 
 /// How many logins' lookups, and how many names, a replica holds.
@@ -71,7 +71,7 @@ tokio::task_local! {
 pub(crate) fn note_change() {
     crate::party_binding::fence::changed();
     // NOTE: tokio LocalKey::try_with, outside a tracked request (a refill, a
-    // test) there is no request to answer, and the notification covers it.
+    // test) there is no request to answer, and the stamps confirm every copy.
     match CHANGED.try_with(|changed| changed.store(true, Ordering::Release)) {
         Ok(()) | Err(_) => {}
     }
@@ -202,14 +202,7 @@ impl Weigh for Kept {
     }
 }
 
-/// The change set a transaction that changed the side table notifies.
-#[derive(Debug, serde::Deserialize)]
-struct Changed {
-    /// What it changed.
-    c: Vec<Change>,
-}
-
-/// One change of a change set, as a stamp or a notification names it.
+/// One change of a change set, as a stamp names it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(untagged)]
 pub enum Change {
@@ -411,15 +404,12 @@ impl BindingCopy {
 impl Subscriber for BindingCopy {
     fn notified<'a>(&'a self, payload: &'a str) -> Dropping<'a> {
         Box::pin(async move {
-            // NOTE: our own design (#6403), the side table's commit notifies its change set and
-            // a PERSON's version its container; any other payload drops all.
+            // NOTE: our own design (#6972), a PERSON's version notifies its container; any other
+            // payload drops all.
             if let Ok(party) = payload.parse::<Uuid>() {
                 self.forget_name(party).await;
             } else {
-                match serde_json::from_str::<Changed>(payload) {
-                    Ok(changed) => self.drop_reached(&changed.c).await,
-                    Err(_) => self.forget_all(),
-                }
+                self.forget_all();
             }
         })
     }

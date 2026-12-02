@@ -410,14 +410,17 @@ async fn reading(bindings: &LiveBindings, logins: &[usize], store: &BindingsRead
     read
 }
 
-/// The change set notification with the changes `changes`.
-fn change_set(changes: &str) -> String {
-    format!(r#"{{"c": [{changes}]}}"#)
+/// A read of the store's revisions that found `changes` unseen by the copy
+/// as it stands, under a snapshot past every earlier one.
+fn unseen(bindings: &LiveBindings, changes: &str) -> BindingsRead {
+    let held = bindings.confirmed_at();
+    let xmax = held.snapshot.as_deref().map_or(10, |held| held.xmin() + 10);
+    behind(changes, xmax, held.generation)
 }
 
-/// A change set, notified or found unseen by the store's read, drops the
-/// lookups it reaches, by party, by key or by group issuer, and holds the
-/// others, so they are taken with no read (#6403, #6875).
+/// A change set found unseen by the store's read drops the lookups it
+/// reaches, by party, by key or by group issuer, and holds the others, so
+/// they are taken with no read (#6403, #6875).
 #[tokio::test]
 async fn a_change_set_drops_only_the_lookups_it_reaches() {
     let bindings = listening().await;
@@ -425,53 +428,59 @@ async fn a_change_set_drops_only_the_lookups_it_reaches() {
     let seen = BindingsRead::Seen;
     assert_eq!(reading(&bindings, &logins, &seen).await, logins.to_vec());
     let party = format!(r#"{{"p": "{}"}}"#, party_of(1));
-    bindings.copy.notified(&change_set(&party)).await;
     assert_eq!(
-        reading(&bindings, &logins, &seen).await,
+        reading(&bindings, &logins, &unseen(&bindings, &party)).await,
         vec![1],
         "by party"
     );
-    bindings.copy.notified(&change_set(&key_change(3))).await;
-    assert_eq!(reading(&bindings, &logins, &seen).await, vec![3], "by key");
-    let groups = r#"{"g": "https://groups.example"}"#;
-    bindings.copy.notified(&change_set(groups)).await;
     assert_eq!(
-        reading(&bindings, &logins, &seen).await,
+        reading(&bindings, &logins, &unseen(&bindings, &key_change(3))).await,
+        vec![3],
+        "by key"
+    );
+    let groups = r#"{"g": "https://groups.example"}"#;
+    assert_eq!(
+        reading(&bindings, &logins, &unseen(&bindings, groups)).await,
         vec![2, 4],
         "by the group issuer of the logins read with memberships"
     );
-    bindings.copy.notified(&change_set("")).await;
     assert!(
-        reading(&bindings, &logins, &seen).await.is_empty(),
+        reading(&bindings, &logins, &unseen(&bindings, ""))
+            .await
+            .is_empty(),
         "an empty set drops none"
     );
-    let party = format!(r#"{{"p": "{}"}}"#, party_of(5));
-    assert_eq!(
-        reading(&bindings, &logins, &behind(&party, 10, 0)).await,
-        vec![5],
-        "a stamp the store's read found unseen, by party"
+    assert!(
+        reading(&bindings, &logins, &seen).await.is_empty(),
+        "and each moved the copy past what it found"
     );
 }
 
 /// A change set that names a change no row names, or does not parse, drops
-/// every lookup, notified or found unseen by the store's read (#6403, #6875).
+/// every lookup, and so does any payload on the channel other than a
+/// `PERSON`'s container, since no binding change notifies (#6403, #6875,
+/// #6972).
 #[tokio::test]
 async fn a_change_set_unread_drops_every_lookup() {
     let bindings = listening().await;
     let logins = [1, 2, 3];
     let seen = BindingsRead::Seen;
     reading(&bindings, &logins, &seen).await;
-    bindings.copy.notified(&change_set(r#""*""#)).await;
     assert_eq!(
-        reading(&bindings, &logins, &seen).await,
+        reading(&bindings, &logins, &unseen(&bindings, r#""*""#)).await,
         logins.to_vec(),
-        "every row"
+        "a stamp of every row"
     );
-    bindings.copy.notified(&change_set(r#"{"x": 1}"#)).await;
+    assert_eq!(
+        reading(&bindings, &logins, &unseen(&bindings, r#"{"x": 1}"#)).await,
+        logins.to_vec(),
+        "an unread change"
+    );
+    bindings.copy.notified(r#"{"c": [{"p": "x"}]}"#).await;
     assert_eq!(
         reading(&bindings, &logins, &seen).await,
         logins.to_vec(),
-        "unread change"
+        "a notified change set"
     );
     bindings.copy.notified("not a change set").await;
     assert_eq!(
@@ -479,16 +488,16 @@ async fn a_change_set_unread_drops_every_lookup() {
         logins.to_vec(),
         "unparsed"
     );
+    bindings.copy.notified(&party_of(1).to_string()).await;
+    assert!(
+        reading(&bindings, &logins, &seen).await.is_empty(),
+        "a PERSON's container drops its name and no lookup"
+    );
     bindings.copy.reset().await;
     assert_eq!(
         reading(&bindings, &logins, &seen).await,
         logins.to_vec(),
         "a reset"
-    );
-    assert_eq!(
-        reading(&bindings, &logins, &behind(r#""*""#, 10, 0)).await,
-        logins.to_vec(),
-        "a stamp of every row found unseen"
     );
 }
 

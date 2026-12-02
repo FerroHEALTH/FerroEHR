@@ -5,9 +5,10 @@
 //! writes, of keys, lifecycles, memberships, groups, representations,
 //! professional roles and deletes, on two replicas of one store, after each
 //! of which every login's lookup on either replica equals a fresh read of
-//! the store, both before the replicas hear the write and once they apply
-//! its change set. No openEHR spec governs resolving a login to a party: our
-//! own design.
+//! the store, on the first lookups after the write, which find its stamps
+//! unseen, and again once those lookups confirmed the copies past it; no
+//! binding change notifies (#6972). No openEHR spec governs resolving a login
+//! to a party: our own design.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,9 +46,6 @@ const KEYS: [&str; 5] = [
 
 /// The external ids the groups take.
 const TEAMS: [&str; 3] = ["ward", "theatre", "clinic"];
-
-/// How long a replica may take to apply a change set.
-const HEARD: Duration = Duration::from_secs(10);
 
 /// A `PERSON` the sequence wrote.
 struct Person {
@@ -339,48 +337,6 @@ async fn agree(replicas: &[&FerroEhrService; 2], store: &FerroEhrService, step: 
     }
 }
 
-/// The store's snapshot now, and the notifications each replica heard.
-async fn mark(db: &testkit::TestDb, replicas: &[&FerroEhrService; 2]) -> (String, [u64; 2]) {
-    let snapshot = sqlx::query_scalar("SELECT pg_current_snapshot()::text")
-        .fetch_one(&db.pool())
-        .await
-        .expect("the snapshot reads");
-    (
-        snapshot,
-        replicas.map(|replica| replica.bindings().listened().notifications()),
-    )
-}
-
-/// Waits until each replica heard the change set of a write after `start`,
-/// once the write stamped a binding change the snapshot of `start` did not
-/// see.
-async fn applied(
-    db: &testkit::TestDb,
-    replicas: &[&FerroEhrService; 2],
-    start: (String, [u64; 2]),
-) {
-    let (snapshot, seen) = start;
-    let stamped: bool =
-        sqlx::query_scalar("SELECT party.binding_changes($1::pg_snapshot) IS NOT NULL")
-            .bind(snapshot)
-            .fetch_one(&db.pool())
-            .await
-            .expect("the stamps read");
-    if !stamped {
-        return;
-    }
-    for (replica, seen) in replicas.iter().zip(seen) {
-        assert!(
-            replica
-                .bindings()
-                .listened()
-                .notified_after(seen, HEARD)
-                .await,
-            "the replica hears the change set"
-        );
-    }
-}
-
 /// Every lookup either replica answers equals the store's, through a seeded
 /// sequence of party writes on both.
 #[tokio::test]
@@ -408,11 +364,9 @@ async fn every_held_lookup_equals_the_store_through_a_sequence_of_party_writes()
     let mut rng = StdRng::seed_from_u64(SEED);
     for step in 0..STEPS {
         let writer = replicas[rng.gen_range(0..2)];
-        let start = mark(&db, &replicas).await;
         write(writer, &mut model, &mut rng).await;
-        agree(&replicas, &store, step, "before the change set").await;
-        applied(&db, &replicas, start).await;
-        agree(&replicas, &store, step, "after the change set").await;
+        agree(&replicas, &store, step, "after the write").await;
+        agree(&replicas, &store, step, "once confirmed past it").await;
     }
     for replica in replicas {
         let (lookups, _) = replica.bindings().held();

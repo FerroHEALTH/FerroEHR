@@ -4,10 +4,11 @@
 //! The party store's revisions as one request reads them (#6048).
 //!
 //! Every fact of the party store a decision rests on is held in a copy this
-//! replica keeps by notification: the binding lookups, the grants and the
-//! caller facts. A notification arrives after the commit it reports, so each
-//! copy is taken only once the request has read the store's revisions and
-//! found the copy at them. A request reads them once, in one indexed read on
+//! replica keeps: the binding lookups, the grants and the caller facts. A
+//! grant change notifies after the commit it reports, and a binding or caller
+//! facts change notifies nothing (#6074, #6972), so each copy is taken only
+//! once the request has read the store's revisions and found the copy at
+//! them. A request reads them once, in one indexed read on
 //! a connection of its own, at the first decision that needs them, and its
 //! later decisions take the same read; outside a request every caller reads
 //! them itself.
