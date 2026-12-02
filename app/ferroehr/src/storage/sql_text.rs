@@ -42,6 +42,13 @@ impl SqlText {
         }
     }
 
+    /// Empty text with room for `capacity` bytes.
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
+        Self {
+            text: String::with_capacity(capacity),
+        }
+    }
+
     /// Writes the piece `piece`.
     pub(crate) fn push(&mut self, piece: &'static str) -> &mut Self {
         self.text.push_str(piece);

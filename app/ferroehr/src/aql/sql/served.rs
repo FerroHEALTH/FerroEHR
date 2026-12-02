@@ -21,6 +21,7 @@ use sea_query_sqlx::SqlxValues;
 use super::POLICY_REVISION_COL;
 use super::{CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
 use crate::storage::access_projection::POLICY_REVISIONS as POLICY_REVISIONS_COL;
+use crate::storage::sql_text::SqlText;
 use crate::storage::version_repo::served::{
     SERVED_CONTENT_COL, SERVED_ORIGINS_COL, SERVED_TOTAL_COL,
 };
@@ -53,14 +54,18 @@ const CONTENT: &str = "(SELECT coalesce(jsonb_agg(jsonb_build_array(c.ehr_id, c.
 const POLICY: &str = "(SELECT rr.policy FROM request_revisions rr)";
 /// The definition revision beside [`POLICY`].
 const DEFINITIONS: &str = "(SELECT rr.definitions FROM request_revisions rr)";
-/// The party store's revisions through the door, the held snapshot at the
-/// placeholder `$1` names, which [`wrap`] renumbers.
-const PARTY_THROUGH_DOOR: &str = "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings) \
-     FROM party_door.party_revisions($1::pg_snapshot) pr)";
-/// The party store's revisions read on the party pool, the held snapshot at
-/// `$1`.
-const PARTY_HERE: &str = "(SELECT ROW(r.revision, party.facts_behind($1::pg_snapshot), \
-     r.binding_revision) FROM party.binding_grant_revision r)";
+/// The party store's revisions through the door, before and after the
+/// placeholder of the held snapshot.
+const PARTY_THROUGH_DOOR: [&str; 2] = [
+    "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings) FROM party_door.party_revisions(",
+    "::pg_snapshot) pr)",
+];
+/// The party store's revisions read on the party pool, before and after the
+/// placeholder of the held snapshot.
+const PARTY_HERE: [&str; 2] = [
+    "(SELECT ROW(r.revision, party.facts_behind(",
+    "::pg_snapshot), r.binding_revision) FROM party.binding_grant_revision r)",
+];
 /// The policy and definition revisions through the clinical door.
 const POLICY_THROUGH_DOOR: &str =
     "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions() cr)";
@@ -85,15 +90,19 @@ pub(super) fn locators(
 /// One row per distinct version the locator pairs of `q` name, with what
 /// the access record reads of it: each read by key, the version behind an
 /// `OFFSET 0` fence and its root node as a correlated subquery, and from the
-/// hot tier alone, which is the only tier the statement serves.
-const SERVED_VERSIONS: &str = "SELECT served_v.* FROM ({locators}) AS served_a(vo_id, sys_version), \
+/// hot tier alone, which is the only tier the statement serves; written
+/// before and after the union of the locator pairs.
+const SERVED_VERSIONS: [&str; 2] = [
+    "SELECT served_v.* FROM (",
+    ") AS served_a(vo_id, sys_version), \
      LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, v.creating_system_id, \
      (SELECT COALESCE(n.data->>'archetype_node_id', \
      ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM node n \
      WHERE n.tier = 'hot' AND n.vo_id = v.vo_id AND n.sys_version = v.content_key \
      AND n.num = 0) AS archetype \
      FROM version v WHERE v.tier = 'hot' AND v.vo_id = served_a.vo_id \
-     AND v.sys_version = served_a.sys_version OFFSET 0) served_v";
+     AND v.sys_version = served_a.sys_version OFFSET 0) served_v",
+];
 
 /// `inner`, the rendered statement with its `values`, wrapped as `q`,
 /// selecting the facts of the versions `locators` name on its first served
@@ -146,9 +155,9 @@ pub(super) fn wrap(
     } else {
         format!(" ORDER BY {order}")
     };
-    let served = SERVED_VERSIONS.replace("{locators}", &union);
+    let [served_head, served_tail] = SERVED_VERSIONS;
     let sql = format!(
-        "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served}) \
+        "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
          SELECT \"q\".*{selected} FROM \"q\"{tail}"
     );
     (sql, SqlxValues(Values(bound)))
@@ -160,14 +169,15 @@ pub(super) fn wrap(
 fn facts(held: usize) -> Vec<(&'static str, String)> {
     let ride = crate::party_binding::request::reads_door();
     let through = crate::policy_register::observed::reads_clinical_door();
-    let placeholder = format!("${held}");
+    let at_held = |[head, tail]: [&'static str; 2]| {
+        let mut sql = SqlText::with_capacity(head.len() + tail.len() + 8);
+        sql.push(head).param(held).push(tail);
+        sql.finish()
+    };
     let mut facts = Vec::with_capacity(7);
     match (ride, through) {
-        (true, false) => facts.push((
-            PARTY_REVISIONS_COL,
-            PARTY_THROUGH_DOOR.replace("$1", &placeholder),
-        )),
-        (true, true) => facts.push((PARTY_REVISIONS_COL, PARTY_HERE.replace("$1", &placeholder))),
+        (true, false) => facts.push((PARTY_REVISIONS_COL, at_held(PARTY_THROUGH_DOOR))),
+        (true, true) => facts.push((PARTY_REVISIONS_COL, at_held(PARTY_HERE))),
         (false, _) => {}
     }
     if through {
