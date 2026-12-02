@@ -21,7 +21,7 @@ use crate::access_eval::stale::STALE_WAIT;
 use crate::error::ServiceError;
 use crate::party_binding::grants::caller::facts::CallerFacts;
 use crate::party_binding::grants::live::LiveGrants;
-use crate::party_binding::grants::live::revisions::{FactsRead, Revisions};
+use crate::party_binding::grants::live::revisions::{BindingsRead, FactsRead, Revisions};
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_rule::SettingsCaller;
 use crate::telemetry::access_path::ACCESS_CARE_STALE;
@@ -152,7 +152,7 @@ async fn a_copy_a_later_read_finds_current_decides() {
         facts: FactsRead::Behind {
             after: Some(u64::MAX),
         },
-        bindings: 0,
+        bindings: BindingsRead::Unread { newest_stamp: 0 },
         fence: None,
     };
     assert!(

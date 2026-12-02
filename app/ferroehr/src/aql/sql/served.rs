@@ -64,7 +64,7 @@ const PARTY_THROUGH_DOOR: [&str; 2] = [
 /// placeholder of the held snapshot.
 const PARTY_HERE: [&str; 2] = [
     "(SELECT ROW(r.revision, party.facts_behind(",
-    "::pg_snapshot), r.binding_revision) FROM party.binding_grant_revision r)",
+    "::pg_snapshot), party.binding_newest()) FROM party.binding_grant_revision r)",
 ];
 /// The policy and definition revisions through the clinical door.
 const POLICY_THROUGH_DOOR: &str =

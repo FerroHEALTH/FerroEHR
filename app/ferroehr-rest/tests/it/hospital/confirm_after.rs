@@ -187,6 +187,31 @@ async fn a_read_decided_on_a_policy_copy_behind_the_store_runs_once_more() {
     ledger.verify(&world).await;
 }
 
+/// A replica's first ride that takes a login's binding lookup runs once: the
+/// lookup copy, never confirmed, is confirmed before the replica's first ride,
+/// and the lookup read in the ride is judged against a snapshot it can prove
+/// (#6875). A system client, which takes no binding lookup, reads first, so
+/// the replica's policy copies are confirmed before the count starts.
+#[tokio::test]
+async fn a_fresh_replicas_first_binding_lookup_rides_once() {
+    let (provider, exporter) = instruments();
+    let world = Box::pin(world()).await;
+    let (other, _drain, _elsewhere) = deaf(&world).await;
+    let uri = encounter(&world);
+    call(&other, "client:adt", "GET", &uri, None, None).await;
+    let before = reruns(&provider, &exporter);
+    answered(
+        &call(&other, "jansen", "GET", &uri, Some("TREAT"), None).await,
+        StatusCode::OK,
+        None,
+    );
+    assert_eq!(
+        reruns(&provider, &exporter),
+        before,
+        "the first ride runs once"
+    );
+}
+
 /// A read whose handler answers `400` before any statement reads the policy
 /// revision still confirms its copies with the one indexed read, and runs
 /// once more when they were behind: the answer stays the `400`.

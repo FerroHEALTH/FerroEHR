@@ -94,8 +94,9 @@ macro_rules! access_revision {
 }
 
 /// The select-list item that reads, as `party_revisions`, the party store's
-/// grant and binding revisions and whether a caller facts stamp exists that
-/// the snapshot bound at the placeholder `$held` did not see, through
+/// grant revision, whether a caller facts stamp exists that the snapshot
+/// bound at the placeholder `$held` did not see, and the transaction of the
+/// newest binding stamp (`party/0013`), through
 /// `party_door.party_revisions(held)`, the one function of the party domain
 /// the clinical roles may run, where the two domains share a database
 /// (`party/0009`). One record, so a column of another type joins it as one
@@ -120,7 +121,7 @@ macro_rules! party_revisions_here {
         concat!(
             "(SELECT ROW(r.revision, party.facts_behind(",
             $held,
-            "::pg_snapshot), r.binding_revision) FROM party.binding_grant_revision r) \
+            "::pg_snapshot), party.binding_newest()) FROM party.binding_grant_revision r) \
              AS party_revisions, "
         )
     };

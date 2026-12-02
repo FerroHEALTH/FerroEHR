@@ -143,7 +143,7 @@ async fn read_copy() -> (testkit::TestDb, PgPool, Arc<LiveGrants>) {
 /// find a stamp it did not see.
 async fn behind(pool: &PgPool, live: &LiveGrants) -> bool {
     let mut conn = acquire(pool).await.expect("a connection");
-    let read = store::revisions(&mut conn, Some(&live.held_snapshot()), true)
+    let read = store::read::revisions(&mut conn, Some(&live.held_snapshot()), None, true)
         .await
         .expect("the revisions");
     !live.holds(&read)

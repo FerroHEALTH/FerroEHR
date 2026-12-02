@@ -15,9 +15,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{GrantsUnavailable, LiveGrants};
 use crate::db::snapshot::Snapshot;
+use crate::party_binding::live::{Change, HeldBindings};
 
-/// The revisions of the party store: of the grants and of the binding side
-/// table, and whether the caller facts copy saw every stamp.
+/// The revisions of the party store: of the grants, and whether the caller
+/// facts copy and the lookup copy saw every stamp.
 ///
 /// A read for a writing request also returns its snapshot, which the
 /// request's access fences are judged against (#6851); a read through the
@@ -26,7 +27,7 @@ use crate::db::snapshot::Snapshot;
 pub struct Revisions {
     pub(crate) grants: i64,
     pub(crate) facts: FactsRead,
-    pub(crate) bindings: i64,
+    pub(crate) bindings: BindingsRead,
     pub(crate) fence: Option<Arc<Snapshot>>,
 }
 
@@ -48,6 +49,70 @@ pub enum FactsRead {
         /// The facts reads the copy had started when this read returned.
         after: Option<u64>,
     },
+}
+
+/// What a read of the store's revisions found of the binding stamps, against
+/// the snapshot the lookup copy held when it was asked
+/// (`party.binding_changes`, `party.binding_newest`, #6875).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BindingsRead {
+    /// The read was given no lookup copy, so it judged no stamp; it carries
+    /// the transaction of the newest stamp, which a copy judges against its
+    /// own snapshot (`stamps_read`).
+    Unread {
+        /// `party.binding_newest()` as the read found it.
+        newest_stamp: i64,
+    },
+    /// The store holds no stamp the copy's snapshot did not see: the newest
+    /// stamp lies below its xmin.
+    Seen,
+    /// An exact read of the stamps under `snapshot` found none the copy at
+    /// `generation` did not see, so the copy may move to `snapshot`.
+    Settled {
+        /// The snapshot the read saw the stamps under.
+        snapshot: Arc<Snapshot>,
+        /// The move of the lookup copy that was asked.
+        generation: u64,
+    },
+    /// It holds one, or the copy held no snapshot: the changes the stamps name
+    /// and the snapshot of the read, which a read through the party door
+    /// leaves unknown, against the copy confirmed at `generation`.
+    Behind {
+        /// The changes the unseen stamps name.
+        changes: Option<Arc<[Change]>>,
+        /// The snapshot the read saw them under.
+        snapshot: Option<Arc<Snapshot>>,
+        /// The move of the lookup copy that was asked.
+        generation: u64,
+    },
+}
+
+impl BindingsRead {
+    /// Whether the read proves the lookup copy holds every stamp.
+    #[must_use]
+    pub(crate) fn proves_current(&self) -> bool {
+        matches!(self, Self::Seen | Self::Settled { .. })
+    }
+}
+
+/// What the newest binding stamp says of the lookup copy at `held`: every
+/// stamp seen when it lies below the xmin of the copy's snapshot, since a
+/// stamp a snapshot did not see has an xid at or above that xmin (PostgreSQL
+/// 19, "Transaction ID and Snapshot Information Functions"); otherwise
+/// unproven, which an exact read of the stamps settles.
+pub(crate) fn stamps_read(held: Option<&HeldBindings>, newest_stamp: i64) -> BindingsRead {
+    match held.and_then(|held| held.snapshot.as_deref()) {
+        Some(snapshot)
+            if u64::try_from(newest_stamp).is_ok_and(|newest| newest < snapshot.xmin()) =>
+        {
+            BindingsRead::Seen
+        }
+        _ => BindingsRead::Behind {
+            changes: None,
+            snapshot: None,
+            generation: held.map_or(0, |held| held.generation),
+        },
+    }
 }
 
 /// What the facts copy holds, which the store's revisions are read against:
@@ -139,7 +204,7 @@ impl LiveGrants {
             crate::party_binding::request::held(grants, &held);
             return Ok(None);
         }
-        let store = crate::party_binding::request::revisions(&self.pool, Some(&held)).await?;
+        let store = crate::party_binding::request::revisions(&self.pool, Some(&held), None).await?;
         if let Some(fence) = &store.fence {
             crate::party_binding::request::confirmed(fence);
         }
@@ -158,8 +223,13 @@ impl LiveGrants {
         let mut conn = crate::db::acquire::acquire(&self.pool)
             .await
             .map_err(crate::storage::error::StorageError::from)?;
-        let store =
-            crate::party_binding::grants::store::revisions(&mut conn, Some(&held), false).await?;
+        let store = crate::party_binding::grants::store::read::revisions(
+            &mut conn,
+            Some(&held),
+            None,
+            false,
+        )
+        .await?;
         Ok((!self.holds(&store)).then_some(store))
     }
 

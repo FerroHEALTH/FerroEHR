@@ -27,11 +27,12 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::party_binding::derive::{Facts, container};
 use crate::party_binding::grants::derive::{Bound, GrantFacts};
-use crate::party_binding::grants::live::revisions::{FactsRead, HeldSnapshot, Revisions};
 use crate::party_binding::grants::operation::Operation;
 use crate::party_binding::step::{Step, Tag};
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
+
+pub(crate) mod read;
 
 /// The channel a grant change notifies and every replica listens on.
 pub const CHANNEL: &str = "ferroehr_policy_grants";
@@ -407,49 +408,6 @@ pub(crate) async fn refilled(tx: &mut PgConnection) -> Result<(), StorageError> 
     revise(tx).await?;
     super::live::note_change();
     Ok(())
-}
-
-/// The grant and binding revisions, the snapshot of the read when `fence`,
-/// and whether the store holds a caller facts stamp the snapshot of `held`
-/// did not see (`party.facts_behind`), on `conn`, in one read.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn revisions(
-    conn: &mut PgConnection,
-    held: Option<&HeldSnapshot>,
-    fence: bool,
-) -> Result<Revisions, StorageError> {
-    let snapshot = held.and_then(|held| held.snapshot.as_deref());
-    // NOTE: PostgreSQL plan cache, a scan of the function evaluates the snapshot's cast once, so
-    // the statement settles on its generic plan (#6392).
-    let (grants, bindings, behind, fence) = if fence {
-        let (grants, bindings, behind, fence): (i64, i64, bool, String) = sqlx::query_as(
-            "SELECT r.revision, r.binding_revision, b.behind, pg_current_snapshot()::text \
-             FROM binding_grant_revision r, party.facts_behind($1::pg_snapshot) b(behind)",
-        )
-        .bind(snapshot)
-        .fetch_one(&mut *conn)
-        .await?;
-        let fence = crate::db::snapshot::read(fence)?;
-        (grants, bindings, behind, Some(std::sync::Arc::new(fence)))
-    } else {
-        let (grants, bindings, behind): (i64, i64, bool) = sqlx::query_as(
-            "SELECT r.revision, r.binding_revision, b.behind \
-             FROM binding_grant_revision r, party.facts_behind($1::pg_snapshot) b(behind)",
-        )
-        .bind(snapshot)
-        .fetch_one(&mut *conn)
-        .await?;
-        (grants, bindings, behind, None)
-    };
-    let facts = held.map_or(FactsRead::Behind { after: None }, |held| held.found(behind));
-    Ok(Revisions {
-        grants,
-        facts,
-        bindings,
-        fence,
-    })
 }
 
 /// The revision, on `tx`; `0` until the first fill or grant change.

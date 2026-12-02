@@ -65,12 +65,14 @@ The other copies are confirmed in the request too, so no decision waits on a
 notification. A request reads two revisions before it decides, each in one
 indexed statement on its own connection:
 
-- in the party store, the revisions of the grants, of the caller facts and of
-  the binding side table (`binding_grant_revision`). The binding revision
-  moves in the transaction of every change of a login's key, a membership, a
-  representation or a key space's state. A held lookup is taken only when it
-  was read at the revision the request read, and the grants and the caller
-  facts are read again when the store's revisions are past the copy's;
+- in the party store, the revision of the grants (`binding_grant_revision`),
+  and the caller facts and the binding side table changes the instance's
+  copies have not seen. Every change of a login's key, a membership, a
+  representation or a key space's state stamps the parties, keys and group
+  issuers it changed (`binding_stamp`), one row each, so changes about
+  different people never wait on each other. A held lookup is taken only when
+  no stamp that reaches it is unseen, and the grants and the caller facts are
+  read again when the store's revisions are past the copy's;
 - in the clinical store, the policy revision (`policy_revision`) and the
   definition revision (`definition_revision`), one row each. The policy
   revision moves in the transaction of every policy register write and access

@@ -393,7 +393,7 @@ impl LiveGrants {
                 facts: facts_read,
                 fence,
                 ..
-            } = store::revisions(&mut conn, Some(&self.held_snapshot()), true).await?;
+            } = store::read::revisions(&mut conn, Some(&self.held_snapshot()), None, true).await?;
             // NOTE: our own design (#6343), a refresh queued behind one that installed the
             // revision it read reads nothing more.
             if Some(revision) != self.revision() {

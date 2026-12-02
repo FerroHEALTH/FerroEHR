@@ -339,34 +339,45 @@ async fn agree(replicas: &[&FerroEhrService; 2], store: &FerroEhrService, step: 
     }
 }
 
-/// The store's binding revision.
-async fn revision(db: &testkit::TestDb) -> i64 {
-    sqlx::query_scalar("SELECT binding_revision FROM party.binding_grant_revision")
+/// The store's snapshot now, and the notifications each replica heard.
+async fn mark(db: &testkit::TestDb, replicas: &[&FerroEhrService; 2]) -> (String, [u64; 2]) {
+    let snapshot = sqlx::query_scalar("SELECT pg_current_snapshot()::text")
         .fetch_one(&db.pool())
         .await
-        .expect("the revision reads")
+        .expect("the snapshot reads");
+    (
+        snapshot,
+        replicas.map(|replica| replica.bindings().listened().notifications()),
+    )
 }
 
-/// Waits until each replica applied the change set of the store's binding
-/// revision, once a write moved it past `start`.
-async fn applied(db: &testkit::TestDb, replicas: &[&FerroEhrService; 2], start: i64) {
-    let revision = revision(db).await;
-    if revision == start {
+/// Waits until each replica heard the change set of a write after `start`,
+/// once the write stamped a binding change the snapshot of `start` did not
+/// see.
+async fn applied(
+    db: &testkit::TestDb,
+    replicas: &[&FerroEhrService; 2],
+    start: (String, [u64; 2]),
+) {
+    let (snapshot, seen) = start;
+    let stamped: bool =
+        sqlx::query_scalar("SELECT party.binding_changes($1::pg_snapshot) IS NOT NULL")
+            .bind(snapshot)
+            .fetch_one(&db.pool())
+            .await
+            .expect("the stamps read");
+    if !stamped {
         return;
     }
-    let deadline = tokio::time::Instant::now() + HEARD;
-    for replica in replicas {
-        while replica
-            .bindings()
-            .confirmed()
-            .is_none_or(|at| at < revision)
-        {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "the replica applies revision {revision}"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+    for (replica, seen) in replicas.iter().zip(seen) {
+        assert!(
+            replica
+                .bindings()
+                .listened()
+                .notified_after(seen, HEARD)
+                .await,
+            "the replica hears the change set"
+        );
     }
 }
 
@@ -392,12 +403,12 @@ async fn every_held_lookup_equals_the_store_through_a_sequence_of_party_writes()
         }
         assert!(listened.is_listening(), "the binding listener connects");
     }
-    let start = revision(&db).await;
     let replicas = [&first, &second];
     let mut model = Model::default();
     let mut rng = StdRng::seed_from_u64(SEED);
     for step in 0..STEPS {
         let writer = replicas[rng.gen_range(0..2)];
+        let start = mark(&db, &replicas).await;
         write(writer, &mut model, &mut rng).await;
         agree(&replicas, &store, step, "before the change set").await;
         applied(&db, &replicas, start).await;
