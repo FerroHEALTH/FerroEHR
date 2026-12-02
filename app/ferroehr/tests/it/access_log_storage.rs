@@ -1111,6 +1111,61 @@ async fn a_token_search_held_back_by_an_open_transaction_is_refused_in_time() {
     );
 }
 
+/// A catch-up round the wait cuts while it indexes is not counted: it
+/// passed no entry, so the search after it runs the round that does (#6981).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds the index lock in a transaction on a raw pool connection"
+)]
+async fn a_catch_up_round_cut_while_indexing_is_not_counted() {
+    let mut seeded = seed(16).await;
+    let pool = seeded.db.pool();
+    let store = seeded.sender.store().clone();
+    seeded
+        .drain
+        .take()
+        .expect("the drain runs")
+        .shutdown(Duration::from_secs(10))
+        .await;
+    recorded_from(&seeded, 12, "10.77.0.4").await;
+    let mut conn = pool.acquire().await.expect("a connection");
+    let mut locked = conn.begin().await.expect("begin");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('audit.access_log_index'), 0)")
+        .execute(&mut *locked)
+        .await
+        .expect("the index lock, held with no xid");
+    let before = store.catch_up_rounds();
+    let cut = store
+        .search(&AuditSearchFilter {
+            criteria: vec![AuditCriterion::Address(vec!["10.77.0.4".to_owned()])],
+            count: 1,
+            total: true,
+            ..AuditSearchFilter::default()
+        })
+        .await;
+    assert!(
+        matches!(cut, Err(ferroehr::system_log::AuditError::IndexBehind(_))),
+        "the search waits on the index lock until its wait runs out: {cut:?}"
+    );
+    assert_eq!(
+        store.catch_up_rounds() - before,
+        0,
+        "the round the wait cut while indexing is not counted"
+    );
+    locked.rollback().await.expect("the index lock is released");
+    assert_eq!(
+        by_address(&store, "10.77.0.4").await,
+        1,
+        "the search then answers"
+    );
+    assert_eq!(
+        store.catch_up_rounds() - before,
+        1,
+        "the round that indexed the entry is counted"
+    );
+}
+
 /// Token searches that start together run at most one catch-up round
 /// between them: one moves the index past every entry, and each other finds
 /// it there and only reads (#6322).
