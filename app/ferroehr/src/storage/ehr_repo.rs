@@ -275,7 +275,9 @@ pub async fn ehr_summary_read(
 ) -> Result<Option<EhrSummaryRead>, StorageError> {
     let door = crate::party_binding::request::door();
     let query = if crate::party_binding::request::reads_door() {
-        sqlx::query(EHR_SUMMARY_RIDE_SQL).bind(ehr_id).bind(&door)
+        sqlx::query(EHR_SUMMARY_RIDE_SQL)
+            .bind(ehr_id)
+            .bind(door.as_deref())
     } else {
         sqlx::query(EHR_SUMMARY_SQL).bind(ehr_id)
     };

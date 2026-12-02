@@ -356,7 +356,7 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
         let pool = pool.clone();
         async move {
             sqlx::query_as::<_, (i64, i64, bool)>(
-                "SELECT count(*), count(DISTINCT s.stamped_xid), party.binding_behind($1::pg_snapshot) \
+                "SELECT count(*), count(DISTINCT s.stamped_xid), party.binding_changes($1::pg_snapshot) IS NOT NULL \
                  FROM party.binding_stamp s \
                  WHERE NOT pg_visible_in_snapshot(s.stamped_xid, $1::pg_snapshot)",
             )

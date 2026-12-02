@@ -94,22 +94,22 @@ macro_rules! access_revision {
 }
 
 /// The select-list item that reads, as `party_revisions`, the party store's
-/// grant revision and whether a caller facts stamp or a binding stamp exists
-/// that the snapshots bound at the placeholder `$held` did not see
-/// (`party_binding::request::Door`), through
+/// grant revision, whether a caller facts stamp exists that the snapshot
+/// bound at the placeholder `$held` did not see, and the transaction of the
+/// newest binding stamp (`party/0012`), through
 /// `party_door.party_revisions(held)`, the one function of the party domain
 /// the clinical roles may run, where the two domains share a database
-/// (`party/0009`, `party/0012`). One record, so a column of another type joins it as one
+/// (`party/0009`). One record, so a column of another type joins it as one
 /// more field. Only a ride that has not read them yet selects it
 /// (`party_binding::request::reads_door`, #6320), binding
 /// `party_binding::request::door` (#6074).
 macro_rules! party_revisions {
     ($held:literal) => {
         concat!(
-            "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings_behind) ",
-            "FROM party_door.party_revisions(string_to_array(",
+            "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings) ",
+            "FROM party_door.party_revisions(",
             $held,
-            "::text, '|', '')::pg_snapshot[]) pr) AS party_revisions, "
+            "::pg_snapshot) pr) AS party_revisions, "
         )
     };
 }
@@ -119,10 +119,10 @@ macro_rules! party_revisions {
 macro_rules! party_revisions_here {
     ($held:literal) => {
         concat!(
-            "(SELECT ROW(r.revision, party.facts_behind(h.held[1]), party.binding_behind(h.held[2])) ",
-            "FROM party.binding_grant_revision r, (SELECT string_to_array(",
+            "(SELECT ROW(r.revision, party.facts_behind(",
             $held,
-            "::text, '|', '')::pg_snapshot[] AS held) h) AS party_revisions, "
+            "::pg_snapshot), party.binding_newest()) FROM party.binding_grant_revision r) \
+             AS party_revisions, "
         )
     };
 }

@@ -143,9 +143,8 @@ impl Builder<'_> {
         if ride {
             column(
                 Expr::cust_with_values(
-                    "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings_behind) \
-                     FROM party_door.party_revisions(\
-                     string_to_array($1::text, '|', '')::pg_snapshot[]) pr)",
+                    "(SELECT ROW(pr.grants, pr.facts_behind, pr.bindings) \
+                     FROM party_door.party_revisions($1::pg_snapshot) pr)",
                     [super::shape::held_snapshot()],
                 ),
                 super::PARTY_REVISIONS_COL,

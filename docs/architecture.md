@@ -1841,17 +1841,25 @@ change set in `binding_stamp` with its transaction id (#6875): the parties of
 the rows it wrote, the key of each key row and the issuer of each other
 identifier row, or `*` for a key space's state, one row per change, so
 commits about different parties never queue on one row. The lookup copy
-holds the snapshot it was confirmed at, and the request's one read of the
-store's revisions returns the changes stamped by transactions that snapshot
-did not see (`party.binding_changes`); the copy drops each lookup whose key,
-group issuer or read parties (found, membership groups, represented
-subjects) they name, and moves to the snapshot of that read, so a lookup is
-taken only when no change to it is unseen at the request's read (#6048). A
+holds the snapshot it was confirmed at. The request's one read of the
+store's revisions returns the transaction of the newest stamp
+(`party.binding_newest`) where it returned the binding revision: a stamp a
+snapshot did not see has an xid at or above that snapshot's xmin, so a newest
+stamp below the copy's xmin proves it current. Otherwise, after a change, a
+second read returns the changes stamped by transactions the copy's snapshot
+did not see (`party.binding_changes`) and its own snapshot; the copy drops
+each lookup whose key, group issuer or read parties (found, membership
+groups, represented subjects) they name and moves to that snapshot, so a
+lookup is taken only when no change to it is unseen at the request's read
+(#6048). A
 read that a confirmation overtook keeps nothing. The transaction also
 notifies its change set at commit (#6403), which drops the same lookups
 earlier; a set too large for a notification, or `*`, drops every lookup. A
-ride reads `party.binding_behind` through the door against the snapshot the
-copy held when it began. A write of a `PERSON`'s version notifies its
+ride reads the transaction of the newest stamp through the door
+(`party.binding_newest`): below the xmin of the snapshot the copy held when the
+ride began, it proves the copy saw every stamp, since a stamp a snapshot did
+not see has an xid at or above that xmin; otherwise one exact read of the
+stamps settles the ride and moves the copy. A write of a `PERSON`'s version notifies its
 container, which drops its name, and a request whose own commit changed the
 side table drops every name before it answers. While the listener is down
 every request reads the store. A request whose caller is held makes no
@@ -2121,8 +2129,9 @@ revision it held (`party_binding::request::ride`). The read's own clinical
 statement selects the party store's revisions through
 `party_door.party_revisions(held)`, a `SECURITY DEFINER` function owned by
 the party schema's owner in a schema that holds nothing else, which returns
-the grant revision and whether a caller facts stamp or a binding stamp exists
-that the facts copy's or the lookup copy's snapshot did not see, and which the clinical roles may run; they still read
+the grant revision, whether a caller facts stamp exists that the facts copy's
+snapshot did not see, and the transaction of the newest binding stamp, and
+which the clinical roles may run; they still read
 no party table, and the boot gate (`db::verify_domain_isolation`) refuses
 anything else in that schema and the function once it runs on the caller's
 `search_path` or as the caller. The answer leaves only once the copies held

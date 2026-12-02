@@ -1337,8 +1337,8 @@ async fn a_wiped_party_schema_is_rebuilt_over_the_door_it_left() {
     db::run_migrations(&pool)
         .await
         .expect("the party set rebuilds its schema over the door a wipe left");
-    let door: (i64, bool, bool) = sqlx::query_as(
-        "SELECT grants, facts_behind, bindings_behind FROM party_door.party_revisions(NULL)",
+    let door: (i64, bool, i64) = sqlx::query_as(
+        "SELECT grants, facts_behind, bindings FROM party_door.party_revisions(NULL)",
     )
     .fetch_one(&pool)
     .await

@@ -360,11 +360,12 @@ async fn applied(
     start: (String, [u64; 2]),
 ) {
     let (snapshot, seen) = start;
-    let stamped: bool = sqlx::query_scalar("SELECT party.binding_behind($1::pg_snapshot)")
-        .bind(snapshot)
-        .fetch_one(&db.pool())
-        .await
-        .expect("the stamps read");
+    let stamped: bool =
+        sqlx::query_scalar("SELECT party.binding_changes($1::pg_snapshot) IS NOT NULL")
+            .bind(snapshot)
+            .fetch_one(&db.pool())
+            .await
+            .expect("the stamps read");
     if !stamped {
         return;
     }

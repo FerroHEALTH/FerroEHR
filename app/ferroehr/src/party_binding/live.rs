@@ -10,11 +10,11 @@
 //! of the rows it wrote with its transaction id (`binding_stamp`,
 //! `migrations/party/0012_binding_stamps.sql`, #6875). The copy holds the
 //! snapshot it was confirmed at, and every lookup it holds reflects each
-//! change that snapshot saw. The request's one read of the store's revisions
-//! returns the changes stamped by transactions that snapshot did not see; the
-//! copy drops the lookups they reach and moves to the snapshot of that read
-//! (`BindingCopy::confirm`), so a lookup is taken only when no change to it is
-//! unseen at the request's read (#5891). The notification each change sends
+//! change that snapshot saw. The request's read of the store's revisions proves
+//! it current by a newest stamp below that snapshot's xmin, or reads the
+//! changes the snapshot did not see; the copy drops the lookups they reach and
+//! moves to the snapshot of that read (`BindingCopy::confirm`), so a lookup is
+//! taken only when no change to it is unseen at the request's read (#5891). The notification each change sends
 //! on [`CHANNEL`] at commit drops the lookups it reaches before that read,
 //! and a write of a `PERSON`'s version drops its name. A listener that
 //! connects or loses its connection drops everything, and while it is down
@@ -354,6 +354,20 @@ impl BindingCopy {
         }
     }
 
+    /// Moves to `snapshot`, under which a read found no stamp unseen by the
+    /// snapshot of `generation`, unless another read moved the copy first. No
+    /// change lies between the two, so every held lookup, and every read in
+    /// flight since the copy held the older one, reflects what `snapshot` saw.
+    fn advance(&self, snapshot: &Arc<Snapshot>, generation: u64) {
+        let mut held = self.held.write().unwrap_or_else(PoisonError::into_inner);
+        if held.generation == generation {
+            *held = Arc::new(HeldBindings {
+                generation: generation.saturating_add(1),
+                snapshot: Some(Arc::clone(snapshot)),
+            });
+        }
+    }
+
     /// Drop the name of `party`.
     async fn forget_name(&self, party: Uuid) {
         self.drops.fetch_add(1, Ordering::AcqRel);
@@ -459,6 +473,38 @@ impl LiveBindings {
         self.copy.held()
     }
 
+    /// Applies an exact read of the stamps made under `snapshot` against the
+    /// copy at `generation`: moves to `snapshot` when it found none unseen,
+    /// and otherwise drops the lookups the changes reach before it moves.
+    pub(crate) async fn settle(
+        &self,
+        read: &BindingsRead,
+        snapshot: Option<&Arc<Snapshot>>,
+        generation: u64,
+    ) {
+        match read {
+            BindingsRead::Seen => {
+                if let Some(snapshot) = snapshot {
+                    self.copy.advance(snapshot, generation);
+                }
+            }
+            BindingsRead::Behind {
+                changes: Some(changes),
+                snapshot,
+                generation,
+            } => {
+                self.copy
+                    .confirm(changes, snapshot.as_ref(), *generation)
+                    .await;
+            }
+            BindingsRead::Settled {
+                snapshot,
+                generation,
+            } => self.copy.advance(snapshot, *generation),
+            BindingsRead::Behind { changes: None, .. } | BindingsRead::Unread => {}
+        }
+    }
+
     /// Drop every name this replica holds.
     pub fn forget_names(&self) {
         self.copy.forget_names();
@@ -508,6 +554,10 @@ impl LiveBindings {
                     .confirm(changes, snapshot.as_ref(), *generation)
                     .await;
             }
+            Some(BindingsRead::Settled {
+                snapshot,
+                generation,
+            }) => self.copy.advance(snapshot, *generation),
             Some(BindingsRead::Seen) | None => {}
         }
         if let Some(kept) = self.copy.lookups.get(&key).await {

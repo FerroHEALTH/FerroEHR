@@ -159,7 +159,7 @@ pub(super) fn carried_of(filter: &AuditSearchFilter) -> CarriedRead {
     }
     if filter.carried.reads_party() {
         let door = crate::party_binding::request::door();
-        CarriedRead::Party(door.text())
+        CarriedRead::Party(door.as_deref().map(|held| held.text().to_owned()))
     } else {
         CarriedRead::Policy
     }

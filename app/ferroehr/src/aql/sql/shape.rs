@@ -339,11 +339,10 @@ impl Shape {
     }
 }
 
-/// The snapshots a ride's door read binds as `held`: the facts copy's and
-/// the lookup copy's, or `NULL` before either's first read
-/// (`party_binding::request::Door`, #6074, #6875).
+/// The snapshot a ride's door read binds as `held`: the facts copy's, or
+/// `NULL` before its first read (`party_binding::request::door`, #6074).
 pub(super) fn held_snapshot() -> Value {
-    Value::from(crate::party_binding::request::door().text())
+    Value::from(crate::party_binding::request::door().map(|door| door.text().to_owned()))
 }
 
 #[cfg(test)]

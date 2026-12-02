@@ -29,7 +29,7 @@ const DATABASE_SQL: &str =
 /// The database a pool serves, and on the clinical pool whether its role may
 /// run the door.
 const WHERE_SQL: &str = "SELECT s.system_identifier::text, current_database()::text, \
-     COALESCE(has_function_privilege(to_regprocedure('party_door.party_revisions(pg_snapshot[])'), 'EXECUTE'), \
+     COALESCE(has_function_privilege(to_regprocedure('party_door.party_revisions(pg_snapshot)'), 'EXECUTE'), \
      false) FROM pg_control_system() s";
 
 impl FerroEhrService {

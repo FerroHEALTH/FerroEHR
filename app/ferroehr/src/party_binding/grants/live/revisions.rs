@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{GrantsUnavailable, LiveGrants};
 use crate::db::snapshot::Snapshot;
-use crate::party_binding::live::Change;
+use crate::party_binding::live::{Change, HeldBindings};
 
 /// The revisions of the party store: of the grants, and whether the caller
 /// facts copy and the lookup copy saw every stamp.
@@ -53,13 +53,22 @@ pub enum FactsRead {
 
 /// What a read of the store's revisions found of the binding stamps, against
 /// the snapshot the lookup copy held when it was asked
-/// (`party.binding_changes`, `party.binding_behind`, #6875).
+/// (`party.binding_changes`, `party.binding_newest`, #6875).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BindingsRead {
     /// The read was given no lookup copy's snapshot, so it judged no stamp.
     Unread,
-    /// The store holds no stamp the copy's snapshot did not see.
+    /// The store holds no stamp the copy's snapshot did not see: the newest
+    /// stamp lies below its xmin.
     Seen,
+    /// An exact read of the stamps under `snapshot` found none the copy at
+    /// `generation` did not see, so the copy may move to `snapshot`.
+    Settled {
+        /// The snapshot the read saw the stamps under.
+        snapshot: Arc<Snapshot>,
+        /// The move of the lookup copy that was asked.
+        generation: u64,
+    },
     /// It holds one, or the copy held no snapshot: the changes the stamps name
     /// and the snapshot of the read, which a read through the party door
     /// leaves unknown, against the copy confirmed at `generation`.
@@ -71,6 +80,34 @@ pub enum BindingsRead {
         /// The move of the lookup copy that was asked.
         generation: u64,
     },
+}
+
+impl BindingsRead {
+    /// Whether the read proves the lookup copy holds every stamp.
+    #[must_use]
+    pub(crate) fn proves_current(&self) -> bool {
+        matches!(self, Self::Seen | Self::Settled { .. })
+    }
+}
+
+/// What the newest binding stamp says of the lookup copy at `held`: every
+/// stamp seen when it lies below the xmin of the copy's snapshot, since a
+/// stamp a snapshot did not see has an xid at or above that xmin (PostgreSQL
+/// 19, "Transaction ID and Snapshot Information Functions"); otherwise
+/// unproven, which an exact read of the stamps settles.
+pub(crate) fn stamps_read(held: Option<&HeldBindings>, newest_stamp: i64) -> BindingsRead {
+    match held.and_then(|held| held.snapshot.as_deref()) {
+        Some(snapshot)
+            if u64::try_from(newest_stamp).is_ok_and(|newest| newest < snapshot.xmin()) =>
+        {
+            BindingsRead::Seen
+        }
+        _ => BindingsRead::Behind {
+            changes: None,
+            snapshot: None,
+            generation: held.map_or(0, |held| held.generation),
+        },
+    }
 }
 
 /// What the facts copy holds, which the store's revisions are read against:
@@ -116,20 +153,6 @@ impl HeldSnapshot {
 }
 
 impl LiveGrants {
-    /// Judges the binding stamps of every read of the store's revisions against
-    /// the snapshot `bindings` is confirmed at; the first attached stands.
-    pub fn attach_bindings(&self, bindings: Arc<crate::party_binding::live::LiveBindings>) {
-        // NOTE: std OnceLock::set, a service attaches its one lookup copy once.
-        match self.bindings.set(bindings) {
-            Ok(()) | Err(_) => {}
-        }
-    }
-
-    /// The snapshot the attached lookup copy is confirmed at; `None` without one.
-    pub(crate) fn bindings_held(&self) -> Option<Arc<crate::party_binding::live::HeldBindings>> {
-        self.bindings.get().map(|bindings| bindings.confirmed_at())
-    }
-
     /// The revision this replica holds; `None` before its first read.
     #[must_use]
     pub fn revision(&self) -> Option<i64> {
@@ -176,12 +199,7 @@ impl LiveGrants {
             crate::party_binding::request::held(grants, &held);
             return Ok(None);
         }
-        let store = crate::party_binding::request::revisions(
-            &self.pool,
-            Some(&held),
-            self.bindings_held().as_deref(),
-        )
-        .await?;
+        let store = crate::party_binding::request::revisions(&self.pool, Some(&held), None).await?;
         if let Some(fence) = &store.fence {
             crate::party_binding::request::confirmed(fence);
         }

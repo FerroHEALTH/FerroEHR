@@ -323,8 +323,6 @@ impl FerroEhrService {
             pools.party.clone(),
         ));
         access_policy.attach_grants(Arc::clone(&grants));
-        let bindings = Arc::new(crate::party_binding::live::LiveBindings::new());
-        grants.attach_bindings(Arc::clone(&bindings));
         Self {
             demographic_pool: pools.party.clone(),
             pool: pools.clinical.clone(),
@@ -378,7 +376,7 @@ impl FerroEhrService {
             party_templates: Arc::default(),
             binding: Arc::default(),
             grants,
-            bindings,
+            bindings: Arc::default(),
             import_policy: Arc::default(),
             authn_caches: Arc::default(),
             party_door: Arc::default(),
@@ -429,10 +427,8 @@ impl FerroEhrService {
         grants.set_ceiling((*self.grants.ceiling()).clone());
         grants.set_federation((*self.grants.federation()).clone());
         grants.set_namespace(&self.grants.namespace());
-        let bindings = Arc::new(crate::party_binding::live::LiveBindings::new());
-        grants.attach_bindings(Arc::clone(&bindings));
         self.grants = Arc::new(grants);
-        self.bindings = bindings;
+        self.bindings = Arc::default();
         self.demographic_pool = pool;
         self
     }

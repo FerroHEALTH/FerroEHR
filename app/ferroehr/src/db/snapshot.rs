@@ -147,6 +147,13 @@ impl Snapshot {
         &self.text
     }
 
+    /// The lowest xid still running when it was taken: every transaction whose
+    /// writes it does not see has an xid at or above it.
+    #[must_use]
+    pub fn xmin(&self) -> u64 {
+        self.xmin
+    }
+
     /// Whether the writes of the transaction `xid` are visible to it, as
     /// `pg_visible_in_snapshot` answers for a transaction that committed.
     #[must_use]

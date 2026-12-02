@@ -35,10 +35,10 @@ use std::sync::Arc;
 use crate::db::acquire::acquire;
 use crate::db::snapshot::Snapshot;
 use crate::party_binding::grants::live::revisions::{
-    BindingsRead, FactsRead, HeldSnapshot, Revisions,
+    BindingsRead, FactsRead, HeldSnapshot, Revisions, stamps_read,
 };
 use crate::party_binding::grants::store;
-use crate::party_binding::live::HeldBindings;
+use crate::party_binding::live::{HeldBindings, LiveBindings};
 use crate::storage::error::StorageError;
 
 tokio::task_local! {
@@ -70,6 +70,8 @@ struct Ride {
     /// The snapshot the lookup copy was confirmed at when the ride began,
     /// which its door reads judge the binding stamps against.
     bindings: Option<Arc<HeldBindings>>,
+    /// The lookup copy, which an exact read of the stamps settles.
+    copy: Option<Arc<LiveBindings>>,
     op: Cell<Option<&'static str>>,
     deferred: RefCell<Vec<Deferred>>,
 }
@@ -97,7 +99,17 @@ impl Held {
                 .facts
                 .as_ref()
                 .is_none_or(|held| held.holds(&store.facts))
-            && (!self.bindings || store.bindings == BindingsRead::Seen)
+            && (!self.bindings || store.bindings.proves_current())
+    }
+
+    /// Whether the copies other than the lookups held every change up to
+    /// `store`.
+    fn covers_besides_bindings(&self, store: &Revisions) -> bool {
+        self.grants.is_none_or(|held| held >= store.grants)
+            && self
+                .facts
+                .as_ref()
+                .is_none_or(|held| held.holds(&store.facts))
     }
 
     /// Whether the run took any copy.
@@ -132,8 +144,8 @@ fn newer(seen: FactsRead, store: FactsRead) -> FactsRead {
 /// that found a stamp unseen decides.
 fn newer_bindings(seen: BindingsRead, store: BindingsRead) -> BindingsRead {
     match (seen, store) {
-        (BindingsRead::Seen, BindingsRead::Seen) => BindingsRead::Seen,
-        (BindingsRead::Seen, other) | (other, _) => other,
+        (seen, store) if seen.proves_current() => store,
+        (seen, _) => seen,
     }
 }
 
@@ -143,6 +155,8 @@ pub struct Ridden {
     held: Held,
     /// The snapshot the lookup copy was confirmed at when the ride began.
     bindings: Option<Arc<HeldBindings>>,
+    /// The lookup copy.
+    copy: Option<Arc<LiveBindings>>,
     reference: Option<Revisions>,
     op: Option<&'static str>,
     deferred: Vec<Deferred>,
@@ -153,6 +167,7 @@ impl std::fmt::Debug for Ridden {
         f.debug_struct("Ridden")
             .field("held", &self.held)
             .field("bindings", &self.bindings)
+            .field("copy", &self.copy.is_some())
             .field("reference", &self.reference)
             .field("op", &self.op)
             .field("deferred", &self.deferred.len())
@@ -185,7 +200,15 @@ impl Ridden {
             )
             .await?
         };
-        let held = self.held.covers(&store);
+        let held = self.held.covers(&store)
+            || settled(
+                self.copy.as_ref(),
+                self.bindings.as_ref(),
+                &self.held,
+                pool,
+                &store,
+            )
+            .await?;
         if held {
             self.count();
         }
@@ -206,15 +229,42 @@ impl Ridden {
     }
 }
 
+/// Whether an exact read of the binding stamps, on a connection of `pool`,
+/// proves the lookup copy `copy` current where the door's newest stamp could
+/// not, the copies other than the lookups having held `store`. The read moves
+/// the copy confirmed at `at` to its snapshot, so the next ride's door read
+/// can prove it.
+async fn settled(
+    copy: Option<&Arc<LiveBindings>>,
+    at: Option<&Arc<HeldBindings>>,
+    held: &Held,
+    pool: &PgPool,
+    store: &Revisions,
+) -> Result<bool, StorageError> {
+    let (Some(copy), Some(at)) = (copy, at) else {
+        return Ok(false);
+    };
+    let unproven = matches!(store.bindings, BindingsRead::Behind { changes: None, .. });
+    if !unproven || !held.bindings || !held.covers_besides_bindings(store) {
+        return Ok(false);
+    }
+    let mut conn = acquire(pool).await?;
+    let exact = store::read::revisions(&mut conn, held.facts.as_ref(), Some(at), true).await?;
+    drop(conn);
+    copy.settle(&exact.bindings, exact.fence.as_ref(), at.generation)
+        .await;
+    Ok(exact.bindings.proves_current())
+}
+
 /// Runs `fut` as a ride: the copies decide as they stand.
 ///
 /// The store's revisions are taken from the statements that read them, the
 /// caller facts judged against `door`, the snapshot the facts copy holds as
-/// it begins, and the binding stamps against `bindings`, the snapshot the
-/// lookup copy is confirmed at as it begins. Inside a [`scope`] only.
+/// it begins, and the binding stamps against the snapshot the lookup copy
+/// `copy` is confirmed at as it begins. Inside a [`scope`] only.
 pub async fn ride<F: Future>(
     door: Option<HeldSnapshot>,
-    bindings: Option<Arc<HeldBindings>>,
+    copy: Option<Arc<LiveBindings>>,
     fut: F,
 ) -> (F::Output, Ridden) {
     // NOTE: our own design (#6320), revisions the request read before its ride (the token's
@@ -222,7 +272,8 @@ pub async fn ride<F: Future>(
     let ride = Ride {
         read: RefCell::new(READ.try_with(|read| read.get().cloned()).ok().flatten()),
         door,
-        bindings,
+        bindings: copy.as_ref().map(|copy| copy.confirmed_at()),
+        copy,
         ..Ride::default()
     };
     RIDE.scope(ride, async move {
@@ -232,6 +283,7 @@ pub async fn ride<F: Future>(
             Ridden {
                 held: ride.held.take(),
                 bindings: ride.bindings.clone(),
+                copy: ride.copy.clone(),
                 reference: observed.or_else(|| ride.read.take()),
                 op: ride.op.get(),
                 deferred: ride.deferred.take(),
@@ -258,100 +310,13 @@ pub fn reads_door() -> bool {
         .unwrap_or(false)
 }
 
-/// The snapshots a door read of the running ride binds as `held`: the facts
-/// copy's and the lookup copy's, as the ride began (#6875).
-///
-/// It binds as one text, the two snapshots joined by `|` with an absent one
-/// empty, which a statement casts with
-/// `string_to_array($n::text, '|', '')::pg_snapshot[]`; NULL when neither is
-/// held. A snapshot text never holds `|` (PostgreSQL 19, "Transaction ID and
-/// Snapshot Information Functions": `xmin:xmax:xip_list`).
-#[derive(Debug, Clone, Default)]
-pub struct Door {
-    facts: Option<Arc<Snapshot>>,
-    bindings: Option<Arc<Snapshot>>,
-}
-
-impl Door {
-    /// The text the door binds; `None` when neither snapshot is held.
-    #[must_use]
-    pub fn text(&self) -> Option<String> {
-        if self.facts.is_none() && self.bindings.is_none() {
-            return None;
-        }
-        let facts = self.facts.as_deref().map_or("", Snapshot::text);
-        let bindings = self.bindings.as_deref().map_or("", Snapshot::text);
-        let mut text =
-            String::with_capacity(facts.len().saturating_add(bindings.len()).saturating_add(1));
-        text.push_str(facts);
-        text.push('|');
-        text.push_str(bindings);
-        Some(text)
-    }
-}
-
-/// Bound as its text ([`Door`]).
-impl sqlx::Type<sqlx::Postgres> for Door {
-    fn type_info() -> sqlx::postgres::PgTypeInfo {
-        <str as sqlx::Type<sqlx::Postgres>>::type_info()
-    }
-
-    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
-        <str as sqlx::Type<sqlx::Postgres>>::compatible(ty)
-    }
-}
-
-impl sqlx::Encode<'_, sqlx::Postgres> for Door {
-    /// Writes the two texts and the `|` between them into a buffer grown by
-    /// exactly their length, with no allocation beside it (#6664).
-    fn encode_by_ref(
-        &self,
-        buf: &mut sqlx::postgres::PgArgumentBuffer,
-    ) -> Result<sqlx::encode::IsNull, sqlx::error::BoxDynError> {
-        if self.facts.is_none() && self.bindings.is_none() {
-            return Ok(sqlx::encode::IsNull::Yes);
-        }
-        let facts = self.facts.as_deref().map_or("", Snapshot::text).as_bytes();
-        let bindings = self
-            .bindings
-            .as_deref()
-            .map_or("", Snapshot::text)
-            .as_bytes();
-        let past_spare = buf
-            .spare_capacity_mut()
-            .len()
-            .checked_add(facts.len())
-            .and_then(|len| len.checked_add(bindings.len()))
-            .and_then(|len| len.checked_add(1))
-            .ok_or("the bind buffer would overflow")?;
-        buf.reserve_exact(past_spare);
-        buf.extend_from_slice(facts);
-        buf.push(b'|');
-        buf.extend_from_slice(bindings);
-        Ok(sqlx::encode::IsNull::No)
-    }
-
-    fn size_hint(&self) -> usize {
-        let len =
-            |snapshot: &Option<Arc<Snapshot>>| snapshot.as_deref().map_or(0, |s| s.text().len());
-        len(&self.facts)
-            .saturating_add(len(&self.bindings))
-            .saturating_add(1)
-    }
-}
-
-/// The snapshots a door read of the running ride binds as `held`; neither
-/// outside a ride, nor before each copy's first read.
+/// The snapshot a door read of the running ride binds as `held`; `None`
+/// outside a ride or before the facts copy's first read.
 #[must_use]
-pub fn door() -> Door {
-    RIDE.try_with(|ride| Door {
-        facts: ride.door.as_ref().and_then(|door| door.snapshot.clone()),
-        bindings: ride
-            .bindings
-            .as_ref()
-            .and_then(|held| held.snapshot.clone()),
-    })
-    .unwrap_or_default()
+pub fn door() -> Option<Arc<Snapshot>> {
+    RIDE.try_with(|ride| ride.door.as_ref().and_then(|door| door.snapshot.clone()))
+        .ok()
+        .flatten()
 }
 
 /// Notes that the running ride decided on the grants copy at `grants` and
@@ -379,21 +344,13 @@ pub(crate) fn held_binding() {
 }
 
 /// Notes the party store's grant revision a statement of the running ride
-/// read through its door, and whether it found a caller facts stamp or a
-/// binding stamp the ride's door snapshots did not see; the newest read
-/// stands, and one that found a stamp unseen.
-pub(crate) fn observe_door(grants: i64, facts_behind: bool, bindings_behind: bool) {
+/// read through its door, whether it found a caller facts stamp the ride's
+/// door snapshot did not see, and the transaction of the newest binding
+/// stamp; the newest read stands, and one that found a stamp unseen.
+pub(crate) fn observe_door(grants: i64, facts_behind: bool, newest_stamp: i64) {
     // NOTE: tokio LocalKey::try_with, outside a ride no statement reads them.
     let _outside = RIDE.try_with(|ride| {
-        let bindings = if bindings_behind {
-            BindingsRead::Behind {
-                changes: None,
-                snapshot: None,
-                generation: ride.bindings.as_ref().map_or(0, |held| held.generation),
-            }
-        } else {
-            BindingsRead::Seen
-        };
+        let bindings = stamps_read(ride.bindings.as_deref(), newest_stamp);
         let store = Revisions {
             grants,
             facts: door_read(ride.door.as_ref(), facts_behind),
@@ -589,3 +546,7 @@ fn noted_read(store: &Revisions) {
         }
     });
 }
+
+#[cfg(test)]
+#[path = "request_tests.rs"]
+mod tests;

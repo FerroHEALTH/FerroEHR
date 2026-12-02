@@ -485,3 +485,68 @@ async fn a_change_set_unread_drops_every_lookup() {
         "a stamp of every row found unseen"
     );
 }
+
+/// An exact read that found no stamp unseen moves the copy to its snapshot
+/// and drops nothing, and one that found a stamp drops what it reaches
+/// (#6875).
+#[tokio::test]
+async fn an_exact_read_moves_the_copy_and_drops_only_what_it_found() {
+    let bindings = listening().await;
+    let logins = [1, 2];
+    let seen = BindingsRead::Seen;
+    assert_eq!(reading(&bindings, &logins, &seen).await, logins.to_vec());
+    let held = bindings.confirmed_at();
+    bindings
+        .settle(&seen, Some(&snapshot(30)), held.generation)
+        .await;
+    let moved = bindings.confirmed_at();
+    assert_eq!(moved.generation, held.generation + 1, "the copy moved");
+    assert_eq!(moved.snapshot.as_deref(), Some(&*snapshot(30)));
+    assert!(
+        reading(&bindings, &logins, &seen).await.is_empty(),
+        "nothing dropped"
+    );
+    bindings
+        .settle(&seen, Some(&snapshot(40)), held.generation)
+        .await;
+    assert_eq!(
+        bindings.confirmed_at().generation,
+        moved.generation,
+        "a read against an older move moves nothing"
+    );
+    let party = format!(r#"{{"p": "{}"}}"#, party_of(2));
+    let found = behind(&party, 50, moved.generation);
+    bindings
+        .settle(&found, Some(&snapshot(50)), moved.generation)
+        .await;
+    assert_eq!(
+        reading(&bindings, &logins, &seen).await,
+        vec![2],
+        "the stamp found"
+    );
+}
+
+/// A read that settled the stamps exactly moves the copy before the lookup
+/// is taken, and drops nothing (#6875).
+#[tokio::test]
+async fn a_settled_read_moves_the_copy_and_keeps_its_lookups() {
+    let bindings = listening().await;
+    let logins = [1, 2];
+    assert_eq!(
+        reading(&bindings, &logins, &BindingsRead::Seen).await,
+        logins.to_vec()
+    );
+    let settled = BindingsRead::Settled {
+        snapshot: snapshot(60),
+        generation: bindings.confirmed_at().generation,
+    };
+    assert!(
+        reading(&bindings, &logins, &settled).await.is_empty(),
+        "nothing dropped"
+    );
+    assert_eq!(
+        bindings.confirmed_at().snapshot.as_deref(),
+        Some(&*snapshot(60)),
+        "the copy moved"
+    );
+}

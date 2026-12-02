@@ -9,10 +9,11 @@
 -- transaction id, one row per change, where it moved one revision row
 -- before. Commits about different parties write different rows, so they no
 -- longer queue on one row lock. A replica's lookup copy holds the snapshot it
--- was confirmed at and reads, in the request's one read of the store's
--- revisions, the stamps that snapshot did not see: stamped_xid >=
--- pg_snapshot_xmin(held) AND NOT pg_visible_in_snapshot(stamped_xid, held)
--- (PostgreSQL 19, "Transaction ID and Snapshot Information Functions"). A
+-- was confirmed at; the newest stamp below that snapshot's xmin proves the
+-- copy current, and otherwise it reads the stamps the snapshot did not see:
+-- stamped_xid >= pg_snapshot_xmin(held) AND NOT
+-- pg_visible_in_snapshot(stamped_xid, held) (PostgreSQL 19, "Transaction ID
+-- and Snapshot Information Functions"). A
 -- stamp is overwritten only by a transaction that waited for the row lock of
 -- the one before it, so a stamp a snapshot did not see is never hidden by a
 -- later one it did see. The notification at commit stays as a proactive drop.
@@ -163,25 +164,26 @@ CREATE CONSTRAINT TRIGGER binding_stamped
     AFTER INSERT OR UPDATE ON binding_stamp DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION binding_stamps_committed();
 
--- Whether a stamp exists that the snapshot held did not see. The xmin bound
--- and the ordered LIMIT keep it a backward range scan of
--- ix_binding_stamp_stamped, as party.facts_behind (#6635). A copy never
--- confirmed (NULL) is behind.
-CREATE FUNCTION binding_behind(held pg_snapshot) RETURNS boolean
+-- The transaction of the newest stamp, 0 before the first. A stamp a
+-- snapshot did not see was written by a transaction still running when the
+-- snapshot was taken or started after it, so its xid is at or above the
+-- snapshot's xmin (PostgreSQL 19, "Transaction ID and Snapshot Information
+-- Functions"): a newest stamp below the xmin of the snapshot a lookup copy
+-- holds proves the copy saw every stamp. A backward scan of
+-- ix_binding_stamp_stamped.
+CREATE FUNCTION binding_newest() RETURNS bigint
     LANGUAGE sql STABLE PARALLEL SAFE
 BEGIN ATOMIC
-    SELECT held IS NULL OR (
-        SELECT s.stamped_xid FROM binding_stamp s
-         WHERE s.stamped_xid >= pg_snapshot_xmin(held)
-           AND NOT pg_visible_in_snapshot(s.stamped_xid, held)
-         ORDER BY s.stamped_xid DESC
-         LIMIT 1) IS NOT NULL;
+    SELECT coalesce((SELECT s.stamped_xid::text::bigint FROM binding_stamp s
+                      ORDER BY s.stamped_xid DESC LIMIT 1), 0);
 END;
-COMMENT ON FUNCTION binding_behind(pg_snapshot) IS 'Whether binding_stamp holds a stamp the snapshot held did not see, so a lookup copy confirmed at it is behind. Our own design (#6875).';
+COMMENT ON FUNCTION binding_newest() IS 'pg_current_xact_id() of the transaction that wrote the newest binding stamp, 0 before the first; below the xmin of a snapshot, it proves the snapshot saw every stamp. Our own design (#6875).';
 
 -- The changes stamped by transactions the snapshot held did not see: NULL
 -- when there are none, and "*" for a copy never confirmed (NULL) or for more
--- than 256 changes, which drop every lookup.
+-- than 256 changes, which drop every lookup. The xmin bound and the ordered
+-- LIMIT keep it a backward range scan of ix_binding_stamp_stamped, as
+-- party.facts_behind (#6635).
 CREATE FUNCTION binding_changes(held pg_snapshot) RETURNS jsonb
     LANGUAGE sql STABLE PARALLEL SAFE
 BEGIN ATOMIC
@@ -196,21 +198,19 @@ BEGIN ATOMIC
 END;
 COMMENT ON FUNCTION binding_changes(pg_snapshot) IS 'The changes binding_stamp holds that the snapshot held did not see; NULL when none, "*" for no snapshot or more than 256 changes. Our own design (#6875).';
 
--- The door reads the binding stamps against the snapshot the lookup copy
--- holds beside the caller facts against the facts copy's: held[1] is the
--- facts copy's snapshot, held[2] the lookup copy's (#6320, #6875). It returns
--- two flags and a counter that carry no personal data.
-DROP FUNCTION IF EXISTS party_door.party_revisions(pg_snapshot);
-CREATE OR REPLACE FUNCTION party_door.party_revisions(held pg_snapshot[])
-RETURNS TABLE (grants bigint, facts_behind boolean, bindings_behind boolean)
+-- The door returns the newest binding stamp's transaction where it returned
+-- the binding revision, a number that carries no personal data, so a ride
+-- judges its lookup copy against the xmin of the snapshot the copy holds
+-- (#6320, #6875). Its signature and its result's shape are unchanged.
+CREATE OR REPLACE FUNCTION party_door.party_revisions(held pg_snapshot)
+RETURNS TABLE (grants bigint, facts_behind boolean, bindings bigint)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = party, pg_catalog
 AS $$
-    SELECT r.revision, party.facts_behind(held[1]), party.binding_behind(held[2])
+    SELECT r.revision, party.facts_behind(held), party.binding_newest()
     FROM party.binding_grant_revision r
 $$;
-COMMENT ON FUNCTION party_door.party_revisions(pg_snapshot[]) IS 'The party store''s grant revision and whether a caller facts stamp or a binding stamp exists that the snapshots held (the facts copy''s, then the lookup copy''s) did not see, the only party facts a clinical statement reads. Our own design (#6320, #6074, #6875).';
-REVOKE ALL ON FUNCTION party_door.party_revisions(pg_snapshot[]) FROM PUBLIC;
+COMMENT ON FUNCTION party_door.party_revisions(pg_snapshot) IS 'The party store''s grant revision, whether a caller facts stamp exists that the snapshot held did not see, and the transaction of the newest binding stamp, the only party facts a clinical statement reads. Our own design (#6320, #6074, #6875).';
 
 DROP TRIGGER binding_revision_moved ON binding_grant_revision;
 DROP FUNCTION binding_revision_committed();
@@ -219,7 +219,7 @@ COMMENT ON TABLE binding_grant_revision IS 'The revision of binding_client and b
 
 REVOKE ALL ON FUNCTION
     binding_stamps_committed(),
-    binding_behind(held pg_snapshot),
+    binding_newest(),
     binding_changes(held pg_snapshot)
     FROM PUBLIC;
 
@@ -227,15 +227,9 @@ DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_party') THEN
         GRANT EXECUTE ON FUNCTION
-            binding_behind(held pg_snapshot),
+            binding_newest(),
             binding_changes(held pg_snapshot)
             TO ferroehr_party, ferroehr_party_reader;
-        GRANT EXECUTE ON FUNCTION party_door.party_revisions(held pg_snapshot[])
-            TO ferroehr_party, ferroehr_party_reader;
-        IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_clinical') THEN
-            GRANT EXECUTE ON FUNCTION party_door.party_revisions(held pg_snapshot[])
-                TO ferroehr_clinical, ferroehr_clinical_reader;
-        END IF;
     ELSE
         RAISE NOTICE 'skipping the binding stamp grants (roles absent: see the role block NOTICE of ext)';
     END IF;
