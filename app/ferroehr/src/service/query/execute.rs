@@ -62,9 +62,10 @@ impl FerroEhrService {
         request: AqlQueryRequest,
     ) -> Result<QueryOutcome, ServiceError> {
         // The stored AQL text resolves through the DEFINITION store by
-        // exact/partial SEMVER, or the latest.
+        // exact/partial SEMVER, or the latest; the AQL statement reads the
+        // policy and definition revisions, so this lookup reads none (#6837).
         let stored = self
-            .get_stored_query(&qualified_query_name, version.as_ref())
+            .get_stored_query(&qualified_query_name, version.as_ref(), false)
             .await?;
         let aql = stored
             .get("q")

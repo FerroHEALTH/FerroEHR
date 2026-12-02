@@ -224,7 +224,7 @@ impl FerroEhrService {
         qualified_query_name: &QualifiedQueryName,
         version: &VersionPattern,
     ) -> Result<Value, ServiceError> {
-        self.get_stored_query(qualified_query_name, Some(version))
+        self.get_stored_query(qualified_query_name, Some(version), true)
             .await
     }
 

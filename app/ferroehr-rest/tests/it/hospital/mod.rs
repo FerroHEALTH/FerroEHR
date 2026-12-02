@@ -19,6 +19,7 @@ mod access_log;
 pub(crate) mod build;
 mod care_relationship;
 mod confirm_after;
+mod definition_confirm_after;
 mod discovery;
 pub(crate) mod episode_launch;
 pub(crate) mod episodes;

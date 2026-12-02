@@ -102,15 +102,31 @@ pub async fn template_xml(
 
 /// Whether an OPT 1.4 template with this id is stored, without moving its XML.
 ///
+/// Inside a request that confirms its policy copies after it ran, the
+/// statement also reads the policy and definition revisions, which that
+/// request then needs no read of its own for (#6837).
+///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn template_exists(pool: &PgPool, template_id: &str) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1))",
+    if !crate::policy_register::observed::confirming_after() {
+        return Ok(sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1))",
+        )
+        .bind(template_id)
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?);
+    }
+    let row = sqlx::query(
+        "SELECT EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1)) \
+         AS present, rr.policy AS policy_revision, rr.definitions AS definition_revision \
+         FROM request_revisions rr",
     )
     .bind(template_id)
     .fetch_one(&mut *acquire(pool).await?)
-    .await?)
+    .await?;
+    crate::storage::access_projection::observe_revisions(&row)?;
+    Ok(row.try_get("present")?)
 }
 
 /// Whether `template_id` is registered in `template_ref`, compared

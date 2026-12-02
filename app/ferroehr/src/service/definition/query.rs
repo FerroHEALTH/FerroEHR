@@ -251,7 +251,9 @@ impl FerroEhrService {
     /// Retrieve a stored query: the highest stored version `version`
     /// selects (an exact version, or a `{major}` or `{major}.{minor}` prefix,
     /// `parameters/path/version.yaml`), or the latest when no version is
-    /// given. Identity is case-insensitive.
+    /// given. Identity is case-insensitive. With `confirm`, the read also
+    /// takes the policy and definition revisions of a request that confirms
+    /// its copies after it ran (`stored_query_repo::find`, #6837).
     ///
     /// # Errors
     ///
@@ -261,8 +263,9 @@ impl FerroEhrService {
         &self,
         qualified_name: &QualifiedQueryName,
         version: Option<&VersionPattern>,
+        confirm: bool,
     ) -> Result<Value, ServiceError> {
-        let row = stored_query_repo::find(&self.pool, qualified_name, version)
+        let row = stored_query_repo::find(&self.pool, qualified_name, version, confirm)
             .await?
             .ok_or_else(|| {
                 ServiceError::not_found(Missing::Artefact, format!("stored query {qualified_name}"))

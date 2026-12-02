@@ -13,7 +13,8 @@
 //! was decided and rendered on held them; otherwise that run is dropped
 //! whole, with nothing recorded or counted, and the request runs once more
 //! behind the up-front confirm (#6251). An `EHR_STATUS` or directory read, a
-//! party read and an AQL query confirm after they ran the same way (#6320). A
+//! party read and an AQL query confirm after they ran the same way (#6320), as
+//! do a template example and a stored query's read and list (#6837). A
 //! COMPOSITION or CONTRIBUTION commit confirms after it was decided the same
 //! way: its gate read returns the revisions, and a copy found behind them
 //! refuses the write before anything is written, so the dropped run leaves
@@ -100,9 +101,15 @@ const COMMITS_AFTER: [&str; 28] = [
 /// request judges and the page of an ITI-81 search where the audit store
 /// shares the clinical database, and a party read's party statement selects
 /// them through the clinical door where the two domains share a database
-/// (#6320).
-const READS_AFTER: [&str; 16] = [
+/// (#6320). A template example's existence read and a stored query's read or
+/// list select them the same way (#6837); a list of no rows reads them in one
+/// indexed read, as before.
+const READS_AFTER: [&str; 20] = [
     "audit_event_search",
+    "definition_query_list",
+    "definition_query_list_all",
+    "definition_query_version_get",
+    "definition_template_adl1.4_example_get",
     "person_get",
     "agent_get",
     "group_get",
