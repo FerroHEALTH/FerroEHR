@@ -130,7 +130,7 @@ nested bounds, each catching what the next cannot:
 
 1. **Per request:** `config.server.body_limit` and
    `config.api.body_limit` (413 on an over-large body),
-   `config.server.request_timeout` (408), `config.record.query.timeout` and `config.record.query.max_result_rows` (a query
+   `config.server.request_timeout` (503, or 408 for a body still arriving), `config.record.query.timeout` and `config.record.query.max_result_rows` (a query
    cannot return an unbounded row set), `config.database.statement_timeout` as the
    backstop the HTTP timeout cannot be, because dropping a handler future does not
    cancel the statement PostgreSQL is running.
