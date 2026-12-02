@@ -232,8 +232,10 @@ impl AuditStore {
             }
             tokio::time::sleep(Duration::from_millis(2)).await;
         };
-        self.catch_up.rounds.fetch_add(1, Ordering::Relaxed);
         self.index_access_log(reached).await?;
+        // NOTE: our own design (#6981), a round counts once its entries are indexed: one the wait
+        // cuts while indexing passed nothing, so the search after it runs its own.
+        self.catch_up.rounds.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 
@@ -244,7 +246,8 @@ impl AuditStore {
             .await?)
     }
 
-    /// How many catch-up rounds the searches of this store ran.
+    /// How many catch-up rounds the searches of this store completed: each
+    /// moved the frontier and the index past its entries.
     #[must_use]
     pub fn catch_up_rounds(&self) -> u64 {
         self.catch_up.rounds.load(Ordering::Relaxed)
