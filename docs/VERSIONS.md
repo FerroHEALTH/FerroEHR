@@ -386,8 +386,15 @@ request, in the merge queue, in the release plan and on a developer machine,
 so its pin lives here too: `scripts/checks/semver.sh --pin` reads it, CI
 installs that version through `taiki-e/install-action`, and the judge refuses
 an installed binary that answers another. FerroBRIDGE, FerroSYS, FerroSMART and
-FerroAUDIT pin the same release.
+FerroAUDIT pin the same release. cargo-semver-checks does not catch a changed
+type (its README, v0.51.0), so the judge also diffs each crate's public items
+with `cargo-public-api` (#6998). That tool builds rustdoc JSON on the fuzz
+nightly pinned above, and its README's compatibility matrix gives 0.52.x
+`nightly-2025-11-22` and later. It publishes no release binary, so
+`semver.sh --install-public-api` builds the pinned version with
+`cargo install --locked`.
 
 | Tool | Pin | Read by |
 |---|---|---|
 | `cargo-semver-checks` | `0.51.0` (crates.io) | `scripts/checks/semver.sh` |
+| `cargo-public-api` | `0.52.0` (crates.io, 2026-05-25) | `scripts/checks/semver.sh`, which installs it with `--install-public-api` |
