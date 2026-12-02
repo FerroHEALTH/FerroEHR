@@ -3,12 +3,12 @@
 
 //! Whether [`LiveGrants`] holds the revisions in force in the store.
 //!
-//! A replica learns of a grant change another one committed from its
-//! notification, which arrives after the commit, and of a caller facts change
-//! from no notification at all (#6074). A decision that care admits compares
-//! the revisions it was judged under with the store's first, so a removal
-//! another replica committed is never read from an older copy (#5806). No
-//! openEHR spec governs the copy: our own design.
+//! A replica learns of a grant change another one committed from its stamp
+//! (#6973) and of a caller facts change from its stamp too (#6074); neither
+//! sends a notification. A decision that care admits compares the revisions it
+//! was judged under with the store's first, so a removal another replica
+//! committed is never read from an older copy (#5806). No openEHR spec governs
+//! the copy: our own design.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,8 +17,9 @@ use super::{GrantsUnavailable, LiveGrants};
 use crate::db::snapshot::Snapshot;
 use crate::party_binding::live::{Change, HeldBindings};
 
-/// The revisions of the party store: of the grants, and whether the caller
-/// facts copy and the lookup copy saw every stamp.
+/// The revisions of the party store: the transaction of the newest grant
+/// stamp, and whether the caller facts copy and the lookup copy saw every
+/// stamp.
 ///
 /// A read for a writing request also returns its snapshot, which the
 /// request's access fences are judged against (#6851); a read through the
@@ -95,6 +96,28 @@ impl BindingsRead {
     }
 }
 
+/// The snapshot the grants copy was loaded or confirmed at, numbered by its
+/// moves: the copy reflects every grant change that snapshot saw (#6973).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HeldGrants {
+    /// How many times the copy moved its snapshot.
+    pub(crate) generation: u64,
+    /// `None` before the copy's first load.
+    pub(crate) snapshot: Option<Arc<Snapshot>>,
+}
+
+/// Whether `newest_stamp`, the transaction of the newest grant stamp a read
+/// found, proves the grants copy at `held` current: it lies below the xmin of
+/// the copy's snapshot, since a stamp a snapshot did not see has an xid at or
+/// above that xmin (PostgreSQL 19, "Transaction ID and Snapshot Information
+/// Functions"); otherwise an exact read of the stamps settles it.
+pub(crate) fn grants_proven(held: Option<&HeldGrants>, newest_stamp: i64) -> bool {
+    held.and_then(|held| held.snapshot.as_deref())
+        .is_some_and(|snapshot| {
+            u64::try_from(newest_stamp).is_ok_and(|newest| newest < snapshot.xmin())
+        })
+}
+
 /// What the newest binding stamp says of the lookup copy at `held`: every
 /// stamp seen when it lies below the xmin of the copy's snapshot, since a
 /// stamp a snapshot did not see has an xid at or above that xmin (PostgreSQL
@@ -158,10 +181,22 @@ impl HeldSnapshot {
 }
 
 impl LiveGrants {
-    /// The revision this replica holds; `None` before its first read.
+    /// How many grant loads the copy installed; `None` before the first.
     #[must_use]
-    pub fn revision(&self) -> Option<i64> {
-        self.held().revision
+    pub fn installed(&self) -> Option<u64> {
+        self.held().install
+    }
+
+    /// The snapshot the grants copy was loaded or confirmed at, which a read
+    /// of the store's revisions judges the grant stamps against (#6973).
+    #[must_use]
+    pub fn grants_at(&self) -> Arc<HeldGrants> {
+        Arc::clone(
+            &self
+                .grants_at
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     /// The snapshot the facts this replica holds were read under; `None`
@@ -196,19 +231,25 @@ impl LiveGrants {
         let held = self.held_snapshot();
         // NOTE: our own design (#6320), a ride decides on the copy as it stands and is answered
         // only once the revisions its clinical statement read are the copy's or older.
+        let grants = self.grants_at();
         if crate::party_binding::request::riding()
-            && !self.listened.must_read()
             && held.snapshot.is_some()
-            && let Some(grants) = self.revision()
+            && grants.snapshot.is_some()
+            && self.read_after_local_changes()
         {
             crate::party_binding::request::held(grants, &held);
             return Ok(None);
         }
+        let local = super::local_changes();
         let store = crate::party_binding::request::revisions(&self.pool, Some(&held), None).await?;
         if let Some(fence) = &store.fence {
             crate::party_binding::request::confirmed(fence);
         }
-        Ok((!self.holds(&store)).then_some(store))
+        if self.holds(&store) {
+            self.read_at_local(local);
+            return Ok(None);
+        }
+        Ok(Some(store))
     }
 
     /// The revisions in force in the store when the copy as it stands now is
@@ -234,23 +275,17 @@ impl LiveGrants {
     }
 
     /// Bring the copy to the store's revisions as the request reads them
-    /// ([`crate::party_binding::request`]), so the decision that
-    /// follows rests on an indexed read of the store and on no notification's
-    /// delay (#6048): the rows are read when a notification marked them
-    /// stale, the listener is down, or the store's revisions are past the
-    /// copy's; otherwise the copy stands at the revisions just read. The
-    /// snapshot of the read that confirmed it is what the request's writes
-    /// are judged against, with the fence key and epoch a writing request
-    /// reads here when none is held (#6851).
+    /// ([`crate::party_binding::request`]), so the decision that follows
+    /// rests on an indexed read of the store (#6048): the rows are read when
+    /// the store's revisions are past the copy's; otherwise the copy stands at
+    /// the revisions just read. The snapshot of the read that confirmed it is
+    /// what the request's writes are judged against, with the fence key and
+    /// epoch a writing request reads here when none is held (#6851).
     ///
     /// # Errors
     /// As [`Self::refresh`].
     pub async fn confirm(&self) -> Result<(), GrantsUnavailable> {
-        if self.listened.must_read() {
-            if let Some(fence) = self.refresh().await? {
-                crate::party_binding::request::confirmed(&fence);
-            }
-        } else if self.behind().await?.is_some() {
+        if self.behind().await?.is_some() {
             self.refresh().await?;
         }
         if crate::party_binding::request::writing() {
@@ -259,10 +294,47 @@ impl LiveGrants {
         Ok(())
     }
 
-    /// Whether the copy holds at least the revisions `store`.
+    /// Bring the copy to the store's revisions as an indexed read of its own
+    /// finds them now ([`Self::behind_now`]), inside a ride too: a decision
+    /// that writes, such as creating a `PERSON` at a first login, never rests
+    /// on a copy the ride took as it stood (#6973).
+    ///
+    /// # Errors
+    /// As [`Self::refresh`].
+    pub async fn confirm_now(&self) -> Result<(), GrantsUnavailable> {
+        if self.behind_now().await?.is_some() {
+            self.refresh().await?;
+        }
+        Ok(())
+    }
+
+    /// Whether the copy holds at least the revisions `store`: its newest grant
+    /// stamp below the xmin of the grants copy's snapshot
+    /// ([`grants_proven`]), and every caller facts stamp it found.
     #[must_use]
     pub fn holds(&self, store: &Revisions) -> bool {
-        self.revision().is_some_and(|held| held >= store.grants) && self.facts_hold(&store.facts)
+        grants_proven(Some(&self.grants_at()), store.grants) && self.facts_hold(&store.facts)
+    }
+
+    /// Reads the copy again ([`Self::refresh`]) and says whether it then
+    /// holds `store`, a read of the store's revisions made before this call.
+    /// A refresh brings the grants copy to a snapshot taken after it began,
+    /// proven by its own read's newest stamp, confirmed by an exact read or
+    /// loaded, which sees every grant change `store` saw (#6973); so only the
+    /// facts copy is judged against `store`.
+    ///
+    /// # Errors
+    /// As [`Self::refresh`].
+    pub(crate) async fn refreshed_holds(
+        &self,
+        store: &Revisions,
+    ) -> Result<bool, GrantsUnavailable> {
+        #[cfg(test)]
+        if self.held_back.load(Ordering::Acquire) {
+            return Ok(self.holds(store));
+        }
+        self.refresh().await?;
+        Ok(self.facts_hold(&store.facts))
     }
 
     /// Whether the facts copy holds every stamp `read` found

@@ -390,7 +390,7 @@ pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(
 }
 
 /// Rebuilds every grant row from the `ACTOR` and `ROLE` versions alone, on
-/// `tx`, and moves the grant revision.
+/// `tx`, and stamps every party's grants.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure, the unique violation of

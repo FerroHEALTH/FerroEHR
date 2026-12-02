@@ -434,7 +434,7 @@ impl BindingSource for LocalPartySource {
                 return Ok(Vec::new());
             };
             let grants = service.grants();
-            grants.confirm().await?;
+            grants.confirm_now().await?;
             Ok(grants.admissions(issuer, jiff::Timestamp::now()))
         })
     }

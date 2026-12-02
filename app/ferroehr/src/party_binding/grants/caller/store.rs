@@ -15,8 +15,8 @@
 //! its copy's snapshot did not see ([`FACTS`]), with their care
 //! relationships (`CARED`) and record subjects, which its care copy applies
 //! to the care teams it holds, once a request finds such a stamp
-//! (`party.facts_behind`). A refill and an erasure move the grant revision
-//! instead, which reads every fact again. No openEHR spec governs the side
+//! (`party.facts_behind`). A refill and an erasure stamp the grants instead
+//! (#6973), which reads every fact again. No openEHR spec governs the side
 //! table or its SQL: our own design.
 
 #![expect(
@@ -437,7 +437,7 @@ async fn stamp(tx: &mut PgConnection, parties: &[Uuid]) -> Result<(), StorageErr
 /// Deletes every fact a party of `vo_ids` holds or is about, the kept ends
 /// of the care relationships among them, and their stamps, on the erasure
 /// transaction `tx`; whether any fact went. The
-/// caller moves the grant revision, which reads every fact again.
+/// caller stamps the grants, which reads every fact again.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

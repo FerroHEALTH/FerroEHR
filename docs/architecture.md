@@ -377,7 +377,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   retires every grant, caller fact, record subject, patient identifier,
   identifier and membership row the new head no longer holds, the next
   inserts the rows it holds and clears the tombstones of the keys it binds,
-  and the facts stamp and the grant revision follow only when the rows the
+  and the facts stamp and the grant stamp follow only when the rows the
   two returned differ. A retirement runs a statement before its insert, so a
   value that moves between rows never meets its old row in a unique index.
   A record subject another PERSON declares is refused by the deferred
@@ -1813,7 +1813,7 @@ that does not read makes the capability hold on no date), and the
 credentials as written. They are written in each party commit's own
 transaction from the body the commit holds, replaced per party, and rebuilt
 from the versions by `ferroehr party-binding refill`; a boot fills them once
-if no change has moved their revision yet. A grant is in force for a request
+if no grant stamp exists yet. A grant is in force for a request
 when the client and the `ROLE` heads are `complete` or `incomplete`, both
 date ranges hold the request's date in UTC (the zone every `DV_DATE` is read
 in), the instants hold the request's instant, and the ceiling admits the
@@ -1823,16 +1823,22 @@ it (the ids are minted at commit), so the performer's `roles` list is not
 required. **Our own design.**
 
 The request path adds no transaction: each replica keeps the rows in memory
-(`LiveGrants`) after the pattern of the admin registers below, listening on
-`ferroehr_policy_grants`. A commit that changes a grant row moves the
-revision row `binding_grant_revision` and notifies with it in its own
-transaction; a notification marks the copy stale, and the next request reads
-the revision, one indexed read, and the rows only when it moved. The request
-whose own commit changed a grant reads the copy again before it answers, so
-the caller's next request on that replica runs under the change; another
-replica does from its first request after the notification. While the
-listener is not connected every request that resolves a caller reads the
-revision. A request resolves its caller after authentication: a system
+(`LiveGrants`). A commit that changes a grant row stamps the party whose rows
+it changed with its transaction id in `binding_grant_stamp`, one row per
+party, the nil UUID for a refill, and notifies nothing (#6973): PostgreSQL
+delivers the notifications of different transactions in commit order
+(PostgreSQL 19, "NOTIFY"), so a notification made grant commits wait on each
+other. The grants copy holds the snapshot it was loaded or confirmed at. The
+request's one read of the store's revisions returns the transaction of the
+newest grant stamp (`party.binding_grant_newest`); below that snapshot's
+xmin it proves the copy current, since a stamp a snapshot did not see has an
+xid at or above its xmin. Otherwise the copy is read again in one
+repeatable-read transaction whose first statement asks whether a stamp is
+unseen (`party.binding_grants_unseen`): when none is, the copy moves to that
+snapshot and the transaction ends; when one is, it reads every grant row and
+fact. The request whose own commit changed a grant reads the copy again
+before it answers, so the caller's next request on that replica runs under
+the change; another replica does from its next request. A request resolves its caller after authentication: a system
 client (`CallerKind::System`) by its token's issuer and `client_id`, a
 caller the login binding bound by its party, anyone else to no grants and no
 read; a copy that must be read and cannot be is `503`. The caller is
@@ -1913,10 +1919,9 @@ writers commit in; the audit frontier rests on the same xid order
 pg_snapshot)`, rides in the one read of the store's revisions a request
 makes, so a request finds the copy behind in that read, with no extra
 round trip. A refill and an
-erasure move the grant revision, which reads every fact again. Migration
-`party/0042` returns the grant revision to the never-filled state, so the
-next boot refills the facts of the `ROLE`s already stored before it serves,
-with no command run (#5675).
+erasure stamp the grants, which reads every fact again. A store that holds
+no grant stamp is refilled by the next boot before it serves, with no
+command run (#5675).
 A care relationship's `episode` element (draft access control package,
 Episodes of Care) is kept in `binding_caller_fact.episode_issuer` and
 `episode_id`, both or neither, on an `under_care_of` row only (#6412). Only
@@ -2145,8 +2150,9 @@ revision it held (`party_binding::request::ride`). The read's own clinical
 statement selects the party store's revisions through
 `party_door.party_revisions(held)`, a `SECURITY DEFINER` function owned by
 the party schema's owner in a schema that holds nothing else, which returns
-the grant revision, whether a caller facts stamp exists that the facts copy's
-snapshot did not see, and the transaction of the newest binding stamp, and
+the transaction of the newest grant stamp, whether a caller facts stamp
+exists that the facts copy's snapshot did not see, and the transaction of the
+newest binding stamp, and
 which the clinical roles may run; they still read
 no party table, and the boot gate (`db::verify_domain_isolation`) refuses
 anything else in that schema and the function once it runs on the caller's

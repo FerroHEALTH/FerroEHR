@@ -3,11 +3,13 @@
 
 //! A grant holds within its dates and instants under the ceiling, a change
 //! is tracked inside its request only, queued stale refreshes run one load
-//! (#6343), and the facts copy finds every stamp its snapshot did not see,
-//! whatever order the stamping transactions commit in, with no notification
-//! sent (#6074).
+//! (#6343), a grant stamp unseen by the grants copy loads it once while one
+//! seen by it loads nothing (#6973), and the facts copy finds every stamp its
+//! snapshot did not see, whatever order the stamping transactions commit in,
+//! with no notification sent (#6074).
 
 use super::*;
+use crate::db::domain::Domain;
 use crate::party_binding::grants::live::revisions::FactsRead;
 use crate::party_binding::grants::store::{Dates, Term};
 use sqlx::PgPool;
@@ -77,8 +79,8 @@ fn a_grant_holds_within_its_dates_and_instants_under_the_ceiling() {
 }
 
 /// Refreshes that all found the copy stale and queued on `installing` run
-/// one load between them: each after the first finds the revision it
-/// read installed (#6343).
+/// one load between them: each after the first finds the grants the first
+/// installed current (#6343, #6973).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_stale_refreshes_make_one_load() {
     let db = testkit::db().await.expect("testkit database");
@@ -100,7 +102,7 @@ async fn concurrent_stale_refreshes_make_one_load() {
             .expect("the store answers");
     }
     assert_eq!(live.loads.load(Ordering::Acquire), 1, "one load");
-    assert!(live.revision().is_some(), "the revision is installed");
+    assert_eq!(live.installed(), Some(1), "one install");
 }
 
 #[tokio::test]
@@ -149,6 +151,74 @@ async fn behind(pool: &PgPool, live: &LiveGrants) -> bool {
     !live.holds(&read)
 }
 
+/// The transaction of the newest grant stamp, on the party pool `pool`.
+async fn newest_grant(pool: &PgPool) -> i64 {
+    let mut conn = acquire(pool).await.expect("a connection");
+    sqlx::query_scalar("SELECT party.binding_grant_newest()")
+        .fetch_one(&mut *conn)
+        .await
+        .expect("the newest grant stamp")
+}
+
+/// A grant stamp committed while an older transaction runs is unseen by the
+/// copy and loads it once; the snapshot of that load has an xmin at or below
+/// the stamp, so the newest stamp proves nothing; the next refresh finds no
+/// stamp unseen by its exact read and moves the copy without a load, and no
+/// later one loads it either (#6973).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_grant_stamp_the_copy_saw_loads_nothing_while_an_older_transaction_runs() {
+    let (_db, pool, live) = read_copy().await;
+    let loads = live.loads.load(Ordering::Acquire);
+    let mut older = acquire(&pool).await.expect("a connection");
+    let mut older_tx = sqlx::Connection::begin(&mut *older).await.expect("older");
+    sqlx::query("SELECT pg_current_xact_id()")
+        .execute(&mut *older_tx)
+        .await
+        .expect("the older transaction takes an xid");
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut tx = sqlx::Connection::begin(&mut *conn).await.expect("a commit");
+    store::revise(&mut tx, &[Uuid::now_v7()])
+        .await
+        .expect("the stamp");
+    // NOTE: our own design (#5762), a test commit of party rows that no request makes.
+    tx.commit().await.expect("the commit");
+    drop(conn);
+    let newest = newest_grant(&pool).await;
+    assert!(
+        !grants_proven(Some(&live.grants_at()), newest),
+        "the stamp is past the copy's snapshot"
+    );
+    live.refresh().await.expect("the read");
+    assert_eq!(
+        live.loads.load(Ordering::Acquire),
+        loads + 1,
+        "the unseen stamp loads the copy"
+    );
+    assert!(
+        !grants_proven(Some(&live.grants_at()), newest),
+        "the older transaction holds the load's xmin at or below the stamp"
+    );
+    let moved = live.grants_at().generation;
+    live.refresh().await.expect("the read again");
+    assert_eq!(
+        live.loads.load(Ordering::Acquire),
+        loads + 1,
+        "a stamp the copy saw loads nothing"
+    );
+    assert_eq!(live.grants_at().generation, moved + 1, "the copy moved");
+    older_tx
+        .rollback()
+        .await
+        .expect("the older transaction ends");
+    drop(older);
+    live.refresh().await.expect("a read after it");
+    assert_eq!(
+        live.loads.load(Ordering::Acquire),
+        loads + 1,
+        "nor once the older transaction ended"
+    );
+}
+
 /// A copy read before a stamp commits finds itself behind
 /// (`party.facts_behind`) until it reads again, and then holds the stamped
 /// party's facts; the stamp sent no notification on the grants channel.
@@ -159,7 +229,10 @@ async fn an_older_snapshot_is_behind_until_the_copy_reads_again() {
     let mut listener = sqlx::postgres::PgListener::connect_with(&pool)
         .await
         .expect("a listener");
-    listener.listen(CHANNEL).await.expect("LISTEN");
+    listener
+        .listen("ferroehr_policy_grants")
+        .await
+        .expect("LISTEN");
     let party = Uuid::now_v7();
     let mut conn = acquire(&pool).await.expect("a connection");
     let mut tx = sqlx::Connection::begin(&mut *conn).await.expect("a commit");

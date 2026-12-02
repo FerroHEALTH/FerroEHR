@@ -408,6 +408,19 @@ pub(crate) async fn refilled(tx: &mut PgConnection) -> Result<(), StorageError> 
     Ok(())
 }
 
+/// Whether any grant stamp exists, on `conn`: none until the first fill or
+/// grant change.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn stamped(conn: &mut PgConnection) -> Result<bool, StorageError> {
+    Ok(
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM binding_grant_stamp)")
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
 /// Deletes every grant row naming any of `vo_ids`, on the erasure
 /// transaction `tx`, and stamps those parties when any went.
 ///

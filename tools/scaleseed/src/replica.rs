@@ -10,7 +10,7 @@
 //! `under_care_of` relationship, a professional's membership (`member_of`) and the
 //! role its `ROLE` names straight into `party.binding_caller_fact`, as the caller
 //! facts' integration test does, stamps each party with the seeding
-//! transaction and moves the grant revision, so the copy reads every row. The measurement starts
+//! transaction and stamps every party's grants, so the copy reads every row. The measurement starts
 //! a [`LiveGrants`] over the party pool and reads it, then reads the care
 //! relationships of as many subjects as the care copy holds and the patients
 //! of every team, each twice, a miss and a hit. It reports the resident
@@ -120,10 +120,14 @@ pub(crate) async fn seed(pool: &PgPool, target: Target) -> anyhow::Result<()> {
     .execute(&mut *tx)
     .await
     .context("stamp the parties")?;
-    sqlx::query("UPDATE party.binding_grant_revision SET revision = revision + 1")
-        .execute(&mut *tx)
-        .await
-        .context("move the revisions")?;
+    sqlx::query(
+        "INSERT INTO party.binding_grant_stamp (party_id, stamped_xid) \
+         VALUES ('00000000-0000-0000-0000-000000000000', pg_current_xact_id()) \
+         ON CONFLICT (party_id) DO UPDATE SET stamped_xid = EXCLUDED.stamped_xid",
+    )
+    .execute(&mut *tx)
+    .await
+    .context("stamp every party's grants")?;
     tx.commit().await.context("commit the seed")?;
     for table in [
         "party.binding_caller_fact",

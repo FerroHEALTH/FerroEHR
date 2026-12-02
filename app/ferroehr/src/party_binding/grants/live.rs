@@ -9,21 +9,22 @@
 //! ([`crate::party_binding::grants::care`]) holds them in caches of a fixed
 //! bound, read on a miss (#5615).
 //!
-//! The copy is read again when a notification on [`CHANNEL`] marks the
-//! grants stale, when the listener is down, after a request whose own commit
-//! changed a grant or a fact, and when a request's read of the store's
-//! revisions finds a caller facts stamp the copy's snapshot did not see
-//! (#6074); a facts change sends no notification. A read is one indexed read
-//! of the revisions; the grant rows and every fact when the grant revision
-//! moved, and otherwise, when a stamp is unseen, one indexed read of the facts
-//! of the parties stamped by the transactions the copy's snapshot did not see
-//! ([`caller::store::FACTS`]), after which the copy holds the snapshot of that
-//! read. Which grants hold is judged at each request on its own
+//! The copy is read again after a request whose own commit changed a grant or
+//! a fact, and when a request's read of the store's revisions does not prove
+//! it current: a newest grant stamp at or past the xmin of the snapshot the
+//! grants copy holds (#6973), or a caller facts stamp the facts copy's
+//! snapshot did not see (#6074). Neither change sends a notification. A read
+//! is one indexed read of the revisions; then, for the grants, one
+//! repeatable-read load that ends at its first statement when no grant stamp
+//! is unseen, the copy moving to its snapshot, and otherwise reads the grant
+//! rows and every fact; and, when a facts stamp is unseen, one indexed read of
+//! the facts of the parties stamped by the transactions the copy's snapshot
+//! did not see ([`caller::store::FACTS`]), after which the copy holds the
+//! snapshot of that read. Which grants hold is judged at each request on its own
 //! date and instant, and a grant of an operation `[authz.grants] allowed` does not
 //! admit is never honoured. No openEHR spec governs operational policy: our
 //! own design.
 
-use crate::db::domain::Domain;
 use futures::FutureExt as _;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,7 +35,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use self::revisions::Revisions;
+use self::revisions::{HeldGrants, Revisions, grants_proven};
 use crate::db::acquire::acquire;
 use crate::db::snapshot::Snapshot;
 use crate::party_binding::grants::admission::Admission;
@@ -48,9 +49,8 @@ use crate::party_binding::grants::capabilities::{
 };
 use crate::party_binding::grants::care::CareCopy;
 use crate::party_binding::grants::operation::{GrantCeiling, Operation};
-use crate::party_binding::grants::store::{self, CHANNEL, CapabilityRow, Loaded};
+use crate::party_binding::grants::store::{self, CapabilityRow, Load, Loaded};
 use crate::party_binding::grants::trust::{AgreementPosture, FederationTrust};
-use crate::policy_register::listen::{Listened, Subscriber};
 use crate::storage::error::StorageError;
 
 mod episodic;
@@ -67,13 +67,24 @@ tokio::task_local! {
     static CHANGED: AtomicBool;
 }
 
+/// The grant changes this process committed, so a copy whose last read began
+/// before one reads again before it next rides (#6973).
+static LOCAL_CHANGES: AtomicU64 = AtomicU64::new(0);
+
+/// [`LOCAL_CHANGES`] now.
+pub(super) fn local_changes() -> u64 {
+    LOCAL_CHANGES.load(Ordering::Acquire)
+}
+
 /// Records that the running request's commit changed a grant row, so the
 /// request reads the grants again before it answers, and answers once the
-/// access fences of the change hold (#6851).
+/// access fences of the change hold (#6851); and that this process changed
+/// one, so no copy of it rides on a read made before (#6973).
 pub(crate) fn note_change() {
     crate::party_binding::fence::changed();
+    LOCAL_CHANGES.fetch_add(1, Ordering::AcqRel);
     // NOTE: tokio LocalKey::try_with, outside a tracked request (a refill, a
-    // test) there is no request to answer, and the notification covers it.
+    // test) there is no request to answer, and the grant stamps cover it.
     match CHANGED.try_with(|changed| changed.store(true, Ordering::Release)) {
         Ok(()) | Err(_) => {}
     }
@@ -115,8 +126,8 @@ impl GrantsUnavailable {
 /// The grant rows as this replica holds them.
 #[derive(Debug, Default)]
 struct Held {
-    /// The revision read; `None` before the first read.
-    revision: Option<i64>,
+    /// How many loads were installed; `None` before the first.
+    install: Option<u64>,
     /// Each client `ACTOR` by issuer, then `client_id`, so a request looks one
     /// up by its borrowed identifiers.
     clients: BTreeMap<String, BTreeMap<String, Arc<Client>>>,
@@ -202,8 +213,12 @@ pub struct LiveGrants {
     ceiling: RwLock<Arc<GrantCeiling>>,
     federation: RwLock<Arc<FederationTrust>>,
     held: RwLock<Arc<Held>>,
+    /// The snapshot the grant rows held reflect, moved only under
+    /// `installing`.
+    grants_at: RwLock<Arc<HeldGrants>>,
     facts: RwLock<Arc<HeldFacts>>,
-    /// Serializes the reads that install a new revision.
+    /// Serializes the reads that install or confirm the grants, and those
+    /// that install facts.
     installing: tokio::sync::Mutex<()>,
     /// The facts reads this copy started, each numbered by it as it starts,
     /// so a read of the store's revisions knows which reads began after it
@@ -216,8 +231,8 @@ pub struct LiveGrants {
     /// The full loads this copy ran, so a test counts them (#6343).
     #[cfg(test)]
     loads: std::sync::atomic::AtomicUsize,
-    /// The listener on [`CHANNEL`].
-    listened: Arc<Listened>,
+    /// [`LOCAL_CHANGES`] as the copy's last completed read began.
+    read_local: AtomicU64,
     /// The subjects' care relationships and the teams' patients held.
     care: Arc<CareCopy>,
     /// The capabilities resolved from the copy, by actor.
@@ -234,7 +249,8 @@ pub struct LiveGrants {
 impl fmt::Debug for LiveGrants {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LiveGrants")
-            .field("revision", &self.held().revision)
+            .field("install", &self.held().install)
+            .field("grants_at", &self.grants_at().generation)
             .finish_non_exhaustive()
     }
 }
@@ -244,11 +260,8 @@ impl LiveGrants {
     /// on the first request.
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
-        let care = Arc::new(CareCopy::new());
-        let dropping: Arc<dyn Subscriber> = Arc::<CareCopy>::clone(&care);
         Self {
-            listened: Arc::new(Listened::with_subscriber(CHANNEL, Domain::Party, dropping)),
-            care,
+            care: Arc::new(CareCopy::new()),
             pool,
             namespace: RwLock::new(Arc::from(
                 crate::config::binding::PartyBindingConfig::default()
@@ -258,6 +271,7 @@ impl LiveGrants {
             ceiling: RwLock::new(Arc::new(GrantCeiling::default())),
             federation: RwLock::new(Arc::default()),
             held: RwLock::new(Arc::default()),
+            grants_at: RwLock::new(Arc::default()),
             facts: RwLock::new(Arc::default()),
             installing: tokio::sync::Mutex::new(()),
             facts_started: Arc::new(AtomicU64::new(0)),
@@ -265,6 +279,7 @@ impl LiveGrants {
             held_back: AtomicBool::new(false),
             #[cfg(test)]
             loads: std::sync::atomic::AtomicUsize::new(0),
+            read_local: AtomicU64::new(u64::MAX),
             resolved: RwLock::default(),
             fence: RwLock::default(),
             fence_forgets: AtomicU64::new(0),
@@ -325,19 +340,11 @@ impl LiveGrants {
             .clone()
     }
 
-    /// The listener that says when the copy must be read again;
-    /// [`crate::policy_register::listen::Listeners::spawn`] starts it.
-    #[must_use]
-    pub fn listened(&self) -> &Arc<Listened> {
-        &self.listened
-    }
-
-    /// Confirm the copy ([`Self::confirm`]) in a detached task on each
-    /// notification and at least every `every`, so a commit of a request that
-    /// resolves no caller, or of no request at all, decides under the grants
-    /// in force (whether it writes its outbox row) without a read on its own
-    /// path, and a request after a caller facts stamp, which sends no
-    /// notification, finds the stamp held.
+    /// Confirm the copy ([`Self::confirm`]) in a detached task every `every`,
+    /// so a commit of a request that resolves no caller, or of no request at
+    /// all, decides under the grants in force (whether it writes its outbox
+    /// row) without a read on its own path, and a request after a grant or
+    /// caller facts stamp, which sends no notification, finds the stamp held.
     pub fn spawn_refresher(self: &Arc<Self>, every: std::time::Duration) {
         tokio::spawn(refresher(Arc::clone(self), every));
     }
@@ -356,22 +363,10 @@ impl LiveGrants {
             .clone()
     }
 
-    /// Read the grant rows when a notification marked them stale or the
-    /// listener is down; otherwise the copy stands, and the caller touches
-    /// no database. A request decides on [`Self::confirm`].
-    ///
-    /// # Errors
-    /// As [`Self::refresh`].
-    pub async fn refresh_if_stale(&self) -> Result<(), GrantsUnavailable> {
-        if self.listened.must_read() {
-            self.refresh().await?;
-        }
-        Ok(())
-    }
-
-    /// Read the revisions; every grant row and fact when the grant revision
-    /// moved past the one held, else the facts of the parties stamped by
-    /// transactions the snapshot held did not see, when the store holds any.
+    /// Read the revisions; then, when the newest grant stamp does not prove the
+    /// grants copy current, load every grant row and fact unless no grant
+    /// stamp is unseen (#6973); and the facts of the parties stamped by
+    /// transactions the facts snapshot did not see, when the store holds any.
     ///
     /// The snapshot of the read, every change visible in which the copy then
     /// holds (#6851); `None` for a copy held back in a test.
@@ -385,29 +380,36 @@ impl LiveGrants {
             return Ok(None);
         }
         let started = std::time::Instant::now();
+        let local = local_changes();
         let mut kind = "unchanged";
         let read = async {
             let mut conn = acquire(&self.pool).await?;
             let Revisions {
-                grants: revision,
+                grants: newest,
                 facts: facts_read,
                 fence,
                 ..
             } = store::read::revisions(&mut conn, Some(&self.held_snapshot()), None, true).await?;
-            // NOTE: our own design (#6343), a refresh queued behind one that installed the
-            // revision it read reads nothing more.
-            if Some(revision) != self.revision() {
+            // NOTE: our own design (#6343, #6973), a refresh queued behind one that confirmed or
+            // installed the grants it read loads nothing more.
+            if !grants_proven(Some(&self.grants_at()), newest) {
                 let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
-                if self.revision().is_some_and(|held| held >= revision) {
-                    return Ok(fence);
+                let at = self.grants_at();
+                if !grants_proven(Some(&at), newest) {
+                    let read = self.facts_read_starts();
+                    match store::load(&mut conn, at.snapshot.as_deref()).await? {
+                        Load::Seen(snapshot) => self.confirm_grants(snapshot),
+                        Load::Loaded(loaded) => {
+                            kind = "grants";
+                            #[cfg(test)]
+                            self.loads.fetch_add(1, Ordering::AcqRel);
+                            self.install(*loaded, read);
+                            return Ok(fence);
+                        }
+                    }
                 }
-                kind = "grants";
-                #[cfg(test)]
-                self.loads.fetch_add(1, Ordering::AcqRel);
-                let read = self.facts_read_starts();
-                let loaded = store::load(&mut conn).await?;
-                self.install(loaded, read);
-            } else if !self.facts_hold(&facts_read) {
+            }
+            if !self.facts_hold(&facts_read) {
                 let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
                 if self.facts_hold(&facts_read) {
                     return Ok(fence);
@@ -442,11 +444,11 @@ impl LiveGrants {
                 ],
             );
         match read {
-            Ok(fence) => Ok(fence),
-            Err(error) => {
-                self.listened.mark_stale();
-                Err(GrantsUnavailable(error))
+            Ok(fence) => {
+                self.read_at_local(local);
+                Ok(fence)
             }
+            Err(error) => Err(GrantsUnavailable(error)),
         }
     }
 
@@ -457,8 +459,37 @@ impl LiveGrants {
             .saturating_add(1)
     }
 
+    /// Whether no grant change this process committed began after the copy's
+    /// last completed read, so a ride may decide on the copy as it stands and
+    /// be judged by the stamps after it ran; another process's change is
+    /// found by that judgement (#6973).
+    pub(crate) fn read_after_local_changes(&self) -> bool {
+        self.read_local.load(Ordering::Acquire) == LOCAL_CHANGES.load(Ordering::Acquire)
+    }
+
+    /// Notes that a read of the copy that began when [`LOCAL_CHANGES`] stood at
+    /// `local` found it current or brought it there.
+    pub(super) fn read_at_local(&self, local: u64) {
+        self.read_local.store(local, Ordering::Release);
+    }
+
+    /// Moves the grants copy to `snapshot`, under which no grant stamp was
+    /// unseen by the snapshot it held: every grant change `snapshot` saw is in
+    /// the rows held. Called under `installing` only.
+    fn confirm_grants(&self, snapshot: Arc<Snapshot>) {
+        let mut at = self
+            .grants_at
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        *at = Arc::new(HeldGrants {
+            generation: at.generation.saturating_add(1),
+            snapshot: Some(snapshot),
+        });
+    }
+
     /// Install `loaded`, read by the facts read numbered `read`, as the copy
-    /// held, logging the stored grants the ceiling does not admit.
+    /// held at its snapshot, logging the stored grants the ceiling does not
+    /// admit. Called under `installing` only.
     fn install(&self, loaded: Loaded, read: u64) {
         let ceiling = self.ceiling();
         let above: Vec<&str> = loaded
@@ -496,11 +527,16 @@ impl LiveGrants {
         self.care.drop_all();
         let facts = self.held_facts().whole(loaded.facts, read);
         *self.facts.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(facts);
+        let install = self
+            .held()
+            .install
+            .map_or(1, |install| install.saturating_add(1));
         *self.held.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(Held {
-            revision: Some(loaded.revision),
+            install: Some(install),
             clients,
             capabilities,
         });
+        self.confirm_grants(loaded.snapshot);
     }
 
     /// The capabilities of `actor` at `now`, from the copy held: the
@@ -740,8 +776,7 @@ impl LiveGrants {
 )]
 async fn refresher(grants: Arc<LiveGrants>, every: std::time::Duration) {
     loop {
-        let seen = grants.listened.notifications();
-        let _notified = grants.listened.notified_after(seen, every).await;
+        tokio::time::sleep(every).await;
         if let Err(error) = grants.confirm().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),

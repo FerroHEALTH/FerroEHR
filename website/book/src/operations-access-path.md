@@ -29,13 +29,15 @@ An instance reports its own copies and its own listeners; with
 
 ## The policy copies and their listeners
 
-An instance holds five policy copies, each kept fresh by a `LISTEN` on its
-own notification channel. The `listener` label names the copy as the
+An instance holds five copies kept fresh by a `LISTEN` on their own
+notification channel. The `listener` label names the copy as the
 `policy_listeners` health indicator does: `ehr_access` (each EHR's
-`EHR_ACCESS` settings and the settings classes), `grants` (the grants and the
-caller facts), `party_binding` (the lookups of the binding side table and the
-bound `PERSON`s' names), `policy_registers` (the operational-policy registers)
-and `access_policy`.
+`EHR_ACCESS` settings and the settings classes), `party_binding` (the bound
+`PERSON`s' names), `policy_registers` (the operational-policy registers),
+`access_policy` and `registered_templates` (the registered template
+addresses). The grants, the caller facts and the binding lookups have no
+listener: a change of one stamps what it changed, and each request's read of
+the party store judges the copy by those stamps.
 
 A read of a COMPOSITION by its version id takes the version's body from the
 instance's copy of the versions it read, up to 64 MiB. Before it serves one,
@@ -58,7 +60,7 @@ the scope `object_version_evicted`.
 | `policy_notifications_total` | counter | `listener` | Notifications the listener received. |
 | `policy_notification_age_seconds` | gauge | `listener` | Time since the listener's newest notification; absent before the first. |
 | `policy_copy_reads_total` | counter | `listener`, `reason` | Reads of the database a copy made on a request: `notified` after a notification marked it stale, `unlistened` because its listener was down. |
-| `grants_refresh_duration_seconds` | histogram | `kind`, `outcome` | Each refresh of the grants copy: `kind` is `unchanged` (one revision read), `grants` (every grant and fact read again) or `facts` (the caller facts changed since the revision held); `outcome` is `ok` or `failed`. |
+| `grants_refresh_duration_seconds` | histogram | `kind`, `outcome` | Each refresh of the grants copy: `kind` is `unchanged` (the revisions read, and when the newest grant stamp proved nothing, a check that found no stamp unseen), `grants` (every grant and fact read again) or `facts` (the caller facts changed since the snapshot held); `outcome` is `ok` or `failed`. |
 | `access_policy_reruns_total` | counter | `op` | Reads of a COMPOSITION, an EHR, an `EHR_STATUS` or a directory, AQL queries, and COMPOSITION and CONTRIBUTION commits refused before their write, run once more because the policy or definition copies they were decided on were behind the revisions their own statement read. Only the second run is served and recorded; a steady rate means policy changes reach the instance before its notifications. |
 | `commit_retries_total` | counter | `reason` | COMPOSITION creates, updates and deletes judged again because what their gate read judged moved before their commit statement ran: `ehr` (the EHR's state or mark), `tip` (another commit of the object), `mark` (the object's restriction mark), `order` (a head committed later than the write's instant), `key` (a concurrent commit took the version's place first), or refused for a refresh when `policy` moved. A steady rate means writers contend for the same objects. |
 | `access_care_stale_total` | counter | `outcome` | Requests whose care decision found the grants copy older than the database: `judged_again` after the copy was read again, `refused` when it did not catch up and the request answered `503`. |
@@ -112,8 +114,8 @@ A census is weighed by its patients and the record subjects they declare,
 about 50 bytes for a patient and 250 for a patient that declares one subject,
 so the bound holds about 270 000 such patients. A team whose census alone is
 larger is read on each use and never held. A miss
-reads one indexed statement on the party pool, and the `grants` listener's
-notification drops what it changed. A care relationship that cannot be read
+reads one indexed statement on the party pool, and the facts read after a
+caller facts stamp drops what it changed. A care relationship that cannot be read
 answers `503`, so no decision is made without it.
 
 | Metric | Type | Labels | What it tells you |

@@ -818,23 +818,22 @@ async fn a_create_at_login_grant_admitting_every_login_or_above_the_ceiling_is_r
     assert_eq!(svc.grants().admissions(LOGIN, jiff::Timestamp::now()), []);
 }
 
+/// A grant commit on one replica stamps the parties it changed and notifies no
+/// replica, and another replica's next read loads it (#6973).
 #[tokio::test]
-async fn a_change_on_one_replica_reaches_another_through_its_notification() {
+async fn a_grant_change_notifies_no_replica_and_the_next_read_loads_it() {
     let db = testkit::db().await.expect("testkit database");
     let writer = replica(&db.pool(), GrantCeiling::default()).await;
     let reader = replica(&db.pool(), GrantCeiling::default()).await;
-    let listened = reader.grants().listened();
-    crate::policy_fixtures::listen(&db, &[std::sync::Arc::clone(listened)]);
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while !listened.is_listening() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the listener connects"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    reader.grants().refresh_if_stale().await.expect("a read");
-    let seen = listened.notifications();
+    reader.grants().refresh().await.expect("a read");
+    let installed = reader.grants().installed();
+    let mut heard = sqlx::postgres::PgListener::connect_with(&db.pool())
+        .await
+        .expect("a listener connects");
+    heard
+        .listen("ferroehr_policy_grants")
+        .await
+        .expect("the listener listens");
     let (lab, _) = create(&writer, PartyKind::Agent, &agent("lab"))
         .await
         .expect("the AGENT commits");
@@ -845,17 +844,26 @@ async fn a_change_on_one_replica_reaches_another_through_its_notification() {
     )
     .await
     .expect("the ROLE commits");
+    let stamped: Vec<uuid::Uuid> =
+        sqlx::query_scalar("SELECT party_id FROM party.binding_grant_stamp ORDER BY party_id")
+            .fetch_all(&db.pool())
+            .await
+            .expect("the grant stamps");
     assert!(
-        listened
-            .notified_after(seen + 1, Duration::from_secs(10))
-            .await,
-        "both commits notify"
+        stamped.contains(&lab.0),
+        "the AGENT's commit stamps it: {stamped:?}"
     );
-    reader
-        .grants()
-        .refresh_if_stale()
-        .await
-        .expect("the notified read");
+    let notified = tokio::time::timeout(Duration::from_millis(300), heard.try_recv()).await;
+    assert!(
+        notified.is_err(),
+        "a grant commit notifies no replica: {notified:?}"
+    );
+    reader.grants().refresh().await.expect("the next read");
+    assert_ne!(
+        reader.grants().installed(),
+        installed,
+        "the unseen stamps load the copy"
+    );
     let granted = reader.grants().capabilities(
         Actor::Client {
             issuer: ISSUER,
@@ -907,7 +915,7 @@ async fn a_store_that_cannot_answer_is_unavailable() {
     let closed = db.pool();
     closed.close().await;
     let svc = svc.with_demographic_pool(closed);
-    assert!(svc.grants().refresh_if_stale().await.is_err());
+    assert!(svc.grants().refresh().await.is_err());
     assert!(svc.read_grants().await.is_err());
 }
 
@@ -1186,16 +1194,15 @@ async fn an_export_grant_carries_the_access_directives_through_an_import() {
     assert_eq!(read.gate_keepers.as_deref().map(<[_]>::len), Some(1));
 }
 
-/// A grant written on another replica decides the next request of a replica
-/// whose notification never arrives: the request reads the store's revisions
-/// before it takes its capabilities from the copy (#6048).
+/// A grant written on another replica decides the next request of a replica,
+/// which hears of no grant change: the request reads the store's revisions,
+/// whose newest grant stamp its copy's snapshot did not see, before it takes
+/// its capabilities from the copy (#6048, #6973).
 #[tokio::test]
-async fn a_change_whose_notification_is_withheld_decides_the_next_request() {
+async fn a_change_on_another_replica_decides_the_next_request() {
     let db = testkit::db().await.expect("testkit database");
     let writer = replica(&db.pool(), GrantCeiling::default()).await;
     let reader = replica(&db.pool(), GrantCeiling::default()).await;
-    let _elsewhere =
-        crate::policy_fixtures::deaf(&[std::sync::Arc::clone(reader.grants().listened())]).await;
     reader.grants().confirm().await.expect("a read");
     let lab = Actor::Client {
         issuer: ISSUER,
@@ -1213,10 +1220,11 @@ async fn a_change_whose_notification_is_withheld_decides_the_next_request() {
     )
     .await
     .expect("the ROLE commits");
+    let held = reader.grants().capabilities(lab, jiff::Timestamp::now());
     assert_eq!(
-        reader.grants().listened().notifications(),
-        0,
-        "the reader heard nothing"
+        written(&held),
+        Vec::<String>::new(),
+        "the copy holds what it read until a request reads the store"
     );
     reader.grants().confirm().await.expect("the request's read");
     let granted = reader.grants().capabilities(lab, jiff::Timestamp::now());

@@ -59,7 +59,7 @@ fn live() -> LiveGrants {
         json!({"items": [{"archetype_node_id": "at1", "name": name, "value": value}]});
     live.install(
         Loaded {
-            revision: 1,
+            snapshot: Arc::new("1:1:".parse().expect("a snapshot")),
             clients: vec![ClientRow {
                 party_id: party,
                 issuer: ISSUER.to_owned(),

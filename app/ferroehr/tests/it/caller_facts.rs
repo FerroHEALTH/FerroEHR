@@ -395,7 +395,7 @@ async fn an_admission_and_a_discharge_decide_the_next_request_on_another_replica
     .await
     .expect("the ADT system writes the membership");
     two.grants().refresh().await.expect("the copy reads");
-    let held = two.grants().revision();
+    let held = two.grants().installed();
     let now = jiff::Timestamp::now();
     assert_eq!(two.grants().facts_of(doctor.0, now).care_teams().len(), 1);
     assert_eq!(
@@ -414,14 +414,11 @@ async fn an_admission_and_a_discharge_decide_the_next_request_on_another_replica
     )
     .await
     .expect("the ADT system admits the patient");
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     assert_eq!(
-        two.grants().revision(),
+        two.grants().installed(),
         held,
-        "an admission moves the facts revision alone"
+        "an admission moves the facts alone and loads no grants"
     );
     let today: jiff::civil::Date = day(0).parse().expect("a date");
     let cared = two
@@ -488,10 +485,7 @@ async fn an_admission_and_a_discharge_decide_the_next_request_on_another_replica
     )
     .await
     .expect("the ADT system discharges the patient");
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     let cared = two
         .grants()
         .under_care_of(patient.0)
@@ -563,7 +557,7 @@ async fn a_providers_group_membership_is_guarded_and_held_on_another_replica() {
     .expect_err("a client without the grant is refused");
     assert!(matches!(refused, ServiceError::Forbidden(_)), "{refused:?}");
     two.grants().refresh().await.expect("the copy reads");
-    let held = two.grants().revision();
+    let held = two.grants().installed();
     let joined_uid = update_as(
         &one,
         "adt",
@@ -572,16 +566,13 @@ async fn a_providers_group_membership_is_guarded_and_held_on_another_replica() {
     )
     .await
     .expect("the grant writes the membership");
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     let now = jiff::Timestamp::now();
     assert_eq!(two.grants().memberships(hospital.0, now), vec![region.0]);
     assert_eq!(
-        two.grants().revision(),
+        two.grants().installed(),
         held,
-        "a membership moves the facts revision alone"
+        "a membership moves the facts alone and loads no grants"
     );
     assert_eq!(
         two.grants().facts_of(hospital.0, now).care_teams().len(),
@@ -596,10 +587,7 @@ async fn a_providers_group_membership_is_guarded_and_held_on_another_replica() {
     )
     .await
     .expect("the grant ends the membership");
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     assert_eq!(
         two.grants().memberships(hospital.0, jiff::Timestamp::now()),
         Vec::<uuid::Uuid>::new(),
@@ -695,10 +683,7 @@ async fn a_relationship_coded_with_the_hl7_member_code_takes_no_access_meaning()
     relate_as(&one, "registry", &care(hl7, stranger, ward, &validity))
         .await
         .expect("a standalone relationship coded HL7_RoleClass::MBR commits");
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     let now = jiff::Timestamp::now();
     for vo in held {
         assert!(
@@ -866,8 +851,8 @@ async fn one_indexed_read_returns_the_facts_of_the_parties_that_changed() {
     assert_eq!(read.len(), 10, "only the parties stamped since are read");
 }
 
-/// A store that holds its `ROLE`s and no role rows, with the grant revision
-/// reset, is refilled by the next boot before it serves, with no command run
+/// A store that holds its `ROLE`s and no role rows, with no grant stamp, as
+/// a store never filled, is refilled by the next boot before it serves, with no command run
 /// (#5675). The v5 party migration that made a `ROLE`'s coded name a caller
 /// fact (#5621) left a store in that state; the store is built here and its
 /// role rows deleted, then the revision is reset as that migration reset it.
@@ -893,10 +878,10 @@ async fn the_boot_after_a_revision_reset_reads_the_roles_already_stored() {
         .execute(&pool)
         .await
         .expect("the store with no role rows");
-    sqlx::query("UPDATE party.binding_grant_revision SET revision = 0, revised_at = now()")
+    sqlx::query("DELETE FROM party.binding_grant_stamp")
         .execute(&pool)
         .await
-        .expect("the grant revision reset");
+        .expect("the store as never filled");
 
     let upgraded = replica(&pool).await;
     assert!(
@@ -955,7 +940,7 @@ async fn a_record_subject_decides_the_next_request_on_another_replica() {
         .expect("the patient commits");
     let id = uuid::Uuid::now_v7().to_string();
     two.grants().refresh().await.expect("the copy reads");
-    let held = two.grants().revision();
+    let held = two.grants().installed();
     assert_eq!(
         two.grants()
             .person_of(&pixm_ref(&id))
@@ -975,14 +960,11 @@ async fn a_record_subject_decides_the_next_request_on_another_replica() {
     )
     .await
     .expect("the ADT system declares the pseudonym");
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     assert_eq!(
-        two.grants().revision(),
+        two.grants().installed(),
         held,
-        "a record subject moves the facts revision alone"
+        "a record subject moves the facts alone and loads no grants"
     );
     assert_eq!(
         two.grants()
@@ -1022,10 +1004,7 @@ async fn a_record_subject_decides_the_next_request_on_another_replica() {
     )
     .await
     .expect("the ADT system withdraws the pseudonym");
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     assert_eq!(
         two.grants()
             .person_of(&pixm_ref(&id))
@@ -1260,10 +1239,7 @@ async fn a_discharge_on_one_replica_is_never_read_stale_from_the_projection_on_a
     .expect("the ADT system discharges the patient");
     // The next request on the other replica reads the facts again, and its
     // projection no longer holds them.
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     assert!(
         !two.care_projection_current(),
         "a projection older than the facts held is read by no query"

@@ -36,7 +36,7 @@ use std::sync::Arc;
 use crate::db::acquire::acquire;
 use crate::db::snapshot::Snapshot;
 use crate::party_binding::grants::live::revisions::{
-    BindingsRead, FactsRead, HeldSnapshot, Revisions, stamps_read,
+    BindingsRead, FactsRead, HeldGrants, HeldSnapshot, Revisions, grants_proven, stamps_read,
 };
 use crate::party_binding::grants::store;
 use crate::party_binding::live::{Change, HeldBindings, LiveBindings, Taken};
@@ -81,7 +81,8 @@ struct Ride {
 /// took no copy.
 #[derive(Debug, Clone, Default)]
 struct Held {
-    grants: Option<i64>,
+    /// The oldest snapshot of the grants copy it decided on.
+    grants: Option<Arc<HeldGrants>>,
     facts: Option<HeldSnapshot>,
     /// The binding lookups it took: the first, and any after it, kept apart
     /// so a ride that takes one allocates nothing for them.
@@ -89,30 +90,32 @@ struct Held {
     more_taken: Vec<Taken>,
 }
 
-/// The least of `held` and `at`.
-fn least(held: Option<i64>, at: i64) -> i64 {
-    held.map_or(at, |held| held.min(at))
-}
-
 impl Held {
     /// Whether the copies held every change up to `store`.
     fn covers(&self, store: &Revisions) -> bool {
-        self.grants.is_none_or(|held| held >= store.grants)
-            && self
-                .facts
-                .as_ref()
-                .is_none_or(|held| held.holds(&store.facts))
-            && (!self.took_lookups() || store.bindings.proves_current())
+        self.grants_proven(store) && self.facts_cover(store) && self.bindings_proven(store)
     }
 
-    /// Whether the copies other than the lookups held every change up to
-    /// `store`.
-    fn covers_besides_bindings(&self, store: &Revisions) -> bool {
-        self.grants.is_none_or(|held| held >= store.grants)
-            && self
-                .facts
-                .as_ref()
-                .is_none_or(|held| held.holds(&store.facts))
+    /// Whether the newest grant stamp of `store` proves the grants copy the
+    /// run decided on current, or it decided on none.
+    fn grants_proven(&self, store: &Revisions) -> bool {
+        self.grants
+            .as_deref()
+            .is_none_or(|held| grants_proven(Some(held), store.grants))
+    }
+
+    /// Whether the binding stamps of `store` prove the lookups the run took
+    /// current, or it took none.
+    fn bindings_proven(&self, store: &Revisions) -> bool {
+        !self.took_lookups() || store.bindings.proves_current()
+    }
+
+    /// Whether the facts copy the run decided on held every facts stamp
+    /// `store` found.
+    fn facts_cover(&self, store: &Revisions) -> bool {
+        self.facts
+            .as_ref()
+            .is_none_or(|held| held.holds(&store.facts))
     }
 
     /// Whether the run took any copy.
@@ -250,13 +253,16 @@ impl Ridden {
     }
 }
 
-/// Whether the binding stamps leave the run's decision standing where the
-/// read `store` did not prove the lookup copy current, the copies other than
-/// the lookups having held `store`: no change the stamps name reaches a
-/// lookup the run took, which a lookup is judged by on its own (#6048).
-/// Changes `store` named are judged at once; an unproven read is settled by
-/// an exact read of the stamps on a connection of `pool`. Either moves the
-/// copy `copy` confirmed at `at`, so the next ride's door read can prove it.
+/// Whether the grant and binding stamps leave the run's decision standing
+/// where the read `store` did not prove the grants copy or the lookup copy
+/// current, the facts copy having held `store`. The grants copy the run
+/// decided on stands when an exact read on a connection of `pool` finds no
+/// grant stamp its snapshot did not see (#6973). A lookup stands when no
+/// change the binding stamps name reaches a lookup the run took, which a
+/// lookup is judged by on its own (#6048): changes `store` named are judged at
+/// once, an unproven read is settled by an exact read of the stamps, and
+/// either moves the copy `copy` confirmed at `at`, so the next ride's door
+/// read can prove it.
 async fn settled(
     copy: Option<&Arc<LiveBindings>>,
     at: Option<&Arc<HeldBindings>>,
@@ -264,12 +270,23 @@ async fn settled(
     pool: &PgPool,
     store: &Revisions,
 ) -> Result<bool, StorageError> {
+    if !held.facts_cover(store) {
+        return Ok(false);
+    }
+    if !held.grants_proven(store) {
+        let mut conn = acquire(pool).await?;
+        let snapshot = held.grants.as_deref().and_then(|at| at.snapshot.as_deref());
+        let (unseen, _read) = store::read::grants_unseen(&mut conn, snapshot).await?;
+        if unseen {
+            return Ok(false);
+        }
+    }
+    if held.bindings_proven(store) {
+        return Ok(true);
+    }
     let (Some(copy), Some(at)) = (copy, at) else {
         return Ok(false);
     };
-    if !held.took_lookups() || !held.covers_besides_bindings(store) {
-        return Ok(false);
-    }
     let found = if let BindingsRead::Behind {
         changes: None,
         snapshot: None,
@@ -359,12 +376,18 @@ pub fn door() -> Option<Arc<Snapshot>> {
 }
 
 /// Notes that the running ride decided on the grants copy at `grants` and
-/// the facts copy at `facts`.
-pub(crate) fn held(grants: i64, facts: &HeldSnapshot) {
+/// the facts copy at `facts`; the oldest of each stands.
+pub(crate) fn held(grants: Arc<HeldGrants>, facts: &HeldSnapshot) {
     // NOTE: tokio LocalKey::try_with, outside a ride every copy is confirmed by its read.
     let _outside = RIDE.try_with(|ride| {
         let mut held = ride.held.borrow_mut();
-        held.grants = Some(least(held.grants, grants));
+        if held
+            .grants
+            .as_ref()
+            .is_none_or(|older| older.generation > grants.generation)
+        {
+            held.grants = Some(grants);
+        }
         if held
             .facts
             .as_ref()
@@ -390,8 +413,8 @@ pub(crate) fn held_binding(taken: Taken) {
     });
 }
 
-/// Notes the party store's grant revision a statement of the running ride
-/// read through its door, whether it found a caller facts stamp the ride's
+/// Notes the transaction of the newest grant stamp a statement of the running
+/// ride read through its door, whether it found a caller facts stamp the ride's
 /// door snapshot did not see, and the transaction of the newest binding
 /// stamp; the newest read stands, and one that found a stamp unseen.
 pub(crate) fn observe_door(grants: i64, facts_behind: bool, newest_stamp: i64) {

@@ -132,10 +132,7 @@ pub(crate) async fn patient_with_ehr(svc: &FerroEhrService, name: &str, values: 
 }
 
 pub(crate) async fn trc(svc: &FerroEhrService, system: &str, id: &str) -> Vec<EhrId> {
-    svc.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    svc.grants().refresh().await.expect("the copy reads");
     sorted(
         svc.patient_ehrs(&SubjectRef::person(id, system))
             .await

@@ -3,10 +3,12 @@
 
 //! The hospital scenario on two replicas of one deployment: a change made
 //! through one replica's public routes decides the next request on the
-//! other once its notification arrives, with no restart. Each replica holds
-//! copies of the grants, the caller facts, the policy and the `EHR_ACCESS`
-//! settings, kept fresh by `LISTEN`/`NOTIFY` (#5459, #5509). No openEHR spec
-//! governs the copies: our own design.
+//! other, with no restart. Each replica holds copies of the grants, the
+//! caller facts, the policy and the `EHR_ACCESS` settings; the policy and the
+//! settings are kept fresh by `LISTEN`/`NOTIFY` (#5459, #5509), and the grants
+//! and the caller facts by the stamps each request's read of the store's
+//! revisions judges (#6074, #6973). No openEHR spec governs the copies: our
+//! own design.
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -39,14 +41,12 @@ async fn second(world: &World) -> (Router, AuditHandle) {
         connect,
         &[
             Arc::clone(svc.ehr_access_listened()),
-            Arc::clone(svc.grants().listened()),
             Arc::clone(svc.access_policy().listened()),
         ],
     )
     .spawn();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !(svc.ehr_access_listened().is_listening()
-        && svc.grants().listened().is_listening()
         && svc.access_policy().listened().is_listening())
     {
         assert!(
@@ -58,20 +58,16 @@ async fn second(world: &World) -> (Router, AuditHandle) {
     (router(&world.config, &svc).await, drain)
 }
 
-/// A second replica whose caller facts copy hears no notification: its
-/// grants listener connects to a database of its own, the longest lag a
-/// notification can have, so its next care-decided request reads the
-/// store's revisions before its decision is taken (#5806); its other copies
-/// listen on the world's database. With its audit drain, and the database
-/// its grants listener connects to.
-async fn lagging(world: &World) -> (Router, AuditHandle, testkit::TestDb) {
+/// A second replica whose caller facts copy was read once and then holds:
+/// no grant or caller facts change notifies a replica, so its next
+/// care-decided request reads the store's revisions before its decision is
+/// taken (#5806, #6973); its other copies listen on the world's database.
+/// With its audit drain.
+async fn lagging(world: &World) -> (Router, AuditHandle) {
     let (sender, drain) = start(audit(), None, world.pool.clone())
         .await
         .expect("the audit sender");
     let svc = Arc::new(replica(&world.config, &world.pool, Some(sender)).await);
-    let elsewhere = testkit::db().await.expect("a second database");
-    let lagging = PgConnectOptions::from_str(elsewhere.url()).expect("the test DSN parses");
-    Listeners::on(lagging, &[Arc::clone(svc.grants().listened())]).spawn();
     let connect = (*world.pool.connect_options()).clone();
     Listeners::on(
         connect,
@@ -83,7 +79,6 @@ async fn lagging(world: &World) -> (Router, AuditHandle, testkit::TestDb) {
     .spawn();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !(svc.ehr_access_listened().is_listening()
-        && svc.grants().listened().is_listening()
         && svc.access_policy().listened().is_listening())
     {
         assert!(
@@ -93,7 +88,7 @@ async fn lagging(world: &World) -> (Router, AuditHandle, testkit::TestDb) {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     svc.grants().refresh().await.expect("the copy reads");
-    (router(&world.config, &svc).await, drain, elsewhere)
+    (router(&world.config, &svc).await, drain)
 }
 
 /// The read of `doc` by `caller` on `app`, polled until it answers `status`
@@ -308,7 +303,7 @@ async fn audited(world: &World, request_id: &str) -> Vec<(Option<String>, i16)> 
 async fn a_read_made_beside_a_refusing_decision_leaves_only_the_refusal() {
     let mut world = Box::pin(world()).await;
     let mut ledger = Ledger::default();
-    let (other, _drain, _elsewhere) = lagging(&world).await;
+    let (other, _drain) = lagging(&world).await;
     let uri = format!(
         "{}/ehr/{}/composition/{}",
         crate::common::BASE,

@@ -148,7 +148,7 @@ async fn a_copy_a_later_read_finds_current_decides() {
     let grants = Arc::clone(svc.grants());
     grants.refresh().await.expect("the copy reads");
     let first = Revisions {
-        grants: grants.revision().expect("the copy holds a revision"),
+        grants: 0,
         facts: FactsRead::Behind {
             after: Some(u64::MAX),
         },

@@ -5,11 +5,11 @@
 //! copy they were resolved from stands and no term they read starts or ends
 //! (#6329).
 //!
-//! An entry holds for the grant revision and the facts install of the copy
-//! it was resolved from. A request's confirm read brings the copy to the
-//! store's revisions before it resolves, so a moved revision installs a new
-//! copy, which no entry holds for, and the decision rests on that exact read
-//! (#5891). A grant or fact also starts and ends on its own dates and
+//! An entry holds for the grant install and the facts install of the copy it
+//! was resolved from. A request's confirm read brings the copy to the store's
+//! revisions before it resolves, so an unseen grant stamp installs a new copy,
+//! which no entry holds for, and the decision rests on that exact read
+//! (#5891, #6973). A grant or fact also starts and ends on its own dates and
 //! instants, so an entry holds only until the next of those its rows name,
 //! and never past the end of the UTC day it was resolved on. No openEHR spec
 //! governs the copy: our own design.
@@ -31,11 +31,11 @@ use crate::party_binding::grants::store::Term;
 /// capabilities are resolved again on each request.
 const KEPT: usize = 4096;
 
-/// What kept capabilities were resolved from: the copy's grant revision and
+/// What kept capabilities were resolved from: the copy's grant install and
 /// facts install.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Stamp {
-    revision: Option<i64>,
+    grants: Option<u64>,
     facts: u64,
 }
 
@@ -244,10 +244,10 @@ impl LiveGrants {
         resolved.reset(stamp);
     }
 
-    /// The grant revision and facts install of the copy held.
+    /// The grant install and facts install of the copy held.
     fn stamp(&self) -> Stamp {
         Stamp {
-            revision: self.revision(),
+            grants: self.held().install,
             facts: self.held_facts().generation,
         }
     }

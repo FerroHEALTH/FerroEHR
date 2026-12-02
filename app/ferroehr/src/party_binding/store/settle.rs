@@ -9,7 +9,7 @@
 //! next, so an identifier's retirement runs a statement before its insert
 //! and a value that moves between rows never meets its old row in a unique
 //! index. Each step of one statement writes rows no other step of it
-//! writes. The facts stamp and the grant revision follow, each only when the
+//! writes. The facts stamp and the grant stamp follow, each only when the
 //! rows the two statements returned say its rows changed, and a `ROLE`
 //! rewrites its performers' rows as a refill does. No openEHR spec governs
 //! the side table or its SQL: our own design.
