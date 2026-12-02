@@ -60,20 +60,12 @@ mod resolved;
 pub mod revisions;
 #[cfg(test)]
 mod sharing;
+mod stamps;
 mod subjects;
 
 tokio::task_local! {
     /// Set when a commit of the running request changed a grant row.
     static CHANGED: AtomicBool;
-}
-
-/// The grant changes this process committed, so a copy whose last read began
-/// before one reads again before it next rides (#6973).
-static LOCAL_CHANGES: AtomicU64 = AtomicU64::new(0);
-
-/// [`LOCAL_CHANGES`] now.
-pub(super) fn local_changes() -> u64 {
-    LOCAL_CHANGES.load(Ordering::Acquire)
 }
 
 /// Records that the running request's commit changed a grant row, so the
@@ -82,7 +74,7 @@ pub(super) fn local_changes() -> u64 {
 /// one, so no copy of it rides on a read made before (#6973).
 pub(crate) fn note_change() {
     crate::party_binding::fence::changed();
-    LOCAL_CHANGES.fetch_add(1, Ordering::AcqRel);
+    stamps::note_local_change();
     // NOTE: tokio LocalKey::try_with, outside a tracked request (a refill, a
     // test) there is no request to answer, and the grant stamps cover it.
     match CHANGED.try_with(|changed| changed.store(true, Ordering::Release)) {
@@ -231,7 +223,8 @@ pub struct LiveGrants {
     /// The full loads this copy ran, so a test counts them (#6343).
     #[cfg(test)]
     loads: std::sync::atomic::AtomicUsize,
-    /// [`LOCAL_CHANGES`] as the copy's last completed read began.
+    /// The count of [`stamps::note_local_change`] as the copy's last
+    /// completed read began.
     read_local: AtomicU64,
     /// The subjects' care relationships and the teams' patients held.
     care: Arc<CareCopy>,
@@ -380,7 +373,7 @@ impl LiveGrants {
             return Ok(None);
         }
         let started = std::time::Instant::now();
-        let local = local_changes();
+        let local = stamps::local_changes();
         let mut kind = "unchanged";
         let read = async {
             let mut conn = acquire(&self.pool).await?;
@@ -457,34 +450,6 @@ impl LiveGrants {
         self.facts_started
             .fetch_add(1, Ordering::AcqRel)
             .saturating_add(1)
-    }
-
-    /// Whether no grant change this process committed began after the copy's
-    /// last completed read, so a ride may decide on the copy as it stands and
-    /// be judged by the stamps after it ran; another process's change is
-    /// found by that judgement (#6973).
-    pub(crate) fn read_after_local_changes(&self) -> bool {
-        self.read_local.load(Ordering::Acquire) == LOCAL_CHANGES.load(Ordering::Acquire)
-    }
-
-    /// Notes that a read of the copy that began when [`LOCAL_CHANGES`] stood at
-    /// `local` found it current or brought it there.
-    pub(super) fn read_at_local(&self, local: u64) {
-        self.read_local.store(local, Ordering::Release);
-    }
-
-    /// Moves the grants copy to `snapshot`, under which no grant stamp was
-    /// unseen by the snapshot it held: every grant change `snapshot` saw is in
-    /// the rows held. Called under `installing` only.
-    fn confirm_grants(&self, snapshot: Arc<Snapshot>) {
-        let mut at = self
-            .grants_at
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        *at = Arc::new(HeldGrants {
-            generation: at.generation.saturating_add(1),
-            snapshot: Some(snapshot),
-        });
     }
 
     /// Install `loaded`, read by the facts read numbered `read`, as the copy

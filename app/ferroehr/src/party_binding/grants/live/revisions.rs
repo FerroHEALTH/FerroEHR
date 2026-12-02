@@ -240,7 +240,7 @@ impl LiveGrants {
             crate::party_binding::request::held(grants, &held);
             return Ok(None);
         }
-        let local = super::local_changes();
+        let local = super::stamps::local_changes();
         let store = crate::party_binding::request::revisions(&self.pool, Some(&held), None).await?;
         if let Some(fence) = &store.fence {
             crate::party_binding::request::confirmed(fence);
@@ -310,7 +310,7 @@ impl LiveGrants {
 
     /// Whether the copy holds at least the revisions `store`: its newest grant
     /// stamp below the xmin of the grants copy's snapshot
-    /// ([`grants_proven`]), and every caller facts stamp it found.
+    /// (`grants_proven`), and every caller facts stamp it found.
     #[must_use]
     pub fn holds(&self, store: &Revisions) -> bool {
         grants_proven(Some(&self.grants_at()), store.grants) && self.facts_hold(&store.facts)
