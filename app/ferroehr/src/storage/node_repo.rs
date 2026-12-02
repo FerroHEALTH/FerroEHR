@@ -27,54 +27,66 @@ use crate::storage::codec::reassemble;
 use crate::storage::compact::{Compact, RootIdentity};
 use crate::storage::error::StorageError;
 use crate::storage::row::ReadRow;
-use crate::storage::shared::resolved_data;
+use crate::storage::shared::resolved_data_text;
 
 /// The columns [`row_fragment`] reads after `data`, in the order every read
 /// statement selects them: the fragment's columns, the header columns, the
 /// four markers and, for a root row, the version's uid and template (`NULL`
 /// on every other row).
-const FRAGMENT_COLUMNS: &str = "n.rm_type, n.archetype, n.name, n.name_code, \
-                                n.name_terminology, n.value_type, \
-                                n.value_num::text AS value_num, n.value_text, n.value_code, \
-                                n.value_terminology, n.rm_version, n.language, n.encoding, \
-                                n.origin_compact, n.time_compact, n.party_self, n.uid_derived";
+macro_rules! fragment_columns {
+    () => {
+        "n.rm_type, n.archetype, n.name, n.name_code, n.name_terminology, n.value_type, \
+         n.value_num::text AS value_num, n.value_text, n.value_code, \
+         n.value_terminology, n.rm_version, n.language, n.encoding, \
+         n.origin_compact, n.time_compact, n.party_self, n.uid_derived"
+    };
+}
 
 /// The version's uid and template a root row's fragment is rebuilt with,
 /// off the joined `version` alias `v`, and `NULL` on every row below the
-/// root ([`FRAGMENT_COLUMNS`] continued).
-const ROOT_COLUMNS: &str = "CASE WHEN n.num = 0 THEN ext.version_uid(v.vo_id, \
-                            v.creating_system_id, v.trunk_version, v.branch_number, \
-                            v.branch_version) END AS version_uid, \
-                            CASE WHEN n.num = 0 THEN v.template_id END AS template_id";
+/// root ([`fragment_columns!`] continued).
+macro_rules! root_columns {
+    () => {
+        "CASE WHEN n.num = 0 THEN ext.version_uid(v.vo_id, \
+         v.creating_system_id, v.trunk_version, v.branch_number, \
+         v.branch_version) END AS version_uid, \
+         CASE WHEN n.num = 0 THEN v.template_id END AS template_id"
+    };
+}
 
 /// The join from a version row `v` to the node rows that hold its content:
 /// its own rows, or the rows of the version `content_sys_version` names when
 /// its content equalled its predecessor's at commit (#4415), the stored
 /// `content_key`. Every read of a version's rows goes through this key, never
 /// through `v.sys_version`.
-pub(crate) const CONTENT_ROWS_JOIN: &str =
-    "JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id AND n.sys_version = v.content_key";
+macro_rules! content_rows_join {
+    () => {
+        "JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id AND n.sys_version = v.content_key"
+    };
+}
 
 /// The lean read-row statement: **only** the five columns
 /// [`crate::storage::codec::reassemble`] and the nested-set contract need, the
 /// columns the fragment is rebuilt from, and the version row the root's `uid`
 /// and template come back from and whose content key the rows are reached
 /// through — the promoted query columns are not read back.
-static READ_ROWS_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    format!(
-        "SELECT n.num, n.num_cap, n.parent_num, n.path, {} AS data, {FRAGMENT_COLUMNS}, \
-         {ROOT_COLUMNS}, n.shared \
-         FROM version v {CONTENT_ROWS_JOIN} \
-         WHERE v.vo_id = $1 AND v.sys_version = $2 ORDER BY n.num",
-        resolved_data("n")
-    )
-});
+const READ_ROWS_SQL: &str = concat!(
+    "SELECT n.num, n.num_cap, n.parent_num, n.path, ",
+    resolved_data_text!(concat, "n"),
+    " AS data, ",
+    fragment_columns!(),
+    ", ",
+    root_columns!(),
+    ", n.shared FROM version v ",
+    content_rows_join!(),
+    " WHERE v.vo_id = $1 AND v.sys_version = $2 ORDER BY n.num"
+);
 
 /// The canonical fragment of one fetched node row: its stored `data` with the
 /// keys its columns hold put back ([`crate::storage::slim::rebuild`]).
 ///
 /// The row carries, from column `at` on, `data` and then
-/// [`FRAGMENT_COLUMNS`] and [`ROOT_COLUMNS`] in that order; they are read by
+/// [`fragment_columns!`] and [`root_columns!`] in that order; they are read by
 /// position, because a by-name read searches the column list for every value.
 ///
 /// # Errors
@@ -154,7 +166,7 @@ async fn read_rows<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
-    let rows = sqlx::query(sqlx::AssertSqlSafe(READ_ROWS_SQL.as_str()))
+    let rows = sqlx::query(sqlx::AssertSqlSafe(READ_ROWS_SQL))
         .bind(vo_id)
         .bind(sys_version)
         .fetch_all(executor)
@@ -266,23 +278,24 @@ pub async fn read_version_rows_all(
     pool: &PgPool,
     keys: &[(VoId, i32)],
 ) -> Result<BTreeMap<(VoId, i32), Vec<ReadRow>>, StorageError> {
-    static SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        format!(
-            "SELECT v.vo_id, v.sys_version, n.num, n.num_cap, n.parent_num, n.path, {} AS data, \
-             {FRAGMENT_COLUMNS}, {ROOT_COLUMNS}, n.shared \
-             FROM unnest($1::uuid[], $2::int[]) AS k(vo_id, sys_version) \
-             JOIN version v ON v.vo_id = k.vo_id AND v.sys_version = k.sys_version \
-             {CONTENT_ROWS_JOIN}",
-            resolved_data("n")
-        )
-    });
+    const SQL: &str = concat!(
+        "SELECT v.vo_id, v.sys_version, n.num, n.num_cap, n.parent_num, n.path, ",
+        resolved_data_text!(concat, "n"),
+        " AS data, ",
+        fragment_columns!(),
+        ", ",
+        root_columns!(),
+        ", n.shared FROM unnest($1::uuid[], $2::int[]) AS k(vo_id, sys_version) \
+         JOIN version v ON v.vo_id = k.vo_id AND v.sys_version = k.sys_version ",
+        content_rows_join!()
+    );
     if keys.is_empty() {
         return Ok(BTreeMap::new());
     }
     let vo_ids: Vec<Uuid> = keys.iter().map(|(vo_id, _)| vo_id.0).collect();
     let sys_versions: Vec<i32> = keys.iter().map(|(_, sys_version)| *sys_version).collect();
 
-    let db_rows = sqlx::query(sqlx::AssertSqlSafe(SQL.as_str()))
+    let db_rows = sqlx::query(sqlx::AssertSqlSafe(SQL))
         .bind(&vo_ids)
         .bind(&sys_versions)
         .fetch_all(&mut *acquire(pool).await?)
@@ -354,17 +367,18 @@ pub async fn read_subtrees_canonical(
     // No anchor here is a root (`num = 0`), so no row needs its version's
     // uid or template: the two root columns are `NULL`. The anchor names the
     // version, whose row resolves the content key the rows are read under.
-    static SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        format!(
-            "SELECT a.idx, n.num, n.parent_num, n.path, {} AS data, {FRAGMENT_COLUMNS}, \
-                    NULL::text AS version_uid, NULL::text AS template_id, n.shared \
-             FROM unnest($1::int[], $2::uuid[], $3::int[], $4::int[], $5::int[]) \
-                  AS a(idx, vo_id, sys_version, anum, acap) \
-             JOIN version v ON v.vo_id = a.vo_id AND v.sys_version = a.sys_version \
-             {CONTENT_ROWS_JOIN} AND n.num BETWEEN a.anum AND a.acap",
-            resolved_data("n")
-        )
-    });
+    const SQL: &str = concat!(
+        "SELECT a.idx, n.num, n.parent_num, n.path, ",
+        resolved_data_text!(concat, "n"),
+        " AS data, ",
+        fragment_columns!(),
+        ", NULL::text AS version_uid, NULL::text AS template_id, n.shared \
+         FROM unnest($1::int[], $2::uuid[], $3::int[], $4::int[], $5::int[]) \
+         AS a(idx, vo_id, sys_version, anum, acap) \
+         JOIN version v ON v.vo_id = a.vo_id AND v.sys_version = a.sys_version ",
+        content_rows_join!(),
+        " AND n.num BETWEEN a.anum AND a.acap"
+    );
     if anchors.is_empty() {
         return Ok(HashMap::new());
     }
@@ -401,7 +415,7 @@ pub async fn read_subtrees_canonical(
     // One interval join: each anchor row contributes its subtree's node rows,
     // tagged by `idx`; `num BETWEEN anum AND acap` is the nested-set
     // containment predicate.
-    let db_rows = sqlx::query(sqlx::AssertSqlSafe(SQL.as_str()))
+    let db_rows = sqlx::query(sqlx::AssertSqlSafe(SQL))
         .bind(&idx)
         .bind(&vo_ids)
         .bind(&sys_versions)

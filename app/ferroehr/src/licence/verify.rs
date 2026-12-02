@@ -3,7 +3,6 @@
 
 //! The chain check: embedded master key → its signature → licence window.
 
-use ferrohealth_openpgp_pq::error::Error as CompositeError;
 use jiff::civil::Date;
 use pgp::composed::SignedPublicKey;
 use pgp::crypto::hash::HashAlgorithm;
@@ -139,7 +138,7 @@ pub fn verify(
             Some(classical)
         }
         Ok(composite) => Some(composite),
-        Err(CompositeError::CannotSign) => None,
+        Err(ferrohealth_openpgp_pq::error::Error::CannotSign) => None,
         Err(error) => return Err(VerifyError::BrokenBindings(Box::new(error))),
     };
 

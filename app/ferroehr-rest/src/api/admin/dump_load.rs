@@ -3,6 +3,10 @@
 
 //! The ADMIN **dump/load** wire — **our own extension**.
 //!
+//! NOTE: no openEHR specification governs this wire: the export spec, its formats
+//! and compressions, the fail report and the 1024 kb `segment_split_size` default
+//! are FerroEHR's own design.
+//!
 //! No openEHR ITS-REST operation governs either route here. The released Admin
 //! API is exactly two EHR deletes (`specifications/admin.openapi.yaml` →
 //! `operations/admin_ehr_delete.yaml` + `operations/admin_ehr_delete_all.yaml`).
@@ -258,8 +262,7 @@ fn export_spec(body: &Value) -> Result<ExportSpec, RestError> {
         &one_of(CompressionFormat::ALL.iter().map(|f| f.as_str())),
     )?;
     let segment_split_size = match body.get("segment_split_size") {
-        // NOTE: no openEHR spec governs this wire, our own extension: an omitted
-        // size takes 1024 kb so "just dump it" needs no tuning knob.
+        // An omitted size takes 1024 kb, so "just dump it" needs no tuning knob.
         None | Some(Value::Null) => 1024,
         Some(value) => value.as_i64().ok_or_else(|| {
             RestError::from(ApiError::BadRequest(format!(

@@ -17,7 +17,7 @@ use ferrohealth_ui::html::Html;
 use ferrohealth_ui::icon::Glyph;
 use ferrohealth_ui::table::filter::{Find, find_form};
 use ferrohealth_ui::table::model::{OpenWindow, StateSource};
-use ferrohealth_ui::table::pager::{Listing as PagerListing, PostTo, post_open_pager};
+use ferrohealth_ui::table::pager::{self, PostTo, post_open_pager};
 use ferrohealth_ui::table::view::{Body, Column, DataTable, Role, cell, data_table, title_cell};
 use ferrohealth_ui::view::action::ActionGroup;
 use ferrohealth_ui::view::action_menu::{Act, Action};
@@ -341,7 +341,7 @@ fn list_view(root: PartyRoot, find: &str, listed: Listed) -> Html {
         let fields = crate::paging::fields(Listing::Parties);
         post_open_pager(
             &current(),
-            PagerListing::new(tr(PartiesMsg::Pages)),
+            pager::Listing::new(tr(PartiesMsg::Pages)),
             window,
             PostTo {
                 id: "parties-pager",

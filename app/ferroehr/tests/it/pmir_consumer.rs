@@ -12,7 +12,7 @@
 //! handling to its capabilities (§2:3.93.4.1.3); what is asserted is our own
 //! design.
 
-use fhir_types::r4::identifier::Identifier as FhirIdentifier;
+use fhir_types::r4::identifier;
 use fhir_types::r4::patient::{Patient, PatientLink};
 use fhir_types::r4::reference::Reference;
 use ihe_iti::pmir::server::notification::{self, Addressing, Notice};
@@ -32,10 +32,10 @@ impl MasterIdentifier for Patient {
     fn with_master_identifier(mut self, id: &str) -> Self {
         self.identifier.insert(
             0,
-            FhirIdentifier {
+            identifier::Identifier {
                 system: Some(MASTER.into()),
                 value: Some(id.into()),
-                ..FhirIdentifier::default()
+                ..identifier::Identifier::default()
             },
         );
         self
@@ -75,10 +75,10 @@ fn fhir_patient(id: &str, national: &[&str]) -> Patient {
         id: Some(id.to_owned()),
         identifier: national
             .iter()
-            .map(|value| FhirIdentifier {
+            .map(|value| identifier::Identifier {
                 system: Some(NATIONAL.into()),
                 value: Some((*value).into()),
-                ..FhirIdentifier::default()
+                ..identifier::Identifier::default()
             })
             .collect(),
         active: Some(true.into()),

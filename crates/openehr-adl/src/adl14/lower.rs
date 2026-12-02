@@ -3,7 +3,9 @@
 
 //! The ADL 1.4-only cADL productions, the 1.4→2 converter front end.
 //!
-//! NOTE: no openEHR spec governs the 1.4 → 2 conversion: our own design.
+//! NOTE: the output form is `ADL2/master04.4-cadl_second_order.adoc` §Tuple
+//! Constraints and `ADL2/master01-preface.adoc` §ADL 2.0; lowering each 1.4-only
+//! production onto it is our own design.
 //!
 //! A 1.4 term constraint is kept verbatim in `C_TERMINOLOGY_CODE.constraint` for
 //! `crate::adl14::term_constraint` to rewrite; the ordinal shorthand and the

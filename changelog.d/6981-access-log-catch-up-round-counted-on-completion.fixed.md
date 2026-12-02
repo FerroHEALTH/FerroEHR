@@ -1,0 +1,1 @@
+- The access log's catch-up round counter counts a round only once it has indexed its entries. A round that a token search's wait cut while it was indexing counted too, although it passed no entry, so the next search ran a second round and the count read two rounds for one.

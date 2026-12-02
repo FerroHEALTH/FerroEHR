@@ -14,7 +14,7 @@ use ferrohealth_ui::highlight::Language;
 use ferrohealth_ui::html::Html;
 use ferrohealth_ui::view::surface::Header;
 use ferrohealth_ui::view::template::about::{
-    AboutPage as Page, Link, Manufacturer, SelfDescription, about_page,
+    AboutPage, Link, Manufacturer, SelfDescription, about_page,
 };
 
 use crate::error::ViewerError;
@@ -126,7 +126,7 @@ fn about(model: Model) -> Html {
     });
     about_page(
         &current(),
-        Page {
+        AboutPage {
             header: Header {
                 title: tr(Msg::NavAbout).into(),
                 subtitle: Some(tr(ConsoleMsg::AboutSubtitle).into()),

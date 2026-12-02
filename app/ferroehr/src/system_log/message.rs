@@ -10,7 +10,6 @@
 //! store and the FHIR `AuditEvent` carry them. The natural person behind a
 //! client application is a second `ActiveParticipant`.
 
-use ihe_atna::atna::codes as atna;
 use ihe_atna::atna::message::{
     AccessPoint, ActiveParticipant, AuditMessage, AuditSource, CodedValue, EventIdentification,
     ParticipantObject, SourceType,
@@ -115,7 +114,7 @@ pub fn build(
             id: nonempty(&ctx.source_id, missing),
             enterprise_site: Some(nonempty(&ctx.enterprise_site_id, missing)),
             type_codes: vec![SourceType {
-                code: atna::SOURCE_APPLICATION_SERVER.to_owned(),
+                code: ihe_atna::atna::codes::SOURCE_APPLICATION_SERVER.to_owned(),
                 system_name: None,
                 original_text: Some("Application Server process or thread".to_owned()),
             }],

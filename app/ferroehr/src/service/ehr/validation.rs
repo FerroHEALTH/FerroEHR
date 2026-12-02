@@ -184,8 +184,8 @@ impl FerroEhrService {
         incomplete: bool,
         party_rule: bool,
     ) -> Result<(), ServiceError> {
-        use openehr_sdt::flat::validation as conformance;
-        use openehr_sdt::rm_instance as rm;
+        use openehr_sdt::flat::validation;
+        use openehr_sdt::rm_instance;
         let hand_off = match composition {
             Submitted::Typed(typed) => exceeds_object_count(typed, VALIDATION_HANDOFF_OBJECTS),
             Submitted::Canonical(value) => exceeds_node_count(value, VALIDATION_HANDOFF_NODES),
@@ -195,7 +195,7 @@ impl FerroEhrService {
         let mut parties = Vec::new();
         let mut messages = run_validation_pass(hand_off, || match composition {
             Submitted::Typed(typed) if party_rule => {
-                rm::validate_rm_and_terminology_typed_visiting(typed, &mut |path, node| {
+                rm_instance::validate_rm_and_terminology_typed_visiting(typed, &mut |path, node| {
                     crate::privacy::PrivacyPolicy::check_typed_node(
                         "COMPOSITION",
                         path,
@@ -204,11 +204,13 @@ impl FerroEhrService {
                     );
                 })
             }
-            Submitted::Typed(typed) => rm::validate_rm_and_terminology_typed(typed),
+            Submitted::Typed(typed) => rm_instance::validate_rm_and_terminology_typed(typed),
             Submitted::Canonical(value) if incomplete => {
-                rm::validate_rm_and_terminology_incomplete_as(value, "COMPOSITION")
+                rm_instance::validate_rm_and_terminology_incomplete_as(value, "COMPOSITION")
             }
-            Submitted::Canonical(value) => rm::validate_rm_and_terminology(value, "COMPOSITION"),
+            Submitted::Canonical(value) => {
+                rm_instance::validate_rm_and_terminology(value, "COMPOSITION")
+            }
         });
         crate::privacy::PrivacyPolicy::refuse(parties)?;
         let rm_terminology_failures = messages.len();
@@ -228,13 +230,13 @@ impl FerroEhrService {
             let wt = self.commit_web_template(template_id).await?;
             messages.extend(run_validation_pass(hand_off, || match composition {
                 Submitted::Typed(typed) => {
-                    conformance::validate_archetype_conformance_typed(typed, &wt)
+                    validation::validate_archetype_conformance_typed(typed, &wt)
                 }
                 Submitted::Canonical(value) if incomplete => {
-                    conformance::validate_archetype_conformance_incomplete(value, &wt)
+                    validation::validate_archetype_conformance_incomplete(value, &wt)
                 }
                 Submitted::Canonical(value) => {
-                    conformance::validate_archetype_conformance(value, &wt)
+                    validation::validate_archetype_conformance(value, &wt)
                 }
             }));
             template_failures = messages.len() - rm_terminology_failures;

@@ -543,14 +543,12 @@ impl<'a> Builder<'a> {
 /// governs this: our own design.
 #[must_use]
 pub fn pinned_ehr(ir: &QueryIr, params: &Params) -> Option<String> {
-    use crate::aql::ir::{
-        ContainsTree, EhrField, Expr as IrExpr, Operand, PathTarget, Source, TypedLit,
-    };
+    use crate::aql::ir::{self, ContainsTree, EhrField, Operand, PathTarget, Source, TypedLit};
     use openehr_query::lexer::CompOp;
-    fn conjunct(filter: &IrExpr, ehr: usize) -> Option<&Operand> {
+    fn conjunct(filter: &ir::Expr, ehr: usize) -> Option<&Operand> {
         match filter {
-            IrExpr::And(a, b) => conjunct(a, ehr).or_else(|| conjunct(b, ehr)),
-            IrExpr::Compare {
+            ir::Expr::And(a, b) => conjunct(a, ehr).or_else(|| conjunct(b, ehr)),
+            ir::Expr::Compare {
                 lhs:
                     Operand::Path(PathTarget::Ehr {
                         source,

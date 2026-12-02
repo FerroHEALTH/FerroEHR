@@ -9,7 +9,7 @@ use std::path::Path;
 use anyhow::Context as _;
 use ferroehr::db;
 use ferroehr::telemetry::build_info::BuildInfo;
-use ferroehr::usage_report::product::{self as usage_product, EventKind, NOTICE_URL};
+use ferroehr::usage_report::product::{self, EventKind, NOTICE_URL};
 
 use crate::{ReportEvent, load_licence};
 
@@ -30,7 +30,7 @@ pub(crate) async fn run(
     config.validate()?;
     let licence = load_licence(&config)?;
     let build = BuildInfo::for_profile(config.deployment.spec_profile);
-    let identity = usage_product::identity(&build, &licence);
+    let identity = product::identity(&build, &licence);
     let pools = db::connect_domains(&config.database)
         .await
         .context("connecting to PostgreSQL")?;
@@ -38,11 +38,11 @@ pub(crate) async fn run(
         ReportEvent::Start => EventKind::Start,
         ReportEvent::Daily => EventKind::Daily,
     };
-    let outcome = usage_product::preview(
+    let outcome = product::preview(
         &config.usage_report,
         identity,
         &pools.clinical,
-        &usage_product::window(&usage_product::api_mounts(&config)),
+        &product::window(&product::api_mounts(&config)),
         kind,
     )
     .await

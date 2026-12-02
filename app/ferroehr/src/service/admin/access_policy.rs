@@ -37,7 +37,7 @@ use crate::access_policy::{CHANNEL, LivePolicy};
 use crate::error::{ErrorChain, ServiceError, Violation};
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
-use crate::storage::access_policy::{self as store, NewVersion, PolicyRow};
+use crate::storage::access_policy::{self, NewVersion, PolicyRow};
 use crate::system_log::event::{
     AuditEvent, EntryScope, EventActionCode, EventOutcome, EventType, ObjectClass,
 };
@@ -166,11 +166,11 @@ impl FerroEhrService {
     /// render.
     pub async fn access_policy_current(&self) -> Result<Option<PolicyVersion>, ServiceError> {
         let pool = self.access_policy.pool();
-        let Some(row) = store::newest(pool).await? else {
+        let Some(row) = access_policy::newest(pool).await? else {
             return Ok(None);
         };
         let before = match row.version.checked_sub(1) {
-            Some(version) if version > 0 => store::at(pool, version).await?,
+            Some(version) if version > 0 => access_policy::at(pool, version).await?,
             _ => None,
         };
         let preceding = preceding_uid(&row, before.as_ref());
@@ -184,7 +184,7 @@ impl FerroEhrService {
     /// `exception` on a database fault or a stored version that does not
     /// render.
     pub async fn access_policy_history(&self) -> Result<Vec<PolicyVersion>, ServiceError> {
-        let rows = store::history(self.access_policy.pool()).await?;
+        let rows = access_policy::history(self.access_policy.pool()).await?;
         rows.iter()
             .enumerate()
             .map(|(at, row)| {
@@ -205,10 +205,10 @@ impl FerroEhrService {
     /// read.
     pub async fn access_policy_versioned(&self) -> Result<Option<VersionedPolicy>, ServiceError> {
         let pool = self.access_policy.pool();
-        let Some(newest) = store::newest(pool).await? else {
+        let Some(newest) = access_policy::newest(pool).await? else {
             return Ok(None);
         };
-        let Some(first) = store::at(pool, 1).await? else {
+        let Some(first) = access_policy::at(pool, 1).await? else {
             return Ok(None);
         };
         let owner = openehr_its::json::from_canonical_json::<AccessPolicy>(&first.data)
@@ -258,7 +258,7 @@ impl FerroEhrService {
         self.access_policy_content(body, &policy).await?;
         let mut conn = self.recorded_conn(self.access_policy.pool()).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
-        let newest = store::lock_newest(&mut tx).await?;
+        let newest = access_policy::lock_newest(&mut tx).await?;
         let (vo_id, version, change, previous) = match (precondition, &newest) {
             (PolicyPrecondition::Create, None) => {
                 (self.stamp.mint(), 1, change_type::CREATION, None)
@@ -309,7 +309,7 @@ impl FerroEhrService {
         );
         let data = openehr_its::json::to_canonical_json(&policy);
         let contribution_id: Uuid = self.stamp.mint();
-        store::append(
+        access_policy::append(
             &mut tx,
             version,
             &NewVersion {

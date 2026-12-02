@@ -64,12 +64,3 @@ still checkable first-hand.
    which `org.openehr.am.aom14.c_date.adoc` and the AOM1.4 BMM both lack (and which the
    ITS-XML `AM/Release-1.4/Archetype.xsd` L283 also declares). Rasterize before concluding
    "the model does not declare X". See [[temporal-constraint-timezone-anchors]].
-
-## SM orphan-class census (reproducible one-liner)
-`for f in docs/UML/classes/*.adoc; do grep -rqF "classes/$(basename $f)" docs/*/*.adoc || echo $f; done`
-run from `docs/specs/openehr/SM` → exactly **11** files included by none of the three books
-(`openehr_platform/`, `serial_data_formats/`, `simplified_im_b/`): compression_format,
-ehr_call_status_type, encoding_format, export_format, i_system_log, platform_service,
-result_query_descriptor, s_dv_boolean, sp_variable_category, sp_variable_def, t.
-`docs/openehr_platform/master.adoc` include list jumps master10 → master12 → master15.
-See [[sm-admin-service-ch15-location]], [[sm-ehr-service-chapter5-location]].

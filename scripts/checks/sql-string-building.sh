@@ -11,7 +11,7 @@
 # building"
 # (https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html).
 #
-# Four shapes fail, over the three directories that build SQL at runtime —
+# Five shapes fail, over the three directories that build SQL at runtime —
 # `app/ferroehr/src/aql/`, `app/ferroehr/src/storage/` and
 # `app/ferroehr/src/system_log/` (the ITI-81 audit retrieval, the other
 # `sea-query` site):
@@ -26,6 +26,10 @@
 #      strict and legitimate sites are exempted by name below.
 #   4. `AssertSqlSafe(format!(…))` — the sqlx injection guard waived over an
 #      interpolated string, which is the assertion being false.
+#   5. `.replace("…", …)`/`.replacen("…", …)` — a marker in a text swapped for
+#      a value, the same string building under another name (#6921). Each call
+#      is read across lines (replace_calls); a statement whose shape varies is
+#      written through `SqlText`.
 #
 # What this guard CANNOT see, so that nobody mistakes a green run for the whole
 # property: an identifier passed to `sea_query::Alias::new` is indistinguishable
@@ -51,7 +55,10 @@
 #   `format!` whose interpolated SQL literal sits on the line after the macro,
 #   which must be rejected, and the same call with nothing interpolated, which
 #   must be accepted, and the interpolated call again with an exemption whose
-#   needle is one line of it, which must be accepted; then --all over that one violation against a count of 1,
+#   needle is one line of it, which must be accepted; then the `SqlText` writes in a file
+#   other than its own, which must be rejected; then a marker filled by
+#   `replace` or `replacen`, on one line, across lines and from a `format!`,
+#   each of which must be rejected; then --all over that one violation against a count of 1,
 #   which must pass, and against a count of 0, which must fail. The exemption list is
 #   read line by line, and an iteration never shown to honour a needle with a
 #   space is a green light nobody has tested (reliability.md §enforcement tiers).
@@ -133,6 +140,42 @@ if [[ "${1:-}" == "--self-test" ]]; then
     echo "  self-test: a needle from one line of a multi-line call → exit 0 as expected"
   fi
 
+  # The SqlText exemption holds in its own file alone: the same push_str in any
+  # other file fails, under the real exemption list (#6921).
+  self_text='app/ferroehr/src/storage/self_test_text.rs'
+  printf 'fn push(&mut self, piece: &str) {\n    self.text.push_str(piece);\n}\n' > "$self_root/$self_text"
+  got=0
+  (cd "$self_root" && bash scripts/checks/sql-string-building.sh "$self_text" >/dev/null 2>&1) || got=1
+  if [[ "$got" != 1 ]]; then
+    echo "::error::--self-test: the SqlText push_str outside its file — expected exit 1, got ${got}." >&2
+    self_fail=1
+  else
+    echo "  self-test: the SqlText push_str outside its file → exit 1 as expected"
+  fi
+  rm -f "$self_root/$self_text"
+
+  # Rule 5: a marker filled by replace or replacen fails, on one line or across
+  # two (#6921).
+  self_fill='app/ferroehr/src/storage/self_test_fill.rs'
+  fill_cases=(
+    "a replace on one line|    let sql = TEXT.replace(\"\$E\", ehr);"
+    "a replacen across lines|    let sql = TEXT.replacen(\n        \"\$N1\",\n        &first,\n        1,\n    );"
+    "a replace of a format! pattern|    let sql = TEXT.replace(&format!(\"\$N{at}\"), &n);"
+  )
+  for fill_case in "${fill_cases[@]}"; do
+    label="${fill_case%%|*}"
+    printf 'fn f() {\n%b\n}\n' "${fill_case#*|}" > "$self_root/$self_fill"
+    got=0
+    (cd "$self_root" && bash scripts/checks/sql-string-building.sh "$self_fill" >/dev/null 2>&1) || got=1
+    if [[ "$got" != 1 ]]; then
+      echo "::error::--self-test: ${label} — expected exit 1, got ${got}." >&2
+      self_fail=1
+    else
+      echo "  self-test: ${label} → exit 1 as expected"
+    fi
+  done
+  rm -f "$self_root/$self_fill"
+
   # The ratchet: --all holds the one remaining violation to the count.
   printf 'fn q(id: u32) -> String {\n    format!(\n        "SELECT a FROM t WHERE id = {}",\n        id\n    )\n}\n' \
     > "$self_root/$self_multi"
@@ -154,7 +197,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
     fi
   done
   [[ "$self_fail" -eq 0 ]] || exit 1
-  echo "sql-string-building --self-test: the exemption list honours a needle with spaces, rule 1 reads a call across lines, and --all holds the count — OK."
+  echo "sql-string-building --self-test: the exemption list honours a needle with spaces, rule 1 reads a call across lines, rule 5 refuses a filled marker, and --all holds the count — OK."
   exit 0
 fi
 
@@ -174,12 +217,6 @@ KEYWORDS='SELECT|FROM|WHERE|ORDER[[:space:]]+BY|GROUP[[:space:]]+BY|HAVING|JOIN|
 # Narrow, named exemptions, one per line. Each is a `file:needle` pair: the
 # needle must appear on the flagged line for the exemption to apply, so it cannot
 # silently widen to a neighbouring statement, and it may carry spaces.
-#
-# `node_write.rs` composes the promoted-column list of one INSERT header from
-# `storage::promoted::PROMOTED_LEAVES`, whose `column` field is a variant of the
-# schema catalog `crate::db::iden::Node` — a closed set of identifiers in our own
-# source, with no request-time input, and the values themselves are bound through
-# `QueryBuilder::push_bind`.
 #
 # `ddl_template.rs` renders MIGRATION FILES, not statements a server executes:
 # its inputs are the two `Domain` constants in the same file and a committed
@@ -203,8 +240,16 @@ KEYWORDS='SELECT|FROM|WHERE|ORDER[[:space:]]+BY|GROUP[[:space:]]+BY|HAVING|JOIN|
 # constant and the facts the module's constants spell. Owner ruling of
 # 2026-11-30 on #6839: the leanest design, about ten allocations a build
 # against about 310 for the typed form.
-EXEMPT='app/ferroehr/src/storage/node_write.rs:push_str(sea_query::Iden::unquoted(&leaf.column))
-app/ferroehr/src/storage/ddl_template.rs:out.push_str(&line.replace(KINDS, &kinds))
+#
+# `storage/sql_text.rs` is `SqlText`, the one type a statement whose shape
+# varies with a count is written through (owner ruling of 2026-12-01 on
+# #6921). Its two `push_str` calls write a `&'static str` piece and another
+# `SqlText`; its other inputs are integers: placeholder numbers, CTE
+# indices and our own constants such as an advisory lock class. It takes no
+# `String`, no `&str` of a shorter life, no `Display` and no generic, so no
+# request or stored text reaches its statement, and every value is bound. The exemption names that file alone: the same
+# `push_str` anywhere else still fails, which --self-test proves.
+EXEMPT='app/ferroehr/src/storage/ddl_template.rs:out.push_str(&line.replace(KINDS, &kinds))
 app/ferroehr/src/storage/version_repo/audit_shared.rs:text.push_str(piece)
 app/ferroehr/src/storage/version_repo/audit_shared.rs:ELSE id END FROM s{at})
 app/ferroehr/src/storage/version_repo/audit_shared.rs:(SELECT id FROM s{at})
@@ -217,7 +262,9 @@ app/ferroehr/src/storage/render/nodes.rs:out.push_str(value)
 app/ferroehr/src/aql/sql/served.rs:format!("ORDER BY {order}")
 app/ferroehr/src/aql/sql/served.rs:format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q")
 app/ferroehr/src/aql/sql/served.rs:format!(" ORDER BY {order}")
-app/ferroehr/src/aql/sql/served.rs:WITH \"q\" AS MATERIALIZED ({inner})'
+app/ferroehr/src/aql/sql/served.rs:WITH \"q\" AS MATERIALIZED ({inner})
+app/ferroehr/src/storage/sql_text.rs:self.text.push_str(piece)
+app/ferroehr/src/storage/sql_text.rs:self.text.push_str(&other.text)'
 
 # The committed ratchet count.
 COUNT_FILE=scripts/checks/sql-string-building.count
@@ -323,6 +370,16 @@ macro_literals() {
   ' "$1"
 }
 
+# replace_calls <file>: the line of each `.replace(` or `.replacen(` call whose
+# pattern is a string literal or a `format!`, read across lines.
+replace_calls() {
+  perl -0777 -ne '
+    while (/\.replacen?\s*\(\s*(?:b?r#*"|"|&\s*format!)/g) {
+      print 1 + (substr($_, 0, $-[0]) =~ tr/\n//), "\n";
+    }
+  ' "$1"
+}
+
 # The double-quoted substrings of a line, one per output line. Rust string
 # literals in the scanned code carry no escaped double quotes, so the naive
 # split is exact here.
@@ -372,6 +429,15 @@ reason (scripts/checks/sql-string-building.sh)"
 false for an interpolated statement (scripts/checks/sql-string-building.sh)"
     fi
   done < <(grep -nE 'format!|write!|writeln!|push_str|AssertSqlSafe' "$f" || true)
+
+  # (5) a text filled by `replace`/`replacen`
+  while IFS= read -r line; do
+    [[ -n "${line:-}" ]] || continue
+    body=$(sed -n "${line}p" "$f")
+    exempted "$f" "$body" && continue
+    report "$f:$line: a text filled by \`replace\` — a marker swapped for a value is \
+string-built SQL; write the statement through \`SqlText\` (scripts/checks/sql-string-building.sh)"
+  done < <(replace_calls "$f")
 
   # (1) an interpolated literal that carries a clause keyword, in an invocation
   # read whole across lines; an exemption needle is matched against the call.

@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use crate::db::snapshot::Snapshot;
 use crate::storage::error::StorageError;
+use crate::storage::sql_text::SqlText;
 
 /// What a write's decision rested on.
 ///
@@ -31,53 +32,37 @@ pub struct FenceHeld {
     pub epoch: i64,
 }
 
-/// Whether the fences of the digests at `$F1` hold for the snapshot at `$F2`
-/// in the epoch at `$F3`, read from `access_fence` by its primary key: no
-/// fence of that epoch was raised by a transaction the snapshot does not see,
-/// and the sentinel (16 zero bytes) names no other epoch, which a store
-/// restored or rekeyed since the decision does. [`leading`] numbers the
-/// markers.
-pub(super) const HELD: &str = "NOT EXISTS (SELECT 1 FROM access_fence f \
-     WHERE f.key = ANY($F1::bytea[] || '\\x00000000000000000000000000000000'::bytea) \
-       AND CASE WHEN f.epoch = $F3::bigint \
-                THEN NOT pg_visible_in_snapshot(f.xact, $F2::pg_snapshot) \
-                ELSE f.key = '\\x00000000000000000000000000000000'::bytea \
-           END)";
-
-/// The statement `text` with the fence markers of [`HELD`] numbered first
-/// (`$F1` to `$F3` as `$1` to `$3`) and every other parameter after them.
+/// The placeholders [`held`] reads, bound ahead of every other.
 ///
 /// The snapshot's bind grows its buffer by design (`db::snapshot`), so it
 /// is bound while the buffer is small, ahead of a version's content.
-pub(super) fn leading(text: &str) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::with_capacity(text.len().saturating_add(64));
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        let marker = c == '$' && chars.next_if_eq(&'F').is_some();
-        if c != '$' || !chars.peek().is_some_and(char::is_ascii_digit) {
-            out.push(c);
-            if marker {
-                out.push('F');
-            }
-            continue;
-        }
-        let mut n: usize = 0;
-        while let Some(d) = chars.next_if(char::is_ascii_digit) {
-            let digit = d
-                .to_digit(10)
-                .map_or(0, |d| usize::try_from(d).unwrap_or(0));
-            n = n.saturating_mul(10).saturating_add(digit);
-        }
-        let numbered = if marker { n } else { n.saturating_add(3) };
-        let _ = write!(out, "${numbered}");
-    }
-    out
+pub(super) const PARAMS: usize = 3;
+
+/// Writes to `sql`, a statement whose [`PARAMS`] placeholders lead
+/// ([`SqlText::after`]), whether the fences of the digests at `$1` hold for
+/// the snapshot at `$2` in the epoch at `$3`, read from `access_fence` by its
+/// primary key: no fence of that epoch was raised by a transaction the
+/// snapshot does not see, and the sentinel (16 zero bytes) names no other
+/// epoch, which a store restored or rekeyed since the decision does.
+pub(super) fn held(sql: &mut SqlText) {
+    sql.push("NOT EXISTS (SELECT 1 FROM access_fence f WHERE f.key = ANY(")
+        .leading(1)
+        .push(
+            "::bytea[] || '\\x00000000000000000000000000000000'::bytea) \
+             AND CASE WHEN f.epoch = ",
+        )
+        .leading(3)
+        .push("::bigint THEN NOT pg_visible_in_snapshot(f.xact, ")
+        .leading(2)
+        .push(
+            "::pg_snapshot) \
+             ELSE f.key = '\\x00000000000000000000000000000000'::bytea END)",
+        );
 }
 
 /// Bind the digests, the snapshot and the epoch a guarded statement checks,
 /// first, before every other parameter, when `fence` holds them
-/// ([`leading`]).
+/// ([`PARAMS`]).
 pub(super) fn bind<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     fence: Option<&'q FenceHeld>,
@@ -92,8 +77,12 @@ pub(super) fn bind<'q>(
 }
 
 /// The statement of [`check`].
-static CHECK: std::sync::LazyLock<String> =
-    std::sync::LazyLock::new(|| leading(&["SELECT ", HELD].concat()));
+static CHECK: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let mut sql = SqlText::after(PARAMS);
+    sql.push("SELECT ");
+    held(&mut sql);
+    sql.finish()
+});
 
 /// Whether the fences `held` hold, on the write's transaction `tx`, read at
 /// its own snapshot after its last write, by the predicate a guarded
@@ -112,14 +101,13 @@ pub async fn check(tx: &mut sqlx::PgConnection, held: &FenceHeld) -> Result<bool
 
 /// The statement of [`reserve`].
 static RESERVE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    leading(
-        &[
-            "INSERT INTO audit_reservation (id) SELECT $1 WHERE ",
-            HELD,
-            " ON CONFLICT (id) DO NOTHING",
-        ]
-        .concat(),
-    )
+    let mut sql = SqlText::after(PARAMS);
+    sql.push("INSERT INTO audit_reservation (id) SELECT ")
+        .param(1)
+        .push(" WHERE ");
+    held(&mut sql);
+    sql.push(" ON CONFLICT (id) DO NOTHING");
+    sql.finish()
 });
 
 /// Inserts the write's audit `reservation` on its transaction `tx` only when
@@ -147,15 +135,32 @@ pub async fn reserve(
 #[cfg(test)]
 mod tests {
     use crate::db::domain::{Domain, DomainPools};
+    use crate::storage::sql_text::SqlText;
 
-    /// The fence markers become the first parameters and every other one
-    /// moves after them; a `$` that names no parameter stays as it is.
+    /// The fence placeholders are the first parameters and every other one
+    /// moves after them; a `$` in our own text that names no parameter stays
+    /// as it is.
     #[test]
     fn the_fence_parameters_lead_the_statement() {
-        assert_eq!(
-            super::leading("SELECT $1, $2, $10 WHERE $F1 AND $F2 OR $F3 = '$x' AND '$Fy'"),
-            "SELECT $4, $5, $13 WHERE $1 AND $2 OR $3 = '$x' AND '$Fy'"
+        let mut sql = SqlText::after(super::PARAMS);
+        sql.push("SELECT ")
+            .param(1)
+            .push(", ")
+            .param(2)
+            .push(", ")
+            .param(10)
+            .push(" WHERE ");
+        super::held(&mut sql);
+        sql.push(" = '$x' AND '$Fy'");
+        let text = sql.finish();
+        assert!(
+            text.starts_with("SELECT $4, $5, $13 WHERE NOT EXISTS"),
+            "{text}"
         );
+        assert!(text.contains("ANY($1::bytea[]"), "{text}");
+        assert!(text.contains("f.epoch = $3::bigint"), "{text}");
+        assert!(text.contains("(f.xact, $2::pg_snapshot)"), "{text}");
+        assert!(text.ends_with(" = '$x' AND '$Fy'"), "{text}");
     }
 
     /// The guard compares the party store's transaction ids with the party
@@ -181,15 +186,13 @@ mod tests {
         let held = |snapshot: String| {
             let (clinical, key) = (clinical.clone(), key.clone());
             async move {
-                sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(super::leading(
-                    &["SELECT ", super::HELD].concat(),
-                )))
-                .bind(vec![key])
-                .bind(snapshot)
-                .bind(9_i64)
-                .fetch_one(&clinical)
-                .await
-                .expect("the guard's predicate")
+                sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(super::CHECK.as_str()))
+                    .bind(vec![key])
+                    .bind(snapshot)
+                    .bind(9_i64)
+                    .fetch_one(&clinical)
+                    .await
+                    .expect("the guard's predicate")
             }
         };
         assert!(

@@ -8,8 +8,7 @@
 //! expires entries, on the first call 300 ms or more after its last upkeep
 //! (moka 0.12 `LOG_SYNC_INTERVAL_MILLIS`), so that call's request would pay
 //! it. A detached task runs every cache's upkeep each [`EVERY`], so a request
-//! finds it done, and every tenth run raises the access fences a crash left
-//! (#6851). No openEHR spec governs the caches: our own design.
+//! finds it done. No openEHR spec governs the caches: our own design.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,28 +56,11 @@ impl FerroEhrService {
 async fn upkept(service: Arc<FerroEhrService>) {
     let mut ticks = tokio::time::interval(EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut round: u32 = 0;
     loop {
         ticks.tick().await;
         service.upkeep().await;
-        round = round.wrapping_add(1);
-        if round.is_multiple_of(FENCE_ROUNDS) {
-            // NOTE: our own design (#6851), a fence a crash left between a party commit and
-            // its copy is raised here; no change waits on it, so no in-flight drain follows.
-            if let Err(error) = service.raise_fences().await {
-                tracing::warn!(
-                    error = %crate::error::ErrorChain::new(&error),
-                    "the access fences a party change left could not be raised; the next round \
-                     tries again"
-                );
-            }
-        }
     }
 }
-
-/// The upkeep rounds between two runs of the access fence reconciler: one a
-/// second.
-const FENCE_ROUNDS: u32 = 10;
 
 #[cfg(test)]
 mod tests {

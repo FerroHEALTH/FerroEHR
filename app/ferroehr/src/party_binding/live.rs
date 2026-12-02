@@ -8,7 +8,7 @@
 //! `PERSON`s, so a request whose caller is held reads neither (#5771). Each
 //! change of the side table stamps the parties, the keys and the group issuers
 //! of the rows it wrote with its transaction id (`binding_stamp`,
-//! `migrations/party/0012_binding_stamps.sql`, #6875). The copy holds the
+//! `migrations/party/0013_binding_stamps.sql`, #6875). The copy holds the
 //! snapshot it was confirmed at, and every lookup it holds reflects each
 //! change that snapshot saw. The request's read of the store's revisions proves
 //! it current by a newest stamp below that snapshot's xmin, or reads the

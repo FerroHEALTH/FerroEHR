@@ -1,0 +1,621 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The statement texts of a guarded commit ([`super::commit_set`],
+//! [`commit::Folded::Guarded`]). No openEHR spec
+//! governs the SQL: our own design.
+
+use super::{Beside, DIRECTORY_SLOT_LOCK, SetMember};
+use crate::storage::sql_text::{SqlText, Token};
+use crate::storage::version_repo::audit_shared::{SharedPlan, SharedRef, shared_value};
+use crate::storage::version_repo::{commit, ehr_create, fence, head_upsert};
+
+/// What a guarded statement's leading CTEs read before its targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lead {
+    /// The EHR row, read `FOR SHARE`, and the policy and definition revisions.
+    Content,
+    /// As [`Lead::Content`], and the directory slot as its gate read found it
+    /// ([`super::DirectorySlot`]): the highest rank at `$first`, the slot's object
+    /// at `$first + 1` and its head at `$first + 2`.
+    Directory {
+        /// The parameter of the highest rank.
+        first: usize,
+    },
+    /// The EHR row, read `FOR UPDATE` by the `EHR_STATUS` commit that flips it,
+    /// and the revisions.
+    Status,
+    /// The revisions and whether the created EHR's id and subject are free;
+    /// the row ([`ehr_create::NewEhr`]) binds from `$first`.
+    Create {
+        /// The parameter of the system id.
+        first: usize,
+    },
+    /// Nothing of an EHR, which the party domain does not hold; the commit
+    /// side of the key-space fill gate when `$gate` holds
+    /// (`party_binding::key_space`), and the policy and definition revisions
+    /// through the clinical door when `door` holds (#6252).
+    Party {
+        /// The parameter that says whether the gate is taken.
+        gate: usize,
+        /// Whether the revisions are read through the clinical door.
+        door: bool,
+    },
+}
+
+/// The CTE `p` of a party statement's policy and definition revisions, read
+/// through the clinical door (#6252).
+const DOOR_REVISIONS: &str =
+    ", p AS (SELECT cr.policy, cr.definitions FROM clinical_door.policy_revisions() cr)";
+
+/// Writes to `sql` the leading CTEs of a guarded statement in EHR `ehr`
+/// per `lead`, and returns its EHR requirement, whether it reads the
+/// revisions from `p`, and the join the gate `g` takes.
+fn lead_ctes(sql: &mut SqlText, ehr: Token, lead: Lead) -> (&'static str, bool, &'static str) {
+    match lead {
+        Lead::Party { gate, door } => {
+            sql.push("WITH ks AS MATERIALIZED ( SELECT pg_advisory_xact_lock_shared(")
+                .integer(crate::party_binding::key_space::GATE)
+                .push("::bigint) AS taken WHERE ")
+                .param(gate)
+                .push("::bool )");
+            if door {
+                sql.push(DOOR_REVISIONS);
+            }
+            ("true", door, " LEFT JOIN ks ON true")
+        }
+        Lead::Create { .. } => {
+            sql.push(ehr_create::LEAD);
+            ("true", true, "")
+        }
+        Lead::Content | Lead::Directory { .. } | Lead::Status => {
+            let (lock, writable) = if lead == Lead::Status {
+                (
+                    "UPDATE",
+                    "COALESCE((SELECT NOT e.restricted FROM e), false)",
+                )
+            } else {
+                (
+                    "SHARE",
+                    "COALESCE((SELECT e.modifiable AND NOT e.restricted FROM e), false)",
+                )
+            };
+            sql.push(
+                "WITH e AS ( SELECT COALESCE(x.is_modifiable, true) AS modifiable, \
+                 x.restricted_at IS NOT NULL AS restricted FROM ehr x WHERE x.id = ",
+            )
+            .token(ehr)
+            .push(" FOR ")
+            .push(lock)
+            .push(" ), p AS (SELECT rr.policy, rr.definitions FROM request_revisions rr)");
+            (writable, true, "")
+        }
+    }
+}
+
+/// The leading CTEs of a guarded statement and its gate `g`: per `lead`, the
+/// EHR row `ehr` read `FOR SHARE` (the lock a concurrent `EHR_STATUS` flip
+/// waits on), or `FOR UPDATE` by the `status` commit that flips it, which
+/// alone requires no modifiable EHR, or for a party the key-space gate;
+/// each target's head row (`targets`, each object with the head it must
+/// still have), the policy and definition revisions against `revisions`, and
+/// every head no later than the commit instant `time`, and, when `fence`, the
+/// access fences of [`fence::held`] (#6851). `g` holds a row only when
+/// every requirement holds; `k` names each one's flag.
+fn guard_ctes(
+    sql: &mut SqlText,
+    ehr: Token,
+    targets: &[(Token, Token)],
+    time: Token,
+    ((policy, definitions), lead, fence): ((Token, Token), Lead, bool),
+) {
+    let (writable, revised, gated) = lead_ctes(sql, ehr, lead);
+    for (i, (vo, _)) in targets.iter().enumerate() {
+        sql.push(", t")
+            .index(i)
+            .push(
+                " AS (SELECT h.head_sys_version, h.restricted_at IS NOT NULL AS restricted, \
+                 h.committed_at FROM vo_head h WHERE h.vo_id = ",
+            )
+            .token(*vo)
+            .push(")");
+    }
+    sql.push(", k AS ( SELECT ")
+        .push(writable)
+        .push(" AS ehr_held, (");
+    slot_held(sql, ehr, lead);
+    for (i, (_, head)) in targets.iter().enumerate() {
+        sql.push(" AND (SELECT t.head_sys_version FROM t")
+            .index(i)
+            .push(" t) IS NOT DISTINCT FROM ")
+            .token(*head)
+            .push("::int");
+    }
+    sql.push(") AS tip_held, NOT (false");
+    for i in 0..targets.len() {
+        sql.push(" OR COALESCE((SELECT t.restricted FROM t")
+            .index(i)
+            .push(" t), false)");
+    }
+    sql.push(") AS mark_held, ");
+    if revised {
+        sql.push("(SELECT p.policy FROM p) IS NOT DISTINCT FROM ")
+            .token(policy)
+            .push("::bigint AND (SELECT p.definitions FROM p) IS NOT DISTINCT FROM ")
+            .token(definitions)
+            .push("::bigint");
+    } else {
+        sql.push("true");
+    }
+    sql.push(" AS policy_held, (true");
+    for i in 0..targets.len() {
+        sql.push(" AND COALESCE((SELECT t.committed_at <= ")
+            .token(time)
+            .push("::timestamptz FROM t")
+            .index(i)
+            .push(" t), true)");
+    }
+    sql.push(") AS order_held, ");
+    if fence {
+        fence::held(sql);
+    } else {
+        sql.push("true");
+    }
+    sql.push(" AS fence_held, ");
+    if revised {
+        sql.push("(SELECT p.policy FROM p) AS policy_now, (SELECT p.definitions FROM p)");
+    } else {
+        sql.token(policy)
+            .push("::bigint AS policy_now, ")
+            .token(definitions)
+            .push("::bigint");
+    }
+    sql.push(" AS definitions_now");
+    if let Lead::Create { first } = lead {
+        ehr_create::free(sql, ehr, first);
+    }
+    sql.push(" ), g AS ( SELECT 1 AS held FROM k")
+        .push(gated)
+        .push(
+            " WHERE k.ehr_held AND k.tip_held AND k.mark_held AND k.policy_held AND k.order_held \
+             AND k.fence_held",
+        );
+    if let Lead::Create { first } = lead {
+        sql.push(ehr_create::FREE_HELD).push(" )");
+        ehr_create::insert(sql, ehr, first, time);
+    } else {
+        sql.push(" )");
+    }
+}
+/// The directory slot requirement of a [`Lead::Directory`] statement in EHR
+/// `ehr`, which joins its tip requirement: the highest rank and the slot's
+/// head as its gate read found them ([`super::DirectorySlot`]), read by
+/// `directory_slot_held` once its argument took the EHR's
+/// [`super::DIRECTORY_SLOT_LOCK`]; `true` otherwise.
+fn slot_held(sql: &mut SqlText, ehr: Token, lead: Lead) {
+    match lead {
+        // NOTE: RM ehr master04 §Folders allows many live hierarchies, so overlapping
+        // directory writes serialise on a lock and read the slot afresh (#6354).
+        Lead::Directory { first } => {
+            sql.push("directory_slot_held( (SELECT true FROM (SELECT pg_advisory_xact_lock( ")
+                .integer(i64::from(DIRECTORY_SLOT_LOCK))
+                .push(", hashtext(")
+                .token(ehr)
+                .push("::text))) l), ")
+                .token(ehr)
+                .push("::uuid, ")
+                .param(first)
+                .push("::int, ")
+                .param(first + 1)
+                .push("::uuid, ")
+                .param(first + 2)
+                .push("::int)");
+        }
+        Lead::Content | Lead::Status | Lead::Party { .. } | Lead::Create { .. } => {
+            sql.push("true");
+        }
+    }
+}
+/// The outbox CTE of a guarded statement: the event of CONTRIBUTION `id` in
+/// EHR `ehr` with `envelope` at `time`, written once `from` wrote, under the
+/// shared outbox lock and, when `marked` holds, unless the EHR carries a legal
+/// mark, as [`commit::write_outbox`] writes it; the party domain holds
+/// no `ehr` relation to read a mark from, and an EHR the statement creates none.
+fn outbox_cte(
+    sql: &mut SqlText,
+    id: Token,
+    ehr: Token,
+    (envelope, time): (Token, Token),
+    from: Token,
+    marked: bool,
+) {
+    sql.push(
+        ", o AS ( INSERT INTO event_outbox (contribution_id, ehr_id, envelope, committed_at) \
+         SELECT ",
+    )
+    .token(id)
+    .push(", ")
+    .token(ehr)
+    .push(", ")
+    .token(envelope)
+    .push("::jsonb, ")
+    .token(time)
+    .push(
+        "::timestamptz FROM (SELECT pg_advisory_xact_lock_shared( \
+         hashtext(current_schema() || '.event_outbox'), 0) FROM ",
+    )
+    .token(from)
+    .push(" WHERE ")
+    .token(envelope)
+    .push("::jsonb IS NOT NULL) l");
+    if marked {
+        sql.push(" WHERE NOT EXISTS (SELECT 1 FROM ehr m WHERE m.id = ")
+            .token(ehr)
+            .push(
+                " AND (m.restricted_at IS NOT NULL \
+                 OR (m.research_objected_at IS NOT NULL \
+                 AND m.research_objection_ground IS NULL)))",
+            );
+    }
+    sql.push(" )");
+}
+/// The reverse-relationship CTEs of a party version `vo` at `time`, from
+/// `$targets`, as `party_reverse::replace` writes them, once `from` wrote: the
+/// open rows of the targets the version no longer names are closed at `time`
+/// (removed when they opened at it), and each named target without an open
+/// row gets one. The two touch disjoint targets, so their order within the
+/// statement does not matter; a `NULL` `$targets` writes nothing.
+fn party_ctes(sql: &mut SqlText, vo: Token, time: Token, targets: usize, from: Token) {
+    sql.push(", rc AS ( UPDATE party_relationship_target t SET valid_to = ")
+        .token(time)
+        .push("::timestamptz FROM ")
+        .token(from)
+        .push(" WHERE t.source_vo_id = ")
+        .token(vo)
+        .push(" AND t.valid_to IS NULL AND t.valid_from < ")
+        .token(time)
+        .push("::timestamptz AND t.target_party_id <> ALL(")
+        .param(targets)
+        .push("::uuid[]) ), re AS ( DELETE FROM party_relationship_target t USING ")
+        .token(from)
+        .push(" WHERE t.source_vo_id = ")
+        .token(vo)
+        .push(" AND t.valid_to IS NULL AND t.valid_from >= ")
+        .token(time)
+        .push("::timestamptz AND t.target_party_id <> ALL(")
+        .param(targets)
+        .push(
+            "::uuid[]) ), ri AS ( \
+             INSERT INTO party_relationship_target (target_party_id, source_vo_id, valid_from) \
+             SELECT DISTINCT x.target, ",
+        )
+        .token(vo)
+        .push(", ")
+        .token(time)
+        .push("::timestamptz FROM ")
+        .token(from)
+        .push(", unnest(")
+        .param(targets)
+        .push(
+            "::uuid[]) AS x(target) \
+             ON CONFLICT (target_party_id, source_vo_id) WHERE valid_to IS NULL DO NOTHING )",
+        );
+}
+/// The reservation CTE of a guarded statement: `reservation`, the audit
+/// records' reservation, inserted once the CONTRIBUTION is, when one is held.
+fn reservation_cte(sql: &mut SqlText, reservation: Token) {
+    sql.push(", r AS ( INSERT INTO audit_reservation (id) SELECT ")
+        .token(reservation)
+        .push(" FROM c WHERE ")
+        .token(reservation)
+        .push("::uuid IS NOT NULL )");
+}
+/// The last row of a guarded statement: each requirement's flag, the
+/// revisions it read, the audit `audit` and CONTRIBUTION `c` it wrote, the
+/// `notified` column, the parts `plan` learned and, when `create`, what
+/// [`ehr_create::read`] reads.
+fn flags_row(
+    sql: &mut SqlText,
+    audit: &'static str,
+    (notified, create): (&'static str, bool),
+    plan: &SharedPlan,
+) {
+    sql.push(
+        " SELECT k.ehr_held, k.tip_held, k.mark_held, k.policy_held, k.order_held, \
+         k.fence_held, k.policy_now, k.definitions_now, ",
+    )
+    .push(audit)
+    .push(".id AS commit_audit_id, ")
+    .push(audit)
+    .push(".time_committed, c.id AS contribution_id")
+    .push(notified);
+    plan.learned_column(sql);
+    ehr_create::row(sql, create);
+    sql.push(" FROM k LEFT JOIN ")
+        .push(audit)
+        .push(" ON true LEFT JOIN c ON true");
+}
+/// The `ehr` column CTEs of an `EHR_STATUS` commit in EHR `ehr`, from `$first`
+/// (the five columns, then the notification channel), written once the
+/// CONTRIBUTION is, as `ehr_repo::update_promoted_columns` writes them; a
+/// moved subject, its namespace or its id, notifies every replica's access
+/// copy (#5513, #6238).
+fn status_ctes(sql: &mut SqlText, ehr: Token, first: usize) {
+    sql.push(", es AS ( UPDATE ehr SET subject_id = ")
+        .param(first)
+        .push(", subject_namespace = ")
+        .param(first + 1)
+        .push(", is_queryable = ")
+        .param(first + 2)
+        .push(", is_modifiable = ")
+        .param(first + 3)
+        .push(", subject_digest = ")
+        .param(first + 4)
+        .push(" FROM c WHERE ehr.id = ")
+        .token(ehr)
+        .push(
+            " RETURNING (OLD.subject_namespace, OLD.subject_id) \
+             IS DISTINCT FROM (NEW.subject_namespace, NEW.subject_id) AS moved \
+             ), en AS (SELECT pg_notify(",
+        )
+        .param(first + 5)
+        .push(", ")
+        .token(ehr)
+        .push("::text) FROM es WHERE es.moved)");
+}
+/// The `ehr_folder` row of a new FOLDER hierarchy `vo` in EHR `ehr`, written
+/// once its version is when `$first + 3` holds, at the rank after `$first`,
+/// the highest its gate read found: a hierarchy committed since took that
+/// rank, so `pk_ehr_folder` refuses this one and the write is judged again
+/// (#6318).
+fn folder_cte(sql: &mut SqlText, ehr: Token, vo: Token, first: usize) {
+    sql.push(", fm AS ( INSERT INTO ehr_folder (ehr_id, rank, vo_id) SELECT ")
+        .token(ehr)
+        .push(", ")
+        .param(first)
+        .push("::int + 1, ")
+        .token(vo)
+        .push(" FROM v WHERE ")
+        .param(first + 3)
+        .push("::bool )");
+}
+/// The audit insert of a guarded statement, `name`, of the audit at `first`
+/// (five parameters, the first naming its shared part as `shared` says) at
+/// `time`, written once `from` holds a row.
+fn audit_cte(
+    sql: &mut SqlText,
+    name: Token,
+    first: usize,
+    (time, from): (Token, Token),
+    shared: SharedRef,
+) {
+    sql.token(name).push(
+        " AS ( INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
+         attestation, time_committed) SELECT ",
+    );
+    shared_value(sql, shared, first);
+    sql.push(", ")
+        .param(first + 1)
+        .push(", ")
+        .param(first + 2)
+        .push("::jsonb, ")
+        .param(first + 3)
+        .push("::jsonb, ")
+        .param(first + 4)
+        .push(", ")
+        .token(time)
+        .push("::timestamptz FROM ")
+        .token(from)
+        .push(" RETURNING id, time_committed )");
+}
+/// The statement text of [`commit::Folded::Guarded`].
+///
+/// The parameters of [`commit::Folded::Standalone`] up to `$27`, then
+/// `$28` the expected head ordinal, `$29` the policy revision, `$30` the
+/// definition revision, `$31` the outbox envelope, `$32` the audit
+/// reservation and the node arrays from `$33`; then the columns of
+/// [`status_ctes`], a [`super::DirectorySlot`], or the key-space flag and reverse
+/// targets of [`party_ctes`]; then the episodes `placement` writes; and last,
+/// when `fence`, the digests and revision of [`fence::held`].
+/// Every insert reads from the one before it, so nothing is written unless
+/// every requirement holds; the last row names a flag per requirement.
+pub(in crate::storage::version_repo) fn statement(
+    beside: Beside,
+    placement: head_upsert::Placement,
+    plan: &SharedPlan,
+    fence: bool,
+) -> String {
+    let after_nodes = 33 + crate::storage::node_write::node_array_count();
+    let beside_params = match beside {
+        Beside::Status => 6,
+        Beside::Folder => 4,
+        Beside::Party { .. } => 2,
+        Beside::Nothing => 0,
+    };
+    let episodes = after_nodes + beside_params;
+    let lead = match beside {
+        Beside::Status => Lead::Status,
+        Beside::Party { door } => Lead::Party {
+            gate: after_nodes,
+            door,
+        },
+        Beside::Folder => Lead::Directory { first: after_nodes },
+        Beside::Nothing => Lead::Content,
+    };
+    let mut sql = if fence {
+        SqlText::after(fence::PARAMS)
+    } else {
+        SqlText::new()
+    };
+    guard_ctes(
+        &mut sql,
+        Token::Param(7),
+        &[(Token::Param(8), Token::Param(28))],
+        Token::Param(22),
+        ((Token::Param(29), Token::Param(30)), lead, fence),
+    );
+    plan.ctes(&mut sql, &[1], ", ");
+    sql.push(", ");
+    audit_cte(
+        &mut sql,
+        Token::Text("a"),
+        1,
+        (Token::Param(22), Token::Text("g")),
+        plan.audit(0),
+    );
+    sql.push(
+        ", c AS ( INSERT INTO contribution (id, ehr_id, commit_audit_id) \
+         SELECT ",
+    )
+    .param(6)
+    .push(", ")
+    .param(7)
+    .push(", a.id FROM a RETURNING id )");
+    commit::text::version_ctes(
+        &mut sql,
+        None,
+        [
+            Token::Param(7),
+            Token::Text("c.id"),
+            Token::Text("a.id"),
+            Token::Text("a, c"),
+        ],
+        8,
+        (33, placement, episodes, false),
+    );
+    let notified = match beside {
+        Beside::Status => {
+            status_ctes(&mut sql, Token::Param(7), after_nodes);
+            ", (SELECT count(*) FROM en) AS notified"
+        }
+        Beside::Folder => {
+            folder_cte(&mut sql, Token::Param(7), Token::Param(8), after_nodes);
+            ""
+        }
+        Beside::Party { .. } => {
+            party_ctes(
+                &mut sql,
+                Token::Param(8),
+                Token::Param(22),
+                after_nodes + 1,
+                Token::Text("v"),
+            );
+            ""
+        }
+        Beside::Nothing => "",
+    };
+    outbox_cte(
+        &mut sql,
+        Token::Param(6),
+        Token::Param(7),
+        (Token::Param(31), Token::Param(22)),
+        Token::Text("v"),
+        !matches!(beside, Beside::Party { .. }),
+    );
+    reservation_cte(&mut sql, Token::Param(32));
+    flags_row(&mut sql, "a", (notified, false), plan);
+    sql.finish()
+}
+/// The parameters one member binds beside its node arrays: five of its audit,
+/// twenty of its version and its expected head.
+const MEMBER_SCALARS: usize = 26;
+
+/// The statement text of a guarded CONTRIBUTION of `n` members.
+///
+/// `$1` the CONTRIBUTION uid, `$2` the EHR, `$3` the policy revision, `$4`
+/// the definition revision, `$5` the outbox envelope, `$6` the commit instant
+/// `$7` to `$11` the CONTRIBUTION's audit and `$12` the audit reservation;
+/// then each member's audit,
+/// version, expected head and node arrays in turn. Each member repeats the
+/// single write's audit, version, head-upsert and node CTEs under its own
+/// names. The members whose placement writes their episodes bind them next,
+/// in member order, and last, when `create`, the row of
+/// [`ehr_create::NewEhr`], which every write reads from; when `fence`,
+/// the fence placeholders of [`fence::held`] lead ([`fence::PARAMS`]).
+pub(super) fn set_statement(
+    members: &[SetMember<'_>],
+    plan: &SharedPlan,
+    (fence, create): (bool, bool),
+) -> String {
+    let n = members.len();
+    let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
+    let base = |i: usize| 13 + i * stride;
+    let mut next_episodes = base(n);
+    let (lead, from) = match create.then(|| ehr_create::first(members, base(n))) {
+        Some(first) => (Lead::Create { first }, "ne"),
+        None => (Lead::Content, "g"),
+    };
+    let targets: Vec<(Token, Token)> = (0..n)
+        .filter(|_| !create)
+        .map(|i| (Token::Param(base(i) + 5), Token::Param(base(i) + 25)))
+        .collect();
+    let firsts: Vec<usize> = std::iter::once(7).chain((0..n).map(base)).collect();
+    let mut sql = if fence {
+        SqlText::after(fence::PARAMS)
+    } else {
+        SqlText::new()
+    };
+    guard_ctes(
+        &mut sql,
+        Token::Param(2),
+        &targets,
+        Token::Param(6),
+        ((Token::Param(3), Token::Param(4)), lead, fence),
+    );
+    plan.ctes(&mut sql, &firsts, ", ");
+    sql.push(", ");
+    audit_cte(
+        &mut sql,
+        Token::Text("ca"),
+        7,
+        (Token::Param(6), Token::Text(from)),
+        plan.audit(0),
+    );
+    sql.push(
+        ", c AS ( INSERT INTO contribution (id, ehr_id, commit_audit_id) \
+         SELECT ",
+    )
+    .param(1)
+    .push(", ")
+    .param(2)
+    .push(", ca.id FROM ca RETURNING id )");
+    for (i, member) in members.iter().enumerate() {
+        let b = base(i);
+        let placement = head_upsert::Placement::of(&member.version);
+        let episodes = next_episodes;
+        if placement == head_upsert::Placement::Placed {
+            next_episodes += 1;
+        }
+        sql.push(", ");
+        audit_cte(
+            &mut sql,
+            Token::Named("a", Some(i), ""),
+            b,
+            (Token::Param(6), Token::Text("c")),
+            plan.audit(i + 1),
+        );
+        commit::text::version_ctes(
+            &mut sql,
+            Some(i),
+            [
+                Token::Param(2),
+                Token::Text("c.id"),
+                Token::Named("a", Some(i), ".id"),
+                Token::Named("a", Some(i), ", c"),
+            ],
+            b + 5,
+            (b + MEMBER_SCALARS, placement, episodes, create),
+        );
+    }
+    outbox_cte(
+        &mut sql,
+        Token::Param(1),
+        Token::Param(2),
+        (Token::Param(5), Token::Param(6)),
+        Token::Text("c"),
+        !create,
+    );
+    reservation_cte(&mut sql, Token::Param(12));
+    flags_row(&mut sql, "ca", ("", create), plan);
+    sql.finish()
+}

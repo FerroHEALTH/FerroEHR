@@ -111,11 +111,10 @@ the Conformance workflow.
   "ambiguity" that exists ONLY because a guide source is
   stale/incomplete/self-contradictory — with no released-component ground —
   is not a spec gap: re-ground it on a released component, or drop it and
-  make the case gating. **The Service Model (SM) is not an oracle** (owner
-  ruling 2026-10-27, superseding the 2026-07-24 ruling that made it one): it
-  describes internal service interfaces openEHR holds no implementation to.
-  Veredictum keeps SM operation names as identifiers only (its
-  `catalogue/id-map.yaml`); an SM operation the released ITS-REST does not
+  make the case gating. **The openEHR Service Model is never cited and not
+  vendored** (owner ruling 2026-12-01: it is being deprecated). Veredictum's
+  case ids keep its operation names as identifiers only (its
+  `catalogue/id-map.yaml`); an operation the released ITS-REST does not
   realize has no wire contract to test, never a gap FerroEHR owes.
 - **A red run is not presumptive evidence of a FerroEHR bug** (the first
   live triage attributed 7/7 defects to the runner), nor of a Veredictum bug.

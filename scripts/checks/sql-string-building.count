@@ -3,4 +3,4 @@
 # The violations scripts/checks/sql-string-building.sh --all counts, the
 # interpolated SQL literals found when rule 1 began reading each macro call
 # whole (#6916). It may fall and never rise; --update writes a lower one.
-46
+1

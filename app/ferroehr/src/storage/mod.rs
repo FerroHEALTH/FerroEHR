@@ -96,7 +96,7 @@ macro_rules! access_revision {
 /// The select-list item that reads, as `party_revisions`, the party store's
 /// grant revision, whether a caller facts stamp exists that the snapshot
 /// bound at the placeholder `$held` did not see, and the transaction of the
-/// newest binding stamp (`party/0012`), through
+/// newest binding stamp (`party/0013`), through
 /// `party_door.party_revisions(held)`, the one function of the party domain
 /// the clinical roles may run, where the two domains share a database
 /// (`party/0009`). One record, so a column of another type joins it as one
@@ -207,6 +207,7 @@ pub mod render;
 pub mod row;
 pub mod shared;
 pub mod slim;
+pub(crate) mod sql_text;
 pub mod statistics;
 pub mod stored_query_repo;
 pub mod stored_text;

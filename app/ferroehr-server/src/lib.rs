@@ -33,7 +33,7 @@ use ferroehr::system_log::sender::{
     AuditHandle, AuditSender, ResolvedSubject, SubjectLookup, SubjectResolver,
 };
 use ferroehr::telemetry::build_info::BuildInfo;
-use ferroehr::usage_report::product::{self as usage_product, FerroEhr};
+use ferroehr::usage_report::product::{self, FerroEhr};
 use ferroehr::usage_report::store::PgStore;
 use ferroehr::versioning::signature::signer::Signer;
 use ferroehr_rest::config::AppConfig;
@@ -893,6 +893,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // NOTE: EHDS Art. 3(3), a hold stops withholding at its limit; this only writes the record.
     service.spawn_access_delay_expiries(Duration::from_secs(60));
     let upkeep = service.spawn_upkeep();
+    let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
     let listener_sessions = policy::listen(&service, &config, config.pix.is_some()).await?;
     tracing::info!(
@@ -915,11 +916,11 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
 
     // Outbound only and detached: neither boot, health nor readiness waits on
     // it, and a slow or unreachable collector reaches none of them.
-    let usage_window = usage_product::window(&usage_product::api_mounts(&config));
+    let usage_window = product::window(&product::api_mounts(&config));
     let usage_report = ferrohealth_usage_report::reporter::start_with_store(
         &config.usage_report,
-        &usage_product::NOTICE,
-        usage_product::identity(&build_info, service.licence()),
+        &product::NOTICE,
+        product::identity(&build_info, service.licence()),
         Arc::new(PgStore::new(pool.clone())),
         Arc::new(FerroEhr::new(pool.clone())),
         Arc::clone(&usage_window),
@@ -995,6 +996,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     outbox_prune.abort();
     parent_statistics.abort();
     upkeep.abort();
+    fence_copier.abort();
     if let Some(handle) = usage_report {
         handle.abort();
     }

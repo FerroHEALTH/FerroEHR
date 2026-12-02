@@ -47,9 +47,9 @@ pub(super) fn convert_meta_data(
 
 /// Apply the whole 1.4→2 `description` transform in place.
 fn transform_description(desc: &mut ResourceDescription, original_language: &str) {
-    // NOTE: every 1.4 lifecycle state converts to `unmanaged`, matching the
-    // vendored `upgrade_from_14` expected `.adls`; no openEHR spec governs
-    // 1.4→2 conversion — our own design/extension.
+    // NOTE: BASE `artefact_identification/master06` §Distributed Governance makes a new,
+    // uncustodied artefact `unmanaged`; mapping every 1.4 state to it is our own
+    // design, matching the `upgrade_from_14` expected `.adls`.
     "unmanaged".clone_into(&mut desc.lifecycle_state);
 
     convert_copyright(desc, original_language);

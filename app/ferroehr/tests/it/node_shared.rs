@@ -21,7 +21,7 @@ use ferroehr::service::admin::integrity::StorageParityDefect;
 use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::storage::integrity::StorageParityScope;
 use ferroehr::storage::node_repo::SubtreeAnchor;
-use ferroehr::storage::shared::{UNSHARED, references_hold};
+use ferroehr::storage::shared::{REFERENCES_HOLD, UNSHARED};
 
 use crate::admin_fixture::repository;
 use crate::fixtures::{composition, create_ehr, uv};
@@ -74,8 +74,7 @@ async fn ips_committed(svc: &FerroEhrService) -> (EhrId, VoId) {
 /// Each row of `vo` with its `shared` column and whether its references hold.
 async fn shared_rows(pool: &PgPool, vo: VoId) -> Vec<(i32, Option<Value>, bool)> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT n.num, n.shared, {} FROM node n WHERE n.vo_id = $1 ORDER BY n.num",
-        references_hold("n")
+        "SELECT n.num, n.shared, {REFERENCES_HOLD} FROM node n WHERE n.vo_id = $1 ORDER BY n.num"
     )))
     .bind(vo.0)
     .fetch_all(pool)

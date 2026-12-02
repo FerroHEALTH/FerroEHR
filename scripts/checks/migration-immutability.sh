@@ -51,6 +51,7 @@
 #
 # Usage:
 #   scripts/checks/migration-immutability.sh --diff <base> [head]
+#   scripts/checks/migration-immutability.sh --list-shipped   the frozen files
 #   scripts/checks/migration-immutability.sh --self-test
 set -euo pipefail
 cd "$(dirname "$0")/../.." || exit 1
@@ -371,9 +372,26 @@ self_test() {
   echo "migration-immutability: self-test OK (shipped edit, partial turnover and unannounced turnover caught; announced whole-set turnover, addition, an unshipped edit, a restored shipped file and behind-main allowed; a release tag off the lineage and a pre-release tag still govern)."
 }
 
+# Prints every SHIPPED migration file, the set this guard freezes, one per
+# line: each file under the migration directories at a shipped release tag,
+# the templates excepted. Nothing when the repository carries no release tag,
+# so a reader of the list never skips a file it cannot prove frozen.
+list_shipped() {
+  local shipped rev
+  shipped="$(shipped_tags)"
+  [[ -n "$shipped" ]] || return 0
+  while IFS= read -r rev; do
+    [[ -n "$rev" ]] || continue
+    git ls-tree -r --name-only "$rev" -- "$MIGRATIONS"
+  done <<<"$shipped" | grep -v "^${MIGRATIONS}templates/" | sort -u || true
+}
+
 case "${1:-}" in
 --self-test)
   self_test
+  ;;
+--list-shipped)
+  list_shipped
   ;;
 --diff)
   base="${2:?usage: --diff <base> [head]}"
@@ -381,7 +399,7 @@ case "${1:-}" in
   report "$(refused_changes "$base" "$head")"
   ;;
 *)
-  echo "usage: $0 [--diff <base> [head] | --self-test]" >&2
+  echo "usage: $0 [--diff <base> [head] | --list-shipped | --self-test]" >&2
   exit 2
   ;;
 esac

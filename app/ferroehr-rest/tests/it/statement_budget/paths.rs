@@ -44,7 +44,7 @@ use std::fmt::Write as _;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::task::{Context as TaskContext, Poll};
+use std::task::{self, Poll};
 
 use axum::Router;
 use axum::body::Body;
@@ -682,11 +682,11 @@ const BUDGETS: [Budget; 39] = [
         least: 1560,
         allocations: 1600,
         peak_bytes: 126_000,
-        round_trips: 11,
+        round_trips: 4,
         nested: 0,
         notifies: 0,
         wal: 8074,
-        wire: 6305,
+        wire: 5680,
     },
     Budget {
         path: Path::EhrDelete,
@@ -897,7 +897,7 @@ struct Measured<'a, F> {
 impl<F: Future> Future for Measured<'_, F> {
     type Output = F::Output;
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<F::Output> {
+    fn poll(mut self: Pin<&mut Self>, cx: &mut task::Context<'_>) -> Poll<F::Output> {
         let this = &mut *self;
         let mut out = Poll::Pending;
         let info = allocation_counter::measure(|| out = this.inner.as_mut().poll(cx));

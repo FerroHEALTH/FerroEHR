@@ -11,9 +11,7 @@ Reference text only where it cites the Service Model: SM is not an authority
 # Query API (6 execution ops) — location map
 
 Complements [[aql-result-set-equivalence-location]] (AQL semantics + RESULT_SET
-shape), [[its-rest-wire-contract-location]] (cross-cutting wire rules) and
-[[sm-query-service-chapter8-location]] (the SM ch.8 side: class map, diagram-only
-multiplicities, the 5 rival name grammars, the unfinished SPECPR-292 rename).
+shape) and [[its-rest-wire-contract-location]] (cross-cutting wire rules).
 
 **The Query API is one of the few API groups with DEDICATED released prose** —
 unlike the EHR API whose docs dir is an overview-only stub (see

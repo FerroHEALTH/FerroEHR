@@ -8,8 +8,9 @@
 //! The handler that knows what it served sets a response extension, and the
 //! audit middleware ([`crate::system_log::middleware`]) writes one record per
 //! entry beside the operation's own, so the caller identity stays in the one
-//! place that has it. No openEHR spec governs the audit trail: our own design,
-//! after IHE ATNA.
+//! place that has it. One record per EHR or party served follows IHE BALP 1.1.4
+//! §1:52.4.1.6 (one `AuditEvent` per subject) and EHDS Annex II 3.2(b) and (c);
+//! carrying the entries as a response extension is our own design.
 
 use std::collections::BTreeMap;
 

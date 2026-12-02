@@ -348,6 +348,19 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   in the guarded statement. Two creates that take one rank at once are
   refused by `pk_ehr_folder`, and the second is judged again and answers
   `409` for the live directory (#6296).
+  An EHR create takes the same shape (#6836): its gate read finds no EHR
+  (`gate::Shape::Plain`, an existing id answers `409` at once), its access
+  record is held first and names the subject the statement inserts, with no
+  read and no memo before the commit, and one guarded statement inserts the
+  `ehr` row (`guarded::Guard::ehr`, `version_repo::ehr_create`) and writes
+  the CONTRIBUTION, the `EHR_STATUS` and `EHR_ACCESS` versions and the
+  outbox row from it. The insert is `ON CONFLICT DO NOTHING`, and the
+  statement reads at its snapshot whether the id and the subject were free,
+  so a taken id or subject answers its `409` as a failed requirement; an
+  insert that skipped a row committed after the snapshot is judged again.
+  The create's access gate decides on the row the statement inserts
+  (unrestricted, no settings), which the id being free proves is the row
+  committed.
   A PERSON, ORGANISATION, GROUP, ROLE or AGENT create, update or delete is
   judged on one gate read of the party pool (#6257, `gate::party`): the
   target's tip, head and mark, `now()`, the head's policy mark and the
@@ -2202,8 +2215,9 @@ a snapshot horizon or a transaction id at or below a transaction id taken
 after them (`pg_stat_activity.backend_xmin`, `backend_xid`), at most the
 twice the clinical statement timeout, and answers `503` otherwise (a
 longer transaction, an administrative load among them, makes the change
-answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`); a reconciler
-copies what a crash left, at boot and each second of the upkeep. A writing
+answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`); a copier
+copies what another replica's change or a crash left, at boot, on each notification a raised fence
+sends (`party/0012`), each time its listener connects, and at least once a minute (#6983). A writing
 request's read of the party store's revisions also returns that read's
 snapshot, and the request records it with every party it read a copy by
 (`party_binding::request::decision`). A guarded statement reads those
@@ -2815,10 +2829,9 @@ layer itself is #3086.
 
 No openEHR specification governs how a CDR is built inside. The oracles are
 what goes in and comes out: BASE, RM, AM, TERM, QUERY/AQL, ITS-REST, ITS-JSON,
-ITS-XML and the serialisation formats. The openEHR Service Model (SM) text is
-vendored under `docs/specs/openehr/SM/` as reference only: it describes
-internal service interfaces, openEHR holds no implementation to them, and no
-feature is added, kept or reported missing because SM names it.
+ITS-XML and the serialisation formats. The openEHR Service Model is never
+cited and not vendored (owner ruling 2026-12-01: it is being deprecated), and
+no feature is added, kept or reported missing because it names one.
 
 `ferroehr::service` holds one module per domain area, each a set of concrete
 `FerroEhrService` methods (there is no trait catalog) that the protocol

@@ -965,6 +965,9 @@ jobs:
         run: bash scripts/checks/comment-style.sh --all
 
       # ---- spec-citations ----------------------------------------------
+      - name: spec-citations / A citation in a new migration still fails, a frozen one is skipped
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/spec-citations.sh --self-test
       - name: spec-citations / Every cited openEHR spec file exists
         if: ${{ !cancelled() }}
         run: bash scripts/checks/spec-citations.sh --all
@@ -1389,6 +1392,14 @@ jobs:
       - name: sql-string-building / No more string-built SQL in the query engine than the count
         if: ${{ !cancelled() }}
         run: bash scripts/checks/sql-string-building.sh --all
+
+      # ---- use-renames -------------------------------------------------
+      - name: use-renames / The guard refuses a renamed import
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/use-renames.sh --self-test
+      - name: use-renames / No import is renamed
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/use-renames.sh
 
       # ---- error-hygiene -----------------------------------------------
       - name: error-hygiene / No internal detail in a 5xx body or a health detail

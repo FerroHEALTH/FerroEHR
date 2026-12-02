@@ -266,6 +266,58 @@ published_port() {
   echo "$mapped"
 }
 
+# postgres_start <pg-image> <suffix> <flag>...: the PostgreSQL of one instance,
+# started in the background with the given settings on the gate's network.
+# The cluster lives in memory (#5866): every request commits before it
+# answers (#5789), and a hosted runner's WAL fsync ranges from 0.08 to 1.4 ms
+# a call between runs, which tails every route on both arms. A commit still
+# flushes; wal_summary reports each arm's WAL and flushes per request.
+postgres_start() {
+  local pg_image="$1" suffix="$2"
+  shift 2
+  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+  docker run -d --name "$PG$suffix" --network "$NETWORK" -p 127.0.0.1::5432 \
+    --tmpfs /var/lib/postgresql:rw,mode=0755 \
+    -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
+    -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
+    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
+    "$@" >/dev/null
+  STARTED=1
+}
+
+# postgres_start_together <head-pg-image> <base-pg-image>: every PostgreSQL of
+# both arms, started in the same second before any server or seed, so the
+# autovacuum launcher of each wakes its database on one phase of the naptime
+# cycle (#6879). A worker run slows its instance's AQL calls for a few
+# seconds; on two phases half a cycle apart the head's and the base's runs
+# fall in opposite halves of a measured window and the pair reads as not
+# steady. The settings are read first, so the starts follow each other at
+# once.
+postgres_start_together() {
+  local arm n count image suffix pid status=0
+  local -a head_flags base_flags pids=()
+  count=$(instance_count)
+  mapfile -t head_flags < <(postgres_log_flags "$1")
+  mapfile -t base_flags < <(postgres_log_flags "$2")
+  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+  for arm in head base; do
+    for ((n = 1; n <= count; n++)); do
+      suffix=$(instance_suffix "$arm" "$n")
+      if [[ "$arm" == head ]]; then
+        image="$1"
+        postgres_start "$image" "$suffix" "${head_flags[@]}" &
+      else
+        image="$2"
+        postgres_start "$image" "$suffix" "${base_flags[@]}" &
+      fi
+      pids+=("$!")
+    done
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
+  ((status == 0)) || die "a PostgreSQL of the run did not start (exit $status)"
+  STARTED=1
+}
+
 # up <image> <pg-image> [<tree> <suffix>]: one instance's PostgreSQL and
 # server, configured, provisioned and seeded from <tree> (this checkout by
 # default), its containers named with <suffix>. Docker picks each published
@@ -278,25 +330,18 @@ up() {
   [[ "$suffix" == -base* ]] && CODE_TREE="$BASE_TREE"
   local http_port pg_port
   local pg="$PG$suffix" server="$SERVER$suffix" keys
-  local -a autovacuum_log
-  mapfile -t autovacuum_log < <(autovacuum_log_flags "$pg_image")
   keys=$(signing_dir "$suffix")
-  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
-  # The cluster lives in memory (#5866): every request commits before it
-  # answers (#5789), and a hosted runner's WAL fsync ranges from 0.08 to
-  # 1.4 ms a call between runs, which tails every route on both arms. A commit
-  # still flushes; wal_summary reports each arm's WAL and flushes per request.
-  docker run -d --name "$pg" --network "$NETWORK" -p 127.0.0.1::5432 \
-    --tmpfs /var/lib/postgresql:rw,mode=0755 \
-    -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
-    -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
-    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
-    "${autovacuum_log[@]}" >/dev/null
+  # ab starts every PostgreSQL of both arms at once beforehand
+  # (postgres_start_together); a lone instance starts its own here.
+  if ! docker inspect "$pg" >/dev/null 2>&1; then
+    local -a postgres_log
+    mapfile -t postgres_log < <(postgres_log_flags "$pg_image")
+    postgres_start "$pg_image" "$suffix" "${postgres_log[@]}"
+  fi
   pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
     -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
-  STARTED=1
   local -a process=(--network "$NETWORK" --read-only --tmpfs /tmp --cap-drop ALL
     --security-opt no-new-privileges:true
     -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml
@@ -593,15 +638,17 @@ wal_summary() {
   cat "$OUT/wal.md" >>"$1"
 }
 
-# autovacuum_log_flags <pg-image>: the settings that log every autovacuum
-# vacuum and analyze with its CPU (#6941), one word a line. PostgreSQL 19
-# logs analyze under log_autoanalyze_min_duration of its own, which an older
-# image refuses, so that one is set only where the image knows it.
-autovacuum_log_flags() {
+# postgres_log_flags <pg-image>: the settings, one word a line, that log
+# every autovacuum vacuum and analyze with its CPU (#6941) and every statement
+# that ran 10 ms or longer (#6879), the same on both arms. A bound value never
+# reaches the log, on success or on error. PostgreSQL 19 logs analyze under
+# log_autoanalyze_min_duration of its own, which an older image refuses, so
+# that one is set only where the image knows it.
+postgres_log_flags() {
   local config
   config=$(docker run --rm --user postgres "$1" postgres --describe-config 2>/dev/null) || config=""
-  echo -c
-  echo log_autovacuum_min_duration=0
+  printf '%s\n' -c log_autovacuum_min_duration=0 -c log_min_duration_statement=10 \
+    -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0
   if grep -q '^log_autoanalyze_min_duration' <<<"$config"; then
     echo -c
     echo log_autoanalyze_min_duration=0
@@ -677,6 +724,8 @@ autovacuum_summary() {
     while read -r instance container; do
       docker logs "$container" >"$OUT/postgres$(instance_suffix "${instance%-*}" "${instance##*-}").log" 2>&1 || true
     done < <(instance_databases)
+    autovacuum_phases
+    worker_costs
     refused_halves "$1" "$OUT/latest.json" "$OUT"
   } >"$OUT/autovacuum.md"
   cat "$OUT/autovacuum.md" >>"$1"
@@ -710,24 +759,221 @@ autovacuum_analyzes() {
     { table = "" }'
 }
 
+# autovacuum_phase <naptime-s>: from a PostgreSQL log on stdin, where its
+# autovacuum worker runs fall in the naptime cycle, as "<phase s> <runs>": the
+# median over the runs of each run's first entry, in seconds of the day modulo
+# the naptime, and the runs counted; "none 0" for a log with none. A run is the
+# entries less than 10 s after the one before.
+autovacuum_phase() {
+  awk -v nap="$1" '
+    /automatic [a-z ]*(vacuum|analyze) of table "/ {
+      split($2, t, ":")
+      s = t[1] * 3600 + t[2] * 60 + t[3]
+      if (last == "" || s - last >= 10) starts[n++] = s
+      last = s
+    }
+    END {
+      if (n == 0) { print "none 0"; exit }
+      for (i = 0; i < n; i++) p[i] = starts[i] - nap * int(starts[i] / nap)
+      for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) if (p[j] < p[i]) { x = p[i]; p[i] = p[j]; p[j] = x }
+      printf "%.1f %d\n", p[int(n / 2)], n
+    }'
+}
+
+# autovacuum_phases: for each instance number, the phase of the head's and the
+# base's autovacuum worker runs in the naptime cycle and the offset between
+# them, folded to at most half a cycle, from the logs autovacuum_summary saved
+# (#6879). An offset near half the cycle puts the arms' runs in opposite
+# halves of a measured window.
+autovacuum_phases() {
+  local n count nap head base offset
+  count=$(instance_count)
+  nap=$(docker exec "$PG" psql -U postgres -d ferroehr -Atq \
+    -c "SELECT setting FROM pg_settings WHERE name = 'autovacuum_naptime'" 2>/dev/null) || nap=""
+  [[ "$nap" =~ ^[0-9]+$ ]] || nap=60
+  echo
+  echo "#### The autovacuum worker's phase in its ${nap} s cycle, per instance"
+  echo
+  echo "| instance | the head's phase s (runs) | the base's phase s (runs) | offset s |"
+  echo "|---:|---:|---:|---:|"
+  for ((n = 1; n <= count; n++)); do
+    read -r -a head < <(autovacuum_phase "$nap" <"$OUT/postgres$(instance_suffix head "$n").log" 2>/dev/null || echo none 0)
+    read -r -a base < <(autovacuum_phase "$nap" <"$OUT/postgres$(instance_suffix base "$n").log" 2>/dev/null || echo none 0)
+    offset=$(awk -v a="${head[0]}" -v b="${base[0]}" -v nap="$nap" 'BEGIN {
+      if (a == "none" || b == "none") { print "unknown"; exit }
+      d = a - b; if (d < 0) d = -d; if (d > nap / 2) d = nap - d; printf "%.1f", d }')
+    echo "| $n | ${head[0]} (${head[1]}) | ${base[0]} (${base[1]}) | $offset |"
+  done
+}
+
+# statement_sampler_start: one psql session per instance, printing once a
+# second, until statement_sampler_stop, the cumulative pg_stat_statements
+# counters of the gate database's statements in two groups (#6960). `aql`
+# is the statements the AQL builder writes, which it recognises by their
+# numbered, quoted table aliases (`"b1".`); `other` is every other statement.
+# Each line is "<second of the day, UTC>\t<group>\t<calls>\t<planning
+# ms>\t<execution ms>", so a reader takes differences between samples; the
+# counters are reset once, before the run (statements_reset), never inside
+# it. No query text and no literal leaves the database: pg_stat_statements
+# replaces constants with `$n` in its text anyway, and the sampler writes the
+# group alone. `total_plan_time` counts because both arms preload the module
+# with `pg_stat_statements.track_planning = on` (postgres_start), which is
+# off by default (PostgreSQL 19, pg_stat_statements, F.32.1 and F.32.3). The
+# session connects to the `postgres` database, where it creates the module's
+# view, so its own queries count in no transaction of the gate database,
+# whose rate the idle phase judges.
+statement_sampler_start() {
+  local instance container
+  SAMPLERS=()
+  while read -r instance container; do
+    docker exec -i "$container" psql -U postgres -d postgres -Atq -F $'\t' \
+      >"$OUT/statements-$instance.tsv" 2>/dev/null <<'SQL' &
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+SELECT round((extract(epoch FROM clock_timestamp()) % 86400)::numeric, 3),
+       CASE WHEN query ~ '"[a-z]+[0-9]+"\.' THEN 'aql' ELSE 'other' END,
+       sum(calls), round(sum(total_plan_time)::numeric, 3), round(sum(total_exec_time)::numeric, 3)
+  FROM pg_stat_statements
+ WHERE dbid = (SELECT oid FROM pg_database WHERE datname = 'ferroehr')
+ GROUP BY 2 ORDER BY 2 \watch i=1 c=3600
+SQL
+    SAMPLERS+=("$!")
+  done < <(instance_databases)
+}
+
+# statement_sampler_stop: ends the samplers statement_sampler_start began.
+statement_sampler_stop() {
+  local pid
+  for pid in "${SAMPLERS[@]}"; do kill "$pid" 2>/dev/null || true; done
+  for pid in "${SAMPLERS[@]}"; do wait "$pid" 2>/dev/null || true; done
+  SAMPLERS=()
+}
+
+# worker_cost <samples.tsv> <postgres.log>: around each autovacuum worker run
+# the samples cover from 10 s before to 10 s after, the AQL statements'
+# planning and execution time per call in the 10 s before and the 10 s after,
+# and their planning plus execution per call in each second after, summed
+# over the runs, as "<runs>\t<plan before>\t<plan after>\t<exec
+# before>\t<exec after>\t<second 0> .. <second 9>" in ms, "-" where no call
+# fell (#6960). Every figure is a difference of two samples' cumulative
+# counters, each read as the last sample at or before its instant.
+worker_cost() {
+  awk -F'\t' '
+    FNR == NR {
+      if ($0 ~ /automatic [a-z ]*(vacuum|analyze) of table "/) {
+        split($0, f, " ")
+        split(f[2], t, ":")
+        s = t[1] * 3600 + t[2] * 60 + t[3]
+        if (last == "" || s - last >= 10) runs[nr++] = s
+        last = s
+      }
+      next
+    }
+    $2 == "aql" && $1 ~ /^[0-9.]+$/ {
+      at[n] = $1 + 0; calls[n] = $3 + 0; plan[n] = $4 + 0; exec[n] = $5 + 0; n++
+    }
+    function idx(x,   i) {
+      for (i = n - 1; i >= 0; i--) if (at[i] <= x) return i
+      return -1
+    }
+    function per(d_ms, d_calls) { return d_calls > 0 ? sprintf("%.3f", d_ms / d_calls) : "-" }
+    END {
+      used = 0
+      for (r = 0; r < nr; r++) {
+        x = runs[r]
+        b0 = idx(x - 10); b1 = idx(x); a1 = idx(x + 10)
+        if (b0 < 0 || a1 < 0 || at[n - 1] < x + 10) continue
+        used++
+        bc += calls[b1] - calls[b0]; bp += plan[b1] - plan[b0]; be += exec[b1] - exec[b0]
+        ac += calls[a1] - calls[b1]; ap += plan[a1] - plan[b1]; ae += exec[a1] - exec[b1]
+        for (k = 0; k < 10; k++) {
+          i0 = idx(x + k); i1 = idx(x + k + 1)
+          kc[k] += calls[i1] - calls[i0]
+          kt[k] += plan[i1] - plan[i0] + exec[i1] - exec[i0]
+        }
+      }
+      line = used "\t" per(bp, bc) "\t" per(ap, ac) "\t" per(be, bc) "\t" per(ae, ac) "\t"
+      for (k = 0; k < 10; k++) line = line (k ? " " : "") per(kt[k], kc[k])
+      print line
+    }' "$2" "$1"
+}
+
+# worker_costs: per instance, what worker_cost reads from that instance's
+# samples and the log autovacuum_summary saved (#6960).
+worker_costs() {
+  local instance container suffix row
+  echo
+  echo "#### The AQL statements' time per call around each autovacuum worker run, per instance"
+  echo
+  echo "| instance | runs | planning ms before | planning ms after | execution ms before | execution ms after | planning plus execution ms in each second after the run, 0 to 9 |"
+  echo "|---|---:|---:|---:|---:|---:|---|"
+  while read -r instance container; do
+    suffix=$(instance_suffix "${instance%-*}" "${instance##*-}")
+    row=$(worker_cost "$OUT/statements-$instance.tsv" "$OUT/postgres$suffix.log" 2>/dev/null) || row=""
+    [[ -n "$row" ]] || row=$'0\t-\t-\t-\t-\t-'
+    awk -F'\t' -v i="$instance" '{ printf "| %s | %s | %s | %s | %s | %s | %s |\n", i, $1, $2, $3, $4, $5, $6 }' <<<"$row"
+  done < <(instance_databases)
+}
+
+# slow_statements: from a PostgreSQL log on stdin, one line a statement it
+# logged past log_min_duration_statement, "<time>\t<ms>\t<phase>\t<text>",
+# the phase being `statement`, `parse`, `bind` or `execute` and the text its
+# first line, with `|` and backquotes taken out so it sits in a table cell.
+slow_statements() {
+  awk '
+    / LOG:  duration: [0-9.]+ ms  [a-z]+[^:]*: / {
+      at = $1 " " $2
+      ms = $0
+      sub(/.* LOG:  duration: /, "", ms)
+      sub(/ ms .*/, "", ms)
+      phase = $0
+      sub(/.* ms  /, "", phase)
+      text = phase
+      sub(/ .*/, "", phase)
+      sub(/:.*/, "", phase)
+      sub(/^[^:]*: /, "", text)
+      gsub(/[|`]/, "/", text)
+      gsub(/\t/, " ", text)
+      printf "%s\t%s\t%s\t%s\n", at, ms, phase, text
+    }'
+}
+
+# in_window <from> <to>: the lines of stdin whose first tab-separated field, a
+# UTC time as PostgreSQL logs it, falls in [<from>, <to>), both RFC 3339.
+in_window() {
+  awk -F'\t' -v from="$1" -v to="$2" '
+    function norm(t,   n, day, frac) {
+      sub(/Z$/, "", t)
+      sub(/ /, "T", t)
+      n = index(t, ".")
+      if (n == 0) { day = t; frac = "" } else { day = substr(t, 1, n - 1); frac = substr(t, n + 1) }
+      while (length(frac) < 9) frac = frac "0"
+      return day "." frac
+    }
+    BEGIN { lo = norm(from); hi = norm(to) }
+    { at = norm($1) }
+    at >= lo && at < hi'
+}
+
 # refused_halves <summary> <report.json> <log-dir>: each half of each pair the
 # summary names as not steady, its window by the wall clock from the report's
 # `halves` (ferrohealth-perf 0.24.1), and the ANALYZE runs of that arm's
 # instance whose time falls inside it, from <log-dir>/postgres<suffix>.log
-# (#6943). A report without `halves` shows the window as unknown.
+# (#6943), beside the statements that instance logged as slow in it: their
+# count and the three slowest (#6879). A report without `halves` shows the
+# window as unknown.
 refused_halves() {
-  local summary="$1" report="$2" dir="$3" pair arm instance half from to inside
+  local summary="$1" report="$2" dir="$3" pair arm instance half from to inside slow log
   local -a refused
   mapfile -t refused < <(sed -nE 's/^- pair ([0-9]+): the comparison is not steady.*/\1/p' "$summary" | sort -un)
   echo
-  echo "#### The refused pairs' halves and the ANALYZE runs inside them"
+  echo "#### The refused pairs' halves, with the ANALYZE runs and slow statements inside them"
   echo
   if ((${#refused[@]} == 0)); then
     echo "No pair was refused as unsteady."
     return 0
   fi
-  echo "| pair | arm | instance | half | from (UTC) | to (UTC) | ANALYZE inside: table, start, CPU |"
-  echo "|---:|---|---:|---|---|---|---|"
+  echo "| pair | arm | instance | half | from (UTC) | to (UTC) | ANALYZE inside: table, start, CPU | statements of 10 ms or more: count; the three slowest, ms, phase, text |"
+  echo "|---:|---|---:|---|---|---|---|---|"
   for pair in "${refused[@]}"; do
     for arm in head base; do
       instance=$(jq -r --argjson i "$((pair - 1))" --arg key "${arm}_instance" \
@@ -738,25 +984,20 @@ refused_halves() {
           '.pairs[$i][$arm].halves[$half] // {} | "\(.from // "unknown") \(.to // "unknown")"' \
           "$report" 2>/dev/null || echo "unknown unknown")
         inside="window unknown"
+        slow="window unknown"
+        log="$dir/postgres$(instance_suffix "$arm" "$((instance + 1))").log"
         if [[ "$from" != unknown && "$to" != unknown ]]; then
-          inside=$(autovacuum_analyzes <"$dir/postgres$(instance_suffix "$arm" "$((instance + 1))").log" 2>/dev/null \
-            | awk -F'\t' -v from="$from" -v to="$to" '
-              function norm(t,   n, day, frac) {
-                sub(/Z$/, "", t)
-                sub(/ /, "T", t)
-                n = index(t, ".")
-                if (n == 0) { day = t; frac = "" } else { day = substr(t, 1, n - 1); frac = substr(t, n + 1) }
-                while (length(frac) < 9) frac = frac "0"
-                return day "." frac
-              }
-              BEGIN { lo = norm(from); hi = norm(to) }
-              { at = norm($1) }
-              at >= lo && at < hi {
-                printf "%s`%s` %s, %s s", (n++ ? "; " : ""), $2, substr($1, 12), $3
-              }')
+          inside=$(autovacuum_analyzes <"$log" 2>/dev/null | in_window "$from" "$to" \
+            | awk -F'\t' '{ printf "%s`%s` %s, %s s", (n++ ? "; " : ""), $2, substr($1, 12), $3 }')
           [[ -n "$inside" ]] || inside="none"
+          slow=$(slow_statements <"$log" 2>/dev/null | in_window "$from" "$to" | sort -t $'\t' -k2,2gr \
+            | awk -F'\t' '
+              { n++ }
+              n <= 3 { top = top sprintf("; %s ms %s `%s`", $2, $3, substr($4, 1, 70)) }
+              END { if (n) printf "%d%s", n, top }')
+          [[ -n "$slow" ]] || slow="none"
         fi
-        echo "| $pair | $arm | $((instance + 1)) | $half | $from | $to | $inside |"
+        echo "| $pair | $arm | $((instance + 1)) | $half | $from | $to | $inside | $slow |"
       done
     done
   done
@@ -787,13 +1028,46 @@ autovacuum_self_test() {
     ferroehr.audit.access_log_hold 2 0 0.04 0.00 60)
   [[ "$got" == "$want" ]] \
     || die "self-test: autovacuum_tables read the log as"$'\n'"$got"$'\n'"want"$'\n'"$want"
+  got=$(printf '%s\n' \
+    '2026-12-01 19:28:03.338 UTC [1]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1' \
+    '2026-12-01 19:28:03.534 UTC [1]  LOG:  automatic analyze of table "ferroehr.clinical.node_hot"' \
+    '2026-12-01 19:29:03.900 UTC [2]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1' \
+    '2026-12-01 19:30:02.100 UTC [3]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1' \
+    | autovacuum_phase 60)
+  [[ "$got" == "3.3 3" ]] || die "self-test: autovacuum_phase read three runs as '$got', want '3.3 3'"
+  got=$(printf '%s\n' '2026-12-01 19:28:03.338 UTC [1]  LOG:  checkpoint starting: time' | autovacuum_phase 60)
+  [[ "$got" == "none 0" ]] || die "self-test: autovacuum_phase read a log without runs as '$got'"
+  worker_cost_self_test
   halves_self_test
-  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, and sets each refused half beside the ANALYZE runs inside it)"
+  echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, sets each refused half beside the ANALYZE runs and slow statements inside it, and reads the AQL time per call around each worker run)"
+}
+
+# worker_cost_self_test: around a worker run at 00:02:00, with 10 AQL calls a
+# second at 1 ms planning and 2 ms execution, 3 ms planning for the 3 s after
+# the run, worker_cost reads 1.000 ms planning before and 1.600 after, the
+# execution unchanged, and 5.000 ms a call in each of those 3 s.
+worker_cost_self_test() {
+  local dir got s calls=0 plan=0 exec=0 ms
+  dir=$(mktemp -d)
+  for ((s = 100; s <= 140; s++)); do
+    printf '%s.000	aql	%s	%s.000	%s.000
+%s.000	other	1	1	1
+' "$s" "$calls" "$plan" "$exec" "$s"
+    ms=1
+    ((s >= 120 && s < 123)) && ms=3
+    calls=$((calls + 10)) plan=$((plan + 10 * ms)) exec=$((exec + 20))
+  done >"$dir/samples.tsv"
+  printf '%s
+' '2026-12-01 00:02:00.000 UTC [1]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1'     >"$dir/postgres.log"
+  got=$(worker_cost "$dir/samples.tsv" "$dir/postgres.log")
+  rm -rf "$dir"
+  [[ "$got" == $'1	1.000	1.600	2.000	2.000	5.000 5.000 5.000 3.000 3.000 3.000 3.000 3.000 3.000 3.000' ]]     || die "self-test: worker_cost read the samples as '$got'"
 }
 
 # halves_self_test: refused_halves names only the pairs the summary refused,
-# reads each arm's instance and windows from the report, and lists an ANALYZE
-# of that instance inside a half and none outside it.
+# reads each arm's instance and windows from the report, and lists the ANALYZE
+# runs and slow statements of that instance inside a half and none outside it,
+# the slow ones counted and the three slowest named.
 halves_self_test() {
   local dir got
   dir=$(mktemp -d)
@@ -813,17 +1087,24 @@ JSON
     '2026-12-01 00:56:04.584 UTC [301]  LOG:  automatic analyze of table "ferroehr.clinical.node_hot"' \
     $'\tsystem usage: CPU: user: 0.25 s, system: 0.03 s, elapsed: 0.31 s' \
     '2026-12-01 00:57:04.625 UTC [302]  LOG:  automatic analyze of table "ferroehr.clinical.version_hot"' \
-    $'\tsystem usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.12 s' >"$dir/postgres-2.log"
+    $'\tsystem usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.12 s' \
+    '2026-12-01 00:55:50.100 UTC [303]  LOG:  duration: 12.500 ms  execute s7/p9: SELECT a | b FROM t' \
+    '2026-12-01 00:55:51.200 UTC [303]  LOG:  duration: 31.250 ms  statement: SELECT 1' \
+    '2026-12-01 00:55:30.000 UTC [303]  LOG:  duration: 99.000 ms  execute s1/p1: SELECT outside' \
+    '2026-12-01 00:55:52.000 UTC [304]  LOG:  duration: 10.100 ms  parse s8: SELECT third' \
+    '2026-12-01 00:55:53.000 UTC [304]  LOG:  duration: 10.050 ms  bind s8/p8: SELECT fourth' >"$dir/postgres-2.log"
   : >"$dir/postgres-base-2.log"
   got=$(refused_halves "$dir/summary.md" "$dir/latest.json" "$dir")
   rm -rf "$dir"
-  row() { printf '| %s | %s | %s | %s | %s | %s | %s |' "$@"; }
+  row() { printf '| %s | %s | %s | %s | %s | %s | %s | %s |' "$@"; }
   [[ "$got" == *"$(row 2 head 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z \
-    "\`ferroehr.clinical.node_hot\` 00:56:04.584, 0.28 s")"* ]] \
-    || die "self-test: refused_halves did not set the head's second half beside its ANALYZE:"$'\n'"$got"
-  [[ "$got" == *"$(row 2 head 2 first 2026-12-01T00:55:14Z 2026-12-01T00:55:44.3Z none)"* ]] \
-    || die "self-test: refused_halves listed an ANALYZE outside the head's first half:"$'\n'"$got"
-  [[ "$got" == *"$(row 2 base 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z none)"* ]] \
+    "\`ferroehr.clinical.node_hot\` 00:56:04.584, 0.28 s" \
+    "4; 31.250 ms statement \`SELECT 1\`; 12.500 ms execute \`SELECT a / b FROM t\`; 10.100 ms parse \`SELECT third\`")"* ]] \
+    || die "self-test: refused_halves did not set the head's second half beside its ANALYZE and slow statements:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 head 2 first 2026-12-01T00:55:14Z 2026-12-01T00:55:44.3Z none \
+    "1; 99.000 ms execute \`SELECT outside\`")"* ]] \
+    || die "self-test: refused_halves listed an ANALYZE outside the head's first half, or missed its slow statement:"$'\n'"$got"
+  [[ "$got" == *"$(row 2 base 2 second 2026-12-01T00:55:44.3Z 2026-12-01T00:56:14.3Z none none)"* ]] \
     || die "self-test: refused_halves left out the base's halves:"$'\n'"$got"
   [[ "$got" != *$'\n'"$(printf '| %s ' 9)"* ]] \
     || die "self-test: refused_halves listed a pair the summary did not refuse:"$'\n'"$got"
@@ -1087,6 +1368,7 @@ ab() {
   teardown
   base_tree "$3" "${5:-}"
   signing_key
+  postgres_start_together "$2" "$4"
   local -a args=()
   for ((n = 1; n <= count; n++)); do
     up "$1" "$2" "$ROOT" "$(instance_suffix head "$n")"
@@ -1102,8 +1384,10 @@ ab() {
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
   MEASURED_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   statements_reset
+  statement_sampler_start
   "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
     --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
+  statement_sampler_stop
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"

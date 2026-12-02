@@ -3,13 +3,14 @@
 
 //! ADL 1.4 → ADL 2 conversion.
 //!
-//! NOTE: no openEHR spec governs the conversion algorithm: our own design,
-//! pinned by the `tests/corpus/adl2-reference/upgrade/upgrade_from_14/**`
-//! fixtures. The released text requires the conversion
-//! (`ADL2/master01-preface.adoc` §Backward Compatibility), at-code to id-code
-//! node ids (`master07.04` §Node Identifier Codes) and `v1.0.0` versions
-//! (`master07.05`); the meta-data half follows
-//! `ADL1.4/masterAppB-extended_metadata.adoc` and `AOM2/master01-preface.adoc`.
+//! NOTE: `ADL2/master01-preface.adoc` §ADL 2.0 and §ADL 2.4 and `AOM2/master01-preface.adoc`
+//! §Release 2.3 to 2.4 govern the output; the id-code numbering is our own design,
+//! pinned by the `tests/corpus/adl2-reference/upgrade/upgrade_from_14/**` fixtures.
+//!
+//! The node identifiers follow `ADL2/master07.04` §Node Identifier Codes and the
+//! `v1.0.0` versions `master07.05`; the meta-data follows
+//! `ADL1.4/masterAppB-extended_metadata.adoc` §Standardised Items and
+//! `AOM2/master01-preface.adoc` §Release 2.3 to 2.4.
 
 pub(crate) mod authored_flat;
 mod code_shift;
