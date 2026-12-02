@@ -648,7 +648,8 @@ postgres_log_flags() {
   local config
   config=$(docker run --rm --user postgres "$1" postgres --describe-config 2>/dev/null) || config=""
   printf '%s\n' -c log_autovacuum_min_duration=0 -c log_min_duration_statement=10 \
-    -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0
+    -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0 \
+    -c log_connections=on -c log_disconnections=on
   if grep -q '^log_autoanalyze_min_duration' <<<"$config"; then
     echo -c
     echo log_autoanalyze_min_duration=0
@@ -1252,8 +1253,20 @@ ab() {
   render "$ROOT/perf/plan.toml" "$OUT/plan.toml" per-arm
   MEASURED_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   statements_reset
+  # TODO(#6879): diagnostic only, never merged: the head's database activity each second.
+  docker exec -i "$PG" psql -U postgres -d postgres -Atq -F $'\t' >"$OUT/activity-head-1.tsv" 2>/dev/null <<'SQL' &
+SELECT round((extract(epoch FROM clock_timestamp()) % 86400)::numeric, 3), 'xact',
+       (SELECT xact_commit + xact_rollback FROM pg_stat_database WHERE datname = 'ferroehr'), '', '', ''
+UNION ALL
+SELECT round((extract(epoch FROM clock_timestamp()) % 86400)::numeric, 3), 'backend',
+       pid, coalesce(application_name, ''), coalesce(backend_type, '') || '/' || coalesce(state, ''),
+       replace(left(coalesce(query, ''), 90), E'\t', ' ')
+  FROM pg_stat_activity WHERE datname = 'ferroehr' \watch i=1 c=3600
+SQL
+  diag=$!
   "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
     --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
+  kill "$diag" 2>/dev/null || true
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"
