@@ -8,8 +8,10 @@
 -- copies its own before it answers; this notification only wakes the copier
 -- of every replica for what another replica's change or a crash left, in
 -- place of reading the store once a second. The two functions that raise a
--- fence send it from the statement that raises it, which reads the count of
--- notifications sent in its one row, so a raise runs no statement more. PostgreSQL delivers a NOTIFY only when the notifying
+-- fence send it from the statement that raises it, through
+-- access_fence_notify, which runs only for a fence raised outside door mode;
+-- the statement reads the count of notifications sent in its one row, so a
+-- raise in door mode runs no statement more. PostgreSQL delivers a NOTIFY only when the notifying
 -- transaction commits, so a rolled-back raise wakes no one, and folds
 -- identical notifications of one transaction into one (PostgreSQL 19,
 -- NOTIFY). The payload is empty: no party, digest or revision leaves the
@@ -20,6 +22,15 @@
 -- No openEHR spec governs the copies or their fences: our own design.
 --
 -- Runs with search_path = party, ext, public.
+
+-- Notifies every replica's copier, with an empty payload. Called only from
+-- a statement that raised a fence outside door mode, so a raise in door mode
+-- runs it never.
+CREATE FUNCTION access_fence_notify() RETURNS void
+    LANGUAGE sql VOLATILE
+    SET search_path = pg_catalog
+    RETURN pg_notify('ferroehr_access_fence', '');
+COMMENT ON FUNCTION access_fence_notify() IS 'Notifies ferroehr_access_fence with an empty payload, for the copier of every replica; called by a raise outside door mode (#6983).';
 
 CREATE OR REPLACE FUNCTION access_fence_raise(parties uuid[]) RETURNS void
     LANGUAGE plpgsql
@@ -41,7 +52,7 @@ BEGIN
                copied = CASE WHEN EXCLUDED.copied > 0 THEN f.revision + 1 ELSE f.copied END
         RETURNING f.party_id, f.revision, f.xact, f.copied = f.revision AS door),
     notified AS (
-        SELECT pg_notify('ferroehr_access_fence', '') FROM raised r WHERE NOT r.door LIMIT 1)
+        SELECT party.access_fence_notify() FROM raised r WHERE NOT r.door LIMIT 1)
     SELECT array_agg(access_fence_digest(r.party_id)) FILTER (WHERE r.door),
            array_agg(r.revision) FILTER (WHERE r.door), array_agg(r.xact) FILTER (WHERE r.door),
            (SELECT count(*) FROM notified)
@@ -84,7 +95,7 @@ BEGIN
                copied = CASE WHEN EXCLUDED.copied > 0 THEN f.revision + 1 ELSE f.copied END
         RETURNING f.party_id, f.revision, f.xact, f.copied = f.revision AS door),
     notified AS (
-        SELECT pg_notify('ferroehr_access_fence', '') FROM raised r WHERE NOT r.door LIMIT 1)
+        SELECT party.access_fence_notify() FROM raised r WHERE NOT r.door LIMIT 1)
     SELECT array_agg(access_fence_digest(r.party_id)) FILTER (WHERE r.door),
            array_agg(r.revision) FILTER (WHERE r.door), array_agg(r.xact) FILTER (WHERE r.door),
            (SELECT count(*) FROM notified)
@@ -100,3 +111,14 @@ $$;
 
 COMMENT ON FUNCTION access_fence_raise(uuid[]) IS 'Raises the access fence of each party for the running transaction: the next revision under the party''s row lock and the transaction''s id; in door mode raises it in the clinical database too, and otherwise notifies ferroehr_access_fence with an empty payload (#6851, #6983).';
 COMMENT ON FUNCTION access_fence_noted() IS 'Raises the access fences of the parties the named columns of the changed row hold before and after the change, or the sentinel for a TRUNCATE or a key space change; a fence raised outside door mode notifies ferroehr_access_fence with an empty payload (#6851, #6983).';
+
+REVOKE ALL ON FUNCTION access_fence_notify() FROM PUBLIC;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_party') THEN
+        GRANT EXECUTE ON FUNCTION access_fence_notify() TO ferroehr_party;
+    ELSE
+        RAISE NOTICE 'skipping the access fence notification grant (roles absent: see the role block NOTICE of ext)';
+    END IF;
+END $$;
