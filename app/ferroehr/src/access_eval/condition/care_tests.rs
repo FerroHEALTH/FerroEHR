@@ -152,7 +152,7 @@ async fn a_copy_a_later_read_finds_current_decides() {
         facts: FactsRead::Behind {
             after: Some(u64::MAX),
         },
-        bindings: BindingsRead::Unread,
+        bindings: BindingsRead::Unread { newest_stamp: 0 },
         fence: None,
     };
     assert!(

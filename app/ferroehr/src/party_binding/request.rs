@@ -188,7 +188,12 @@ impl Ridden {
             self.count();
             return Ok(true);
         }
-        let store = if let Some(store) = self.reference.take() {
+        let store = if let Some(mut store) = self.reference.take() {
+            // NOTE: our own design (#6875), a read made before the ride without the lookup copy
+            // carries the newest stamp, judged against the copy the ride began with.
+            if let BindingsRead::Unread { newest_stamp } = store.bindings {
+                store.bindings = stamps_read(self.bindings.as_deref(), newest_stamp);
+            }
             store
         } else {
             let mut conn = acquire(pool).await?;

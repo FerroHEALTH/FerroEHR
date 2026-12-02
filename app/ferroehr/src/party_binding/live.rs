@@ -501,7 +501,7 @@ impl LiveBindings {
                 snapshot,
                 generation,
             } => self.copy.advance(snapshot, *generation),
-            BindingsRead::Behind { changes: None, .. } | BindingsRead::Unread => {}
+            BindingsRead::Behind { changes: None, .. } | BindingsRead::Unread { .. } => {}
         }
     }
 
@@ -535,7 +535,13 @@ impl LiveBindings {
         read: impl Future<Output = Result<Filled, E>>,
     ) -> Result<Lookup, E> {
         match store {
-            Some(BindingsRead::Unread) => {
+            Some(BindingsRead::Unread { newest_stamp })
+                if !crate::party_binding::grants::live::revisions::stamps_read(
+                    Some(&self.copy.held()),
+                    *newest_stamp,
+                )
+                .proves_current() =>
+            {
                 looked_up(LOOKUPS, "unconfirmed");
                 let read = read.await;
                 refilled(LOOKUPS, read.is_ok());
@@ -558,7 +564,7 @@ impl LiveBindings {
                 snapshot,
                 generation,
             }) => self.copy.advance(snapshot, *generation),
-            Some(BindingsRead::Seen) | None => {}
+            Some(BindingsRead::Seen | BindingsRead::Unread { .. }) | None => {}
         }
         if let Some(kept) = self.copy.lookups.get(&key).await {
             crate::party_binding::request::held_binding();

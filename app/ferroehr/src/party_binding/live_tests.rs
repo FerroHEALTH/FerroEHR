@@ -194,7 +194,13 @@ async fn a_read_that_judged_no_stamp_holds_nothing() {
             Ok::<_, Infallible>(filled(found(1)))
         };
         bindings
-            .lookup(key(1), Some(&BindingsRead::Unread), read)
+            .lookup(
+                key(1),
+                Some(&BindingsRead::Unread {
+                    newest_stamp: i64::MAX,
+                }),
+                read,
+            )
             .await
             .expect("the read succeeds");
     }

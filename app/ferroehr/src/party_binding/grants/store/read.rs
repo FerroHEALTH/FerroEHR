@@ -69,7 +69,9 @@ pub(crate) async fn revisions(
     };
     let facts = held.map_or(FactsRead::Behind { after: None }, |held| held.found(behind));
     let bindings = match bindings {
-        None => BindingsRead::Unread,
+        None => BindingsRead::Unread {
+            newest_stamp: newest,
+        },
         Some(copy) => match stamps_read(Some(copy), newest) {
             BindingsRead::Seen => BindingsRead::Seen,
             _ => stamps(conn, copy).await?,
