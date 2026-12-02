@@ -20,10 +20,12 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use super::audit_shared::{AuditShares, SharedPart, SharedPlan, SharedRef, shared_value};
-use super::head_upsert::{HeadEpisodes, HeadUpsert, Placement};
+use super::head_upsert::Placement;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
+
+pub(super) mod text;
 
 /// The `AUDIT_DETAILS` fields to persist: the facts of the audit's own row,
 /// and its shared part (#6395).
@@ -292,7 +294,7 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
             ("k.id", "a JOIN contribution k ON k.id = $6")
         };
         let after_nodes = 28 + crate::storage::node_write::node_array_count();
-        version_ctes(
+        text::version_ctes(
             &mut sql,
             None,
             [
@@ -319,96 +321,7 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
     sql.finish()
 }
 
-/// The columns a version insert names, in the order every folded statement
-/// binds them.
-const VERSION_COLUMNS: &str = "vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, \
-     branch_version, lifecycle_state, creating_system_id, preceding_version_uid, contribution_id, \
-     commit_audit_id, template_id, signature, signature_client_supplied, stable_compatible, body, \
-     origins, committed_at, other_input_version_uids, content_digest, content_sys_version";
-
-/// Writes to `sql` the version-row, head-upsert and node CTEs of one
-/// version, named `v`, `h` and `n` with the index `suffix`: the version's
-/// twenty parameters start at `first` in the order [`bind_version`] binds
-/// them, its node arrays at `nodes`, its episodes at `episodes` when its
-/// `placement` writes them ([`bind_episodes`]), and `[ehr, contribution,
-/// audit, from]` name the owning EHR, the CONTRIBUTION and audit ids and the
-/// CTEs the version row is selected from. A `created` version, the first of
-/// its object, takes the head insert alone.
-pub(super) fn version_ctes(
-    sql: &mut SqlText,
-    suffix: Option<usize>,
-    [ehr, contribution, audit, from]: [Token; 4],
-    first: usize,
-    (nodes, placement, episodes, created): (usize, Placement, usize, bool),
-) {
-    let p = |offset: usize| Token::Param(first + offset);
-    let list = |sql: &mut SqlText, offsets: &[usize]| {
-        for (i, offset) in offsets.iter().enumerate() {
-            if i > 0 {
-                sql.push(", ");
-            }
-            sql.param(first + offset);
-        }
-    };
-    let version = Token::Named("v", suffix, "");
-    let named = |sql: &mut SqlText, stem: &'static str| {
-        sql.token(Token::Named(stem, suffix, ""));
-    };
-    let head = HeadUpsert {
-        vo: p(0),
-        kind: p(1),
-        ehr,
-        ordinal: p(2),
-        branch: p(4),
-        lifecycle: p(6),
-        template: p(9),
-        archetype: p(19),
-        episodes: match placement {
-            Placement::Untouched => HeadEpisodes::Untouched,
-            Placement::Cleared => HeadEpisodes::Cleared,
-            Placement::Placed => HeadEpisodes::Placed(episodes),
-        },
-        committed_at: p(14),
-        version,
-    };
-    sql.push(", ")
-        .token(version)
-        .push(" AS ( INSERT INTO version (")
-        .push(VERSION_COLUMNS)
-        .push(") SELECT ");
-    list(sql, &[0, 1]);
-    sql.push(", ").token(ehr).push(", ");
-    list(sql, &[2, 3, 4, 5, 6, 7, 8]);
-    sql.push(", ")
-        .token(contribution)
-        .push(", ")
-        .token(audit)
-        .push(", ");
-    list(sql, &[9, 10, 11, 12, 13, 15]);
-    sql.push(", ").token(p(14)).push("::timestamptz, ");
-    list(sql, &[16, 17, 18]);
-    sql.push(" FROM ")
-        .token(from)
-        .push(" RETURNING content_key ), ");
-    named(sql, "h");
-    sql.push(" AS ( ");
-    if created {
-        head.insert(sql, "= 1");
-    } else {
-        head.advance(sql);
-        sql.push(" ), ");
-        named(sql, "hc");
-        sql.push(" AS ( ");
-        head.insert(sql, "= 1");
-    }
-    sql.push(" ), ");
-    named(sql, "n");
-    sql.push(" AS ( ");
-    crate::storage::node_write::node_insert_cte(sql, [p(0), p(2), ehr], version, nodes);
-    sql.push(" )");
-}
-
-/// Bind the twenty parameters of `v` that [`version_ctes`] reads.
+/// Bind the twenty parameters of `v` that [`text::version_ctes`] reads.
 pub(super) fn bind_version<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     v: &FoldedVersion<'q>,
@@ -437,7 +350,7 @@ pub(super) fn bind_version<'q>(
 }
 
 /// Bind the episodes of a placed `v` as one `bytea[]`, the parameter
-/// [`version_ctes`] reads after everything else the statement binds.
+/// [`text::version_ctes`] reads after everything else the statement binds.
 pub(super) fn bind_episodes<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     v: &FoldedVersion<'q>,
@@ -469,7 +382,7 @@ fn by_part<T>(texts: &ByPart<T>, new: bool) -> &T {
 fn guarded_texts(beside: super::guarded::Beside, fence: bool) -> ByPart<[String; 3]> {
     [false, true].map(|new| {
         Placement::ALL
-            .map(|p| super::guarded::statement(beside, p, &SharedPlan::single(new), fence))
+            .map(|p| super::guarded::text::statement(beside, p, &SharedPlan::single(new), fence))
     })
 }
 
