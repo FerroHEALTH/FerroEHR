@@ -116,7 +116,7 @@ label_for_component() {
   case "$1" in
     RM) echo "spec:RM" ;; BASE) echo "spec:BASE" ;; AM) echo "spec:AM" ;;
     LANG) echo "spec:LANG" ;; QUERY) echo "spec:QUERY" ;; TERM) echo "spec:TERM" ;;
-    SM) echo "spec:SM" ;; CNF) echo "spec:CNF" ;; ITS-*) echo "spec:ITS" ;;
+    CNF) echo "spec:CNF" ;; ITS-*) echo "spec:ITS" ;;
     *) echo "" ;;
   esac
 }

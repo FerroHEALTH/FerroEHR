@@ -71,9 +71,9 @@ module.**
   catalog** (`service::{ehr, definition, demographic, query, validity, admin,
   ehr_index, terminology, message}`, plus `linkage` and the support modules
   `committer`, `version_update`, `status`, `response`, `list`, `error`,
-  `platform_service`). Our own design: the openEHR Service Model under
-  `docs/specs/openehr/SM/` is reference text, never an authority, and no
-  identifier or doc comment is named for it.
+  `platform_service`). Our own design: no openEHR specification governs a
+  CDR's inside, and no identifier or doc comment is named for the openEHR
+  Service Model, which FerroEHR never cites.
 - **Spec first:** every spec-facing behaviour (versioning/change-control,
   validation, AQL semantics) is implemented from the vendored text under
   `docs/specs/openehr/` (`/spec-lookup`) — never from memory or EHRbase

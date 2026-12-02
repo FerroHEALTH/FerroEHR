@@ -5,9 +5,8 @@
 //! does with the head row's episodes (#6413). No openEHR spec governs storage:
 //! our own design.
 
-use std::borrow::Cow;
-
 use super::commit::FoldedVersion;
+use crate::storage::sql_text::{SqlText, Token};
 
 /// What a version's head upsert does with the head row's `episodes`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,75 +68,88 @@ impl Placement {
 /// is greater than the recorded one, so a replayed statement never walks the
 /// head backwards.
 ///
-/// `{branch}`, `{ordinal}`, `{lifecycle}`, `{template}`, `{archetype}` and
-/// the episodes of [`HeadEpisodes::Placed`] are the caller's parameter
-/// placeholders; `FROM {version}` orders each CTE after the version insert.
-pub(crate) struct HeadUpsert<'a> {
+/// The branch, ordinal, lifecycle, template, archetype and the episodes of
+/// [`HeadEpisodes::Placed`] are the caller's parameter placeholders; `FROM`
+/// the version CTE orders each CTE after the version insert.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HeadUpsert {
     /// The versioned object's id.
-    pub(crate) vo: &'a str,
+    pub(crate) vo: Token,
     /// The versioned object's RM type.
-    pub(crate) kind: &'a str,
+    pub(crate) kind: Token,
     /// The owning EHR, `NULL` for a party.
-    pub(crate) ehr: &'a str,
+    pub(crate) ehr: Token,
     /// The new version's `sys_version`.
-    pub(crate) ordinal: &'a str,
+    pub(crate) ordinal: Token,
     /// The new version's `branch_number`; `0` is a trunk commit.
-    pub(crate) branch: &'a str,
+    pub(crate) branch: Token,
     /// The new version's `lifecycle_state`.
-    pub(crate) lifecycle: &'a str,
+    pub(crate) lifecycle: Token,
     /// The template the new version was validated against.
-    pub(crate) template: &'a str,
+    pub(crate) template: Token,
     /// The root archetype of the new version's content.
-    pub(crate) archetype: &'a str,
+    pub(crate) archetype: Token,
     /// What the upsert does with the head row's episodes.
     pub(crate) episodes: HeadEpisodes,
     /// The commit instant.
-    pub(crate) committed_at: &'a str,
+    pub(crate) committed_at: Token,
     /// The CTE that inserted the version row, which orders this one after it.
-    pub(crate) version: &'a str,
+    pub(crate) version: Token,
 }
 
-impl HeadUpsert<'_> {
-    /// The monotonic upsert of a later version's head row, which writes a row
-    /// for an ordinal above 1 alone.
-    pub(crate) fn advance(&self) -> String {
-        let Self {
-            branch, episodes, ..
-        } = *self;
-        let (set_open, set_branch, set_close) = match episodes {
-            HeadEpisodes::Untouched => ("", "", ""),
-            HeadEpisodes::Cleared | HeadEpisodes::Placed(_) => (
-                ", episodes = CASE WHEN ",
-                branch,
-                " = 0 THEN EXCLUDED.episodes ELSE vo_head.episodes END",
-            ),
-        };
-        format!(
-            "{} \
-         ON CONFLICT (vo_id) DO UPDATE SET \
+impl HeadUpsert {
+    /// Writes to `sql` the monotonic upsert of a later version's head row,
+    /// which writes a row for an ordinal above 1 alone.
+    pub(crate) fn advance(&self, sql: &mut SqlText) {
+        let branch = self.branch;
+        self.insert(sql, "> 1");
+        sql.push(
+            " ON CONFLICT (vo_id) DO UPDATE SET \
              head_sys_version = EXCLUDED.head_sys_version, \
              committed_at = EXCLUDED.committed_at, \
-             trunk_head_sys_version = CASE WHEN {branch} = 0 \
-                 THEN EXCLUDED.head_sys_version ELSE vo_head.trunk_head_sys_version END, \
-             trunk_head_content_key = CASE WHEN {branch} = 0 \
-                 THEN EXCLUDED.trunk_head_content_key ELSE vo_head.trunk_head_content_key END, \
-             lifecycle_state = CASE WHEN {branch} = 0 \
-                 THEN EXCLUDED.lifecycle_state ELSE vo_head.lifecycle_state END, \
-             template_id = CASE WHEN {branch} = 0 \
-                 THEN EXCLUDED.template_id ELSE vo_head.template_id END, \
-             root_archetype = CASE WHEN {branch} = 0 \
-                 THEN EXCLUDED.root_archetype ELSE vo_head.root_archetype END{set_open}{set_branch}{set_close} \
-         WHERE EXCLUDED.head_sys_version > vo_head.head_sys_version \
-           AND ({branch} <> 0 \
-                OR vo_head.trunk_head_sys_version IS NULL \
-                OR EXCLUDED.head_sys_version > vo_head.trunk_head_sys_version)",
-            self.insert("> 1")
+             trunk_head_sys_version = CASE WHEN ",
         )
+        .token(branch)
+        .push(
+            " = 0 THEN EXCLUDED.head_sys_version ELSE vo_head.trunk_head_sys_version END, \
+             trunk_head_content_key = CASE WHEN ",
+        )
+        .token(branch)
+        .push(
+            " = 0 THEN EXCLUDED.trunk_head_content_key ELSE vo_head.trunk_head_content_key END, \
+             lifecycle_state = CASE WHEN ",
+        )
+        .token(branch)
+        .push(
+            " = 0 THEN EXCLUDED.lifecycle_state ELSE vo_head.lifecycle_state END, \
+             template_id = CASE WHEN ",
+        )
+        .token(branch)
+        .push(
+            " = 0 THEN EXCLUDED.template_id ELSE vo_head.template_id END, \
+             root_archetype = CASE WHEN ",
+        )
+        .token(branch)
+        .push(" = 0 THEN EXCLUDED.root_archetype ELSE vo_head.root_archetype END");
+        match self.episodes {
+            HeadEpisodes::Untouched => {}
+            HeadEpisodes::Cleared | HeadEpisodes::Placed(_) => {
+                sql.push(", episodes = CASE WHEN ")
+                    .token(branch)
+                    .push(" = 0 THEN EXCLUDED.episodes ELSE vo_head.episodes END");
+            }
+        }
+        sql.push(" WHERE EXCLUDED.head_sys_version > vo_head.head_sys_version AND (")
+            .token(branch)
+            .push(
+                " <> 0 OR vo_head.trunk_head_sys_version IS NULL \
+                 OR EXCLUDED.head_sys_version > vo_head.trunk_head_sys_version)",
+            );
     }
 
-    /// The head row's insert, which writes a row for an ordinal `ordinals`
-    /// admits (`= 1`, a create).
-    pub(crate) fn insert(&self, ordinals: &str) -> String {
+    /// Writes to `sql` the head row's insert, which writes a row for an
+    /// ordinal `ordinals` admits (`= 1`, a create).
+    pub(crate) fn insert(&self, sql: &mut SqlText, ordinals: &'static str) {
         let Self {
             vo,
             kind,
@@ -151,19 +163,46 @@ impl HeadUpsert<'_> {
             committed_at,
             version,
         } = *self;
-        let (episodes_column, episodes_value) = match episodes {
-            HeadEpisodes::Placed(at) => (", episodes", Cow::Owned(format!(", ${at}::bytea[]"))),
-            HeadEpisodes::Untouched | HeadEpisodes::Cleared => ("", Cow::Borrowed("")),
-        };
-        format!(
+        sql.push(
             "INSERT INTO vo_head (vo_id, kind, ehr_id, head_sys_version, \
              trunk_head_sys_version, trunk_head_content_key, lifecycle_state, template_id, \
-             root_archetype{episodes_column}, committed_at) \
-         SELECT {vo}, {kind}, {ehr}, {ordinal}, \
-                CASE WHEN {branch} = 0 THEN {ordinal} ELSE NULL END, \
-                CASE WHEN {branch} = 0 THEN {version}.content_key ELSE NULL END, \
-                {lifecycle}, {template}, {archetype}{episodes_value}, {committed_at}::timestamptz \
-         FROM {version} WHERE {ordinal}::int {ordinals}"
-        )
+             root_archetype",
+        );
+        if let HeadEpisodes::Placed(_) = episodes {
+            sql.push(", episodes");
+        }
+        sql.push(", committed_at) SELECT ")
+            .token(vo)
+            .push(", ")
+            .token(kind)
+            .push(", ")
+            .token(ehr)
+            .push(", ")
+            .token(ordinal)
+            .push(", CASE WHEN ")
+            .token(branch)
+            .push(" = 0 THEN ")
+            .token(ordinal)
+            .push(" ELSE NULL END, CASE WHEN ")
+            .token(branch)
+            .push(" = 0 THEN ")
+            .token(version)
+            .push(".content_key ELSE NULL END, ")
+            .token(lifecycle)
+            .push(", ")
+            .token(template)
+            .push(", ")
+            .token(archetype);
+        if let HeadEpisodes::Placed(at) = episodes {
+            sql.push(", ").param(at).push("::bytea[]");
+        }
+        sql.push(", ")
+            .token(committed_at)
+            .push("::timestamptz FROM ")
+            .token(version)
+            .push(" WHERE ")
+            .token(ordinal)
+            .push("::int ")
+            .push(ordinals);
     }
 }
