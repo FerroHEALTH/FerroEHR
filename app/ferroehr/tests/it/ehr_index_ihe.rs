@@ -353,7 +353,12 @@ async fn a_private_ca_is_trusted_through_the_tls_roots() {
         .await
         .expect("the test CA is trusted");
 
-    let error = IheIdentitySource::new(&config(&server.base_url))
+    let mut platform = config(&server.base_url);
+    // NOTE: macOS Security.framework, the platform verifier spends about 0.6 s refusing an
+    // unknown CA (#6996), so this probe keeps the endpoint's own default timeout.
+    platform.endpoint.timeout =
+        ferrohealth_smart::config::endpoint::EndpointSection::default().timeout;
+    let error = IheIdentitySource::new(&platform)
         .expect("builds")
         .probe()
         .await
