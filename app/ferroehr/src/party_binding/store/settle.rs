@@ -107,7 +107,7 @@ pub(super) async fn commit(
     }
     grants::caller::store::finish(tx, stamped).await?;
     if written.iter().any(|row| row.tag == Tag::Grants) {
-        grants::store::revise(tx).await?;
+        grants::store::revise(tx, &[head.vo_id]).await?;
         grants::live::note_change();
     }
     if mapped && kind == Kind::Role {

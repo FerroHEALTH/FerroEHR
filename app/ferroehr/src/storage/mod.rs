@@ -119,10 +119,9 @@ macro_rules! party_revisions {
 macro_rules! party_revisions_here {
     ($held:literal) => {
         concat!(
-            "(SELECT ROW(r.revision, party.facts_behind(",
+            "(SELECT ROW(party.binding_grant_newest(), party.facts_behind(",
             $held,
-            "::pg_snapshot), party.binding_newest()) FROM party.binding_grant_revision r) \
-             AS party_revisions, "
+            "::pg_snapshot), party.binding_newest())) AS party_revisions, "
         )
     };
 }

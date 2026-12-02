@@ -63,8 +63,8 @@ const PARTY_THROUGH_DOOR: [&str; 2] = [
 /// The party store's revisions read on the party pool, before and after the
 /// placeholder of the held snapshot.
 const PARTY_HERE: [&str; 2] = [
-    "(SELECT ROW(r.revision, party.facts_behind(",
-    "::pg_snapshot), party.binding_newest()) FROM party.binding_grant_revision r)",
+    "(SELECT ROW(party.binding_grant_newest(), party.facts_behind(",
+    "::pg_snapshot), party.binding_newest()))",
 ];
 /// The policy and definition revisions through the clinical door.
 const POLICY_THROUGH_DOOR: &str =
