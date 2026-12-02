@@ -388,6 +388,28 @@ pub(crate) enum Fenced {
     Held(FenceHeld),
 }
 
+/// The detached loop behind [`FerroEhrService::spawn_fence_copier`].
+#[expect(
+    clippy::infinite_loop,
+    reason = "the task ends when its handle aborts it or the runtime drops it, and `-> !` \
+              cannot be spawned on stable"
+)]
+async fn copier(service: Arc<FerroEhrService>) {
+    loop {
+        // NOTE: our own design (#6983), the timeout is the safety bound, not a refusal.
+        let _woken = tokio::time::timeout(SAFETY, service.fence_wake.0.notified()).await;
+        // NOTE: our own design (#6851), no change waits on what the copier raises, so no
+        // in-flight drain follows; a change raises and drains its own fences (answer_fences).
+        if let Err(error) = service.raise_fences().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the access fences another replica or a crash left could not be raised; the \
+                 copier tries again"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -429,27 +451,5 @@ mod tests {
             unchecked,
             "a request that read no party copy is not checked"
         );
-    }
-}
-
-/// The detached loop behind [`FerroEhrService::spawn_fence_copier`].
-#[expect(
-    clippy::infinite_loop,
-    reason = "the task ends when its handle aborts it or the runtime drops it, and `-> !` \
-              cannot be spawned on stable"
-)]
-async fn copier(service: Arc<FerroEhrService>) {
-    loop {
-        // NOTE: our own design (#6983), the timeout is the safety bound, not a refusal.
-        let _woken = tokio::time::timeout(SAFETY, service.fence_wake.0.notified()).await;
-        // NOTE: our own design (#6851), no change waits on what the copier raises, so no
-        // in-flight drain follows; a change raises and drains its own fences (answer_fences).
-        if let Err(error) = service.raise_fences().await {
-            tracing::warn!(
-                error = %crate::error::ErrorChain::new(&error),
-                "the access fences another replica or a crash left could not be raised; the \
-                 copier tries again"
-            );
-        }
     }
 }
