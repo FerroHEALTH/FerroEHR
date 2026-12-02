@@ -23,6 +23,7 @@ use super::audit_shared::SharedPlan;
 use super::guarded::{GuardFlags, SetMember, StatusSync};
 use super::head_upsert::Placement;
 use crate::storage::error::StorageError;
+use crate::storage::sql_text::{SqlText, Token};
 
 /// The `ehr` row an EHR create's guarded statement inserts beside the
 /// CONTRIBUTION of its `EHR_STATUS` and `EHR_ACCESS`.
@@ -39,59 +40,57 @@ pub struct NewEhr {
 pub(super) const LEAD: &str =
     "WITH p AS (SELECT rr.policy, rr.definitions FROM request_revisions rr)";
 
-/// What the create of EHR `ehr` from `$first` at `time` adds to its gate:
-/// the requirement columns ([`FREE`]), the gate's condition on them, and the
-/// insert of its row ([`INSERT`]).
-pub(super) fn requirements(ehr: &str, first: usize, time: &str) -> (String, &'static str, String) {
-    (
-        filled(FREE, ehr, first, time),
-        " AND k.id_free AND k.subject_free",
-        filled(INSERT, ehr, first, time),
-    )
-}
+/// What the gate of a create requires beyond every write's requirements:
+/// the columns [`free`] writes.
+pub(super) const FREE_HELD: &str = " AND k.id_free AND k.subject_free";
 
-/// The requirement columns of a create, read at the statement's snapshot:
+/// Writes to `sql` the requirement columns of a create of EHR `ehr` whose
+/// row binds from `$first` ([`bind`]), read at the statement's snapshot:
 /// `id_free` when no EHR holds the id, `subject_free` when none holds the
 /// subject (`uq_ehr_subject`, which a subject without an id never meets).
-/// The markers are those [`filled`] replaces.
-const FREE: &str = ", NOT EXISTS (SELECT 1 FROM ehr x WHERE x.id = $E) AS id_free, \
-     ($N2::text IS NULL OR NOT EXISTS (SELECT 1 FROM ehr x \
-         WHERE x.subject_id = $N2::text AND x.subject_namespace = $N3::text)) AS subject_free";
+pub(super) fn free(sql: &mut SqlText, ehr: Token, first: usize) {
+    sql.push(", NOT EXISTS (SELECT 1 FROM ehr x WHERE x.id = ")
+        .token(ehr)
+        .push(") AS id_free, (")
+        .param(first + 1)
+        .push("::text IS NULL OR NOT EXISTS (SELECT 1 FROM ehr x WHERE x.subject_id = ")
+        .param(first + 1)
+        .push("::text AND x.subject_namespace = ")
+        .param(first + 2)
+        .push("::text)) AS subject_free");
+}
 
-/// The CTE `ne` inserting the created EHR's row once the gate `g` holds. A
-/// row another transaction committed after the statement's snapshot is a
+/// Writes to `sql` the CTE `ne` inserting the created EHR `ehr`'s row,
+/// bound from `$first` ([`bind`]) at `time`, once the gate `g` holds. A row
+/// another transaction committed after the statement's snapshot is a
 /// conflict the insert skips, so the statement writes nothing and its
-/// requirements name no `409` ([`read`]). The markers are those [`filled`]
-/// replaces.
-const INSERT: &str = ", ne AS ( \
-     INSERT INTO ehr (id, system_id, subject_id, subject_namespace, is_queryable, \
-                      is_modifiable, subject_digest, time_created) \
-     SELECT $E, $N1, $N2, $N3, $N4, $N5, $N6, $T::timestamptz FROM g \
-     ON CONFLICT DO NOTHING RETURNING id )";
-
-/// `text` with its markers replaced: `$E` by the EHR `ehr`, `$T` by the
-/// commit instant `time`, and `$N1` to `$N6` by the parameters of the row
-/// from `$first`, in the order [`bind`] binds them.
-fn filled(text: &str, ehr: &str, first: usize, time: &str) -> String {
-    (1..=PARAMS).fold(text.replace("$E", ehr).replace("$T", time), |text, at| {
-        text.replace(&format!("$N{at}"), &format!("${}", first + at - 1))
-    })
+/// requirements name no `409` ([`read`]).
+pub(super) fn insert(sql: &mut SqlText, ehr: Token, first: usize, time: Token) {
+    sql.push(
+        ", ne AS ( INSERT INTO ehr (id, system_id, subject_id, subject_namespace, is_queryable, \
+         is_modifiable, subject_digest, time_created) SELECT ",
+    )
+    .token(ehr);
+    for at in 0..PARAMS {
+        sql.push(", ").param(first + at);
+    }
+    sql.push(", ")
+        .token(time)
+        .push("::timestamptz FROM g ON CONFLICT DO NOTHING RETURNING id )");
 }
 
 /// The parameters [`bind`] binds: the system id and the five columns.
 const PARAMS: usize = 6;
 
-/// The extra columns of a set statement's last row: `learned`, and when it
-/// creates its EHR, the requirements [`read`] reads.
-pub(super) fn row(learned: String, create: bool) -> String {
+/// Writes to `sql`, when the statement creates its EHR, the extra columns
+/// of a set statement's last row that [`read`] reads.
+pub(super) fn row(sql: &mut SqlText, create: bool) {
     if create {
-        learned + ", k.id_free, k.subject_free, EXISTS (SELECT 1 FROM ne) AS ehr_inserted"
-    } else {
-        learned
+        sql.push(", k.id_free, k.subject_free, EXISTS (SELECT 1 FROM ne) AS ehr_inserted");
     }
 }
 
-/// Bind the parameters of `new` in the order [`INSERT`] reads them, when
+/// Bind the parameters of `new` in the order [`insert`] reads them, when
 /// the statement creates its EHR.
 pub(super) fn bind<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,

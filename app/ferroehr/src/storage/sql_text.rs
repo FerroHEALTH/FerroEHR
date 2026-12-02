@@ -5,7 +5,7 @@
 //!
 //! A statement whose shape varies with a count, such as a placeholder number
 //! or a CTE index, is written through [`SqlText`]. Its only inputs are
-//! `&'static str` pieces and `usize` numbers, so no request or stored text
+//! `&'static str` pieces and integers, so no request or stored text
 //! can reach a statement through it: such text is never `'static`, and every
 //! value a statement reads is bound. No openEHR spec governs the SQL: our own
 //! design.
@@ -13,7 +13,7 @@
 use std::fmt::Write as _;
 
 /// The text of one SQL statement or fragment, written from `&'static str`
-/// pieces, placeholder numbers and CTE indices.
+/// pieces, placeholder numbers, CTE indices and integer constants.
 ///
 /// It takes no `&str` of a shorter life, no `String`, no `Display` and no
 /// generic, and it implements no `std::fmt::Write`.
@@ -56,6 +56,14 @@ impl SqlText {
 
     /// Writes `number` in decimal, as the index of a CTE name.
     pub(crate) fn index(&mut self, number: usize) -> &mut Self {
+        // NOTE: Rust std `impl Write for String`, writing to a `String` never fails.
+        let _ = write!(self.text, "{number}");
+        self
+    }
+
+    /// Writes `number` in decimal, an integer constant of our own such as an
+    /// advisory lock class.
+    pub(crate) fn integer(&mut self, number: i64) -> &mut Self {
         // NOTE: Rust std `impl Write for String`, writing to a `String` never fails.
         let _ = write!(self.text, "{number}");
         self
@@ -117,7 +125,9 @@ mod tests {
             .push(" ")
             .token(Token::Named("a", Some(2), ".id"))
             .push(" ")
-            .token(Token::Named("a", None, ", c"));
-        assert_eq!(sql.finish(), "c.id $3 a2.id a, c");
+            .token(Token::Named("a", None, ", c"))
+            .push(" ")
+            .integer(-5);
+        assert_eq!(sql.finish(), "c.id $3 a2.id a, c -5");
     }
 }

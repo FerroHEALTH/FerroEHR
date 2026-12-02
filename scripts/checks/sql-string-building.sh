@@ -222,10 +222,10 @@ KEYWORDS='SELECT|FROM|WHERE|ORDER[[:space:]]+BY|GROUP[[:space:]]+BY|HAVING|JOIN|
 # `storage/sql_text.rs` is `SqlText`, the one type a statement whose shape
 # varies with a count is written through (owner ruling of 2026-12-01 on
 # #6921). Its two `push_str` calls write a `&'static str` piece and another
-# `SqlText`; its other inputs are `usize` placeholder numbers and CTE
-# indices. It takes no `String`, no `&str` of a shorter life, no `Display`
-# and no generic, so no request or stored text reaches its statement, and
-# every value is bound. The exemption names that file alone: the same
+# `SqlText`; its other inputs are integers: placeholder numbers, CTE
+# indices and our own constants such as an advisory lock class. It takes no
+# `String`, no `&str` of a shorter life, no `Display` and no generic, so no
+# request or stored text reaches its statement, and every value is bound. The exemption names that file alone: the same
 # `push_str` anywhere else still fails, which --self-test proves.
 EXEMPT='app/ferroehr/src/storage/node_write.rs:push_str(sea_query::Iden::unquoted(&leaf.column))
 app/ferroehr/src/storage/ddl_template.rs:out.push_str(&line.replace(KINDS, &kinds))
