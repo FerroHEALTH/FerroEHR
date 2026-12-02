@@ -22,6 +22,18 @@ pub(crate) struct SqlText {
     text: String,
 }
 
+/// One piece of a statement that varies with its caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Token {
+    /// A piece of our own text.
+    Text(&'static str),
+    /// The placeholder `$n`.
+    Param(usize),
+    /// The name `stem`, then its index when it has one, then `tail`: `a0.id`
+    /// is `Named("a", Some(0), ".id")`.
+    Named(&'static str, Option<usize>, &'static str),
+}
+
 impl SqlText {
     /// Empty text.
     pub(crate) const fn new() -> Self {
@@ -49,6 +61,21 @@ impl SqlText {
         self
     }
 
+    /// Writes `token`.
+    pub(crate) fn token(&mut self, token: Token) -> &mut Self {
+        match token {
+            Token::Text(piece) => self.push(piece),
+            Token::Param(number) => self.param(number),
+            Token::Named(stem, index, tail) => {
+                self.push(stem);
+                if let Some(index) = index {
+                    self.index(index);
+                }
+                self.push(tail)
+            }
+        }
+    }
+
     /// Writes the text of `other`, itself written from our own pieces.
     pub(crate) fn append(&mut self, other: &Self) -> &mut Self {
         self.text.push_str(&other.text);
@@ -64,7 +91,7 @@ impl SqlText {
 
 #[cfg(test)]
 mod tests {
-    use super::SqlText;
+    use super::{SqlText, Token};
 
     #[test]
     fn pieces_numbers_and_indices_are_written_in_order() {
@@ -79,5 +106,18 @@ mod tests {
             .param(0)
             .append(&other);
         assert_eq!(sql.finish(), "SELECT $7, a12.id, $0 FROM a");
+    }
+
+    #[test]
+    fn a_token_writes_its_piece_number_or_name() {
+        let mut sql = SqlText::new();
+        sql.token(Token::Text("c.id"))
+            .push(" ")
+            .token(Token::Param(3))
+            .push(" ")
+            .token(Token::Named("a", Some(2), ".id"))
+            .push(" ")
+            .token(Token::Named("a", None, ", c"));
+        assert_eq!(sql.finish(), "c.id $3 a2.id a, c");
     }
 }

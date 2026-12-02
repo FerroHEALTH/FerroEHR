@@ -11,11 +11,12 @@
 //! spec governs the storage: our own design.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use arc_swap::ArcSwap;
 use sha2::{Digest as _, Sha256};
+
+use crate::storage::sql_text::SqlText;
 
 /// The most shared parts a process keeps ids for; a part past it is inserted
 /// by its statement every time, which stays correct.
@@ -233,11 +234,12 @@ impl SharedPlan {
             .collect()
     }
 
-    /// The CTEs inserting the statement's new parts, each from the first
-    /// parameter of the first audit naming it, the audits' first parameters
-    /// being `firsts`; empty when every part is known.
-    pub(crate) fn ctes(&self, firsts: &[usize]) -> String {
-        let mut sql = String::new();
+    /// Writes to `sql` the CTEs inserting the statement's new parts, each
+    /// from the first parameter of the first audit naming it, the audits'
+    /// first parameters being `firsts`, `lead` before the first and `, `
+    /// before each later one; whether it wrote one.
+    pub(crate) fn ctes(&self, sql: &mut SqlText, firsts: &[usize], lead: &'static str) -> bool {
+        let mut wrote = false;
         for at in 0..self.new.len() {
             let Some(first) = self
                 .refs
@@ -248,22 +250,30 @@ impl SharedPlan {
             else {
                 continue;
             };
-            let _ = write!(sql, ", {}", insert_cte(at, first));
+            sql.push(if wrote { ", " } else { lead });
+            insert_cte(sql, at, first);
+            wrote = true;
         }
-        sql
+        wrote
     }
 
-    /// The result column naming, for each new part in order, its id when
-    /// another transaction committed it, else NULL; empty when every part is
-    /// known.
-    pub(crate) fn learned_column(&self) -> String {
+    /// Writes to `sql` the result column naming, for each new part in
+    /// order, its id when another transaction committed it, else NULL;
+    /// nothing when every part is known.
+    pub(crate) fn learned_column(&self, sql: &mut SqlText) {
         if self.new.is_empty() {
-            return String::new();
+            return;
         }
-        let ids: Vec<String> = (0..self.new.len())
-            .map(|at| format!("(SELECT CASE WHEN ours THEN NULL ELSE id END FROM s{at})"))
-            .collect();
-        format!(", ARRAY[{}]::int4[] AS shared_learned", ids.join(", "))
+        sql.push(", ARRAY[");
+        for at in 0..self.new.len() {
+            if at > 0 {
+                sql.push(", ");
+            }
+            sql.push("(SELECT CASE WHEN ours THEN NULL ELSE id END FROM s")
+                .index(at)
+                .push(")");
+        }
+        sql.push("]::int4[] AS shared_learned");
     }
 
     /// Keeps in `known` each id the statement's result `learned` names.
@@ -276,13 +286,13 @@ impl SharedPlan {
     }
 }
 
-/// The value an audit's insert stores as its shared part, for an audit whose
-/// first parameter is `first`.
-pub(crate) fn shared_value(shared: SharedRef, first: usize) -> String {
+/// Writes to `sql` the value an audit's insert stores as its shared part,
+/// for an audit whose first parameter is `first`.
+pub(crate) fn shared_value(sql: &mut SqlText, shared: SharedRef, first: usize) {
     match shared {
-        SharedRef::Known(_) => format!("${first}"),
-        SharedRef::New(at) => format!("(SELECT id FROM s{at})"),
-    }
+        SharedRef::Known(_) => sql.param(first),
+        SharedRef::New(at) => sql.push("(SELECT id FROM s").index(at).push(")"),
+    };
 }
 
 /// The CTE `s{at}` that stores the part whose JSON text is `$first` unless
@@ -290,17 +300,25 @@ pub(crate) fn shared_value(shared: SharedRef, first: usize) -> String {
 /// wrote the row: a part a concurrent commit stores first is answered once
 /// that commit ends (PostgreSQL 19, `INSERT`, "ON CONFLICT DO SELECT ...
 /// allows an atomic INSERT or SELECT outcome").
-fn insert_cte(at: usize, first: usize) -> String {
-    format!(
-        "s{at} AS ( \
-             INSERT INTO commit_audit_shared (digest, system_id, description, committer) \
-             SELECT sha256(convert_to(${first}, 'UTF8')), j->>'system_id', \
-                    nullif(j->'description', 'null'::jsonb), nullif(j->'committer', 'null'::jsonb) \
-             FROM (SELECT ${first}::jsonb AS j) p \
+fn insert_cte(sql: &mut SqlText, at: usize, first: usize) {
+    sql.push("s")
+        .index(at)
+        .push(
+            " AS ( INSERT INTO commit_audit_shared (digest, system_id, description, committer) \
+             SELECT sha256(convert_to(",
+        )
+        .param(first)
+        .push(
+            ", 'UTF8')), j->>'system_id', \
+             nullif(j->'description', 'null'::jsonb), nullif(j->'committer', 'null'::jsonb) \
+             FROM (SELECT ",
+        )
+        .param(first)
+        .push(
+            "::jsonb AS j) p \
              ON CONFLICT (digest) DO SELECT \
-             RETURNING id, xmin = pg_current_xact_id()::xid AS ours \
-         )"
-    )
+             RETURNING id, xmin = pg_current_xact_id()::xid AS ours )",
+        );
 }
 
 #[cfg(test)]
@@ -337,7 +355,9 @@ mod tests {
         assert_eq!(plan.audit(0), SharedRef::New(0));
         assert_eq!(plan.audit(1), SharedRef::Known(7));
         assert_eq!(plan.audit(2), SharedRef::New(0));
-        assert_eq!(plan.ctes(&[1, 6, 11]).matches(" AS (").count(), 1);
+        let mut ctes = crate::storage::sql_text::SqlText::new();
+        assert!(plan.ctes(&mut ctes, &[1, 6, 11], ", "));
+        assert_eq!(ctes.finish().matches(" AS (").count(), 1);
         plan.remember(&known, &[Some(9)]);
         assert_eq!(known.get(first.digest()), Some(9));
     }
