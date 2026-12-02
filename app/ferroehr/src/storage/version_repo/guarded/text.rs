@@ -100,7 +100,7 @@ fn lead_ctes(sql: &mut SqlText, ehr: Token, lead: Lead) -> (&'static str, bool, 
 /// each target's head row (`targets`, each object with the head it must
 /// still have), the policy and definition revisions against `revisions`, and
 /// every head no later than the commit instant `time`, and, when `fence`, the
-/// access fences of [`fence::HELD`] (#6851). `g` holds a row only when
+/// access fences of [`fence::held`] (#6851). `g` holds a row only when
 /// every requirement holds; `k` names each one's flag.
 fn guard_ctes(
     sql: &mut SqlText,
@@ -155,9 +155,13 @@ fn guard_ctes(
             .index(i)
             .push(" t), true)");
     }
-    sql.push(") AS order_held, ")
-        .push(if fence { fence::HELD } else { "true" })
-        .push(" AS fence_held, ");
+    sql.push(") AS order_held, ");
+    if fence {
+        fence::held(sql);
+    } else {
+        sql.push("true");
+    }
+    sql.push(" AS fence_held, ");
     if revised {
         sql.push("(SELECT p.policy FROM p) AS policy_now, (SELECT p.definitions FROM p)");
     } else {
@@ -412,7 +416,7 @@ fn audit_cte(
 /// reservation and the node arrays from `$33`; then the columns of
 /// [`status_ctes`], a [`super::DirectorySlot`], or the key-space flag and reverse
 /// targets of [`party_ctes`]; then the episodes `placement` writes; and last,
-/// when `fence`, the digests and revision of [`fence::HELD`].
+/// when `fence`, the digests and revision of [`fence::held`].
 /// Every insert reads from the one before it, so nothing is written unless
 /// every requirement holds; the last row names a flag per requirement.
 pub(in crate::storage::version_repo) fn statement(
@@ -438,7 +442,11 @@ pub(in crate::storage::version_repo) fn statement(
         Beside::Folder => Lead::Directory { first: after_nodes },
         Beside::Nothing => Lead::Content,
     };
-    let mut sql = SqlText::new();
+    let mut sql = if fence {
+        SqlText::after(fence::PARAMS)
+    } else {
+        SqlText::new()
+    };
     guard_ctes(
         &mut sql,
         Token::Param(7),
@@ -457,8 +465,12 @@ pub(in crate::storage::version_repo) fn statement(
     );
     sql.push(
         ", c AS ( INSERT INTO contribution (id, ehr_id, commit_audit_id) \
-         SELECT $6, $7, a.id FROM a RETURNING id )",
-    );
+         SELECT ",
+    )
+    .param(6)
+    .push(", ")
+    .param(7)
+    .push(", a.id FROM a RETURNING id )");
     commit::text::version_ctes(
         &mut sql,
         None,
@@ -502,8 +514,7 @@ pub(in crate::storage::version_repo) fn statement(
     );
     reservation_cte(&mut sql, Token::Param(32));
     flags_row(&mut sql, "a", (notified, false), plan);
-    let text = sql.finish();
-    if fence { fence::leading(&text) } else { text }
+    sql.finish()
 }
 /// The parameters one member binds beside its node arrays: five of its audit,
 /// twenty of its version and its expected head.
@@ -520,7 +531,7 @@ const MEMBER_SCALARS: usize = 26;
 /// names. The members whose placement writes their episodes bind them next,
 /// in member order, and last, when `create`, the row of
 /// [`ehr_create::NewEhr`], which every write reads from; when `fence`,
-/// the fence markers of [`fence::HELD`] lead ([`fence::leading`]).
+/// the fence placeholders of [`fence::held`] lead ([`fence::PARAMS`]).
 pub(super) fn set_statement(
     members: &[SetMember<'_>],
     plan: &SharedPlan,
@@ -539,7 +550,11 @@ pub(super) fn set_statement(
         .map(|i| (Token::Param(base(i) + 5), Token::Param(base(i) + 25)))
         .collect();
     let firsts: Vec<usize> = std::iter::once(7).chain((0..n).map(base)).collect();
-    let mut sql = SqlText::new();
+    let mut sql = if fence {
+        SqlText::after(fence::PARAMS)
+    } else {
+        SqlText::new()
+    };
     guard_ctes(
         &mut sql,
         Token::Param(2),
@@ -558,8 +573,12 @@ pub(super) fn set_statement(
     );
     sql.push(
         ", c AS ( INSERT INTO contribution (id, ehr_id, commit_audit_id) \
-         SELECT $1, $2, ca.id FROM ca RETURNING id )",
-    );
+         SELECT ",
+    )
+    .param(1)
+    .push(", ")
+    .param(2)
+    .push(", ca.id FROM ca RETURNING id )");
     for (i, member) in members.iter().enumerate() {
         let b = base(i);
         let placement = head_upsert::Placement::of(&member.version);
@@ -598,6 +617,5 @@ pub(super) fn set_statement(
     );
     reservation_cte(&mut sql, Token::Param(12));
     flags_row(&mut sql, "ca", ("", create), plan);
-    let text = sql.finish();
-    if fence { fence::leading(&text) } else { text }
+    sql.finish()
 }
