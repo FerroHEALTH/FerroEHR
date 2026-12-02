@@ -266,58 +266,6 @@ published_port() {
   echo "$mapped"
 }
 
-# postgres_start <pg-image> <suffix> <flag>...: the PostgreSQL of one instance,
-# started in the background with the given settings on the gate's network.
-# The cluster lives in memory (#5866): every request commits before it
-# answers (#5789), and a hosted runner's WAL fsync ranges from 0.08 to 1.4 ms
-# a call between runs, which tails every route on both arms. A commit still
-# flushes; wal_summary reports each arm's WAL and flushes per request.
-postgres_start() {
-  local pg_image="$1" suffix="$2"
-  shift 2
-  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
-  docker run -d --name "$PG$suffix" --network "$NETWORK" -p 127.0.0.1::5432 \
-    --tmpfs /var/lib/postgresql:rw,mode=0755 \
-    -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
-    -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
-    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
-    "$@" >/dev/null
-  STARTED=1
-}
-
-# postgres_start_together <head-pg-image> <base-pg-image>: every PostgreSQL of
-# both arms, started in the same second before any server or seed, so the
-# autovacuum launcher of each wakes its database on one phase of the naptime
-# cycle (#6879). A worker run slows its instance's AQL calls for a few
-# seconds; on two phases half a cycle apart the head's and the base's runs
-# fall in opposite halves of a measured window and the pair reads as not
-# steady. The settings are read first, so the starts follow each other at
-# once.
-postgres_start_together() {
-  local arm n count image suffix pid status=0
-  local -a head_flags base_flags pids=()
-  count=$(instance_count)
-  mapfile -t head_flags < <(postgres_log_flags "$1")
-  mapfile -t base_flags < <(postgres_log_flags "$2")
-  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
-  for arm in head base; do
-    for ((n = 1; n <= count; n++)); do
-      suffix=$(instance_suffix "$arm" "$n")
-      if [[ "$arm" == head ]]; then
-        image="$1"
-        postgres_start "$image" "$suffix" "${head_flags[@]}" &
-      else
-        image="$2"
-        postgres_start "$image" "$suffix" "${base_flags[@]}" &
-      fi
-      pids+=("$!")
-    done
-  done
-  for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
-  ((status == 0)) || die "a PostgreSQL of the run did not start (exit $status)"
-  STARTED=1
-}
-
 # up <image> <pg-image> [<tree> <suffix>]: one instance's PostgreSQL and
 # server, configured, provisioned and seeded from <tree> (this checkout by
 # default), its containers named with <suffix>. Docker picks each published
@@ -330,18 +278,25 @@ up() {
   [[ "$suffix" == -base* ]] && CODE_TREE="$BASE_TREE"
   local http_port pg_port
   local pg="$PG$suffix" server="$SERVER$suffix" keys
+  local -a postgres_log
+  mapfile -t postgres_log < <(postgres_log_flags "$pg_image")
   keys=$(signing_dir "$suffix")
-  # ab starts every PostgreSQL of both arms at once beforehand
-  # (postgres_start_together); a lone instance starts its own here.
-  if ! docker inspect "$pg" >/dev/null 2>&1; then
-    local -a postgres_log
-    mapfile -t postgres_log < <(postgres_log_flags "$pg_image")
-    postgres_start "$pg_image" "$suffix" "${postgres_log[@]}"
-  fi
+  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+  # The cluster lives in memory (#5866): every request commits before it
+  # answers (#5789), and a hosted runner's WAL fsync ranges from 0.08 to
+  # 1.4 ms a call between runs, which tails every route on both arms. A commit
+  # still flushes; wal_summary reports each arm's WAL and flushes per request.
+  docker run -d --name "$pg" --network "$NETWORK" -p 127.0.0.1::5432 \
+    --tmpfs /var/lib/postgresql:rw,mode=0755 \
+    -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
+    -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
+    -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
+    "${postgres_log[@]}" >/dev/null
   pg_port=$(published_port "$pg" 5432)
   wait_for "PostgreSQL$suffix" 60 docker exec "$pg" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   docker exec "$pg" psql -U postgres -d ferroehr -Atq \
     -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
+  STARTED=1
   local -a process=(--network "$NETWORK" --read-only --tmpfs /tmp --cap-drop ALL
     --security-opt no-new-privileges:true
     -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml
@@ -724,7 +679,6 @@ autovacuum_summary() {
     while read -r instance container; do
       docker logs "$container" >"$OUT/postgres$(instance_suffix "${instance%-*}" "${instance##*-}").log" 2>&1 || true
     done < <(instance_databases)
-    autovacuum_phases
     refused_halves "$1" "$OUT/latest.json" "$OUT"
   } >"$OUT/autovacuum.md"
   cat "$OUT/autovacuum.md" >>"$1"
@@ -756,53 +710,6 @@ autovacuum_analyzes() {
       next
     }
     { table = "" }'
-}
-
-# autovacuum_phase <naptime-s>: from a PostgreSQL log on stdin, where its
-# autovacuum worker runs fall in the naptime cycle, as "<phase s> <runs>": the
-# median over the runs of each run's first entry, in seconds of the day modulo
-# the naptime, and the runs counted; "none 0" for a log with none. A run is the
-# entries less than 10 s after the one before.
-autovacuum_phase() {
-  awk -v nap="$1" '
-    /automatic [a-z ]*(vacuum|analyze) of table "/ {
-      split($2, t, ":")
-      s = t[1] * 3600 + t[2] * 60 + t[3]
-      if (last == "" || s - last >= 10) starts[n++] = s
-      last = s
-    }
-    END {
-      if (n == 0) { print "none 0"; exit }
-      for (i = 0; i < n; i++) p[i] = starts[i] - nap * int(starts[i] / nap)
-      for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) if (p[j] < p[i]) { x = p[i]; p[i] = p[j]; p[j] = x }
-      printf "%.1f %d\n", p[int(n / 2)], n
-    }'
-}
-
-# autovacuum_phases: for each instance number, the phase of the head's and the
-# base's autovacuum worker runs in the naptime cycle and the offset between
-# them, folded to at most half a cycle, from the logs autovacuum_summary saved
-# (#6879). An offset near half the cycle puts the arms' runs in opposite
-# halves of a measured window.
-autovacuum_phases() {
-  local n count nap head base offset
-  count=$(instance_count)
-  nap=$(docker exec "$PG" psql -U postgres -d ferroehr -Atq \
-    -c "SELECT setting FROM pg_settings WHERE name = 'autovacuum_naptime'" 2>/dev/null) || nap=""
-  [[ "$nap" =~ ^[0-9]+$ ]] || nap=60
-  echo
-  echo "#### The autovacuum worker's phase in its ${nap} s cycle, per instance"
-  echo
-  echo "| instance | the head's phase s (runs) | the base's phase s (runs) | offset s |"
-  echo "|---:|---:|---:|---:|"
-  for ((n = 1; n <= count; n++)); do
-    read -r -a head < <(autovacuum_phase "$nap" <"$OUT/postgres$(instance_suffix head "$n").log" 2>/dev/null || echo none 0)
-    read -r -a base < <(autovacuum_phase "$nap" <"$OUT/postgres$(instance_suffix base "$n").log" 2>/dev/null || echo none 0)
-    offset=$(awk -v a="${head[0]}" -v b="${base[0]}" -v nap="$nap" 'BEGIN {
-      if (a == "none" || b == "none") { print "unknown"; exit }
-      d = a - b; if (d < 0) d = -d; if (d > nap / 2) d = nap - d; printf "%.1f", d }')
-    echo "| $n | ${head[0]} (${head[1]}) | ${base[0]} (${base[1]}) | $offset |"
-  done
 }
 
 # slow_statements: from a PostgreSQL log on stdin, one line a statement it
@@ -919,15 +826,6 @@ autovacuum_self_test() {
     ferroehr.audit.access_log_hold 2 0 0.04 0.00 60)
   [[ "$got" == "$want" ]] \
     || die "self-test: autovacuum_tables read the log as"$'\n'"$got"$'\n'"want"$'\n'"$want"
-  got=$(printf '%s\n' \
-    '2026-12-01 19:28:03.338 UTC [1]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1' \
-    '2026-12-01 19:28:03.534 UTC [1]  LOG:  automatic analyze of table "ferroehr.clinical.node_hot"' \
-    '2026-12-01 19:29:03.900 UTC [2]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1' \
-    '2026-12-01 19:30:02.100 UTC [3]  LOG:  automatic vacuum of table "ferroehr.audit.access_log_hold": index scans: 1' \
-    | autovacuum_phase 60)
-  [[ "$got" == "3.3 3" ]] || die "self-test: autovacuum_phase read three runs as '$got', want '3.3 3'"
-  got=$(printf '%s\n' '2026-12-01 19:28:03.338 UTC [1]  LOG:  checkpoint starting: time' | autovacuum_phase 60)
-  [[ "$got" == "none 0" ]] || die "self-test: autovacuum_phase read a log without runs as '$got'"
   halves_self_test
   echo "perf gate: self-test OK (the autovacuum summary sums each table's vacuum and analyze CPU from a PostgreSQL log, and sets each refused half beside the ANALYZE runs and slow statements inside it)"
 }
@@ -1236,7 +1134,6 @@ ab() {
   teardown
   base_tree "$3" "${5:-}"
   signing_key
-  postgres_start_together "$2" "$4"
   local -a args=()
   for ((n = 1; n <= count; n++)); do
     up "$1" "$2" "$ROOT" "$(instance_suffix head "$n")"
