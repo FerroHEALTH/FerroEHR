@@ -90,9 +90,9 @@ impl FerroEhrService {
     }
 
     /// Runs the fence copier in a task the returned handle stops: it copies
-    /// the fences the clinical database has not seen each time
-    /// [`FenceWake`] wakes it, and at least every [`SAFETY`]. Called once the
-    /// service is assembled.
+    /// the fences the clinical database has not seen each time a fence
+    /// notification or its listener's connect or loss wakes it, and at least
+    /// once a minute. Called once the service is assembled.
     #[must_use = "the handle stops the copier when the server drains"]
     pub fn spawn_fence_copier(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
         tokio::spawn(copier(Arc::clone(self)))
