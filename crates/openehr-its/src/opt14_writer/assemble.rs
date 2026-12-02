@@ -351,6 +351,15 @@ impl Flattener<'_> {
         };
         let filler_id = fill.filler.archetype_id.value.as_str();
         let filler = lookup(self.library, filler_id)?;
+        // NOTE: ADL1.4 master05-cadl.adoc §Archetype Slots: "archetype slots are typed", so a
+        // filler's root type is the slot's type or a subtype of it in the reference model.
+        check_type(
+            archetype_id,
+            &fill.path,
+            &slot.rm_type_name,
+            filler_id,
+            filler,
+        )?;
         let admitted = slot::admits(&slot, filler_id).map_err(|e| match e {
             slot::SlotError::Unsupported => WriteError::UnsupportedSlotAssertion {
                 archetype_id: archetype_id.to_owned(),
@@ -370,15 +379,6 @@ impl Flattener<'_> {
                 filler: filler_id.to_owned(),
             });
         }
-        // NOTE: ADL1.4 master05-cadl.adoc §Archetype Slots: "archetype slots are typed", so a
-        // filler's root type is the slot's type or a subtype of it in the reference model.
-        check_type(
-            archetype_id,
-            &fill.path,
-            &slot.rm_type_name,
-            filler_id,
-            filler,
-        )?;
         let occurrences = match &fill.occurrences {
             Some(given) => {
                 check_within(
