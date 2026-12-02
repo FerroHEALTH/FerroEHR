@@ -118,8 +118,8 @@ boot cannot see.
 | `audience` | list of string | the openEHR base | Accepted `aud` values; a token naming none of them is refused (RFC 9068 §4, RFC 8725 §3.9). Unset, the openEHR REST API's `baseUrl` (see [the audience](#the-audience)). |
 | `algorithms` | list of string | `["RS256","RS384","PS256","PS384","ES256","ES384"]` | Accepted signature algorithms: `RS256` to `RS512`, `PS256` to `PS512`, `ES256`, `ES384`, `EdDSA` (RFC 8037) and `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` (RFC 9964). Asymmetric only: an `HS*` algorithm or `none` fails to parse (RFC 8725 §3.1, §3.2). |
 | `clock_skew` | duration | `"60s"` | Leeway on `exp`, `nbf` and `iat`. At most `"5min"`. |
-| `jwks_max_age` | duration | `"10min"` | A key set older than this is read again. |
-| `jwks_refresh_interval` | duration | `"1min"` | A token naming an unknown `kid` reads the key set again at most once per interval. |
+| `jwks_max_age` | duration | `"10min"` | How long a key set is held when the issuer's response states no freshness (RFC 9111 §4.2: `max-age`, else `Expires` minus `Date`), and the longest it is held whatever the response states. |
+| `jwks_refresh_interval` | duration | `"1min"` | A token naming an unknown `kid` reads the key set again at most once per interval, and a fetched key set is held at least this long. |
 | `jwks_file` | path | `""` | A JWK Set of public keys handed over out of band, read at start instead of the issuer's metadata. A symmetric key (`kty: "oct"`) or a private-key member (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`) is a boot error. An issuer read from a file has no metadata, so it serves the SMART discovery document only with [`[auth.smart] issuer_metadata_file`](#authsmart) set. |
 | `timeout` | duration | `"10s"` | One call to the authorization server. |
 | `mode` | `jwt` or `introspection` | `jwt` | How the issuer's tokens are checked: as JWTs against its key set, or posted to its RFC 7662 endpoint (see [Opaque tokens](#opaque-tokens-by-introspection)). |
