@@ -83,12 +83,15 @@ const PROBE: &str = "(idle probe)";
 
 /// The openings of the statements a request does not send: a new
 /// connection's startup and session setup, the chainer's frontier round,
-/// which copies the access log's search columns, and the store's sealer,
-/// which seals windows of the audit logs, each on its own schedule. A
+/// which copies the access log's search columns, the store's sealer, which
+/// seals windows of the audit logs, and the access fence reconciler, which
+/// the upkeep task runs once a second (`ferroehr::service::upkeep`) and a
+/// request runs only when the party domain has a database of its own, never
+/// over the one database [`super::wired`] serves, each on its own schedule. A
 /// transaction (or a statement outside one) that runs any of them falls into
 /// a request's window by timing, so its bytes are kept apart from the
 /// requests' own ([`Ledger::background`]).
-const BACKGROUND: [&str; 17] = [
+const BACKGROUND: [&str; 19] = [
     STARTUP,
     "SELECT pg_advisory_xact_lock(hashtext('audit.access_log_index'), 0)",
     "SET search_path ",
@@ -106,6 +109,8 @@ const BACKGROUND: [&str; 17] = [
     "SELECT seq, encode(content_digest, 'hex') FROM audit.audit_event WHERE seq > ",
     "SELECT s.last_id FROM audit.access_log_index_state ",
     "SELECT DISTINCT p.digest FROM audit.access_log_entry ",
+    "SELECT party.access_fence_epoch_moved()",
+    "SELECT f.party_id, access_fence_digest(f.party_id), ",
 ];
 
 /// What the relay moved, by the statement's text, its whitespace collapsed:
