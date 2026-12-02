@@ -94,21 +94,25 @@ impl FerroEhrService {
         binding_issuers: &[String],
         delay_minutes: u32,
     ) -> Result<usize, ServiceError> {
-        if binding_issuers.is_empty() {
-            return Ok(0);
-        }
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
-        let due = provisioned::contacts_due(&mut conn, binding_issuers, delay_minutes, SWEEP_BATCH)
-            .await?;
-        let mut erased = 0;
-        for party in due {
-            let mut tx = conn.begin().await?;
-            if let Some(record) = self.erase_contacts_in(&mut tx, party).await? {
-                self.commit_act_recorded(tx, vec![record]).await?;
-                erased += 1;
+        self.copying_fences(async {
+            if binding_issuers.is_empty() {
+                return Ok(0);
             }
-        }
-        Ok(erased)
+            let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+            let due =
+                provisioned::contacts_due(&mut conn, binding_issuers, delay_minutes, SWEEP_BATCH)
+                    .await?;
+            let mut erased = 0;
+            for party in due {
+                let mut tx = conn.begin().await?;
+                if let Some(record) = self.erase_contacts_in(&mut tx, party).await? {
+                    self.commit_act_recorded(tx, vec![record]).await?;
+                    erased += 1;
+                }
+            }
+            Ok(erased)
+        })
+        .await
     }
 
     /// Erases the contacts of every version of the `PERSON` `party` on `tx`

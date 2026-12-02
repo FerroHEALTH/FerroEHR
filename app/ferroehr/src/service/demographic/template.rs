@@ -187,12 +187,15 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError`] when the party pool fails.
     pub async fn refill_binding_table(&self) -> Result<(), ServiceError> {
-        let mut conn = acquire(&self.demographic_pool).await?;
-        let mut tx = conn.begin().await?;
-        crate::party_binding::store::refill(&mut tx, &self.binding).await?;
-        // NOTE: our own design (#5762), the binding refill, which runs from the command line and tests.
-        tx.commit().await?;
-        Ok(())
+        self.copying_fences(async {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            let mut tx = conn.begin().await?;
+            crate::party_binding::store::refill(&mut tx, &self.binding).await?;
+            // NOTE: our own design (#5762), the binding refill, which runs from the command line and tests.
+            tx.commit().await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Judge a demographic body against the definition `template_id` names,

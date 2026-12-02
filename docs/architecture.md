@@ -2224,9 +2224,13 @@ a snapshot horizon or a transaction id at or below a transaction id taken
 after them (`pg_stat_activity.backend_xmin`, `backend_xid`), at most the
 twice the clinical statement timeout, and answers `503` otherwise (a
 longer transaction, an administrative load among them, makes the change
-answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`); a copier
-copies what another replica's change or a crash left, at boot, on each notification a raised fence
-sends (`party/0012`), each time its listener connects, and at least once a minute (#6983). A writing
+answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`). A write
+outside a request (a refill, the lease's key space tending, the PMIR applier, the contact erasure
+sweep) copies its own fences before the call returns (`FerroEhrService::copying_fences`, #7002),
+and nothing notifies: a notification at commit made every binding commit wait on the others, since
+PostgreSQL delivers notifications in commit order (PostgreSQL 19, "NOTIFY"). A copier copies what a
+crash left, at boot and at least once a minute, and at once when a write outside any tracked scope
+notes a change. A writing
 request's read of the party store's revisions also returns that read's
 snapshot, and the request records it with every party it read a copy by
 (`party_binding::request::decision`). A guarded statement reads those
