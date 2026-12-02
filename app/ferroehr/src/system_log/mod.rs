@@ -87,6 +87,7 @@ mod feed;
 pub mod fhir;
 #[cfg(feature = "fhir")]
 mod fhir_accessor;
+pub mod held;
 pub mod message;
 pub mod purposes;
 pub mod recorder;
@@ -249,6 +250,9 @@ impl FerroEhrService {
     /// not be written: the act is not reported as done.
     pub async fn record_events(&self, events: Vec<AuditEvent>) -> Result<(), ServiceError> {
         let Some(sender) = &self.audit else {
+            return Ok(());
+        };
+        let Some(events) = held::hold(events) else {
             return Ok(());
         };
         // NOTE: boxed, so every service future that records carries a pointer, not the write.

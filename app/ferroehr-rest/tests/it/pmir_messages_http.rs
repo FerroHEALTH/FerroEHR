@@ -273,3 +273,111 @@ async fn an_administrator_retries_and_settles_and_each_act_is_recorded() {
         ]
     );
 }
+
+/// The instruments the access path counts on, read back by [`reruns`].
+fn instruments() -> (
+    opentelemetry_sdk::metrics::SdkMeterProvider,
+    opentelemetry_sdk::metrics::InMemoryMetricExporter,
+) {
+    use opentelemetry::metrics::MeterProvider as _;
+    let exporter = opentelemetry_sdk::metrics::InMemoryMetricExporter::default();
+    let provider = opentelemetry_sdk::metrics::SdkMeterProvider::builder()
+        .with_reader(opentelemetry_sdk::metrics::PeriodicReader::builder(exporter.clone()).build())
+        .build();
+    ferroehr::telemetry::access_path::init(&provider.meter("ferroehr"));
+    (provider, exporter)
+}
+
+/// The requests run again (`access_policy_reruns_total`), every operation
+/// summed.
+fn reruns(
+    provider: &opentelemetry_sdk::metrics::SdkMeterProvider,
+    exporter: &opentelemetry_sdk::metrics::InMemoryMetricExporter,
+) -> u64 {
+    use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData, ScopeMetrics};
+    provider.force_flush().expect("flush the instruments");
+    let finished = exporter.get_finished_metrics().expect("finished metrics");
+    let Some(last) = finished.last() else {
+        return 0;
+    };
+    last.scope_metrics()
+        .flat_map(ScopeMetrics::metrics)
+        .filter(|metric| metric.name() == ferroehr::telemetry::access_path::ACCESS_POLICY_RERUNS)
+        .map(|metric| match metric.data() {
+            AggregatedMetrics::U64(MetricData::Sum(sum)) => sum
+                .data_points()
+                .map(opentelemetry_sdk::metrics::data::SumDataPoint::value)
+                .sum::<u64>(),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The records of `resource` once no more land for half a second.
+async fn settled_trail(pool: &PgPool, resource: &str) -> Vec<String> {
+    let mut seen = Vec::new();
+    loop {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT action FROM audit.access_trail WHERE resource_id = $1 ORDER BY chain_seq",
+        )
+        .bind(resource)
+        .fetch_all(pool)
+        .await
+        .expect("read the trail");
+        if rows == seen {
+            return rows;
+        }
+        seen = rows;
+    }
+}
+
+/// A list that rides across a caller facts change, which notifies no
+/// replica, runs again, and the access it answered is recorded once: the
+/// record its overtaken ride wrote goes with that run (#7012). The grants
+/// listener is connected, so the ride decides on the copies as they stand.
+#[tokio::test]
+async fn a_list_that_rides_across_a_facts_change_is_recorded_once() {
+    let (provider, exporter) = instruments();
+    let (_db, pool, svc, app) = Box::pin(app(true)).await;
+    let listened = Arc::clone(svc.grants().listened());
+    ferroehr::policy_register::listen::Listeners::on(
+        (*pool.connect_options()).clone(),
+        &[Arc::clone(&listened)],
+    )
+    .spawn();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !listened.is_listening() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the grants listener connects"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let resource = format!("pmir-message:{REFUSED}");
+    let list = || send(&app, "GET", "/admin/pmir/messages", Some("root"), None);
+    assert_eq!(list().await.0, StatusCode::OK);
+    assert_eq!(
+        settled_trail(&pool, &resource).await,
+        ["R"],
+        "the first list"
+    );
+    let before = reruns(&provider, &exporter);
+    sqlx::query(
+        "INSERT INTO party.binding_caller_fact_party (party_id, stamped_xid) \
+         VALUES (gen_random_uuid(), pg_current_xact_id())",
+    )
+    .execute(&pool)
+    .await
+    .expect("a caller facts stamp");
+    assert_eq!(list().await.0, StatusCode::OK);
+    assert!(
+        reruns(&provider, &exporter) > before,
+        "the ride the stamp overtook ran again"
+    );
+    assert_eq!(
+        settled_trail(&pool, &resource).await,
+        ["R", "R"],
+        "one record for each list answered"
+    );
+}
