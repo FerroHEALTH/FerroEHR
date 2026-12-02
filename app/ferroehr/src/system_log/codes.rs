@@ -25,7 +25,7 @@ pub struct Code {
     pub original_text: &'static str,
 }
 
-use ihe_atna::atna::codes::{self as atna, Triple};
+use ihe_atna::atna::codes::{self, Triple};
 
 impl Code {
     /// The code of an `ihe-atna` table entry.
@@ -39,7 +39,7 @@ impl Code {
 }
 
 /// DICOM Controlled Terminology code system name.
-pub const DCM: &str = atna::DCM;
+pub const DCM: &str = codes::DCM;
 
 // ── EventID (DICOM PS3.15 §A.5.1, `DCM`) ─────────────────────────────────────
 // EHR / clinical-data ops use "Patient Record" (110110, DICOM PS3.15 §A.5.1);
@@ -51,24 +51,24 @@ pub const DCM: &str = atna::DCM;
 // 110107 "Import", user authentication → 110114 "User Authentication".
 
 /// DICOM `EventID` `csd-code` for "Patient Record".
-pub const EVENT_PATIENT_RECORD_CODE: &str = atna::EVENT_PATIENT_RECORD.0;
+pub const EVENT_PATIENT_RECORD_CODE: &str = codes::EVENT_PATIENT_RECORD.0;
 /// DICOM `EventID` `csd-code` for "Application Activity".
-pub const EVENT_APPLICATION_ACTIVITY_CODE: &str = atna::EVENT_APPLICATION_ACTIVITY.0;
+pub const EVENT_APPLICATION_ACTIVITY_CODE: &str = codes::EVENT_APPLICATION_ACTIVITY.0;
 /// DICOM `EventID` `csd-code` for "Query" (110112).
-pub const EVENT_QUERY_CODE: &str = atna::EVENT_QUERY.0;
+pub const EVENT_QUERY_CODE: &str = codes::EVENT_QUERY.0;
 /// DICOM `EventID` `csd-code` for "Export" (110106) — data leaving the system.
-pub const EVENT_EXPORT_CODE: &str = atna::EVENT_EXPORT.0;
+pub const EVENT_EXPORT_CODE: &str = codes::EVENT_EXPORT.0;
 /// DICOM `EventID` `csd-code` for "Import" (110107) — data entering the system.
-pub const EVENT_IMPORT_CODE: &str = atna::EVENT_IMPORT.0;
+pub const EVENT_IMPORT_CODE: &str = codes::EVENT_IMPORT.0;
 /// DICOM `EventID` `csd-code` for "User Authentication" (110114).
-pub const EVENT_USER_AUTHENTICATION_CODE: &str = atna::EVENT_USER_AUTHENTICATION.0;
+pub const EVENT_USER_AUTHENTICATION_CODE: &str = codes::EVENT_USER_AUTHENTICATION.0;
 
 // ── EventTypeCode (DICOM PS3.15 §A.5.1, `DCM` / our own) ─────────────────────
 
 /// DCM 110122 "Login" — the `EventTypeCode` of a user-authentication attempt.
-pub const TYPE_LOGIN: Code = Code::of(atna::TYPE_LOGIN);
+pub const TYPE_LOGIN: Code = Code::of(codes::TYPE_LOGIN);
 /// DCM 110123 "Logout" — the `EventTypeCode` of a session end.
-pub const TYPE_LOGOUT: Code = Code::of(atna::TYPE_LOGOUT);
+pub const TYPE_LOGOUT: Code = Code::of(codes::TYPE_LOGOUT);
 /// The `codeSystemName` for ITS-REST operation-id `EventTypeCode`s.
 ///
 /// NOTE: no external code system governs openEHR REST operations — our own
@@ -80,19 +80,19 @@ pub const OPENEHR_ITS_REST: &str = "openEHR-ITS-REST";
 
 /// "Source Role ID": the participant the information originates from
 /// (PS3.15 §A.5.2.7), the server on a read and the client otherwise.
-pub const ROLE_SOURCE: Code = Code::of(atna::ROLE_SOURCE_ROLE_ID);
+pub const ROLE_SOURCE: Code = Code::of(codes::ROLE_SOURCE_ROLE_ID);
 /// "Destination Role ID": the participant the information is directed to
 /// (PS3.15 §A.5.2.7), the client on a read and the server otherwise.
-pub const ROLE_DESTINATION: Code = Code::of(atna::ROLE_DESTINATION_ROLE_ID);
+pub const ROLE_DESTINATION: Code = Code::of(codes::ROLE_DESTINATION_ROLE_ID);
 
 // ── ParticipantObjectIDTypeCode (RFC 3881 §5.5.1) ────────────────────────────
 
 /// Patient Number (RFC-3881 code 2) — the EHR subject id participant.
-pub const OBJ_ID_PATIENT_NUMBER: Code = Code::of(atna::OBJECT_ID_PATIENT_NUMBER);
+pub const OBJ_ID_PATIENT_NUMBER: Code = Code::of(codes::OBJECT_ID_PATIENT_NUMBER);
 /// Search Criteria (RFC-3881 code 10) — the AQL query participant.
-pub const OBJ_ID_SEARCH_CRITERIA: Code = Code::of(atna::OBJECT_ID_SEARCH_CRITERIA);
+pub const OBJ_ID_SEARCH_CRITERIA: Code = Code::of(codes::OBJECT_ID_SEARCH_CRITERIA);
 /// URI (RFC-3881 code 12) — a clinical object's resource URI participant.
-pub const OBJ_ID_URI: Code = Code::of(atna::OBJECT_ID_URI);
+pub const OBJ_ID_URI: Code = Code::of(codes::OBJECT_ID_URI);
 
 // ── NetworkAccessPointTypeCode (RFC 3881 §5.3) ───────────────────────────────
 
@@ -148,10 +148,10 @@ impl EventActionCode {
     /// and execute access or use, delete logical deletion.
     pub(crate) fn data_life_cycle(self) -> &'static str {
         match self {
-            EventActionCode::Create => atna::LIFE_CYCLE_ORIGINATION,
-            EventActionCode::Update => atna::LIFE_CYCLE_AMENDMENT,
-            EventActionCode::Read | EventActionCode::Execute => atna::LIFE_CYCLE_ACCESS,
-            EventActionCode::Delete => atna::LIFE_CYCLE_LOGICAL_DELETION,
+            EventActionCode::Create => codes::LIFE_CYCLE_ORIGINATION,
+            EventActionCode::Update => codes::LIFE_CYCLE_AMENDMENT,
+            EventActionCode::Read | EventActionCode::Execute => codes::LIFE_CYCLE_ACCESS,
+            EventActionCode::Delete => codes::LIFE_CYCLE_LOGICAL_DELETION,
         }
     }
 

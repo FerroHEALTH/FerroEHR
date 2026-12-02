@@ -29,7 +29,7 @@ use sqlx::PgPool;
 use crate::policy_register::access_delay::{AccessDelayPolicy, AccessDelayRegister};
 use crate::policy_register::listen::{CHANNEL, Listened};
 use crate::storage::error::StorageError;
-use crate::storage::policy_register as store;
+use crate::storage::policy_register;
 use crate::system_log::categories::{CategoryMapConfig, Classifier};
 use crate::system_log::sender::AuditSender;
 
@@ -243,7 +243,7 @@ impl LiveRegisters {
     /// [`RegisterError::Store`] when the store does not answer; the registers
     /// in force stay.
     pub async fn refresh(&self) -> Result<(), RegisterError> {
-        let heads = store::policy_heads(&self.pool).await?;
+        let heads = policy_register::policy_heads(&self.pool).await?;
         self.install(&heads.registers).await?;
         self.confirmed.fetch_max(heads.revision, Ordering::AcqRel);
         Ok(())
@@ -258,13 +258,16 @@ impl LiveRegisters {
 
     /// Bring the registers in force to `heads`, the newest stored version of
     /// each register read with the policy revision at one snapshot
-    /// ([`store::policy_heads`]), and mark them confirmed at that revision,
+    /// ([`policy_register::policy_heads`]), and mark them confirmed at that revision,
     /// so what a request decides rests on its own read of the revision and on
     /// no notification's delay (#6048, #6251).
     ///
     /// # Errors
     /// As [`Self::refresh`].
-    pub(crate) async fn confirm(&self, heads: &store::PolicyHeads) -> Result<(), RegisterError> {
+    pub(crate) async fn confirm(
+        &self,
+        heads: &policy_register::PolicyHeads,
+    ) -> Result<(), RegisterError> {
         // NOTE: our own design (#6048), the pending notification is taken: `heads` is newer.
         let _notified = self.listened.must_read();
         self.install(&heads.registers).await?;
@@ -325,7 +328,7 @@ impl LiveRegisters {
         if version == 0 {
             return Ok(Some(T::default()));
         }
-        let Some(row) = store::at(&self.pool, register.as_str(), version).await? else {
+        let Some(row) = policy_register::at(&self.pool, register.as_str(), version).await? else {
             return Ok(None);
         };
         match serde_json::from_str(&row.document) {

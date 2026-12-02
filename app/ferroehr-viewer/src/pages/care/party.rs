@@ -10,7 +10,7 @@
 
 use ferrohealth_ui::html::Html;
 use ferrohealth_ui::table::model::OpenWindow;
-use ferrohealth_ui::table::pager::{Listing as PagerListing, PostTo, post_open_pager};
+use ferrohealth_ui::table::pager::{self, PostTo, post_open_pager};
 use ferrohealth_ui::view::action::ActionGroup;
 use ferrohealth_ui::view::form::Field;
 use ferrohealth_ui::view::surface::{Crumb, Header, page_heading, section_intro};
@@ -222,7 +222,7 @@ fn carer_section(rows: Result<Vec<CareRow>, Refused>) -> Html {
     let pager = (window.page > 1 || window.has_next()).then(|| {
         post_open_pager(
             &current(),
-            PagerListing::new(tr(PolicyMsg::CarePages)),
+            pager::Listing::new(tr(PolicyMsg::CarePages)),
             window,
             PostTo {
                 id: "care-pager",

@@ -11,9 +11,7 @@
 //! signature over MD5, SHA-1 or RIPEMD-160 is refused before any cryptography
 //! (RFC 9580 §9.5).
 
-use ferrohealth_openpgp_pq::certificate::Certificate as CompositeCertificate;
 use ferrohealth_openpgp_pq::composite::ALGORITHM_ID;
-use ferrohealth_openpgp_pq::error::Error as CompositeError;
 use pgp::composed::SignedPublicKey;
 use pgp::crypto::hash::HashAlgorithm;
 use pgp::crypto::public_key::PublicKeyAlgorithm;
@@ -25,7 +23,7 @@ use pgp::types::{Fingerprint, KeyDetails as _};
 pub enum Certificate {
     /// An ML-DSA-65+Ed25519 certificate (RFC 9980 algorithm ID 30), checked
     /// on construction.
-    Composite(Box<CompositeCertificate>),
+    Composite(Box<ferrohealth_openpgp_pq::certificate::Certificate>),
     /// A classical certificate, kept to verify the signatures it already made.
     Classical(Box<SignedPublicKey>),
 }
@@ -44,7 +42,7 @@ pub enum SignatureError {
     /// The ML-DSA-65+Ed25519 check refused the signature or one of its
     /// halves did not verify.
     #[error("the ML-DSA-65+Ed25519 signature does not verify")]
-    Composite(#[source] CompositeError),
+    Composite(#[source] ferrohealth_openpgp_pq::error::Error),
     /// The signature verifies under neither the classical certificate's
     /// primary key nor any of its subkeys.
     #[error("the signature does not verify under the classical certificate")]
@@ -59,9 +57,11 @@ impl Certificate {
     /// The refusal of `ferrohealth-openpgp-pq` for an algorithm 30
     /// certificate that fails its checks: not version 6, no valid direct-key
     /// self-signature, revoked, or without the signing flag.
-    pub fn from_signed(signed: SignedPublicKey) -> Result<Self, CompositeError> {
+    pub fn from_signed(
+        signed: SignedPublicKey,
+    ) -> Result<Self, ferrohealth_openpgp_pq::error::Error> {
         if signed.primary_key.algorithm() == PublicKeyAlgorithm::from(ALGORITHM_ID) {
-            CompositeCertificate::from_signed(signed)
+            ferrohealth_openpgp_pq::certificate::Certificate::from_signed(signed)
                 .map(|certificate| Self::Composite(Box::new(certificate)))
         } else {
             Ok(Self::Classical(Box::new(signed)))
@@ -122,7 +122,9 @@ impl Certificate {
                 .verify(signature, data)
                 .map(|_verification| ())
                 .map_err(|error| match error {
-                    CompositeError::DigestTooShort { hash } => SignatureError::WeakDigest { hash },
+                    ferrohealth_openpgp_pq::error::Error::DigestTooShort { hash } => {
+                        SignatureError::WeakDigest { hash }
+                    }
                     other => SignatureError::Composite(other),
                 }),
             Self::Classical(signed) => signature

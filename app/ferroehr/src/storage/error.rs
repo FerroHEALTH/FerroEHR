@@ -413,7 +413,7 @@ pub(crate) fn classify_acquire(e: crate::db::acquire::AcquireError) -> ServiceEr
 #[cfg(test)]
 pub(crate) mod tests {
     use std::borrow::Cow;
-    use std::error::Error as StdError;
+    use std::error::Error;
     use std::fmt;
 
     use sqlx::error::{DatabaseError, ErrorKind};
@@ -441,7 +441,7 @@ pub(crate) mod tests {
         }
     }
 
-    impl StdError for PgErrorDouble {}
+    impl Error for PgErrorDouble {}
 
     impl DatabaseError for PgErrorDouble {
         fn message(&self) -> &str {
@@ -452,15 +452,15 @@ pub(crate) mod tests {
             Some(Cow::Borrowed(self.sqlstate))
         }
 
-        fn as_error(&self) -> &(dyn StdError + Send + Sync + 'static) {
+        fn as_error(&self) -> &(dyn Error + Send + Sync + 'static) {
             self
         }
 
-        fn as_error_mut(&mut self) -> &mut (dyn StdError + Send + Sync + 'static) {
+        fn as_error_mut(&mut self) -> &mut (dyn Error + Send + Sync + 'static) {
             self
         }
 
-        fn into_error(self: Box<Self>) -> Box<dyn StdError + Send + Sync + 'static> {
+        fn into_error(self: Box<Self>) -> Box<dyn Error + Send + Sync + 'static> {
             self
         }
 

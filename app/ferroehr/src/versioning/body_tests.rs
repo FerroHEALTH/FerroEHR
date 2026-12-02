@@ -67,14 +67,16 @@ fn corpus() -> Vec<(String, Kind, Body, Value)> {
 /// The typed body of `value`, read as a commit reads a complete member of
 /// `kind`; `None` when the strict reader refuses it.
 fn typed(kind: Kind, value: &Value) -> Option<Body> {
-    use openehr_its::json::from_canonical_value as read;
+    use openehr_its::json::from_canonical_value;
     use openehr_rm::v1_2::demographic::party::Party;
     use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
     match kind {
         Kind::Agent | Kind::Group | Kind::Organisation | Kind::Person | Kind::Role => {
-            read::<Party>(value).ok().map(Body::from)
+            from_canonical_value::<Party>(value).ok().map(Body::from)
         }
-        Kind::PartyRelationship => read::<PartyRelationship>(value).ok().map(Body::from),
+        Kind::PartyRelationship => from_canonical_value::<PartyRelationship>(value)
+            .ok()
+            .map(Body::from),
         _ => decode_member(kind, value, false).ok()?,
     }
 }

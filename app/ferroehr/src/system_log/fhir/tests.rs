@@ -7,7 +7,7 @@ use super::*;
 use crate::system_log::categories::{AccessedContent, Classifier, QueryConstraints};
 use crate::system_log::event::{ActingMode, ActorAuthentication};
 use base64::Engine;
-use ferrohealth_smart::assurance::AssuranceLevel as Level;
+use ferrohealth_smart::assurance::AssuranceLevel;
 use jiff::Timestamp;
 use openehr_rm::draft::access_control::terminology::log::Authorisation;
 use openehr_rm::draft::access_log::access_log::access_authorisation::AccessAuthorisation;
@@ -443,7 +443,7 @@ fn a_client_acting_for_a_professional_names_the_professional() {
     e.roles = vec!["CLINICIAN".to_owned()];
     e.actor = ActorAuthentication {
         mode: Some(ActingMode::Client),
-        assurance_level: Some(Level::Substantial),
+        assurance_level: Some(AssuranceLevel::Substantial),
         assurance_value: Some("loa-substantial".to_owned()),
         professional_id: Some("prof-007".to_owned()),
     };

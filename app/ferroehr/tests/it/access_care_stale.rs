@@ -21,7 +21,6 @@ use std::time::Duration;
 use serde_json::json;
 use sqlx::postgres::PgConnectOptions;
 
-use crate::access_eval_examples::update_as_adt as adt;
 use crate::access_eval_examples::{
     MEMBER, access, care, care_of, party, person, policy, relate_as_adt, rerelate_as_adt,
 };
@@ -92,7 +91,8 @@ impl Ward {
             .await
             .expect("the professional commits");
         let roster = person("Dr D", &[care(MEMBER, doctor, ward, &day(-30), None)]);
-        let doctor_uid = adt(&one, (doctor, &uid), &roster).await;
+        let doctor_uid =
+            crate::access_eval_examples::update_as_adt(&one, (doctor, &uid), &roster).await;
         let (patient, _) = create(&one, PartyKind::Person, &person("Mr E", &[]))
             .await
             .expect("the patient commits");
@@ -345,7 +345,7 @@ async fn an_ended_membership_admits_nothing_on_a_lagging_replica() {
         "Dr D",
         &[care(MEMBER, *doctor, ward.team, &day(-30), Some(&day(-20)))],
     );
-    adt(&ward.one, (*doctor, uid), &left).await;
+    crate::access_eval_examples::update_as_adt(&ward.one, (*doctor, uid), &left).await;
     let read = ward.read_on_two().await;
     assert!(read.admits_nothing(), "an ended membership: {read:?}");
 }

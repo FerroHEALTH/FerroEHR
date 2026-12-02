@@ -1393,6 +1393,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/checks/sql-string-building.sh --all
 
+      # ---- use-renames -------------------------------------------------
+      - name: use-renames / The guard refuses a renamed import
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/use-renames.sh --self-test
+      - name: use-renames / No import is renamed
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/use-renames.sh
+
       # ---- error-hygiene -----------------------------------------------
       - name: error-hygiene / No internal detail in a 5xx body or a health detail
         if: ${{ !cancelled() }}

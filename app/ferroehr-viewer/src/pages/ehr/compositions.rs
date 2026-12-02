@@ -14,7 +14,7 @@
 use ferrohealth_ui::html::Html;
 use ferrohealth_ui::table::filter::{Find, find_form};
 use ferrohealth_ui::table::model::{OpenWindow, StateSource};
-use ferrohealth_ui::table::pager::{Listing as PagerListing, PostTo, post_open_pager};
+use ferrohealth_ui::table::pager::{self, PostTo, post_open_pager};
 use ferrohealth_ui::table::view::{Body, Column, DataTable, Role, cell, data_table, title_cell};
 use ferrohealth_ui::view::template::list::{ActiveFilters, FilterChip, active_filters, list_empty};
 
@@ -267,7 +267,7 @@ fn panel(ehr_id: &str, panel: Panel) -> Html {
     let pager = (window.page > 1 || window.has_next()).then(|| {
         let pager = post_open_pager(
             &current(),
-            PagerListing::new(tr(RecordsMsg::CompositionsPages)),
+            pager::Listing::new(tr(RecordsMsg::CompositionsPages)),
             window,
             PostTo {
                 id: "compositions-pager",

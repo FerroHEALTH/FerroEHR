@@ -26,7 +26,7 @@ use ferrohealth_ui::view::action_menu::{Act, Action, Item, Menu};
 use ferrohealth_ui::view::coding::{Coding, Layout, coding};
 use ferrohealth_ui::view::flow::FlowState;
 use ferrohealth_ui::view::form::Field;
-use ferrohealth_ui::view::reading::{Element, Level, Reading, Section, Value as Shown, reading};
+use ferrohealth_ui::view::reading::{Element, Level, Reading, Section, reading};
 use ferrohealth_ui::view::segmented::{choice_group, segmented_links};
 use ferrohealth_ui::view::surface::{
     Crumb, Header, Mode, definitions, editor_heading, page_heading,
@@ -187,9 +187,13 @@ pub(crate) fn reading_section(rendered: &RenderedSection) -> Section {
                         if !system.is_empty() {
                             coded = coded.system(system);
                         }
-                        Shown::Coded(coding(&current(), coded, Layout::Inline))
+                        ferrohealth_ui::view::reading::Value::Coded(coding(
+                            &current(),
+                            coded,
+                            Layout::Inline,
+                        ))
                     }
-                    None => Shown::Text(row.value.clone()),
+                    None => ferrohealth_ui::view::reading::Value::Text(row.value.clone()),
                 };
                 elements.push(Element {
                     label: row.label.clone(),

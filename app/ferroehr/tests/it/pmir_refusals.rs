@@ -6,7 +6,7 @@
 //! message is stored, keeps the splits it made at receipt and changes no
 //! `PERSON`. The rules are our own design (PMIR 1.6.0 §2:3.93.4.1.3).
 
-use fhir_types::r4::identifier::Identifier as FhirIdentifier;
+use fhir_types::r4::identifier;
 use fhir_types::r4::patient::{Patient, PatientLink};
 use fhir_types::r4::reference::Reference;
 use ihe_iti::pmir::server::notification::{self, Addressing, Notice};
@@ -44,10 +44,10 @@ pub(crate) fn fhir_patient(id: &str, identifiers: &[(&str, &str)]) -> Patient {
         id: Some(id.to_owned()),
         identifier: identifiers
             .iter()
-            .map(|(system, value)| FhirIdentifier {
+            .map(|(system, value)| identifier::Identifier {
                 system: Some((*system).into()),
                 value: Some((*value).into()),
-                ..FhirIdentifier::default()
+                ..identifier::Identifier::default()
             })
             .collect(),
         active: Some(true.into()),

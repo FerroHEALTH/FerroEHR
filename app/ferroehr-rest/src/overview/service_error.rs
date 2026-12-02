@@ -102,7 +102,7 @@ pub(crate) fn api_error(e: ServiceError) -> ApiError {
 mod tests {
     use ferroehr::error::refusal::{ArchiveDefect, Clash, Invalid, Malformed, Missing, Refusal};
     use ferroehr::error::{ServiceError, Violation};
-    use http::StatusCode as C;
+    use http::StatusCode;
     use openehr_base::validate::InvariantViolation;
     use openehr_its::rest::runtime::ApiError;
 
@@ -135,7 +135,7 @@ mod tests {
 
     /// Every refusal the service raises, with the HTTP status its row
     /// prescribes; `with_cause` attaches [`cause`] where the row can carry one.
-    fn rows(with_cause: bool) -> Vec<(String, ServiceError, C)> {
+    fn rows(with_cause: bool) -> Vec<(String, ServiceError, StatusCode)> {
         fn refusal<K>(kind: K, with_cause: bool) -> Refusal<K> {
             let r = Refusal::new(kind, "m");
             if with_cause {
@@ -144,10 +144,10 @@ mod tests {
                 r
             }
         }
-        let mut rows: Vec<(String, ServiceError, C)> = vec![(
+        let mut rows: Vec<(String, ServiceError, StatusCode)> = vec![(
             "Precondition".to_owned(),
             ServiceError::BadRequest(refusal(Malformed::Precondition, with_cause)),
-            C::BAD_REQUEST,
+            StatusCode::BAD_REQUEST,
         )];
         for defect in [
             ArchiveDefect::Entry("manifest.json".to_owned()),
@@ -157,14 +157,14 @@ mod tests {
             rows.push((
                 format!("{kind:?}"),
                 ServiceError::BadRequest(refusal(kind, with_cause)),
-                C::BAD_REQUEST,
+                StatusCode::BAD_REQUEST,
             ));
         }
         for kind in MISSING {
             rows.push((
                 format!("{kind:?}"),
                 ServiceError::NotFound(refusal(kind, with_cause)),
-                C::NOT_FOUND,
+                StatusCode::NOT_FOUND,
             ));
         }
         for kind in [
@@ -176,7 +176,7 @@ mod tests {
             rows.push((
                 format!("{kind:?}"),
                 ServiceError::Conflict(refusal(kind, with_cause)),
-                C::CONFLICT,
+                StatusCode::CONFLICT,
             ));
         }
         for kind in INVALID {
@@ -189,28 +189,28 @@ mod tests {
             rows.push((
                 format!("{kind:?}"),
                 ServiceError::Unprocessable { kind, violation },
-                C::UNPROCESSABLE_ENTITY,
+                StatusCode::UNPROCESSABLE_ENTITY,
             ));
         }
         rows.push((
             "VersionConflict".to_owned(),
             ServiceError::VersionConflict(refusal((), with_cause)),
-            C::PRECONDITION_FAILED,
+            StatusCode::PRECONDITION_FAILED,
         ));
         rows.push((
             "Restricted".to_owned(),
             ServiceError::Restricted(refusal((), with_cause)),
-            C::FORBIDDEN,
+            StatusCode::FORBIDDEN,
         ));
         rows.push((
             "Forbidden".to_owned(),
             ServiceError::Forbidden(refusal(None, with_cause)),
-            C::FORBIDDEN,
+            StatusCode::FORBIDDEN,
         ));
         rows.push((
             "Unrecorded".to_owned(),
             ServiceError::Unrecorded(refusal((), with_cause)),
-            C::SERVICE_UNAVAILABLE,
+            StatusCode::SERVICE_UNAVAILABLE,
         ));
         rows.push((
             "Internal".to_owned(),
@@ -219,7 +219,7 @@ mod tests {
             } else {
                 ServiceError::exception("m")
             },
-            C::INTERNAL_SERVER_ERROR,
+            StatusCode::INTERNAL_SERVER_ERROR,
         ));
         rows.push((
             "Fault".to_owned(),
@@ -228,7 +228,7 @@ mod tests {
             } else {
                 ServiceError::fault("m")
             },
-            C::INTERNAL_SERVER_ERROR,
+            StatusCode::INTERNAL_SERVER_ERROR,
         ));
         rows
     }
@@ -300,11 +300,14 @@ mod tests {
             .expect_err("the `.invalid` top-level domain never resolves");
         assert_eq!(
             api_error(ServiceError::from(failure)).status(),
-            C::SERVICE_UNAVAILABLE
+            StatusCode::SERVICE_UNAVAILABLE
         );
 
         let in_session = ServiceError::Database(sqlx::Error::Protocol("unexpected".to_owned()));
-        assert_eq!(api_error(in_session).status(), C::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            api_error(in_session).status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
     }
 
     /// The JSON twins: a payload the server was asked to READ names its own
@@ -325,7 +328,7 @@ mod tests {
         );
 
         let api = api_error(ServiceError::JsonRead(parse_failure()));
-        assert_eq!(api.status(), C::BAD_REQUEST);
+        assert_eq!(api.status(), StatusCode::BAD_REQUEST);
         assert!(
             markers.iter().any(|m| api.to_string().contains(m)),
             "a parse refusal must name its defect, got {:?}",
@@ -333,7 +336,7 @@ mod tests {
         );
 
         let api = api_error(ServiceError::JsonWrite(parse_failure()));
-        assert_eq!(api.status(), C::INTERNAL_SERVER_ERROR);
+        assert_eq!(api.status(), StatusCode::INTERNAL_SERVER_ERROR);
         for leaked in markers {
             assert!(
                 !api.to_string().contains(leaked),
@@ -370,7 +373,7 @@ mod tests {
             ServiceError::SigningCanonical(canonical()),
         ] {
             let api = api_error(error);
-            assert_eq!(api.status(), C::INTERNAL_SERVER_ERROR);
+            assert_eq!(api.status(), StatusCode::INTERNAL_SERVER_ERROR);
             for leaked in markers {
                 assert!(
                     !api.to_string().contains(leaked),

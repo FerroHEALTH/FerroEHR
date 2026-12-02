@@ -15,7 +15,7 @@ use crate::error::ServiceError;
 use crate::policy_register::access_delay::AccessDelayRegister;
 use crate::policy_register::{LiveRegisters, Register};
 use crate::service::FerroEhrService;
-use crate::storage::policy_register as store;
+use crate::storage::policy_register;
 use crate::system_log::categories::{CategoryMapConfig, MapSource};
 
 /// The committer a version names when the request carried no identity.
@@ -53,7 +53,7 @@ impl RegisterVersion {
     }
 
     /// A stored version of `register`.
-    fn stored(register: Register, row: store::RegisterRow) -> Self {
+    fn stored(register: Register, row: policy_register::RegisterRow) -> Self {
         Self {
             register,
             version: row.version,
@@ -114,7 +114,7 @@ impl FerroEhrService {
             return Ok(());
         }
         let unread = |error| ServiceError::overloaded("the policy could not be read", error);
-        let read = store::revisions(self.registers.pool())
+        let read = policy_register::revisions(self.registers.pool())
             .await
             .map_err(unread)?;
         self.definitions.confirm(read.definitions);
@@ -123,7 +123,7 @@ impl FerroEhrService {
         if !registers && !access_policy {
             return Ok(());
         }
-        let heads = store::policy_heads(self.registers.pool())
+        let heads = policy_register::policy_heads(self.registers.pool())
             .await
             .map_err(unread)?;
         if registers {
@@ -155,7 +155,7 @@ impl FerroEhrService {
         let (policy, definitions) = if let Some(observed) = observed {
             (observed.policy, observed.definitions)
         } else {
-            let read = store::revisions(self.registers.pool())
+            let read = policy_register::revisions(self.registers.pool())
                 .await
                 .map_err(|error| ServiceError::overloaded("the policy could not be read", error))?;
             (read.policy, read.definitions)
@@ -197,7 +197,7 @@ impl FerroEhrService {
             return Ok(());
         }
         if crate::policy_register::observed::current().is_none() {
-            let read = store::revisions(self.registers.pool())
+            let read = policy_register::revisions(self.registers.pool())
                 .await
                 .map_err(|error| ServiceError::overloaded("the policy could not be read", error))?;
             crate::policy_register::observed::observe(read.policy, read.definitions);
@@ -217,7 +217,7 @@ impl FerroEhrService {
     /// read.
     pub(crate) async fn confirm_written_policy(
         &self,
-        heads: &store::PolicyHeads,
+        heads: &policy_register::PolicyHeads,
     ) -> Result<(), ServiceError> {
         self.registers.confirm(heads).await.map_err(|error| {
             ServiceError::overloaded("the policy registers could not be read", error)
@@ -247,7 +247,7 @@ impl FerroEhrService {
         &self,
         register: Register,
     ) -> Result<RegisterVersion, ServiceError> {
-        match store::newest(self.registers.pool(), register.as_str())
+        match policy_register::newest(self.registers.pool(), register.as_str())
             .await
             .map_err(ServiceError::Storage)?
         {
@@ -265,7 +265,7 @@ impl FerroEhrService {
         register: Register,
     ) -> Result<Vec<RegisterVersion>, ServiceError> {
         let mut versions: Vec<RegisterVersion> =
-            store::history(self.registers.pool(), register.as_str())
+            policy_register::history(self.registers.pool(), register.as_str())
                 .await
                 .map_err(ServiceError::Storage)?
                 .into_iter()
@@ -303,9 +303,10 @@ impl FerroEhrService {
             .map_or_else(|| UNAUTHENTICATED.to_owned(), |identity| identity.subject);
         let mut conn = self.recorded_conn(self.registers.pool()).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
-        let written = store::append(&mut tx, register.as_str(), replaces, &canonical, &committer)
-            .await
-            .map_err(ServiceError::Storage)?;
+        let written =
+            policy_register::append(&mut tx, register.as_str(), replaces, &canonical, &committer)
+                .await
+                .map_err(ServiceError::Storage)?;
         let Some(version) = written else {
             return Err(ServiceError::version_conflict(format!(
                 "the {register} register is no longer at version {replaces}: read it again and \
@@ -325,7 +326,7 @@ impl FerroEhrService {
             .execute(&mut *tx)
             .await
             .map_err(ServiceError::Database)?;
-        let heads = store::policy_heads_on(&mut tx)
+        let heads = policy_register::policy_heads_on(&mut tx)
             .await
             .map_err(ServiceError::Storage)?;
         self.commit_act_recorded(tx, Vec::new()).await?;

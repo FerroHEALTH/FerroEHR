@@ -80,46 +80,46 @@ mod opt14_inventory {
     reason = "the inventory fns exist for their exhaustive wildcard-free matches, which are the compile-time drift guard; nothing calls them"
 )]
 mod v1_4_inventory {
-    use openehr_am::v1_4::prelude as am;
+    use openehr_am::v1_4::prelude;
 
-    fn c_object_variants(v: &am::CObject) -> &'static str {
+    fn c_object_variants(v: &prelude::CObject) -> &'static str {
         match v {
-            am::CObject::ArchetypeInternalRef(_) => "ARCHETYPE_INTERNAL_REF",
-            am::CObject::ArchetypeSlot(_) => "ARCHETYPE_SLOT",
-            am::CObject::ConstraintRef(_) => "CONSTRAINT_REF",
-            am::CObject::CCodedText(_) => "C_CODED_TEXT",
-            am::CObject::CComplexObject(_) => "C_COMPLEX_OBJECT",
-            am::CObject::COrdinal(_) => "C_ORDINAL",
-            am::CObject::CPrimitiveObject(_) => "C_PRIMITIVE_OBJECT",
-            am::CObject::CQuantity(_) => "C_QUANTITY",
+            prelude::CObject::ArchetypeInternalRef(_) => "ARCHETYPE_INTERNAL_REF",
+            prelude::CObject::ArchetypeSlot(_) => "ARCHETYPE_SLOT",
+            prelude::CObject::ConstraintRef(_) => "CONSTRAINT_REF",
+            prelude::CObject::CCodedText(_) => "C_CODED_TEXT",
+            prelude::CObject::CComplexObject(_) => "C_COMPLEX_OBJECT",
+            prelude::CObject::COrdinal(_) => "C_ORDINAL",
+            prelude::CObject::CPrimitiveObject(_) => "C_PRIMITIVE_OBJECT",
+            prelude::CObject::CQuantity(_) => "C_QUANTITY",
         }
     }
 
-    fn c_attribute_variants(v: &am::CAttribute) -> &'static str {
+    fn c_attribute_variants(v: &prelude::CAttribute) -> &'static str {
         match v {
-            am::CAttribute::CMultipleAttribute(_) => "C_MULTIPLE_ATTRIBUTE",
-            am::CAttribute::CSingleAttribute(_) => "C_SINGLE_ATTRIBUTE",
+            prelude::CAttribute::CMultipleAttribute(_) => "C_MULTIPLE_ATTRIBUTE",
+            prelude::CAttribute::CSingleAttribute(_) => "C_SINGLE_ATTRIBUTE",
         }
     }
 
-    fn c_primitive_variants(v: &am::CPrimitive) -> &'static str {
+    fn c_primitive_variants(v: &prelude::CPrimitive) -> &'static str {
         match v {
-            am::CPrimitive::CBoolean(_) => "C_BOOLEAN",
-            am::CPrimitive::CDate(_) => "C_DATE",
-            am::CPrimitive::CDateTime(_) => "C_DATE_TIME",
-            am::CPrimitive::CDuration(_) => "C_DURATION",
-            am::CPrimitive::CInteger(_) => "C_INTEGER",
-            am::CPrimitive::CReal(_) => "C_REAL",
-            am::CPrimitive::CString(_) => "C_STRING",
-            am::CPrimitive::CTime(_) => "C_TIME",
+            prelude::CPrimitive::CBoolean(_) => "C_BOOLEAN",
+            prelude::CPrimitive::CDate(_) => "C_DATE",
+            prelude::CPrimitive::CDateTime(_) => "C_DATE_TIME",
+            prelude::CPrimitive::CDuration(_) => "C_DURATION",
+            prelude::CPrimitive::CInteger(_) => "C_INTEGER",
+            prelude::CPrimitive::CReal(_) => "C_REAL",
+            prelude::CPrimitive::CString(_) => "C_STRING",
+            prelude::CPrimitive::CTime(_) => "C_TIME",
         }
     }
 
-    fn c_domain_type_variants(v: &am::CDomainType) -> &'static str {
+    fn c_domain_type_variants(v: &prelude::CDomainType) -> &'static str {
         match v {
-            am::CDomainType::CCodedText(_) => "C_CODED_TEXT",
-            am::CDomainType::COrdinal(_) => "C_ORDINAL",
-            am::CDomainType::CQuantity(_) => "C_QUANTITY",
+            prelude::CDomainType::CCodedText(_) => "C_CODED_TEXT",
+            prelude::CDomainType::COrdinal(_) => "C_ORDINAL",
+            prelude::CDomainType::CQuantity(_) => "C_QUANTITY",
         }
     }
 }

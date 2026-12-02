@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, Request as MockRequest, Respond, ResponseTemplate};
+use wiremock::{Mock, MockServer, Respond, ResponseTemplate};
 
 use super::*;
 
@@ -94,7 +94,7 @@ fn token_under(issuer: &str, kid: &str) -> Parts {
 struct Rotation(Arc<AtomicUsize>);
 
 impl Respond for Rotation {
-    fn respond(&self, _request: &MockRequest) -> ResponseTemplate {
+    fn respond(&self, _request: &wiremock::Request) -> ResponseTemplate {
         match self.0.fetch_add(1, Ordering::SeqCst) {
             0 => ResponseTemplate::new(200).set_body_json(jwks("boot")),
             1 => ResponseTemplate::new(500),
