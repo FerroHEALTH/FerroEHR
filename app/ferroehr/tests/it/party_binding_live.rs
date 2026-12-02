@@ -18,8 +18,8 @@ use ferrohealth_smart::party::PartyRef;
 use ferrohealth_smart::party::source::Lookup;
 
 use crate::party_binding_source::{
-    GUID, LOGIN, NAMESPACE, PERSON_TEMPLATE, TODAY, delete, identities, key, mapping, person,
-    professional, update,
+    GROUPS, GUID, LOGIN, NAMESPACE, PERSON_TEMPLATE, TODAY, delete, identities, key, mapping,
+    person, professional, update,
 };
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::VoId;
@@ -235,6 +235,62 @@ async fn a_write_drops_only_the_lookups_it_changed() {
             "and held once read"
         );
     }
+}
+
+/// An identifier row the lookup does not read stamps no group issuer, so a
+/// `userName`, `externalId` or group `displayName` written under the issuer
+/// a lookup reads its memberships under drops no lookup, and a group
+/// `externalId` under it does (#6974).
+#[tokio::test]
+async fn only_a_group_external_id_under_its_issuer_drops_a_lookup() {
+    let (db, first, second) = replicas().await;
+    let value = "6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d";
+    let (vo, _) = professional(&first, value).await;
+    let grouped = |replica: &FerroEhrService| {
+        let source = replica.party_source(NAMESPACE);
+        async move {
+            source
+                .read(LOGIN, GUID, value, Some(GROUPS), TODAY)
+                .await
+                .expect("the source answers")
+        }
+    };
+    assert_eq!(parties(&grouped(&second).await), [person_ref(vo)]);
+    unheard(
+        &db,
+        &format!("UPDATE party.binding_identifier SET value = 'elsewhere' WHERE value = '{value}'"),
+    )
+    .await;
+    let write = |selector: &'static str, n: u32| {
+        let pool = db.pool();
+        async move {
+            sqlx::query(
+                "INSERT INTO party.binding_identifier \
+                 (party_id, selector, issuer, identifier_type, value, lifecycle_state, folded) \
+                 VALUES (gen_random_uuid(), $1, $2, 'scim', $3, '532', $3)",
+            )
+            .bind(selector)
+            .bind(GROUPS)
+            .bind(format!("probe-{n}"))
+            .execute(&pool)
+            .await
+            .expect("the row is written");
+        }
+    };
+    for (n, selector) in (1..).zip(["user_name", "external_id", "group_display_name"]) {
+        write(selector, n).await;
+        assert_eq!(
+            parties(&grouped(&second).await),
+            [person_ref(vo)],
+            "a {selector} row under the group issuer drops no lookup"
+        );
+    }
+    write("group_external_id", 4).await;
+    assert_eq!(
+        parties(&grouped(&second).await),
+        [],
+        "a group externalId under the group issuer drops the lookup, which reads the store"
+    );
 }
 
 /// A new binding holds on the next lookup of a replica that held the key
