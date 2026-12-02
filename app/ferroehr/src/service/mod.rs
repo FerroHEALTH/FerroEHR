@@ -179,6 +179,11 @@ pub struct FerroEhrService {
     /// message is stored; while it is down the applier looks every ten
     /// seconds.
     pub(in crate::service) pmir_listened: Arc<crate::policy_register::listen::Listened>,
+    /// What wakes this replica's access fence copier: a fence raised in the
+    /// party store, or the listener connecting or losing its connection.
+    pub(in crate::service) fence_wake: Arc<access_fence::FenceWake>,
+    /// The listener whose notifications wake [`Self::fence_wake`].
+    pub(in crate::service) fence_listened: Arc<crate::policy_register::listen::Listened>,
     /// Bounded cache of lowered AQL plans keyed on the query text. Shared
     /// across service clones (moka-backed). No openEHR spec governs it — our
     /// own performance design.
@@ -315,6 +320,7 @@ impl FerroEhrService {
     #[must_use]
     pub fn new(pools: &DomainPools) -> Self {
         let ehr_access = Arc::new(EhrAccessCache::default());
+        let fence_wake = Arc::new(access_fence::FenceWake::default());
         let version_copy = Arc::new(ehr::version_copy::VersionCopy::new());
         let access_policy = Arc::new(crate::access_policy::LivePolicy::new(
             pools.clinical.clone(),
@@ -355,6 +361,12 @@ impl FerroEhrService {
             pmir_listened: Arc::new(crate::policy_register::listen::Listened::new(
                 demographic::identity_feed::receive::CHANNEL,
                 crate::db::domain::Domain::Party,
+            )),
+            fence_wake: Arc::clone(&fence_wake),
+            fence_listened: Arc::new(crate::policy_register::listen::Listened::with_subscriber(
+                access_fence::CHANNEL,
+                crate::db::domain::Domain::Party,
+                fence_wake,
             )),
             plan_cache: PlanCache::default(),
             query_timeout: None,

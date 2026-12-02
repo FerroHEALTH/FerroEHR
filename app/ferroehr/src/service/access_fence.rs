@@ -10,10 +10,12 @@
 //! before cannot see them, so it lands before the answer, and one that
 //! starts after reads them. Where the party domain shares the clinical
 //! database its commit raised them itself; elsewhere the service copies them,
-//! holding one pool's connection at a time. A reconciler copies what a crash
-//! left, at boot and on the upkeep's cadence. A guarded commit checks the
-//! fences of the parties its decision read ([`FerroEhrService::fenced`]).
-//! No openEHR spec governs the copies or their fences: our own design.
+//! holding one pool's connection at a time. A copier copies what another
+//! replica's change or a crash left: woken when a raised fence notifies
+//! [`CHANNEL`], when its listener connects or loses its connection, and at
+//! least every [`SAFETY`] (#6983). A guarded commit checks the fences of the
+//! parties its decision read ([`FerroEhrService::fenced`]). No openEHR spec
+//! governs the copies or their fences: our own design.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,10 +23,38 @@ use std::time::Duration;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::fence;
+use crate::policy_register::listen::{Dropping, Listened, Subscriber};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
 
 use super::FerroEhrService;
+
+/// The channel a raised access fence notifies when the party domain has its
+/// own database (`party/0012`).
+pub(super) const CHANNEL: &str = "ferroehr_access_fence";
+
+// NOTE: PostgreSQL 19 NOTIFY and LISTEN, delivered only on commit and only to sessions listening;
+// sqlx 0.9 PgListener::recv, lost while disconnected, so a reconnect and this bound make them up.
+/// The longest the copier waits for a notification before it copies anyway.
+const SAFETY: Duration = Duration::from_secs(60);
+
+/// What wakes the copier: every notification on [`CHANNEL`], and every
+/// connect or loss of its listener, when notifications may have been missed.
+/// A wake while a copy runs is kept, so the copier copies once more.
+#[derive(Debug, Default)]
+pub(super) struct FenceWake(tokio::sync::Notify);
+
+impl Subscriber for FenceWake {
+    fn notified<'a>(&'a self, _payload: &'a str) -> Dropping<'a> {
+        self.0.notify_one();
+        Box::pin(std::future::ready(()))
+    }
+
+    fn reset(&self) -> Dropping<'_> {
+        self.0.notify_one();
+        Box::pin(std::future::ready(()))
+    }
+}
 
 /// The bound on the wait for the clinical transactions in flight when a
 /// fence was raised, when the clinical session runs without a
@@ -53,6 +83,21 @@ const UNRAISED: &str = "the change is stored, and the access state it moves is s
                         raised; ask again shortly";
 
 impl FerroEhrService {
+    /// The listener whose notifications wake this replica's fence copier.
+    #[must_use]
+    pub fn fence_listened(&self) -> &Arc<Listened> {
+        &self.fence_listened
+    }
+
+    /// Runs the fence copier in a task the returned handle stops: it copies
+    /// the fences the clinical database has not seen each time a fence
+    /// notification or its listener's connect or loss wakes it, and at least
+    /// once a minute. Called once the service is assembled.
+    #[must_use = "the handle stops the copier when the server drains"]
+    pub fn spawn_fence_copier(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(copier(Arc::clone(self)))
+    }
+
     /// Prepares the fences at boot: sets whether party changes raise their
     /// fences through the clinical door, from the database the clinical pool
     /// serves, and the epoch this store has now, which raises the sentinel
@@ -93,7 +138,7 @@ impl FerroEhrService {
     /// the next round.
     pub async fn raise_fences(&self) -> Result<(), StorageError> {
         // NOTE: our own design (#6851), a restore or a promotion under running replicas moves the
-        // epoch, which each copy and each reconciler round catches before it copies.
+        // epoch, which each copy catches before it copies, on a reconnect or within SAFETY.
         if fence::epoch_moved(&mut *acquire(&self.demographic_pool).await?).await? {
             let floor = fence::clinical_floor(&mut *acquire(&self.pool).await?).await?;
             if fence::refresh_epoch(&mut *acquire(&self.demographic_pool).await?, floor).await? {
@@ -341,6 +386,28 @@ pub(crate) enum Fenced {
     Refused,
     /// The fences it reads.
     Held(FenceHeld),
+}
+
+/// The detached loop behind [`FerroEhrService::spawn_fence_copier`].
+#[expect(
+    clippy::infinite_loop,
+    reason = "the task ends when its handle aborts it or the runtime drops it, and `-> !` \
+              cannot be spawned on stable"
+)]
+async fn copier(service: Arc<FerroEhrService>) {
+    loop {
+        // NOTE: our own design (#6983), the timeout is the safety bound, not a refusal.
+        let _woken = tokio::time::timeout(SAFETY, service.fence_wake.0.notified()).await;
+        // NOTE: our own design (#6851), no change waits on what the copier raises, so no
+        // in-flight drain follows; a change raises and drains its own fences (answer_fences).
+        if let Err(error) = service.raise_fences().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the access fences another replica or a crash left could not be raised; the \
+                 copier tries again"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
