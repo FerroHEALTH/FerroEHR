@@ -30,7 +30,8 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::grants::admission::Admission;
 use crate::party_binding::grants::live::GrantsUnavailable;
-use crate::party_binding::live::{Filled, LiveBindings, LookupKey};
+use crate::party_binding::grants::live::revisions::{BindingsRead, stamps_read};
+use crate::party_binding::live::{Filled, HeldBindings, LiveBindings, LookupKey};
 use crate::party_binding::lookup::{self, KeyRow, LookupError};
 use crate::service::FerroEhrService;
 use crate::service::demographic::jit::ProvisionalPerson;
@@ -246,15 +247,14 @@ impl LocalPartySource {
         } else {
             let held = self.facts.as_ref().map(|facts| facts.held_snapshot());
             let bindings = live.confirmed_at();
-            Some(
-                crate::party_binding::request::revisions(
-                    &self.pool,
-                    held.as_ref(),
-                    Some(&bindings),
-                )
-                .await?
-                .bindings,
+            let read = crate::party_binding::request::revisions(
+                &self.pool,
+                held.as_ref(),
+                Some(&bindings),
             )
+            .await?
+            .bindings;
+            Some(self.judged(read, &bindings).await?)
         };
         let key = LookupKey {
             issuer: issuer.to_owned(),
@@ -264,6 +264,25 @@ impl LocalPartySource {
             today: today.to_owned(),
         };
         live.lookup(key, store.as_ref(), read).await
+    }
+
+    /// The request's read of the binding stamps as the lookup copy at
+    /// `bindings` takes it: a read made without the copy, whose newest stamp
+    /// does not prove the copy current, is settled by an exact read of the
+    /// stamps, so the copy is confirmed and holds what it reads (#6875).
+    async fn judged(
+        &self,
+        read: BindingsRead,
+        bindings: &HeldBindings,
+    ) -> Result<BindingsRead, StorageError> {
+        let BindingsRead::Unread { newest_stamp } = read else {
+            return Ok(read);
+        };
+        if stamps_read(Some(bindings), newest_stamp).proves_current() {
+            return Ok(BindingsRead::Seen);
+        }
+        let mut conn = acquire(&self.pool).await?;
+        crate::party_binding::grants::store::read::stamps(&mut conn, bindings).await
     }
 
     /// [`Self::read`] from the party pool, with the parties of the rows it

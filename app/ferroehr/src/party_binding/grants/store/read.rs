@@ -87,7 +87,7 @@ pub(crate) async fn revisions(
 
 /// The exact read of the binding stamps the lookup copy `copy` did not see,
 /// on `conn`.
-async fn stamps(
+pub(crate) async fn stamps(
     conn: &mut PgConnection,
     copy: &HeldBindings,
 ) -> Result<BindingsRead, StorageError> {

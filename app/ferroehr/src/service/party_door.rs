@@ -112,4 +112,25 @@ impl FerroEhrService {
     ) -> Result<bool, StorageError> {
         ridden.held(&self.demographic_pool).await
     }
+
+    /// Confirms this replica's lookup copy before its first ride, once: a copy
+    /// that holds no snapshot holds no lookup it can judge, so it drops them
+    /// all and takes the party store's snapshot now (#6875). A ride on a copy
+    /// never confirmed would otherwise run again on its first lookup.
+    ///
+    /// # Errors
+    /// [`StorageError`] when the party store does not answer.
+    pub async fn confirm_bindings(&self) -> Result<(), StorageError> {
+        let held = self.bindings.confirmed_at();
+        if held.snapshot.is_some() {
+            return Ok(());
+        }
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let snapshot = crate::db::snapshot::current(&mut conn).await?;
+        drop(conn);
+        self.bindings
+            .confirm_empty(std::sync::Arc::new(snapshot), held.generation)
+            .await;
+        Ok(())
+    }
 }

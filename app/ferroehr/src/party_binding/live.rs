@@ -170,6 +170,23 @@ pub(crate) struct Filled {
     pub(crate) parties: Vec<Uuid>,
 }
 
+/// A lookup a ride took: its key and what the copy held for it, which the
+/// changes an exact read of the stamps finds are judged against.
+#[derive(Debug, Clone)]
+pub(crate) struct Taken {
+    key: LookupKey,
+    kept: Arc<Kept>,
+}
+
+impl Taken {
+    /// Whether any of `changes` can alter what the lookup answered.
+    pub(crate) fn reached_by(&self, changes: &[Change]) -> bool {
+        changes
+            .iter()
+            .any(|change| change.reaches(&self.key, &self.kept))
+    }
+}
+
 /// A held lookup with the parties it rests on, sorted.
 #[derive(Debug)]
 struct Kept {
@@ -505,6 +522,15 @@ impl LiveBindings {
         }
     }
 
+    /// Confirms a copy that held no snapshot at `snapshot`, which the store
+    /// took before this call: every lookup is dropped first, and a read in
+    /// flight is kept by none, so what it holds after reflects `snapshot`.
+    pub(crate) async fn confirm_empty(&self, snapshot: Arc<Snapshot>, generation: u64) {
+        self.copy
+            .confirm(&[Change::Every(String::new())], Some(&snapshot), generation)
+            .await;
+    }
+
     /// Drop every name this replica holds.
     pub fn forget_names(&self) {
         self.copy.forget_names();
@@ -567,10 +593,11 @@ impl LiveBindings {
             Some(BindingsRead::Seen | BindingsRead::Unread { .. }) | None => {}
         }
         if let Some(kept) = self.copy.lookups.get(&key).await {
-            crate::party_binding::request::held_binding();
             crate::party_binding::request::consulted_all(kept.parties.iter().copied());
             looked_up(LOOKUPS, "hit");
-            return Ok(kept.lookup.clone());
+            let lookup = kept.lookup.clone();
+            crate::party_binding::request::held_binding(Taken { key, kept });
+            return Ok(lookup);
         }
         looked_up(LOOKUPS, "miss");
         self.read_through(key, read).await
@@ -590,9 +617,10 @@ impl LiveBindings {
         } else {
             let reading = stripe.lock().await;
             if let Some(kept) = self.copy.lookups.get(&key).await {
-                crate::party_binding::request::held_binding();
                 crate::party_binding::request::consulted_all(kept.parties.iter().copied());
-                return Ok(kept.lookup.clone());
+                let lookup = kept.lookup.clone();
+                crate::party_binding::request::held_binding(Taken { key, kept });
+                return Ok(lookup);
             }
             reading
         };
@@ -603,18 +631,21 @@ impl LiveBindings {
             lookup,
             mut parties,
         } = read?;
-        crate::party_binding::request::held_binding();
         parties.sort_unstable();
         parties.dedup();
         crate::party_binding::request::consulted_all(parties.iter().copied());
-        let kept = Kept {
+        let kept = Arc::new(Kept {
             lookup: lookup.clone(),
             parties: parties.into_boxed_slice(),
-        };
-        self.copy.lookups.insert(key.clone(), Arc::new(kept)).await;
+        });
+        self.copy
+            .lookups
+            .insert(key.clone(), Arc::clone(&kept))
+            .await;
         if self.copy.drops.load(Ordering::Acquire) != seen {
             self.copy.lookups.invalidate(&key).await;
         }
+        crate::party_binding::request::held_binding(Taken { key, kept });
         Ok(lookup)
     }
 

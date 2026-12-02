@@ -38,7 +38,7 @@ use crate::party_binding::grants::live::revisions::{
     BindingsRead, FactsRead, HeldSnapshot, Revisions, stamps_read,
 };
 use crate::party_binding::grants::store;
-use crate::party_binding::live::{HeldBindings, LiveBindings};
+use crate::party_binding::live::{Change, HeldBindings, LiveBindings, Taken};
 use crate::storage::error::StorageError;
 
 tokio::task_local! {
@@ -82,8 +82,10 @@ struct Ride {
 struct Held {
     grants: Option<i64>,
     facts: Option<HeldSnapshot>,
-    /// Whether it took a binding lookup.
-    bindings: bool,
+    /// The binding lookups it took: the first, and any after it, kept apart
+    /// so a ride that takes one allocates nothing for them.
+    taken: Option<Taken>,
+    more_taken: Vec<Taken>,
 }
 
 /// The least of `held` and `at`.
@@ -99,7 +101,7 @@ impl Held {
                 .facts
                 .as_ref()
                 .is_none_or(|held| held.holds(&store.facts))
-            && (!self.bindings || store.bindings.proves_current())
+            && (!self.took_lookups() || store.bindings.proves_current())
     }
 
     /// Whether the copies other than the lookups held every change up to
@@ -114,7 +116,20 @@ impl Held {
 
     /// Whether the run took any copy.
     fn any(&self) -> bool {
-        self.grants.is_some() || self.facts.is_some() || self.bindings
+        self.grants.is_some() || self.facts.is_some() || self.took_lookups()
+    }
+
+    /// Whether the run took a binding lookup.
+    fn took_lookups(&self) -> bool {
+        self.taken.is_some()
+    }
+
+    /// Whether any of `changes` reaches a lookup the run took.
+    fn lookups_reached_by(&self, changes: &[Change]) -> bool {
+        self.taken
+            .iter()
+            .chain(&self.more_taken)
+            .any(|taken| taken.reached_by(changes))
     }
 }
 
@@ -234,11 +249,13 @@ impl Ridden {
     }
 }
 
-/// Whether an exact read of the binding stamps, on a connection of `pool`,
-/// proves the lookup copy `copy` current where the door's newest stamp could
-/// not, the copies other than the lookups having held `store`. The read moves
-/// the copy confirmed at `at` to its snapshot, so the next ride's door read
-/// can prove it.
+/// Whether the binding stamps leave the run's decision standing where the
+/// read `store` did not prove the lookup copy current, the copies other than
+/// the lookups having held `store`: no change the stamps name reaches a
+/// lookup the run took, which a lookup is judged by on its own (#6048).
+/// Changes `store` named are judged at once; an unproven read is settled by
+/// an exact read of the stamps on a connection of `pool`. Either moves the
+/// copy `copy` confirmed at `at`, so the next ride's door read can prove it.
 async fn settled(
     copy: Option<&Arc<LiveBindings>>,
     at: Option<&Arc<HeldBindings>>,
@@ -249,16 +266,32 @@ async fn settled(
     let (Some(copy), Some(at)) = (copy, at) else {
         return Ok(false);
     };
-    let unproven = matches!(store.bindings, BindingsRead::Behind { changes: None, .. });
-    if !unproven || !held.bindings || !held.covers_besides_bindings(store) {
+    if !held.took_lookups() || !held.covers_besides_bindings(store) {
         return Ok(false);
     }
-    let mut conn = acquire(pool).await?;
-    let exact = store::read::revisions(&mut conn, held.facts.as_ref(), Some(at), true).await?;
-    drop(conn);
-    copy.settle(&exact.bindings, exact.fence.as_ref(), at.generation)
-        .await;
-    Ok(exact.bindings.proves_current())
+    let found = if let BindingsRead::Behind {
+        changes: None,
+        snapshot: None,
+        ..
+    } = store.bindings
+    {
+        let mut conn = acquire(pool).await?;
+        let exact = store::read::revisions(&mut conn, held.facts.as_ref(), Some(at), true).await?;
+        drop(conn);
+        copy.settle(&exact.bindings, exact.fence.as_ref(), at.generation)
+            .await;
+        exact.bindings
+    } else {
+        copy.settle(&store.bindings, None, at.generation).await;
+        store.bindings.clone()
+    };
+    Ok(match &found {
+        BindingsRead::Behind {
+            changes: Some(changes),
+            ..
+        } => !held.lookups_reached_by(changes),
+        read => read.proves_current(),
+    })
 }
 
 /// Runs `fut` as a ride: the copies decide as they stand.
@@ -341,11 +374,19 @@ pub(crate) fn held(grants: i64, facts: &HeldSnapshot) {
     });
 }
 
-/// Notes that the running ride decided on a binding lookup, which the lookup
-/// copy holds at its snapshot, no older than the one the ride began at.
-pub(crate) fn held_binding() {
+/// Notes that the running ride decided on the binding lookup `taken`, which
+/// the lookup copy holds at its snapshot, no older than the one the ride
+/// began at.
+pub(crate) fn held_binding(taken: Taken) {
     // NOTE: tokio LocalKey::try_with, outside a ride every copy is confirmed by its read.
-    let _outside = RIDE.try_with(|ride| ride.held.borrow_mut().bindings = true);
+    let _outside = RIDE.try_with(move |ride| {
+        let mut held = ride.held.borrow_mut();
+        if held.taken.is_none() {
+            held.taken = Some(taken);
+        } else {
+            held.more_taken.push(taken);
+        }
+    });
 }
 
 /// Notes the party store's grant revision a statement of the running ride

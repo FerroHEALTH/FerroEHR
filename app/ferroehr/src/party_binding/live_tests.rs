@@ -556,3 +556,34 @@ async fn a_settled_read_moves_the_copy_and_keeps_its_lookups() {
         "the copy moved"
     );
 }
+
+/// A lookup a ride took is reached by a change of its key, its group issuer
+/// or a party it rests on, or by a change no row names, and by no other
+/// (#6875).
+#[test]
+fn a_taken_lookup_is_reached_only_by_the_changes_it_rests_on() {
+    let taken = super::Taken {
+        key: key(2),
+        kept: Arc::new(super::Kept {
+            lookup: found(2),
+            parties: Box::new([party_of(2)]),
+        }),
+    };
+    let reaches = |changes: &str| taken.reached_by(&Change::read_all(&format!("[{changes}]")));
+    assert!(
+        reaches(&format!(r#"{{"p": "{}"}}"#, party_of(2))),
+        "its party"
+    );
+    assert!(reaches(&key_change(2)), "its key");
+    assert!(
+        reaches(r#"{"g": "https://groups.example"}"#),
+        "its group issuer"
+    );
+    assert!(reaches(r#""*""#), "a change no row names");
+    assert!(
+        !reaches(&format!(r#"{{"p": "{}"}}"#, party_of(3))),
+        "another party"
+    );
+    assert!(!reaches(&key_change(3)), "another key");
+    assert!(!reaches(""), "no change");
+}

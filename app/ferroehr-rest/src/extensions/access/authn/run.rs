@@ -150,7 +150,11 @@ async fn riding(layer: AuthLayer, req: Request, kept: Option<Bytes>, mut next: N
         Ok(access) => access,
         Err(e) => return refusal::refusal_of(auth, &parts.headers, &e),
     };
-    if !matches!(Box::pin(layer.service.party_door_open()).await, Ok(true)) {
+    // NOTE: our own design (#6875), a ride judges its binding lookups against the snapshot the
+    // lookup copy holds, so a copy never confirmed is confirmed once before it rides.
+    if !matches!(Box::pin(layer.service.party_door_open()).await, Ok(true))
+        || layer.service.confirm_bindings().await.is_err()
+    {
         drop(kept);
         return Box::pin(decided(
             &layer,
