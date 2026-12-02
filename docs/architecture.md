@@ -1853,8 +1853,7 @@ which the performance gate's transactions-per-request measure refuses
 **The login's binding** (#5771) is held the same way. `LiveBindings` keeps
 each login key's lookup of the side table (its parties, their states,
 markers, groups and represented subjects, under the date its states were
-judged on) and each bound `PERSON`'s name, read on a miss, the names kept
-by `ferroehr_party_binding`. Each transaction that changes a key row, a
+judged on) and each bound `PERSON`'s name, read on a miss. Each transaction that changes a key row, a
 membership, a representation or a key space's state stamps each change of its
 change set in `binding_stamp` with its transaction id (#6875): the parties of
 the rows it wrote, the key of each key row and the issuer of each group
@@ -1881,10 +1880,11 @@ ride reads the transaction of the newest stamp through the door
 (`party.binding_newest`): below the xmin of the snapshot the copy held when the
 ride began, it proves the copy saw every stamp, since a stamp a snapshot did
 not see has an xid at or above that xmin; otherwise one exact read of the
-stamps settles the ride and moves the copy. A write of a `PERSON`'s version notifies its
-container, which drops its name, and a request whose own commit changed the
-side table drops every name before it answers. While the listener is down
-every request reads the store. A request whose caller is held makes no
+stamps settles the ride and moves the copy. A write of a bound `PERSON`'s
+version stamps its party (`{"p": …}`, #7003) in place of the notification it
+sent, so the same reads drop its name, and a request whose own commit changed
+the side table drops every name before it answers. No change notifies a
+replica. A request whose caller is held makes no
 party-store statement to resolve it. **Our own design.**
 
 **Caller facts** (#5511). Beside the grants, the side table holds what the

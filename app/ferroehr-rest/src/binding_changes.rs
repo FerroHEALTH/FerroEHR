@@ -3,9 +3,9 @@
 
 //! A request whose own commit changed the binding side table drops this
 //! replica's copy of the bound `PERSON`s' names before it answers
-//! ([`ferroehr::party_binding::live`]), so a rename holds on the next request
-//! here whatever the delay of its notification; the next request reads the
-//! binding stamps, so a deprovisioned key refuses at once. It answers only
+//! ([`ferroehr::party_binding::live`]); every replica's next request reads
+//! the binding stamps, so a rename holds and a deprovisioned key refuses at
+//! once (#7003). It answers only
 //! once the access fences of its change hold (#6851), so no commit decided
 //! before the change lands after the answer. No openEHR spec governs
 //! resolving a login to a party: our own design (#5771, #6403).

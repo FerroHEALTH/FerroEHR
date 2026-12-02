@@ -102,18 +102,16 @@ as well.
 
 ## The listeners share one connection per database
 
-Each instance keeps five policy copies fresh, each on a notification channel
-of its own: four in the clinical database (the `EHR_ACCESS` settings, the
+Each instance keeps four policy copies fresh, each on a notification channel
+of its own in the clinical database: the `EHR_ACCESS` settings, the
 operational-policy registers, the access policy and the registered template
 addresses, so a COMPOSITION commit learns whether its template is registered
-without a statement) and one in the party database (the names of the bound
-`PERSON`s). With `[pix]` set, the ITI-93 applier listens on a seventh,
-in the party database. Every channel of one database is held on one
+without a statement. With `[pix]` set, the ITI-93 applier listens in the
+party database. Every channel of one database is held on one
 `LISTEN` connection, apart from the request pools: one connection in all when
 the domains share a DSN, two when the party domain has one of its own. A
 notification carries at most an id, and only a policy or definition change,
-a new or moved EHR, a new version of a `PERSON` and a stored ITI-93 message
-raise one, so one connection carries them all. The session names itself
+a new or moved EHR and a stored ITI-93 message raise one, so one connection carries them all. The session names itself
 `ferroehr policy listener` in `pg_stat_activity`.
 
 PgBouncer in transaction mode hands a connection back after each transaction

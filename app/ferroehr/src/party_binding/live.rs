@@ -15,17 +15,15 @@
 //! the changes the snapshot did not see; the copy drops the lookups they
 //! reach and moves to the snapshot of that read (`BindingCopy::confirm`), so
 //! a lookup is taken only when no change to it is unseen at the request's
-//! read (#5891). A binding change sends no notification (#6972). A write of a
-//! `PERSON`'s version notifies its container on [`CHANNEL`], which drops its
-//! name. A listener that connects or loses its connection drops everything,
-//! and while it is down every request reads the store. A request whose own
-//! commit changed the side table drops every name before it answers
+//! read (#5891). A write of a bound `PERSON`'s version stamps its party too
+//! (`migrations/party/0017_person_version_stamped.sql`, #7003), so the same
+//! read drops its name. No change notifies a replica (#6972, #7003). A request
+//! whose own commit changed the side table drops every name before it answers
 //! ([`tracking`]). A lookup is held for the date it was read on, since the
 //! professional and representation states it carries are judged on that date.
 //! A read that a drop overtook keeps nothing. No openEHR spec governs
 //! resolving a login to a party: our own design.
 
-use crate::db::domain::Domain;
 use futures::FutureExt as _;
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -41,11 +39,6 @@ use uuid::Uuid;
 use crate::db::snapshot::Snapshot;
 use crate::memory::{self, Held, Weigh};
 use crate::party_binding::grants::live::revisions::BindingsRead;
-use crate::policy_register::listen::{Dropping, Listened, Subscriber};
-
-/// The channel a write of a `PERSON`'s version notifies, and every replica
-/// listens on.
-pub const CHANNEL: &str = "ferroehr_party_binding";
 
 /// How many logins' lookups, and how many names, a replica holds.
 pub const CAPACITY: u64 = 65_536;
@@ -309,8 +302,9 @@ impl BindingCopy {
         Arc::clone(&self.held.read().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Drops every lookup `changes` reaches, or every lookup when one of them
-    /// is a change no row names.
+    /// Drops every lookup `changes` reaches and the name of every party they
+    /// name, or every lookup and name when one of them is a change no row
+    /// names.
     async fn drop_reached(&self, changes: &[Change]) {
         let every = changes.iter().find_map(|change| match change {
             Change::Every(text) => Some(text.as_str()),
@@ -323,7 +317,15 @@ impl BindingCopy {
         if every.is_some() {
             dropped(LOOKUPS);
             self.lookups.invalidate_all();
+            dropped(NAMES);
+            self.names.invalidate_all();
             return;
+        }
+        for change in changes {
+            if let Change::Party { p } = change {
+                dropped(NAMES);
+                self.names.invalidate(p).await;
+            }
         }
         let reached: Vec<Arc<LookupKey>> = self
             .lookups
@@ -379,13 +381,6 @@ impl BindingCopy {
         }
     }
 
-    /// Drop the name of `party`.
-    async fn forget_name(&self, party: Uuid) {
-        self.drops.fetch_add(1, Ordering::AcqRel);
-        dropped(NAMES);
-        self.names.invalidate(&party).await;
-    }
-
     /// Drop every name.
     fn forget_names(&self) {
         self.drops.fetch_add(1, Ordering::AcqRel);
@@ -402,31 +397,11 @@ impl BindingCopy {
     }
 }
 
-impl Subscriber for BindingCopy {
-    fn notified<'a>(&'a self, payload: &'a str) -> Dropping<'a> {
-        Box::pin(async move {
-            // NOTE: our own design (#6972), a PERSON's version notifies its container; any other
-            // payload drops all.
-            if let Ok(party) = payload.parse::<Uuid>() {
-                self.forget_name(party).await;
-            } else {
-                self.forget_all();
-            }
-        })
-    }
-
-    fn reset(&self) -> Dropping<'_> {
-        self.forget_all();
-        Box::pin(std::future::ready(()))
-    }
-}
-
 /// This replica's copy of the binding lookups and the bound `PERSON`s'
-/// names, with the listener that keeps it fresh.
+/// names.
 #[derive(Debug)]
 pub struct LiveBindings {
     copy: Arc<BindingCopy>,
-    listened: Arc<Listened>,
 }
 
 impl Default for LiveBindings {
@@ -436,22 +411,13 @@ impl Default for LiveBindings {
 }
 
 impl LiveBindings {
-    /// An empty copy whose listener is not yet connected, so every request
-    /// reads the store until [`crate::policy_register::listen::Listeners::spawn`] connects it.
+    /// An empty copy, which the first request's read of the store's
+    /// revisions confirms.
     #[must_use]
     pub fn new() -> Self {
-        let copy = Arc::new(BindingCopy::new(CAPACITY));
-        let dropping: Arc<dyn Subscriber> = Arc::<BindingCopy>::clone(&copy);
         Self {
-            copy,
-            listened: Arc::new(Listened::with_subscriber(CHANNEL, Domain::Party, dropping)),
+            copy: Arc::new(BindingCopy::new(CAPACITY)),
         }
-    }
-
-    /// The listener on [`CHANNEL`].
-    #[must_use]
-    pub fn listened(&self) -> &Arc<Listened> {
-        &self.listened
     }
 
     /// What the copy holds: the lookups, and the names, with their bytes.
@@ -525,12 +491,6 @@ impl LiveBindings {
     /// Drop every name this replica holds.
     pub fn forget_names(&self) {
         self.copy.forget_names();
-    }
-
-    /// Whether the listener is down, so a lookup reads the store and holds
-    /// nothing; such a read is counted.
-    pub(crate) fn unlistened(&self) -> bool {
-        self.listened.unlistened()
     }
 
     /// The lookup held for `key` when no change to it is unseen at the
@@ -641,8 +601,9 @@ impl LiveBindings {
     }
 
     /// The name held for the `PERSON` `party`, or `read` it and hold it
-    /// unless a drop overtook the read; with the listener down, `read` it and
-    /// hold nothing.
+    /// unless a drop overtook the read. The caller takes it after its lookup,
+    /// which the request's read of the stamps confirmed, so a name a stamp
+    /// unseen there names is dropped before (#7003).
     ///
     /// # Errors
     /// The error of `read`, which is never held.
@@ -651,9 +612,6 @@ impl LiveBindings {
         party: Uuid,
         read: impl Future<Output = Result<Option<String>, E>>,
     ) -> Result<Option<String>, E> {
-        if self.listened.unlistened() {
-            return read.await;
-        }
         if let Some(held) = self.copy.names.get(&party).await {
             looked_up(NAMES, "hit");
             return Ok(held);
