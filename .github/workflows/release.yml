@@ -92,10 +92,12 @@ jobs:
   # ── plan: every release fact, verified before anything is built ─────────────
   # Minutes, and it publishes nothing. A red plan costs seconds and leaves the
   # registry, the release list, the chart repository and the site untouched.
+  # The SemVer judge it runs builds rustdoc JSON of the nine crates and of their
+  # releases for the public-item diff (#6998), which is most of its time.
   plan:
     name: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     permissions:
       contents: read
       issues: read # the milestone titled as the tag
@@ -171,6 +173,8 @@ jobs:
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-semver-checks@${{ steps.semver-pin.outputs.version }}
+      - name: Install the public-API diff (cargo-public-api and its nightly)
+        run: bash scripts/checks/semver.sh --install-public-api
       # The crates the crates.io leg publishes, for the per-crate SBOM matrix:
       # the one list publish-crates.sh keeps, so the two cannot disagree. The
       # lockstep version is planned here, once per run (#4555): pull requests

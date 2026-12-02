@@ -20,7 +20,13 @@ our own beside it: a `0.y.z` release "can treat changes in "y" as a major
 release, and "z" as a minor release", and "0.0.z releases are always major
 changes". The judge is `cargo-semver-checks`
 (<https://github.com/obi1kenobi/cargo-semver-checks>, pinned in
-`docs/VERSIONS.md`), run by `scripts/checks/semver.sh` (#5353):
+`docs/VERSIONS.md`), run by `scripts/checks/semver.sh` (#5353), with
+`cargo-public-api` (<https://github.com/cargo-public-api/cargo-public-api>,
+pinned there too) beside it. The cargo-semver-checks README (v0.51.0) lists "breaking type
+changes, for example in the type of a field or function parameter" among
+what it does not catch, and #6995 shipped one as `openehr-query` 0.6.1. So
+`semver.sh` also diffs each crate's public items, every feature on, against
+the same release, and counts any item removed or changed as a break (#6998):
 
 - **On every pull request and in the merge queue** that reaches `crates/`,
   a manifest, the lock or the toolchain, the `crate-semver` CI job runs
@@ -41,8 +47,8 @@ changes". The judge is `cargo-semver-checks`
   `fhir-types`, `fhir-search` or `hl7v2-types` requirement whose caret line
   moved since the release). The chapter has no entry for it; its intro counts
   as breaking the "changes that will cause cargo and rustc to fail to build
-  something that previously worked", and the cargo-semver-checks README
-  lists "breaking type changes" among what the judge does not catch.
+  something that previously worked", and the public-item diff sees no
+  dependency's own API.
 - **The line leaves `0.0.z` at the next publish** (owner decision
   2026-11-10, #5353): `semver.sh next` turns the newest `0.0.z` into
   `0.1.0`, so on `0.1.z` an additive change ships as a patch and only a real

@@ -2806,9 +2806,11 @@ jobs:
   # .claude/rules/crates-publishing.md): cargo-semver-checks compares each
   # crate's public API with its newest release on crates.io, the baseline,
   # since main holds the manifests at a floor below the published line
-  # (#4555). The judge says which release the change needs (The Cargo Book,
-  # "SemVer Compatibility") and refuses nothing the publish step's stamp can
-  # still answer; it fails only when it cannot judge a crate. It runs on a
+  # (#4555), and cargo-public-api diffs each crate's public items against the
+  # same release, every feature on, for the changed types cargo-semver-checks
+  # does not catch (#6998). The judge says which release the change needs (The
+  # Cargo Book, "SemVer Compatibility") and refuses nothing the publish step's
+  # stamp can still answer; it fails only when it cannot judge a crate. It runs on a
   # pull request and again in the merge queue, over the merged tree.
   crate-semver:
     name: crate-semver (cargo-semver-checks)
@@ -2833,6 +2835,8 @@ jobs:
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-semver-checks@${{ steps.semver-pin.outputs.version }}
+      - name: Install the public-API diff (cargo-public-api and its nightly)
+        run: bash scripts/checks/semver.sh --install-public-api
       - name: The judge's own arithmetic
         run: bash scripts/checks/semver.sh --self-test
       - name: The release the change needs (cargo-semver-checks against crates.io)
