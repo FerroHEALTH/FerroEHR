@@ -10,51 +10,28 @@
 //! before cannot see them, so it lands before the answer, and one that
 //! starts after reads them. Where the party domain shares the clinical
 //! database its commit raised them itself; elsewhere the service copies them,
-//! holding one pool's connection at a time. A copier copies what another
-//! replica's change or a crash left: woken when a raised fence notifies
-//! [`CHANNEL`], when its listener connects or loses its connection, and at
-//! least every [`SAFETY`] (#6983). A guarded commit checks the fences of the
+//! holding one pool's connection at a time. A write outside a request copies
+//! its own before it returns ([`FerroEhrService::copying_fences`], #7002), so
+//! a copier copies only what a crash left: at boot ([`FerroEhrService::prepare_fences`]),
+//! at least every [`SAFETY`], and at once when a write outside a tracked scope
+//! raised one. Nothing notifies it. A guarded commit checks the fences of the
 //! parties its decision read ([`FerroEhrService::fenced`]). No openEHR spec
 //! governs the copies or their fences: our own design.
 
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::fence;
-use crate::policy_register::listen::{Dropping, Listened, Subscriber};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
 
 use super::FerroEhrService;
 
-/// The channel a raised access fence notifies when the party domain has its
-/// own database (`party/0012`).
-pub(super) const CHANNEL: &str = "ferroehr_access_fence";
-
-// NOTE: PostgreSQL 19 NOTIFY and LISTEN, delivered only on commit and only to sessions listening;
-// sqlx 0.9 PgListener::recv, lost while disconnected, so a reconnect and this bound make them up.
-/// The longest the copier waits for a notification before it copies anyway.
+/// The longest the copier waits before it copies what a crash left.
 const SAFETY: Duration = Duration::from_secs(60);
-
-/// What wakes the copier: every notification on [`CHANNEL`], and every
-/// connect or loss of its listener, when notifications may have been missed.
-/// A wake while a copy runs is kept, so the copier copies once more.
-#[derive(Debug, Default)]
-pub(super) struct FenceWake(tokio::sync::Notify);
-
-impl Subscriber for FenceWake {
-    fn notified<'a>(&'a self, _payload: &'a str) -> Dropping<'a> {
-        self.0.notify_one();
-        Box::pin(std::future::ready(()))
-    }
-
-    fn reset(&self) -> Dropping<'_> {
-        self.0.notify_one();
-        Box::pin(std::future::ready(()))
-    }
-}
 
 /// The bound on the wait for the clinical transactions in flight when a
 /// fence was raised, when the clinical session runs without a
@@ -83,16 +60,41 @@ const UNRAISED: &str = "the change is stored, and the access state it moves is s
                         raised; ask again shortly";
 
 impl FerroEhrService {
-    /// The listener whose notifications wake this replica's fence copier.
-    #[must_use]
-    pub fn fence_listened(&self) -> &Arc<Listened> {
-        &self.fence_listened
+    /// Runs `fut`, a write outside a request, and copies the fences it raised
+    /// before it returns, as a request does before it answers
+    /// ([`Self::answer_fences`], #7002); inside a request, which answers them
+    /// itself, runs `fut` alone. A copy that fails is logged and left to the
+    /// copier, which it wakes; the write has committed.
+    pub async fn copying_fences<F: Future>(&self, fut: F) -> F::Output {
+        if fence::tracked() {
+            return fut.await;
+        }
+        let (output, changed) = fence::tracking(fut).await;
+        // NOTE: our own design (#7002), a write that noted no change may still have raised a fence
+        // through a trigger, so the uncopied fences are read either way; only a noted change waits
+        // for the clinical statements in flight.
+        let copied = if changed {
+            self.answer_fences().await
+        } else {
+            self.raise_fences()
+                .await
+                .map_err(|error| ServiceError::overloaded(UNRAISED, Unraised(error)))
+        };
+        if let Err(error) = copied {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the access fences of a write outside a request were not raised; the copier \
+                 raises them"
+            );
+            fence::wake_copier();
+        }
+        output
     }
 
     /// Runs the fence copier in a task the returned handle stops: it copies
-    /// the fences the clinical database has not seen each time a fence
-    /// notification or its listener's connect or loss wakes it, and at least
-    /// once a minute. Called once the service is assembled.
+    /// the fences the clinical database has not seen at least once a minute,
+    /// for what a crash left, and at once when a write outside a tracked scope
+    /// raised one. Called once the service is assembled.
     #[must_use = "the handle stops the copier when the server drains"]
     pub fn spawn_fence_copier(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
         tokio::spawn(copier(Arc::clone(self)))
@@ -396,15 +398,14 @@ pub(crate) enum Fenced {
 )]
 async fn copier(service: Arc<FerroEhrService>) {
     loop {
-        // NOTE: our own design (#6983), the timeout is the safety bound, not a refusal.
-        let _woken = tokio::time::timeout(SAFETY, service.fence_wake.0.notified()).await;
+        // NOTE: our own design (#7002), the timeout is the safety bound, not a refusal.
+        let _woken = tokio::time::timeout(SAFETY, fence::copier_woken()).await;
         // NOTE: our own design (#6851), no change waits on what the copier raises, so no
         // in-flight drain follows; a change raises and drains its own fences (answer_fences).
         if let Err(error) = service.raise_fences().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),
-                "the access fences another replica or a crash left could not be raised; the \
-                 copier tries again"
+                "the access fences a crash left could not be raised; the copier tries again"
             );
         }
     }
@@ -451,5 +452,56 @@ mod tests {
             unchecked,
             "a request that read no party copy is not checked"
         );
+    }
+
+    /// A change noted outside a tracked scope, by a write that runs neither in
+    /// a request nor through `copying_fences`, wakes this process's copier,
+    /// which copies the fence well inside its safety bound, with no
+    /// notification (#7002).
+    #[tokio::test]
+    async fn a_change_noted_outside_a_tracked_scope_wakes_the_copier() {
+        use crate::db::domain::Domain;
+        let clinical_db = testkit::db().await.expect("testkit database");
+        let party_db = testkit::db().await.expect("testkit database");
+        let pools = DomainPools {
+            clinical: crate::db::domain_pool_from(&clinical_db.pool(), Domain::Clinical),
+            party: crate::db::domain_pool_from(&party_db.pool(), Domain::Party),
+            audit: crate::db::domain_pool_from(&clinical_db.pool(), Domain::Audit),
+        };
+        let svc = Arc::new(FerroEhrService::new(&pools));
+        svc.prepare_fences().await.expect("the fences prepare");
+        let copier = svc.spawn_fence_copier();
+        let member = uuid::Uuid::now_v7();
+        sqlx::query("INSERT INTO binding_membership (group_id, member_id) VALUES ($1, $2)")
+            .bind(uuid::Uuid::now_v7())
+            .bind(member)
+            .execute(&pools.party)
+            .await
+            .expect("a change no request answered");
+        crate::party_binding::fence::changed();
+        let key = svc
+            .grants
+            .load_fence()
+            .await
+            .expect("the key")
+            .key
+            .digest(member);
+        let raised = tokio::time::timeout(super::SAFETY / 6, async {
+            loop {
+                let fence: Option<i64> =
+                    sqlx::query_scalar("SELECT revision FROM access_fence WHERE key = $1")
+                        .bind(key)
+                        .fetch_optional(&pools.clinical)
+                        .await
+                        .expect("the fence");
+                if fence.is_some() {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        copier.abort();
+        assert!(raised.is_ok(), "the woken copier copied the fence");
     }
 }

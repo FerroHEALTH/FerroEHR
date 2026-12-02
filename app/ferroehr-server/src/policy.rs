@@ -59,7 +59,6 @@ pub async fn listen(
     if pmir {
         listened.push(Arc::clone(service.pmir_listened()));
     }
-    listened.push(Arc::clone(service.fence_listened()));
     let listeners =
         Listeners::new(&config.database, &listened).context("reading the listener DSNs")?;
     let sessions = u32::try_from(listeners.sessions()).unwrap_or(u32::MAX);

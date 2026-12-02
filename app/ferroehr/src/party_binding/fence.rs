@@ -317,13 +317,36 @@ tokio::task_local! {
     static CHANGED: AtomicBool;
 }
 
+/// Wakes this process's fence copier when a write outside a tracked scope
+/// raised fences ([`changed`]), and when nothing else will copy them.
+static COPIER: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 /// Notes that the running request changed binding rows, so it answers only
-/// once their fences are raised.
+/// once their fences are raised; outside a tracked scope, wakes this
+/// process's copier, which raises them at once (#7002).
 pub(crate) fn changed() {
-    // NOTE: tokio LocalKey::try_with, outside a tracked request the reconciler raises the fences.
-    match CHANGED.try_with(|changed| changed.store(true, Ordering::Release)) {
-        Ok(()) | Err(_) => {}
+    if CHANGED
+        .try_with(|changed| changed.store(true, Ordering::Release))
+        .is_err()
+    {
+        COPIER.notify_one();
     }
+}
+
+/// Whether the running task is inside a [`tracking`] scope, whose caller
+/// raises the fences of what it changed.
+pub(crate) fn tracked() -> bool {
+    CHANGED.try_with(|_| ()).is_ok()
+}
+
+/// Waits until a write outside a tracked scope wakes the copier.
+pub(crate) async fn copier_woken() {
+    COPIER.notified().await;
+}
+
+/// Wakes the copier, so it copies what a writer could not.
+pub(crate) fn wake_copier() {
+    COPIER.notify_one();
 }
 
 /// Runs `fut`, returning its output and whether it changed binding rows.

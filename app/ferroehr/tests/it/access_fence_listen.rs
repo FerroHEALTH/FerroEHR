@@ -1,25 +1,20 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The access fence copier's wake (#6983): a fence raised in a party
-//! database of its own notifies the copier of every replica, which copies it
-//! well inside the copier's safety bound; a fence raised while the listener
-//! is down is copied once it connects; and a raise that rolls back wakes no
-//! one and changes nothing. No openEHR spec governs the copies or their
-//! fences: our own design.
+//! The access fences of a write outside a request (#7002): where the party
+//! domain has a database of its own, a write the service runs outside a
+//! request copies the fences it raised into the clinical database before the
+//! call returns, so no window opens for another replica's commit; a fence a
+//! crash left is copied at boot; and nothing notifies a copier. No openEHR
+//! spec governs the copies or their fences: our own design.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use ferroehr::db::domain::{Domain, DomainPools};
-use ferroehr::policy_register::listen::Listeners;
 use ferroehr::service::FerroEhrService;
 use sqlx::PgPool;
 use uuid::Uuid;
-
-/// How long a woken copy may take: far inside the copier's bound of a minute,
-/// so a copy within it was woken, not timed.
-const WOKEN: Duration = Duration::from_secs(10);
 
 /// A service whose party domain has a database of its own, its fences
 /// prepared.
@@ -39,16 +34,6 @@ async fn separate() -> (
     let svc = Arc::new(FerroEhrService::new(&pools));
     svc.prepare_fences().await.expect("the fences prepare");
     (clinical_db, party_db, pools, svc)
-}
-
-/// Starts the copier's listener on the party database `party`.
-async fn listen(svc: &FerroEhrService, party: &PgPool) {
-    let listened = Arc::clone(svc.fence_listened());
-    Listeners::on((*party.connect_options()).clone(), &[Arc::clone(&listened)]).spawn();
-    assert!(
-        listened.listening_within(WOKEN).await,
-        "the copier's listener connects"
-    );
 }
 
 /// The fences the party store has not copied.
@@ -75,21 +60,6 @@ async fn clinical_fence(svc: &FerroEhrService, clinical: &PgPool, member: Uuid) 
         .expect("the fence")
 }
 
-/// Waits until the clinical database holds `member`'s fence, at most
-/// [`WOKEN`]; its revision.
-async fn copied_within(svc: &FerroEhrService, clinical: &PgPool, member: Uuid) -> Option<i64> {
-    tokio::time::timeout(WOKEN, async {
-        loop {
-            if let Some(revision) = clinical_fence(svc, clinical, member).await {
-                return revision;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .ok()
-}
-
 /// A change of a binding row on `party` that raises `member`'s fence.
 async fn change(party: &PgPool, member: Uuid) {
     sqlx::query("INSERT INTO binding_membership (group_id, member_id) VALUES ($1, $2)")
@@ -101,68 +71,62 @@ async fn change(party: &PgPool, member: Uuid) {
 }
 
 #[tokio::test]
-async fn a_raised_fence_wakes_the_copier_of_another_replica() {
+async fn a_write_outside_a_request_copies_its_fences_before_it_returns() {
     let (_clinical_db, _party_db, pools, svc) = separate().await;
-    listen(&svc, &pools.party).await;
-    let copier = svc.spawn_fence_copier();
-    let settled = tokio::time::timeout(WOKEN, async {
-        while uncopied(&pools.party).await > 0 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await;
-    assert!(settled.is_ok(), "the copy the connect woke ends");
-    let seen = svc.fence_listened().notifications();
-
     let member = Uuid::now_v7();
-    change(&pools.party, member).await;
-    let raised = copied_within(&svc, &pools.clinical, member).await;
-    copier.abort();
+    svc.copying_fences(change(&pools.party, member)).await;
     assert!(
-        raised.is_some(),
-        "the notification woke the copier, which copied the fence well inside its minute"
+        clinical_fence(&svc, &pools.clinical, member)
+            .await
+            .is_some(),
+        "the clinical database holds the fence when the write returns, with no copier running"
     );
-    assert!(
-        svc.fence_listened().notifications() > seen,
-        "the raise notified the channel"
-    );
+    assert_eq!(uncopied(&pools.party).await, 0, "and none is left to copy");
 }
 
 #[tokio::test]
-async fn a_fence_raised_while_the_listener_is_down_is_copied_when_it_connects() {
+async fn a_fence_a_crash_left_is_copied_at_boot() {
     let (_clinical_db, _party_db, pools, svc) = separate().await;
-    let copier = svc.spawn_fence_copier();
     let member = Uuid::now_v7();
     change(&pools.party, member).await;
     assert_eq!(
         clinical_fence(&svc, &pools.clinical, member).await,
         None,
-        "no listener heard the raise, and the copier waits its minute"
+        "a write that copied nothing leaves its fence in the party store"
     );
-
-    listen(&svc, &pools.party).await;
-    let raised = copied_within(&svc, &pools.clinical, member).await;
-    copier.abort();
+    svc.prepare_fences()
+        .await
+        .expect("the boot prepares the fences");
     assert!(
-        raised.is_some(),
-        "the listener's connect woke the copier, which copied what it missed"
+        clinical_fence(&svc, &pools.clinical, member)
+            .await
+            .is_some(),
+        "the boot copies it"
     );
 }
 
 #[tokio::test]
-async fn a_raise_that_rolls_back_wakes_no_one_and_changes_nothing() {
+async fn a_raise_notifies_no_one() {
     let (_clinical_db, _party_db, pools, svc) = separate().await;
-    listen(&svc, &pools.party).await;
-    let copier = svc.spawn_fence_copier();
-    let settled = tokio::time::timeout(WOKEN, async {
-        while uncopied(&pools.party).await > 0 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await;
-    assert!(settled.is_ok(), "the copy the connect woke ends");
-    let seen = svc.fence_listened().notifications();
+    let mut heard = sqlx::postgres::PgListener::connect_with(&pools.party)
+        .await
+        .expect("a listener connects");
+    heard
+        .listen("ferroehr_access_fence")
+        .await
+        .expect("the listener listens");
+    svc.copying_fences(change(&pools.party, Uuid::now_v7()))
+        .await;
+    let notified = tokio::time::timeout(Duration::from_millis(500), heard.try_recv()).await;
+    assert!(
+        notified.is_err(),
+        "a raised fence notifies no one: {notified:?}"
+    );
+}
 
+#[tokio::test]
+async fn a_raise_that_rolls_back_changes_nothing() {
+    let (_clinical_db, _party_db, pools, svc) = separate().await;
     let member = Uuid::now_v7();
     let mut conn = ferroehr::db::acquire::acquire(&pools.party)
         .await
@@ -178,18 +142,15 @@ async fn a_raise_that_rolls_back_wakes_no_one_and_changes_nothing() {
         .expect("a change that raises a fence");
     tx.rollback().await.expect("rolled back");
     drop(conn);
-
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    copier.abort();
+    svc.raise_fences().await.expect("the copy runs");
     assert_eq!(
-        svc.fence_listened().notifications(),
-        seen,
-        "a raise that rolled back notified no one"
+        uncopied(&pools.party).await,
+        0,
+        "a rolled-back raise leaves no fence to copy"
     );
-    assert_eq!(uncopied(&pools.party).await, 0, "and left no fence to copy");
     assert_eq!(
         clinical_fence(&svc, &pools.clinical, member).await,
         None,
-        "and raised none in the clinical database"
+        "and raises none in the clinical database"
     );
 }

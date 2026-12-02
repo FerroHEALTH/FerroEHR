@@ -139,53 +139,56 @@ impl FerroEhrService {
     /// [`ServiceError`] when the store does not answer or a concurrent write
     /// stops the apply; the message applies on a later turn.
     pub async fn pmir_apply_next(&self, replica: Uuid) -> Result<Option<Applied>, ServiceError> {
-        let Some(message) = self.claim(replica).await? else {
-            return Ok(None);
-        };
-        if let Err(error) = self.grants.confirm().await {
-            self.release(&message.message_id).await?;
-            return Err(ServiceError::exception(format!(
-                "the policy grants could not be read: {error}"
-            )));
-        }
-        let sender = &message.sender;
-        let capabilities = Arc::new(self.grants.capabilities(
-            Actor::Client {
-                issuer: &sender.issuer,
-                client_id: &sender.client_id,
-            },
-            jiff::Timestamp::now(),
-        ));
-        let committer = CommitterIdentity {
-            subject: sender.client_id.clone(),
-            id_type: "oauth2",
-            issuer: Some(sender.issuer.clone()),
-            local_issuer: self.basic_issuer().into(),
-            client: Some(sender.client_id.clone()),
-            person: false,
-            party: None,
-            representative: false,
-            bound: None,
-            system: true,
-            agent: capabilities.client().map(|client| client.party),
-            external: None,
-        };
-        let applied = Box::pin(with_committer(
-            Some(committer),
-            with_capabilities(capabilities, Box::pin(self.apply_message(&message))),
-        ))
-        .await;
-        match applied {
-            Ok(()) => Ok(Some(Applied::Applied(message.message_id))),
-            Err(ApplyError::Refused(refusal)) => {
-                self.refuse(&message.message_id, refusal).await?;
-                Ok(Some(Applied::Refused(message.message_id, refusal)))
-            }
-            Err(ApplyError::Transient(error)) => {
+        self.copying_fences(async {
+            let Some(message) = self.claim(replica).await? else {
+                return Ok(None);
+            };
+            if let Err(error) = self.grants.confirm().await {
                 self.release(&message.message_id).await?;
-                Err(error)
+                return Err(ServiceError::exception(format!(
+                    "the policy grants could not be read: {error}"
+                )));
             }
-        }
+            let sender = &message.sender;
+            let capabilities = Arc::new(self.grants.capabilities(
+                Actor::Client {
+                    issuer: &sender.issuer,
+                    client_id: &sender.client_id,
+                },
+                jiff::Timestamp::now(),
+            ));
+            let committer = CommitterIdentity {
+                subject: sender.client_id.clone(),
+                id_type: "oauth2",
+                issuer: Some(sender.issuer.clone()),
+                local_issuer: self.basic_issuer().into(),
+                client: Some(sender.client_id.clone()),
+                person: false,
+                party: None,
+                representative: false,
+                bound: None,
+                system: true,
+                agent: capabilities.client().map(|client| client.party),
+                external: None,
+            };
+            let applied = Box::pin(with_committer(
+                Some(committer),
+                with_capabilities(capabilities, Box::pin(self.apply_message(&message))),
+            ))
+            .await;
+            match applied {
+                Ok(()) => Ok(Some(Applied::Applied(message.message_id))),
+                Err(ApplyError::Refused(refusal)) => {
+                    self.refuse(&message.message_id, refusal).await?;
+                    Ok(Some(Applied::Refused(message.message_id, refusal)))
+                }
+                Err(ApplyError::Transient(error)) => {
+                    self.release(&message.message_id).await?;
+                    Err(error)
+                }
+            }
+        })
+        .await
     }
 
     /// Takes the lease on the oldest message still to apply.

@@ -293,7 +293,7 @@ impl FerroEhrService {
         if self.binding.is_empty() {
             return Ok(None);
         }
-        Lease::take(&self.demographic_pool, &self.binding, replica)
+        self.copying_fences(Lease::take(&self.demographic_pool, &self.binding, replica))
             .await
             .map(Some)
     }
@@ -319,10 +319,13 @@ impl FerroEhrService {
     /// The [`crate::party_binding::fill::refill`] and
     /// [`crate::party_binding::fill::refill_grants`] refusals.
     pub async fn refill_binding(&self, ttl: std::time::Duration) -> Result<(), FillError> {
-        if self.binding.is_empty() {
-            return crate::party_binding::fill::refill_grants(&self.demographic_pool).await;
-        }
-        crate::party_binding::fill::refill(&self.demographic_pool, &self.binding, ttl).await
+        self.copying_fences(async {
+            if self.binding.is_empty() {
+                return crate::party_binding::fill::refill_grants(&self.demographic_pool).await;
+            }
+            crate::party_binding::fill::refill(&self.demographic_pool, &self.binding, ttl).await
+        })
+        .await
     }
 
     /// Honour the policy grants under `ceiling`, `[authz.grants] allowed`:
@@ -378,7 +381,10 @@ impl FerroEhrService {
     /// [`FillError::Storage`] when the party store fails, two `AGENT`s
     /// naming one client included.
     pub async fn read_grants(&self) -> Result<(), FillError> {
-        crate::party_binding::fill::fill_grants_once(&self.demographic_pool).await?;
+        self.copying_fences(crate::party_binding::fill::fill_grants_once(
+            &self.demographic_pool,
+        ))
+        .await?;
         self.grants
             .refresh()
             .await

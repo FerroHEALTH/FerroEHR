@@ -250,12 +250,14 @@ pub async fn prepare(
     };
     let lease = Arc::new(lease);
     let renewing = Arc::clone(&lease);
+    let tending = Arc::clone(service);
     let renewal = tokio::spawn(async move {
         let mut tick = tokio::time::interval(LEASE_RENEWAL);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            if let Err(e) = renewing.tend().await {
+            // NOTE: our own design (#7002), a key space the lease tends raises fences, copied here.
+            if let Err(e) = tending.copying_fences(renewing.tend()).await {
                 tracing::warn!(
                     error = %ferroehr::error::ErrorChain::new(&e),
                     "the party binding lease could not be renewed or its key spaces tended"
