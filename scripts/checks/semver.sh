@@ -331,7 +331,9 @@ judge() {
     mapfile -t api < <(public_api_args "$crate" "$newest")
     note "semver: diffing the public items of $crate against $newest, every feature on"
     status=0
-    cargo "${api[@]}" </dev/null >"$log" 2>&1 || status=$?
+    # The nightly's own manifest lints are no gate of ours: the stable lanes
+    # hold the warnings, and CI's CARGO_BUILD_WARNINGS=deny would fail the diff.
+    CARGO_BUILD_WARNINGS=allow cargo "${api[@]}" </dev/null >"$log" 2>&1 || status=$?
     cat "$log" >&2
     diff="$(read_api_diff <"$log")"
     if [[ "$status" -ne 0 || "$diff" == unread ]]; then
