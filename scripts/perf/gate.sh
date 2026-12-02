@@ -1161,9 +1161,18 @@ SELECT round((extract(epoch FROM clock_timestamp()) % 86400)::numeric, 3), 'back
   FROM pg_stat_activity WHERE datname = 'ferroehr' \watch i=1 c=3600
 SQL
   diag=$!
+  # TODO(#6879): diagnostic only, never merged: each statement's calls every 5 s.
+  docker exec -i "$PG" psql -U postgres -d postgres -Atq -F $'\t' >"$OUT/statements-head-1-by-query.tsv" 2>/dev/null <<'SQL' &
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+SELECT round((extract(epoch FROM clock_timestamp()) % 86400)::numeric, 3), queryid, calls,
+       replace(left(regexp_replace(query, '\s+', ' ', 'g'), 90), E'\t', ' ')
+  FROM pg_stat_statements
+ WHERE dbid = (SELECT oid FROM pg_database WHERE datname = 'ferroehr') \watch i=5 c=720
+SQL
+  diag2=$!
   "$bin" ab --plan "$OUT/plan.toml" "${args[@]}" \
     --pairs "${PERF_PAIRS:-4}" --out-dir "$OUT" --summary "$OUT/summary.md" || status=$?
-  kill "$diag" 2>/dev/null || true
+  kill "$diag" "$diag2" 2>/dev/null || true
   population_summary "$OUT/summary.md"
   storage_summary "$OUT/summary.md"
   statements_summary "$OUT/summary.md"
