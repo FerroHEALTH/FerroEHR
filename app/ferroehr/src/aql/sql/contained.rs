@@ -16,7 +16,7 @@ use super::from::strict_descendant;
 /// anchor: the strict descendants of `parent`, behind the `OFFSET 0` fence.
 ///
 /// The fence holds the join order: the named EHRs' objects first, each
-/// object's nodes after (PostgreSQL 18 §7.2.1.5 LATERAL Subqueries; #4487,
+/// object's nodes after (PostgreSQL 19 §7.2.1.5 LATERAL Subqueries; #4487,
 /// #6243, #6263). `conds`, over the alias `<alias>_s`, are each stated as
 /// `(…) IS TRUE`, which no index matches, so the item still reads through
 /// `node_hot_pkey`. No openEHR spec governs the join mechanics: our own
