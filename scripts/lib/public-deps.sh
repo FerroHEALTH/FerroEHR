@@ -12,8 +12,10 @@
 # to fail to build something that previously worked", and a type of the
 # dependency in the crate's API becomes another type on the new line. The
 # cargo-semver-checks README (v0.51.0) lists "breaking type changes, for
-# example in the type of a field or function parameter" among what the judge
-# does not catch, so semver.sh compares these lines itself.
+# example in the type of a field or function parameter" among what it does not
+# catch, and the public-item diff semver.sh runs beside it (#6998) names such a
+# type by its path, which stays the same on the new line, so semver.sh compares
+# these lines itself.
 #
 # A public dependency is a crate of the FerroHEALTH family whose types an
 # openehr-* API can expose (`ferrohealth-*`, `ferrobridge-*`, `fhir-types`,
