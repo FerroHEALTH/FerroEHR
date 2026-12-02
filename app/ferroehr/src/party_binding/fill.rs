@@ -403,9 +403,10 @@ pub async fn refill_grants(pool: &PgPool) -> Result<(), FillError> {
     Ok(())
 }
 
-/// Fills the grant rows when they were never filled: a store whose grant
-/// revision has not moved since the migration that made them, which a boot
-/// runs so the policy parties committed before it are read.
+/// Fills the grant rows when they were never filled, at boot.
+///
+/// A store holds no grant stamp until its first fill or grant change, since
+/// each writes one, so the policy parties committed before the boot are read.
 ///
 /// # Errors
 /// As [`refill_grants`].
@@ -413,7 +414,7 @@ pub async fn fill_grants_once(pool: &PgPool) -> Result<(), FillError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     lock(&mut tx).await?;
-    if crate::party_binding::grants::store::revision(&mut tx).await? == 0 {
+    if !crate::party_binding::grants::store::stamped(&mut tx).await? {
         store::refill_grants(&mut tx).await?;
     }
     // NOTE: our own design (#5762), the binding fill, which runs at boot and in the background.

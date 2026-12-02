@@ -541,8 +541,8 @@ pub struct ProjectedCare {
 /// a copy that holds a later read holds `store` too, even when the read that
 /// brought it there began before `store` was read. Each later read is one of
 /// its own, never the request's first read served again. The wait follows
-/// observed progress: the request is refused once the store's grant
-/// revision moved past a fresh read and [`STALE_WAIT`] has passed, or
+/// observed progress: the request is refused once the store's newest grant
+/// stamp moved past a fresh read and [`STALE_WAIT`] has passed, or
 /// once the copy stayed behind a store that held still for [`STALE_WAIT`] of
 /// pauses, never because one read was slow. No openEHR spec governs the
 /// copy: our own design (#5806, #6527, #6561).
@@ -557,8 +557,7 @@ pub(super) async fn catch_up(
     let since = Instant::now();
     let mut paused = Duration::ZERO;
     loop {
-        grants.refresh().await?;
-        if grants.holds(&store) {
+        if grants.refreshed_holds(&store).await? {
             return Ok(());
         }
         let Some(later) = grants.behind_now().await? else {

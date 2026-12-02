@@ -16,7 +16,7 @@
 # after it:
 #   none      no change, the idle floor every other window is read against;
 #   grant     a grant written through `ferroehr party-binding grant`, which
-#             moves the grant revision, so each copy reads every grant;
+#             stamps the grant's party, so each copy reads every grant;
 #   facts     a patient admitted to the care team, which moves the facts
 #             revision alone;
 #   policy    a new version of the access policy;

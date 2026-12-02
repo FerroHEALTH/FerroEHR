@@ -19,7 +19,6 @@ use axum::Router;
 use ferroehr::party_binding::grants::capabilities::Capabilities;
 use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
-use ferroehr::policy_register::listen::Listeners;
 use ferroehr::service::FerroEhrService;
 use http::{StatusCode, header};
 use serde_json::{Value, json};
@@ -35,14 +34,9 @@ const MACHINES: &str = "https://grants.machines.example";
 /// One replica over `pool`: the policy definitions seeded and the policy
 /// parties guarded as the server installs them, `root` an administrator over
 /// Basic, and the system clients of [`MACHINES`] admitted, honouring the
-/// grants `ceiling` allows. Its party pool is `party` when given, and it
-/// listens for grant changes when `listen`.
-async fn replica(
-    pool: &PgPool,
-    party: Option<PgPool>,
-    listen: bool,
-    ceiling: GrantCeiling,
-) -> Router {
+/// grants `ceiling` allows. Its party pool is `party` when given; it hears of
+/// no grant change and reads the store's revisions on each request (#6973).
+async fn replica(pool: &PgPool, party: Option<PgPool>, ceiling: GrantCeiling) -> Router {
     let mut svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool));
     svc.seed_default_definitions()
         .await
@@ -56,23 +50,10 @@ async fn replica(
         .with_mapped_party_templates(sections.mapped_templates())
         .with_binding_mapping(crate::party_binding_http::professionals(mapping))
         .with_grant_ceiling(ceiling);
-    let listen_on = (*party.as_ref().unwrap_or(pool).connect_options()).clone();
     if let Some(party) = party {
         svc = svc.with_demographic_pool(party);
     }
     let svc = Arc::new(svc);
-    if listen {
-        let listened = svc.grants().listened();
-        Listeners::on(listen_on, &[Arc::clone(listened)]).spawn();
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while !listened.is_listening() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the grant listener connects"
-            );
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    }
     let mut app = common::api_config(true);
     common::first_admin_only(&mut app, "root");
     common::add_issuer(&mut app, machines(MACHINES));
@@ -278,7 +259,7 @@ fn yesterday() -> String {
 #[tokio::test]
 async fn a_grant_changed_through_the_demographic_api_decides_the_next_request() {
     let (_db, pool) = common::migrated_pool().await;
-    let app = Box::pin(replica(&pool, None, true, GrantCeiling::default())).await;
+    let app = Box::pin(replica(&pool, None, GrantCeiling::default())).await;
     let (role_uid, lab) = granted_client(&app, "lab", "Lab.v1").await;
     let lab_request = capabilities(&app, &system("lab")).await;
     assert_eq!(
@@ -323,8 +304,8 @@ async fn a_grant_changed_through_the_demographic_api_decides_the_next_request() 
 #[tokio::test]
 async fn kept_capabilities_give_way_to_a_grant_ended_on_another_replica() {
     let (_db, pool) = common::migrated_pool().await;
-    let writer = Box::pin(replica(&pool, None, true, GrantCeiling::default())).await;
-    let reader = Box::pin(replica(&pool, None, true, GrantCeiling::default())).await;
+    let writer = Box::pin(replica(&pool, None, GrantCeiling::default())).await;
+    let reader = Box::pin(replica(&pool, None, GrantCeiling::default())).await;
     let (role_uid, lab) = granted_client(&writer, "lab", "Lab.v1").await;
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     let first = loop {
@@ -364,7 +345,7 @@ async fn kept_capabilities_give_way_to_a_grant_ended_on_another_replica() {
 #[tokio::test]
 async fn a_capability_above_the_ceiling_is_refused_at_the_wire() {
     let (_db, pool) = common::migrated_pool().await;
-    let app = Box::pin(replica(&pool, None, false, GrantCeiling::default())).await;
+    let app = Box::pin(replica(&pool, None, GrantCeiling::default())).await;
     let (_, lab) = granted_client(&app, "lab", "Lab.v1").await;
     let privilege = role(&lab, "read_subject_audit", "Lab.v1", None);
     let (status, _, body) = write(&app, "POST", "role", None, &privilege).await;
@@ -383,8 +364,8 @@ async fn a_capability_above_the_ceiling_is_refused_at_the_wire() {
 #[tokio::test]
 async fn a_grant_written_through_one_replica_decides_the_next_request_on_another() {
     let (_db, pool) = common::migrated_pool().await;
-    let writer = Box::pin(replica(&pool, None, true, GrantCeiling::default())).await;
-    let reader = Box::pin(replica(&pool, None, true, GrantCeiling::default())).await;
+    let writer = Box::pin(replica(&pool, None, GrantCeiling::default())).await;
+    let reader = Box::pin(replica(&pool, None, GrantCeiling::default())).await;
     assert_eq!(capabilities(&reader, &system("lab")).await.grants(), []);
     granted_client(&writer, "lab", "Lab.v1").await;
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -404,14 +385,14 @@ async fn a_grant_written_through_one_replica_decides_the_next_request_on_another
 #[tokio::test]
 async fn a_party_store_that_cannot_answer_is_503() {
     let (db, pool) = common::migrated_pool().await;
-    let healthy = Box::pin(replica(&pool, None, false, GrantCeiling::default())).await;
+    let healthy = Box::pin(replica(&pool, None, GrantCeiling::default())).await;
     assert_eq!(granted(&healthy, &system("lab")).await.0, StatusCode::OK);
     let closed = sqlx::postgres::PgPoolOptions::new()
         .connect(db.url())
         .await
         .expect("a party pool");
     closed.close().await;
-    let unavailable = Box::pin(replica(&pool, Some(closed), false, GrantCeiling::default())).await;
+    let unavailable = Box::pin(replica(&pool, Some(closed), GrantCeiling::default())).await;
     let (status, capabilities) = granted(&unavailable, &system("lab")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(capabilities.is_none());
@@ -486,7 +467,7 @@ async fn demographic_read(app: &Router, credential: &str) -> StatusCode {
 async fn a_system_wide_aql_grant_counts_for_a_client_granted_query_system_wide() {
     let (_db, pool) = common::migrated_pool().await;
     let ceiling = GrantCeiling::new([Operation::QuerySystemWide]);
-    let app = Box::pin(replica(&pool, None, true, ceiling)).await;
+    let app = Box::pin(replica(&pool, None, ceiling)).await;
     let etl = system_with("etl", "system/aql-*.s");
     assert_eq!(
         system_wide_query(&app, &etl).await,
@@ -512,7 +493,7 @@ async fn a_system_wide_aql_grant_counts_for_a_client_granted_query_system_wide()
 async fn the_demographic_api_admits_a_client_granted_access_demographic() {
     let (_db, pool) = common::migrated_pool().await;
     let ceiling = GrantCeiling::new([Operation::AccessDemographic]);
-    let app = Box::pin(replica(&pool, None, true, ceiling)).await;
+    let app = Box::pin(replica(&pool, None, ceiling)).await;
     let mpi = system_with("mpi", "system/composition-*.r");
     assert_eq!(
         demographic_read(&app, &mpi).await,

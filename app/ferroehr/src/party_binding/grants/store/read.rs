@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The request's one read of the party store's revisions (#6048, #6074, #6875).
+//! The request's one read of the party store's revisions (#6048, #6074, #6875,
+//! #6973).
 //!
 //! No openEHR spec governs the copies: our own design.
 
@@ -15,25 +16,31 @@ use crate::party_binding::grants::live::revisions::{
 use crate::party_binding::live::{Change, HeldBindings};
 use crate::storage::error::StorageError;
 
-// The grant revision, the caller facts flag against the facts copy's
-/// snapshot at `$1` and the transaction of the newest binding stamp.
-const REVISIONS: &str = "SELECT r.revision, b.behind, party.binding_newest() \
-     FROM binding_grant_revision r, party.facts_behind($1::pg_snapshot) b(behind)";
+/// The transaction of the newest grant stamp, the caller facts flag against
+/// the facts copy's snapshot at `$1` and the transaction of the newest binding
+/// stamp.
+const REVISIONS: &str = "SELECT party.binding_grant_newest(), b.behind, party.binding_newest() \
+     FROM party.facts_behind($1::pg_snapshot) b(behind)";
 
 /// [`REVISIONS`] with the read's snapshot.
-const REVISIONS_FENCE: &str = "SELECT r.revision, b.behind, party.binding_newest(), \
-     pg_current_snapshot()::text \
-     FROM binding_grant_revision r, party.facts_behind($1::pg_snapshot) b(behind)";
+const REVISIONS_FENCE: &str = "SELECT party.binding_grant_newest(), b.behind, \
+     party.binding_newest(), pg_current_snapshot()::text \
+     FROM party.facts_behind($1::pg_snapshot) b(behind)";
+
+/// Whether a grant stamp exists that the grants copy's snapshot at `$1` did
+/// not see, and the read's snapshot.
+const GRANTS_UNSEEN: &str = "SELECT party.binding_grants_unseen($1::pg_snapshot), \
+     pg_current_snapshot()::text";
 
 /// The changes of the binding stamps the lookup copy's snapshot at `$1` did
 /// not see, NULL when there are none, and the read's snapshot.
 const STAMPS: &str = "SELECT party.binding_changes($1::pg_snapshot)::text, \
      pg_current_snapshot()::text";
 
-/// The grant revision, the snapshot of the read when `fence`, whether the
-/// store holds a caller facts stamp the snapshot of `held` did not see
-/// (`party.facts_behind`), and what the binding stamps say of the lookup copy
-/// at `bindings` (#6875), on `conn`.
+/// The transaction of the newest grant stamp (#6973), the snapshot of the
+/// read when `fence`, whether the store holds a caller facts stamp the
+/// snapshot of `held` did not see (`party.facts_behind`), and what the binding
+/// stamps say of the lookup copy at `bindings` (#6875), on `conn`.
 ///
 /// One read, whose newest binding stamp below the xmin of the lookup copy's
 /// snapshot proves the copy current ([`stamps_read`]); otherwise, after a
@@ -107,4 +114,21 @@ pub(crate) async fn stamps(
             generation: copy.generation,
         },
     })
+}
+
+/// Whether a grant stamp exists that the snapshot `held` of a grants copy did
+/// not see, and the snapshot of the read, on `conn` (#6973).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure, and
+/// [`StorageError::InvalidRows`] for a snapshot that does not read.
+pub(crate) async fn grants_unseen(
+    conn: &mut PgConnection,
+    held: Option<&crate::db::snapshot::Snapshot>,
+) -> Result<(bool, Arc<crate::db::snapshot::Snapshot>), StorageError> {
+    let (unseen, read): (bool, String) = sqlx::query_as(GRANTS_UNSEEN)
+        .bind(held)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok((unseen, Arc::new(crate::db::snapshot::read(read)?)))
 }

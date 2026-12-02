@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! Row I/O for the grant rows: `binding_client`, `binding_capability`,
-//! `binding_provider` and the revision that moves with them, beside the
+//! `binding_provider` and the stamps that move with them, beside the
 //! caller facts of [`super::caller::store`].
 //!
 //! A commit of an `ACTOR` or a `ROLE` replaces the rows of that party with the
-//! ones its new head holds, in its own transaction; a change moves the
-//! revision and notifies [`CHANNEL`], which PostgreSQL delivers to every
-//! listening replica when the transaction commits
-//! (<https://www.postgresql.org/docs/18/sql-notify.html>). The refill
-//! derives the rows of every head with the same function. No openEHR spec
-//! governs the side table or its SQL: our own design.
+//! ones its new head holds, in its own transaction; a change stamps the party
+//! with its transaction id in `binding_grant_stamp`
+//! (`migrations/party/0016_binding_grant_stamps.sql`, #6973), which each
+//! replica's copy is judged against, and notifies nothing. The refill derives
+//! the rows of every head with the same function. No openEHR spec governs the
+//! side table or its SQL: our own design.
 
 #![expect(
     clippy::disallowed_types,
@@ -33,9 +33,6 @@ use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 
 pub(crate) mod read;
-
-/// The channel a grant change notifies and every replica listens on.
-pub const CHANNEL: &str = "ferroehr_policy_grants";
 
 /// The kinds whose heads hold grant rows or caller facts: every `ACTOR`, the
 /// `ROLE` and the `PARTY_RELATIONSHIP` of its own a care relationship is.
@@ -90,8 +87,7 @@ fn facts_about(kind: Kind, head: GrantHead<'_>) -> Option<(Option<Uuid>, Option<
 }
 
 /// Replaces the grant rows and the caller facts of `head`, a party of `kind`,
-/// on its commit transaction `tx`; moves the revision and notifies when they
-/// changed. An `ACTOR` holds client rows, an `ORGANISATION` its provider row
+/// on its commit transaction `tx`; stamps the party when they changed. An `ACTOR` holds client rows, an `ORGANISATION` its provider row
 /// and its `GROUP` memberships too, a `PERSON` its memberships, a `GROUP`
 /// its membership of the `ORGANISATION` it belongs to, a `ROLE`
 /// capability rows and its clearances and purposes, and a care relationship
@@ -117,7 +113,7 @@ pub(crate) async fn write(
         _ => false,
     };
     if changed {
-        revise(tx).await?;
+        revise(tx, &[head.vo_id]).await?;
         super::live::note_change();
     }
     Ok(())
@@ -367,15 +363,17 @@ impl<'a> CapabilityColumns<'a> {
     }
 }
 
-/// Moves the revision and notifies [`CHANNEL`] with it, on `tx`.
-pub(crate) async fn revise(tx: &mut PgConnection) -> Result<(), StorageError> {
+/// Stamps each of `parties`, whose grant rows `tx` changed, with the
+/// transaction's id; a stamp the transaction already holds is left alone, its
+/// row lock held all the same (PostgreSQL INSERT, ON CONFLICT DO UPDATE).
+pub(crate) async fn revise(tx: &mut PgConnection, parties: &[Uuid]) -> Result<(), StorageError> {
     sqlx::query(
-        "WITH revised AS ( \
-             UPDATE binding_grant_revision SET revision = revision + 1, revised_at = now() \
-             RETURNING revision) \
-         SELECT pg_notify($1, revised.revision::text) FROM revised",
+        "INSERT INTO binding_grant_stamp AS s (party_id, stamped_xid) \
+         SELECT DISTINCT p, pg_current_xact_id() FROM unnest($1::uuid[]) p \
+         ON CONFLICT (party_id) DO UPDATE SET stamped_xid = EXCLUDED.stamped_xid \
+          WHERE s.stamped_xid IS DISTINCT FROM EXCLUDED.stamped_xid",
     )
-    .bind(CHANNEL)
+    .bind(parties)
     .execute(&mut *tx)
     .await?;
     Ok(())
@@ -399,31 +397,32 @@ pub(crate) async fn clear(tx: &mut PgConnection) -> Result<(), StorageError> {
     Ok(())
 }
 
-/// Moves the revision after a refill, on `tx`, so every replica reads the
-/// rebuilt rows.
+/// Stamps every party after a refill, on `tx`, as the nil UUID, so every
+/// replica reads the rebuilt rows.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub(crate) async fn refilled(tx: &mut PgConnection) -> Result<(), StorageError> {
-    revise(tx).await?;
+    revise(tx, &[Uuid::nil()]).await?;
     super::live::note_change();
     Ok(())
 }
 
-/// The revision, on `tx`; `0` until the first fill or grant change.
+/// Whether any grant stamp exists, on `conn`: none until the first fill or
+/// grant change.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn revision(conn: &mut PgConnection) -> Result<i64, StorageError> {
+pub(crate) async fn stamped(conn: &mut PgConnection) -> Result<bool, StorageError> {
     Ok(
-        sqlx::query_scalar("SELECT revision FROM binding_grant_revision")
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM binding_grant_stamp)")
             .fetch_one(&mut *conn)
             .await?,
     )
 }
 
 /// Deletes every grant row naming any of `vo_ids`, on the erasure
-/// transaction `tx`, and moves the revision when any went.
+/// transaction `tx`, and stamps those parties when any went.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -447,7 +446,7 @@ pub(crate) async fn erase(tx: &mut PgConnection, vo_ids: &[Uuid]) -> Result<(), 
         .rows_affected();
     let facts = super::caller::store::erase(tx, vo_ids).await?;
     if clients > 0 || capabilities > 0 || providers > 0 || facts {
-        revise(tx).await?;
+        revise(tx, vo_ids).await?;
         super::live::note_change();
     }
     Ok(())
@@ -611,12 +610,12 @@ impl Dates {
     }
 }
 
-/// Everything the grant rows hold, read in one snapshot: the revision, every
+/// Everything the grant rows hold, read in one snapshot: that snapshot, every
 /// client identifier with its provider, every capability, and every caller
 /// fact.
 #[derive(Debug, Clone)]
 pub(crate) struct Loaded {
-    pub(crate) revision: i64,
+    pub(crate) snapshot: std::sync::Arc<crate::db::snapshot::Snapshot>,
     pub(crate) clients: Vec<ClientRow>,
     pub(crate) capabilities: Vec<CapabilityRow>,
     pub(crate) facts: super::caller::store::Changed,
@@ -670,16 +669,45 @@ pub async fn agreement_issuers(
     Ok(issuers)
 }
 
-/// Reads every grant row in one repeatable-read snapshot on `conn`.
+/// What [`load`] found: no grant stamp the copy's snapshot did not see, under
+/// the snapshot it read, or every grant row.
+#[derive(Debug)]
+pub(crate) enum Load {
+    /// Every grant stamp visible under the snapshot was seen by the copy's.
+    Seen(std::sync::Arc<crate::db::snapshot::Snapshot>),
+    /// The grant rows, read because a stamp was unseen.
+    Loaded(Box<Loaded>),
+}
+
+/// Reads every grant row in one repeatable-read snapshot on `conn`, unless no
+/// grant stamp visible in it is one the snapshot `held` did not see
+/// (`party.binding_grants_unseen`, #6973).
 ///
 /// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn load(conn: &mut PgConnection) -> Result<Loaded, StorageError> {
+/// [`StorageError::Database`] on a driver failure, and
+/// [`StorageError::InvalidRows`] for a snapshot that does not read.
+pub(crate) async fn load(
+    conn: &mut PgConnection,
+    held: Option<&crate::db::snapshot::Snapshot>,
+) -> Result<Load, StorageError> {
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         .execute(&mut *tx)
         .await?;
-    let revision = revision(&mut tx).await?;
+    // NOTE: PostgreSQL 19 "Transaction Isolation", every statement of a repeatable-read
+    // transaction sees the snapshot its first statement took, which this one returns.
+    let (unseen, read): (bool, String) = sqlx::query_as(
+        "SELECT party.binding_grants_unseen($1::pg_snapshot), pg_current_snapshot()::text",
+    )
+    .bind(held)
+    .fetch_one(&mut *tx)
+    .await?;
+    let snapshot = std::sync::Arc::new(crate::db::snapshot::read(read)?);
+    if !unseen {
+        // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
+        tx.commit().await?;
+        return Ok(Load::Seen(snapshot));
+    }
     let mut clients = Vec::new();
     for row in sqlx::query(
         "SELECT c.party_id, c.issuer, c.client_id, c.lifecycle_state, c.provider_id, \
@@ -722,10 +750,10 @@ pub(crate) async fn load(conn: &mut PgConnection) -> Result<Loaded, StorageError
     let facts = super::caller::store::load(&mut tx, None).await?;
     // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
     tx.commit().await?;
-    Ok(Loaded {
-        revision,
+    Ok(Load::Loaded(Box::new(Loaded {
+        snapshot,
         clients,
         capabilities,
         facts,
-    })
+    })))
 }

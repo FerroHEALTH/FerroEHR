@@ -236,10 +236,7 @@ async fn under_pixm_a_merge_reaches_both_ehrs_on_another_replica_with_no_trc_pix
     );
 
     merge.merge(&one).await;
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     assert_eq!(
         sorted(two.subject_ehrs(&red).await.expect("the index answers")),
         merge.both(),
@@ -297,10 +294,7 @@ async fn under_local_a_merge_reaches_both_ehrs_on_another_replica() {
     );
 
     merge.merge(&one).await;
-    two.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    two.grants().refresh().await.expect("the copy reads");
     assert_eq!(
         sorted(
             two.subject_ehrs(&survivor)

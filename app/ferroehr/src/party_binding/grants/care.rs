@@ -19,9 +19,8 @@
 //! or that one of them is now under the care of to the stamped subjects'
 //! relationships and record subjects, read with the facts of the stamped
 //! parties, so a relationship commit never sends a team's census back to the
-//! store (#6074); a grant reload, and a listener that connects or loses its
-//! connection, drop both; and a read that a drop or a delta overtook keeps
-//! nothing. No openEHR spec governs the copy: our own design.
+//! store (#6074); a grant reload drops both; and a read that a drop or a
+//! delta overtook keeps nothing. No openEHR spec governs the copy: our own design.
 
 use std::collections::BTreeMap;
 use std::hash::Hash;
@@ -37,7 +36,6 @@ use crate::memory::{self, CACHE_ENTRY, Held, MAP_ENTRY, Weigh};
 use crate::party_binding::grants::caller::care_of::CareOf;
 use crate::party_binding::grants::caller::store::{self, Changed, FactRow};
 use crate::party_binding::grants::caller::{FactKind, FactValue};
-use crate::policy_register::listen::{Dropping, Subscriber};
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 
@@ -452,18 +450,6 @@ impl CareCopy {
         self.subjects.invalidate_all();
         self.teams.invalidate_all();
         self.persons.invalidate_all();
-    }
-}
-
-impl Subscriber for CareCopy {
-    fn notified<'a>(&'a self, _payload: &'a str) -> Dropping<'a> {
-        // NOTE: our own design, the read the notification starts drops the parties it stamped.
-        Box::pin(std::future::ready(()))
-    }
-
-    fn reset(&self) -> Dropping<'_> {
-        self.drop_all();
-        Box::pin(std::future::ready(()))
     }
 }
 

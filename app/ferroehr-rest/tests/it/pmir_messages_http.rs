@@ -332,28 +332,14 @@ async fn settled_trail(pool: &PgPool, resource: &str) -> Vec<String> {
     }
 }
 
-/// A list that rides across a caller facts change, which notifies no
-/// replica, runs again, and the access it answered is recorded once: the
-/// record its overtaken ride wrote goes with that run (#7012). The grants
-/// listener is connected, so the ride decides on the copies as they stand.
-#[tokio::test]
-async fn a_list_that_rides_across_a_facts_change_is_recorded_once() {
+/// The list after a stamp `stamp` committed by no request of this replica,
+/// as another replica's commit is: it rides on the copies as they stand,
+/// runs again (`access_policy_reruns_total` moves), and the access it
+/// answered is recorded once; the record its overtaken ride wrote goes with
+/// that run (#7012).
+async fn a_list_that_rides_across(stamp: &str) {
     let (provider, exporter) = instruments();
-    let (_db, pool, svc, app) = Box::pin(app(true)).await;
-    let listened = Arc::clone(svc.grants().listened());
-    ferroehr::policy_register::listen::Listeners::on(
-        (*pool.connect_options()).clone(),
-        &[Arc::clone(&listened)],
-    )
-    .spawn();
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while !listened.is_listening() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the grants listener connects"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    let (_db, pool, _svc, app) = Box::pin(app(true)).await;
     let resource = format!("pmir-message:{REFUSED}");
     let list = || send(&app, "GET", "/admin/pmir/messages", Some("root"), None);
     assert_eq!(list().await.0, StatusCode::OK);
@@ -363,13 +349,10 @@ async fn a_list_that_rides_across_a_facts_change_is_recorded_once() {
         "the first list"
     );
     let before = reruns(&provider, &exporter);
-    sqlx::query(
-        "INSERT INTO party.binding_caller_fact_party (party_id, stamped_xid) \
-         VALUES (gen_random_uuid(), pg_current_xact_id())",
-    )
-    .execute(&pool)
-    .await
-    .expect("a caller facts stamp");
+    sqlx::query(sqlx::AssertSqlSafe(stamp.to_owned()))
+        .execute(&pool)
+        .await
+        .expect("the stamp");
     assert_eq!(list().await.0, StatusCode::OK);
     assert!(
         reruns(&provider, &exporter) > before,
@@ -380,4 +363,24 @@ async fn a_list_that_rides_across_a_facts_change_is_recorded_once() {
         ["R", "R"],
         "one record for each list answered"
     );
+}
+
+/// A caller facts change, which notifies no replica (#6074).
+#[tokio::test]
+async fn a_list_that_rides_across_a_facts_change_is_recorded_once() {
+    a_list_that_rides_across(
+        "INSERT INTO party.binding_caller_fact_party (party_id, stamped_xid) \
+         VALUES (gen_random_uuid(), pg_current_xact_id())",
+    )
+    .await;
+}
+
+/// A grant change, which notifies no replica (#6973).
+#[tokio::test]
+async fn a_list_that_rides_across_a_grant_change_is_recorded_once() {
+    a_list_that_rides_across(
+        "INSERT INTO party.binding_grant_stamp (party_id, stamped_xid) \
+         VALUES (gen_random_uuid(), pg_current_xact_id())",
+    )
+    .await;
 }

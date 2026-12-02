@@ -2,10 +2,11 @@
 
 You can run two or more FerroEHR instances behind one load balancer, all
 connected to one PostgreSQL server, with no sticky sessions. PostgreSQL is the
-only source of truth. What an instance holds in memory is a copy that a
-notification keeps fresh: each EHR's `EHR_ACCESS` settings and the settings
-classes, the policy grants, the operational-policy registers and the access
-policy. When an instance loses a copy, only latency changes. No openEHR
+only source of truth. What an instance holds in memory is a copy: a
+notification keeps each EHR's `EHR_ACCESS` settings and the settings classes,
+the operational-policy registers and the access policy fresh, and each
+request's read of the party store confirms the policy grants, the caller
+facts and the login bindings. When an instance loses a copy, only latency changes. No openEHR
 specification governs the process model; this page describes FerroEHR's own
 design.
 
@@ -65,14 +66,14 @@ The other copies are confirmed in the request too, so no decision waits on a
 notification. A request reads two revisions before it decides, each in one
 indexed statement on its own connection:
 
-- in the party store, the revision of the grants (`binding_grant_revision`),
-  and the caller facts and the binding side table changes the instance's
-  copies have not seen. Every change of a login's key, a membership, a
-  representation or a key space's state stamps the parties, keys and group
-  issuers it changed (`binding_stamp`), one row each, so changes about
-  different people never wait on each other. A held lookup is taken only when
-  no stamp that reaches it is unseen, and the grants and the caller facts are
-  read again when the store's revisions are past the copy's;
+- in the party store, the grant, caller facts and binding side table changes
+  the instance's copies have not seen. Every change of a grant stamps the
+  parties whose grants it changed (`binding_grant_stamp`), and every change of
+  a login's key, a membership, a representation or a key space's state stamps
+  the parties, keys and group issuers it changed (`binding_stamp`), one row
+  each, so changes about different people never wait on each other. A held
+  lookup is taken only when no stamp that reaches it is unseen, and the grants
+  and the caller facts are read again when a stamp is unseen;
 - in the clinical store, the policy revision (`policy_revision`) and the
   definition revision (`definition_revision`), one row each. The policy
   revision moves in the transaction of every policy register write and access
@@ -86,8 +87,8 @@ indexed statement on its own connection:
 So a deprovisioned login, a removed membership, a revoked grant, an ended care
 relationship, a policy change and a template or artefact change committed on
 one instance decide the next request on every instance, whatever the delay of
-the notification. The notifications still drop the policy and grant copies
-early, and a change of a login's binding sends none: the two reads are what a
+the notification. The notifications still drop the policy copies early, and
+a change of a grant or a login's binding sends none: the two reads are what a
 decision rests on. A read of a COMPOSITION or an EHR makes
 the clinical read inside its own statement: that statement returns the policy
 and definition revisions beside the rows it reads, and the answer leaves only
@@ -101,12 +102,12 @@ as well.
 
 ## The listeners share one connection per database
 
-Each instance keeps six policy copies fresh, each on a notification channel
+Each instance keeps five policy copies fresh, each on a notification channel
 of its own: four in the clinical database (the `EHR_ACCESS` settings, the
 operational-policy registers, the access policy and the registered template
 addresses, so a COMPOSITION commit learns whether its template is registered
-without a statement) and two in the party database (the policy grants and the
-names of the bound `PERSON`s). With `[pix]` set, the ITI-93 applier listens on a seventh,
+without a statement) and one in the party database (the names of the bound
+`PERSON`s). With `[pix]` set, the ITI-93 applier listens on a seventh,
 in the party database. Every channel of one database is held on one
 `LISTEN` connection, apart from the request pools: one connection in all when
 the domains share a DSN, two when the party domain has one of its own. A

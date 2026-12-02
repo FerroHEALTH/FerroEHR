@@ -680,10 +680,7 @@ async fn an_identity_merge_moves_the_record_subject_in_one_contribution() {
     ))
     .await
     .expect("the merge commits as one contribution");
-    svc.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    svc.grants().refresh().await.expect("the copy reads");
     assert_eq!(
         svc.ehr_subject_person(ehr_a).await.expect("read"),
         Some(b.0)

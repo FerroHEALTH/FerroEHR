@@ -227,10 +227,7 @@ async fn replicas(db: &testkit::TestDb) -> (FerroEhrService, FerroEhrService) {
 
 /// What `svc` answers for a TRC patient `id` of the national domain.
 async fn trc(svc: &FerroEhrService, id: &str) -> Vec<EhrId> {
-    svc.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    svc.grants().refresh().await.expect("the copy reads");
     sorted(
         svc.patient_ehrs(&SubjectRef::person(id, NATIONAL))
             .await
@@ -240,10 +237,7 @@ async fn trc(svc: &FerroEhrService, id: &str) -> Vec<EhrId> {
 
 /// What `svc`'s index answers for `subject`.
 async fn index(svc: &FerroEhrService, subject: &SubjectRef) -> Vec<EhrId> {
-    svc.grants()
-        .refresh_if_stale()
-        .await
-        .expect("the copy reads");
+    svc.grants().refresh().await.expect("the copy reads");
     sorted(svc.subject_ehrs(subject).await.expect("the index answers"))
 }
 
