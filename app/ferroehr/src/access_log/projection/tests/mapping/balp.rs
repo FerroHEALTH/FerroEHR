@@ -155,10 +155,16 @@ fn balp_accessor_rows(f: &Balp) -> Vec<Row> {
             }),
         ),
         (
-            "accessor.credential: the assurance is the ihe-assuranceLevel of agent:user",
+            "accessor.credential: the assurance is the ihe-assuranceLevel of agent:user, the \
+             eIDAS level's URI in the URI system",
             user(doc)["extension"].as_array().is_some_and(|x| {
-                x.iter()
-                    .any(|e| e["valueCodeableConcept"]["coding"][0]["code"] == "high")
+                x.iter().any(|e| {
+                    e["url"]
+                        == "https://profiles.ihe.net/ITI/BALP/StructureDefinition/ihe-assuranceLevel"
+                        && e["valueCodeableConcept"]["coding"][0]["system"] == "urn:ietf:rfc:3986"
+                        && e["valueCodeableConcept"]["coding"][0]["code"]
+                            == "http://eidas.europa.eu/LoA/high"
+                })
             }),
         ),
         (

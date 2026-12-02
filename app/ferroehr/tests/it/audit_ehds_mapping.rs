@@ -204,7 +204,9 @@ fn the_assurance_level_is_recorded_and_reaches_the_fhir_rendering_as_a_level() {
     assert!(!xml.contains("assurance-high"), "{xml}");
     assert!(!json.contains("assurance-high"), "{json}");
     assert!(
-        json.contains("ihe-assuranceLevel") && json.contains(r#""code":"high""#),
+        json.contains("ihe-assuranceLevel")
+            && json.contains(r#""code":"http://eidas.europa.eu/LoA/high""#)
+            && json.contains(r#""system":"urn:ietf:rfc:3986""#),
         "{json}"
     );
 }
