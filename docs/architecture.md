@@ -1847,8 +1847,8 @@ which the performance gate's transactions-per-request measure refuses
 **The login's binding** (#5771) is held the same way. `LiveBindings` keeps
 each login key's lookup of the side table (its parties, their states,
 markers, groups and represented subjects, under the date its states were
-judged on) and each bound `PERSON`'s name, read on a miss, listening on
-`ferroehr_party_binding`. Each transaction that changes a key row, a
+judged on) and each bound `PERSON`'s name, read on a miss, the names kept
+by `ferroehr_party_binding`. Each transaction that changes a key row, a
 membership, a representation or a key space's state stamps each change of its
 change set in `binding_stamp` with its transaction id (#6875): the parties of
 the rows it wrote, the key of each key row and the issuer of each other
@@ -1865,9 +1865,11 @@ each lookup whose key, group issuer or read parties (found, membership
 groups, represented subjects) they name and moves to that snapshot, so a
 lookup is taken only when no change to it is unseen at the request's read
 (#6048). A
-read that a confirmation overtook keeps nothing. The transaction also
-notifies its change set at commit (#6403), which drops the same lookups
-earlier; a set too large for a notification, or `*`, drops every lookup. A
+read that a confirmation overtook keeps nothing. No binding change
+notifies (#6972): the stamps decide every lookup, and PostgreSQL delivers the
+notifications of different transactions in commit order (PostgreSQL 19,
+"NOTIFY"), so a commit-time notification made binding commits wait on each
+other. A
 ride reads the transaction of the newest stamp through the door
 (`party.binding_newest`): below the xmin of the snapshot the copy held when the
 ride began, it proves the copy saw every stamp, since a stamp a snapshot did

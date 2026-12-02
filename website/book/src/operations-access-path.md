@@ -73,13 +73,14 @@ instance answers every request with a database read. A rise of
 The `party_binding` copy holds what resolves a login to its `PERSON`: the
 lookup of each login's key, for at most 65536 logins, and the name of each
 bound `PERSON`, so a request whose caller it holds reads neither. A request
-takes a held lookup only when it was read at the binding revision the request
-reads from the party store, so a deprovisioned login is refused on its next
-request on every instance, whatever the delay of the notification
-([several instances](installation/several-instances.md)). A change of the
-binding side table also drops every lookup, and a new version of a `PERSON`
-drops its name, on every instance once the notification arrives, and the
-instance whose own commit made the change drops its copy before it answers. In `access_copy_lookups`,
+takes a held lookup only when no change of the binding side table that
+reaches it is unseen in the read it makes of the party store, so a
+deprovisioned login is refused on its next request on every instance
+([several instances](installation/several-instances.md)). A binding change
+sends no notification: that read drops the lookups it reaches. A new version
+of a `PERSON` drops its name on every instance once its notification arrives,
+and the instance whose own commit changed the side table drops its names
+before it answers. In `access_copy_lookups`,
 `access_copy_refills` and `access_copy_drops` the `copy` label is `binding`
 for the lookups and `party_name` for the names.
 

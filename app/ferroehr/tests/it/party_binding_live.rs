@@ -3,11 +3,13 @@
 
 //! Each replica's copy of the binding lookups and the bound `PERSON`s' names
 //! (#5771), over a real PostgreSQL 19 with two services on one store: a held
-//! lookup reads nothing, a deprovisioning, a binding change and a rename hold
-//! on the next request of every replica once its notification arrives, a
-//! request whose commit changed the side table marks it for its own replica,
-//! and with the listener down every request reads the store. No openEHR spec
-//! governs resolving a login to a party: our own design.
+//! lookup reads nothing, a deprovisioning and a binding change hold on the
+//! next request of every replica by the binding stamps, which no
+//! notification is needed for, a rename holds once the `PERSON`'s
+//! notification arrives, a request whose commit changed the side table marks
+//! it for its own replica, and with the listener down every request reads the
+//! store. No openEHR spec governs resolving a login to a party: our own
+//! design.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -83,7 +85,8 @@ fn person_ref(vo: VoId) -> PartyRef {
     PartyRef::new(NAMESPACE, "PERSON", vo.to_string())
 }
 
-/// Waits until `replica` has heard a notification after the `seen`th.
+/// Waits until `replica` has heard a notification after the `seen`th, which
+/// only a write of a `PERSON`'s version sends.
 async fn heard(replica: &FerroEhrService, seen: u64) {
     assert!(
         replica
@@ -135,7 +138,8 @@ async fn unheard(db: &testkit::TestDb, statement: &str) {
 }
 
 /// A held lookup is answered without a read, and a deprovisioning on one
-/// replica holds on the other's next lookup once it hears it.
+/// replica holds on the other's next lookup, before and after it hears the
+/// `PERSON`'s notification (#6972).
 #[tokio::test]
 async fn a_deprovisioning_holds_on_every_replica() {
     let (db, first, second) = replicas().await;
@@ -171,6 +175,11 @@ async fn a_deprovisioning_holds_on_every_replica() {
         lookup(&first, value).await,
         Lookup::Deprovisioned,
         "the replica that committed reads the revision its commit moved"
+    );
+    assert_eq!(
+        lookup(&second, value).await,
+        Lookup::Deprovisioned,
+        "the stamps decide the next lookup, before any notification"
     );
     heard(&second, seen).await;
     assert_eq!(lookup(&second, value).await, Lookup::Deprovisioned);
@@ -229,7 +238,7 @@ async fn a_write_drops_only_the_lookups_it_changed() {
 }
 
 /// A new binding holds on the next lookup of a replica that held the key
-/// unbound.
+/// unbound, before and after it hears the `PERSON`'s notification (#6972).
 #[tokio::test]
 async fn a_new_binding_holds_on_every_replica() {
     let (_db, first, second) = replicas().await;
@@ -237,6 +246,11 @@ async fn a_new_binding_holds_on_every_replica() {
     assert_eq!(parties(&lookup(&second, value).await), []);
     let seen = second.bindings().listened().notifications();
     let (vo, _) = professional(&first, value).await;
+    assert_eq!(
+        parties(&lookup(&second, value).await),
+        [person_ref(vo)],
+        "the stamps decide the next lookup, before any notification"
+    );
     heard(&second, seen).await;
     assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
 }
@@ -326,11 +340,11 @@ async fn a_change_whose_notification_is_withheld_decides_the_next_lookup() {
 
 /// Each transaction that changes at least one key row, membership,
 /// representation or key space state stamps each change of its change set
-/// with its transaction id, however many statements change rows, and
-/// `ferroehr_party_binding` hears of it once, at commit, with its change set
-/// (#6048, #6403, #6875); a statement that changes no row, a key space's
-/// fill, an unchanged state and a rolled-back change stamp and notify nothing
-/// (#6284).
+/// with its transaction id, however many statements change rows, and the
+/// stamps the snapshot before it did not see name its change set (#6048,
+/// #6403, #6875); no binding change notifies `ferroehr_party_binding`
+/// (#6972); a statement that changes no row, a key space's fill, an unchanged
+/// state and a rolled-back change stamp nothing (#6284).
 #[tokio::test]
 #[expect(
     clippy::disallowed_methods,
@@ -355,8 +369,8 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
     let unseen = |before: String| {
         let pool = pool.clone();
         async move {
-            sqlx::query_as::<_, (i64, i64, bool)>(
-                "SELECT count(*), count(DISTINCT s.stamped_xid), party.binding_changes($1::pg_snapshot) IS NOT NULL \
+            sqlx::query_as::<_, (i64, i64, Option<String>)>(
+                "SELECT count(*), count(DISTINCT s.stamped_xid), party.binding_changes($1::pg_snapshot)::text \
                  FROM party.binding_stamp s \
                  WHERE NOT pg_visible_in_snapshot(s.stamped_xid, $1::pg_snapshot)",
             )
@@ -394,7 +408,7 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
         (r#"{"k": ["urn:probe", "guid", "probe-1"]}"#, 2),
         (r#"{"p": "#, 2),
         (r#"{"p": "#, 2),
-        (r#""c": ["*"]"#, 1),
+        (r#"["*"]"#, 1),
     ];
     for (statements, (named, stamps)) in changed.into_iter().zip(named) {
         let before = snapshot().await;
@@ -408,16 +422,19 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
             assert!(rows > 0, "{statement} changes a row");
         }
         tx.commit().await.expect("commit");
+        let (count, transactions, stamped) = unseen(before).await;
         assert_eq!(
-            unseen(before).await,
-            (stamps, 1, true),
+            (count, transactions),
+            (stamps, 1),
             "{statements:?} stamps each change once, all with its transaction id"
         );
-        let payloads = heard_now(&mut heard).await;
-        let [payload] = payloads.as_slice() else {
-            panic!("one notification at commit for {statements:?}: {payloads:?}");
-        };
-        assert!(payload.contains(named), "{statements:?}: {payload}");
+        let stamped = stamped.expect("the stamps name the change set");
+        assert!(stamped.contains(named), "{statements:?}: {stamped}");
+        assert_eq!(
+            heard_now(&mut heard).await,
+            Vec::<String>::new(),
+            "{statements:?} notifies nothing"
+        );
     }
     let before = snapshot().await;
     for unchanged in [
@@ -444,14 +461,14 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
     tx.rollback().await.expect("rollback");
     assert_eq!(
         unseen(before).await,
-        (0, 0, false),
+        (0, 0, None),
         "a statement that changes no row, an unchanged state, a fill and a rolled-back change \
          stamp nothing"
     );
     assert_eq!(
         heard_now(&mut heard).await,
         Vec::<String>::new(),
-        "and notify nothing"
+        "and nothing notifies"
     );
 }
 

@@ -86,8 +86,9 @@ indexed statement on its own connection:
 So a deprovisioned login, a removed membership, a revoked grant, an ended care
 relationship, a policy change and a template or artefact change committed on
 one instance decide the next request on every instance, whatever the delay of
-the notification. The notification still drops the copies early; the two
-reads are what a decision rests on. A read of a COMPOSITION or an EHR makes
+the notification. The notifications still drop the policy and grant copies
+early, and a change of a login's binding sends none: the two reads are what a
+decision rests on. A read of a COMPOSITION or an EHR makes
 the clinical read inside its own statement: that statement returns the policy
 and definition revisions beside the rows it reads, and the answer leaves only
 once the instance's copies held them. When they did not, the instance reads the
@@ -105,13 +106,13 @@ of its own: four in the clinical database (the `EHR_ACCESS` settings, the
 operational-policy registers, the access policy and the registered template
 addresses, so a COMPOSITION commit learns whether its template is registered
 without a statement) and two in the party database (the policy grants and the
-party bindings). With `[pix]` set, the ITI-93 applier listens on a seventh,
+names of the bound `PERSON`s). With `[pix]` set, the ITI-93 applier listens on a seventh,
 in the party database. Every channel of one database is held on one
 `LISTEN` connection, apart from the request pools: one connection in all when
 the domains share a DSN, two when the party domain has one of its own. A
 notification carries at most an id, and only a policy or definition change,
-a new or moved EHR, a changed party binding and a stored ITI-93 message raise
-one, so one connection carries them all. The session names itself
+a new or moved EHR, a new version of a `PERSON` and a stored ITI-93 message
+raise one, so one connection carries them all. The session names itself
 `ferroehr policy listener` in `pg_stat_activity`.
 
 PgBouncer in transaction mode hands a connection back after each transaction
