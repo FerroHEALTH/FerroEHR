@@ -3,7 +3,7 @@
 
 //! Shared test-database harness for every DB-backed test in the workspace.
 //!
-//! One `PostgreSQL` 18 server, one migrated template database per migration
+//! One `PostgreSQL` 19 server, one migrated template database per migration
 //! fingerprint, one `CREATE DATABASE … TEMPLATE …` clone per test. No openEHR
 //! spec governs test infrastructure — our own design/extension.
 //!

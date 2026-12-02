@@ -61,7 +61,7 @@ fn an_empty_include_list_admits_every_id_the_excludes_leave() {
 }
 
 #[test]
-fn a_match_all_exclude_beside_includes_is_the_closed_slot_idiom() {
+fn a_match_all_exclude_beside_includes_leaves_the_includes_binding() {
     for all in [".*", ".+", " .* "] {
         let closed = slot("CLUSTER", &[r"openEHR-EHR-CLUSTER\.address\.v1"], &[all]);
         assert!(closed.admits("CLUSTER", "openEHR-EHR-CLUSTER.address.v1"));

@@ -4,7 +4,7 @@
 -- clinical: definition_revision moves only when a definition row changes (#6933).
 --
 -- The statement triggers of 0002 fired on a statement that changed no row
--- too (PostgreSQL 18 CREATE TRIGGER: "an operation that modifies zero rows
+-- too (PostgreSQL 19 CREATE TRIGGER: "an operation that modifies zero rows
 -- will still result in the execution of any applicable FOR EACH STATEMENT
 -- triggers"), so an upload refused by INSERT ... ON CONFLICT DO NOTHING
 -- updated the revision row and held its lock until the refusal rolled back.
