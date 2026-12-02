@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
+use ferroehr::storage::template_repo::{self, NewTemplate};
 
 use crate::adl2_fixture::adl2_source;
 use crate::fixtures::{base_composition, uv};
@@ -128,6 +129,86 @@ async fn a_template_uploaded_after_a_miss_is_served_once_the_revision_moved() {
         .expect("the next request reads the moved revision and builds the template");
     let stored = served(&writer).await.expect("the writer's own build");
     assert_eq!(after, stored, "both replicas serve what the store holds");
+}
+
+#[tokio::test]
+async fn an_insert_that_stores_no_template_updates_no_revision_row() {
+    let db = testkit::db().await.expect("testkit database");
+    let (first, _) = templates();
+    replica(&db.pool())
+        .template_adl14_upload(&first)
+        .await
+        .expect("the first upload");
+
+    let pool = db.pool();
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let mut tx = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a transaction");
+    let before = template_repo::definition_revision(&mut tx)
+        .await
+        .expect("the revision before");
+    let stored = template_repo::insert_template(
+        &mut tx,
+        NewTemplate {
+            template_id: TEMPLATE_ID,
+            concept: Some("again"),
+            root_archetype: None,
+            content: &first,
+        },
+    )
+    .await
+    .expect("the insert runs");
+    assert!(stored.is_none(), "the id is taken, so nothing is stored");
+    let updated: i64 = sqlx::query_scalar(
+        "SELECT pg_stat_get_xact_tuples_updated('clinical.definition_revision'::regclass)",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .expect("the transaction's update count");
+    assert_eq!(
+        updated, 0,
+        "an insert that stores nothing updates no revision row"
+    );
+    let after = template_repo::definition_revision(&mut tx)
+        .await
+        .expect("the revision after");
+    assert_eq!(after, before, "the revision stays where it was");
+}
+
+#[tokio::test]
+async fn a_refused_upload_waits_on_no_revision_row() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = replica(&db.pool());
+    let (first, _) = templates();
+    svc.template_adl14_upload(&first)
+        .await
+        .expect("the first upload");
+
+    let pool = db.pool();
+    let mut held = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let mut holder = sqlx::Connection::begin(&mut *held)
+        .await
+        .expect("a transaction");
+    sqlx::query("SELECT revision FROM clinical.definition_revision FOR UPDATE")
+        .fetch_one(&mut *holder)
+        .await
+        .expect("the revision row is locked");
+    let refused = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        svc.template_adl14_upload(&first),
+    )
+    .await
+    .expect("a refused upload takes no lock on the revision row");
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "an id already stored is refused with 409: {refused:?}"
+    );
+    holder.rollback().await.expect("the lock is released");
 }
 
 /// A COMPOSITION in `ehr` whose OBSERVATION was created with `archetype`.
