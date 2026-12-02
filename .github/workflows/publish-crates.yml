@@ -54,7 +54,7 @@ jobs:
   dry-run:
     if: ${{ !inputs.publish }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -89,7 +89,7 @@ jobs:
   publish:
     if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     # The protected environment is part of each crate's Trusted Publisher
     # configuration on crates.io — a publish outside it is refused. It also
     # carries the required reviewer the release leg pauses on, so a dispatched

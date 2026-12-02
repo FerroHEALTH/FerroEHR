@@ -92,12 +92,13 @@ jobs:
   # ── plan: every release fact, verified before anything is built ─────────────
   # Minutes, and it publishes nothing. A red plan costs seconds and leaves the
   # registry, the release list, the chart repository and the site untouched.
-  # The SemVer judge it runs builds rustdoc JSON of the nine crates and of their
-  # releases for the public-item diff (#6998), which is most of its time.
+  # When the crates changed, the SemVer judge it runs takes about 18 minutes:
+  # the cargo-public-api build, both judges over the nine crates and their
+  # releases, and the rustdoc JSON of the public-item diff (#6998).
   plan:
     name: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     permissions:
       contents: read
       issues: read # the milestone titled as the tag
