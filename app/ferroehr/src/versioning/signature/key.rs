@@ -14,7 +14,6 @@ use std::path::Path;
 
 use ferrohealth_openpgp_pq::composite::ALGORITHM_ID;
 use ferrohealth_openpgp_pq::encoding::{self, Encoding};
-use ferrohealth_openpgp_pq::error::Error as CompositeError;
 use ferrohealth_openpgp_pq::key::{Key, Signer};
 use ferrohealth_openpgp_pq::mode::Mode;
 use pgp::composed::{Deserializable, DetachedSignature, SignedPublicKey, SignedSecretKey};
@@ -42,7 +41,7 @@ pub enum KeyError {
     /// An ML-DSA-65+Ed25519 key or certificate failed its checks (RFC 9980,
     /// RFC 9580 §5.2.3.10), or its passphrase does not unlock it.
     #[error("the ML-DSA-65+Ed25519 OpenPGP key or certificate is not usable")]
-    Composite(#[source] CompositeError),
+    Composite(#[source] ferrohealth_openpgp_pq::error::Error),
     /// The key cannot produce a signature: the fail-closed boot check.
     #[error("the configured OpenPGP key cannot sign")]
     Unusable(#[from] PgpSignError),
@@ -67,7 +66,7 @@ pub enum KeyError {
 pub enum PgpSignError {
     /// The ML-DSA-65+Ed25519 signer refused or failed.
     #[error("producing the ML-DSA-65+Ed25519 signature failed")]
-    Composite(#[from] CompositeError),
+    Composite(#[from] ferrohealth_openpgp_pq::error::Error),
     /// The armor was not text, which ASCII armor (RFC 9580 §6) always is.
     #[error("the armored signature is not text")]
     Armor(#[from] std::string::FromUtf8Error),

@@ -15,8 +15,8 @@ use ferrohealth_ui::calendar::Weekday;
 use ferrohealth_ui::html::Html;
 use ferrohealth_ui::i18n::Locale;
 use ferrohealth_ui::view::preferences::{
-    Post, PreferenceRow, PreferencesPage as Page, Section, SectionRoutes, SelectPreference,
-    preference_row, preferences_page, select_preference,
+    Post, PreferenceRow, PreferencesPage, Section, SectionRoutes, SelectPreference, preference_row,
+    preferences_page, select_preference,
 };
 
 use crate::locale::console::ConsoleMsg;
@@ -168,7 +168,7 @@ pub fn page() -> Drawn {
         };
         preferences_page(
             &current(),
-            Page {
+            PreferencesPage {
                 section,
                 routes,
                 reading: true,

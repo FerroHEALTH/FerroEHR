@@ -15,7 +15,7 @@ use ferrohealth_ui::highlight::Language;
 use ferrohealth_ui::html::Html;
 use ferrohealth_ui::icon::Glyph;
 use ferrohealth_ui::table::model::OpenWindow;
-use ferrohealth_ui::table::pager::{Listing as PagerListing, PostTo, post_open_pager};
+use ferrohealth_ui::table::pager::{self, PostTo, post_open_pager};
 use ferrohealth_ui::table::view::{Body, Column, DataTable, Role, cell, data_table, title_cell};
 use ferrohealth_ui::view::action::ActionGroup;
 use ferrohealth_ui::view::form::Field;
@@ -338,7 +338,7 @@ async fn records_tab() -> Html {
         let fields = crate::paging::fields(Listing::AccessReview);
         post_open_pager(
             &current(),
-            PagerListing::new(tr(AccessMsg::Pages)),
+            pager::Listing::new(tr(AccessMsg::Pages)),
             window,
             PostTo {
                 id: "access-review-pager",

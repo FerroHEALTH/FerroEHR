@@ -14,7 +14,7 @@
 use ferrohealth_ui::html::Html;
 use ferrohealth_ui::icon::Glyph;
 use ferrohealth_ui::table::model::OpenWindow;
-use ferrohealth_ui::table::pager::{Listing as PagerListing, PostTo, post_open_pager};
+use ferrohealth_ui::table::pager::{self, PostTo, post_open_pager};
 use ferrohealth_ui::view::action::ActionGroup;
 use ferrohealth_ui::view::action_menu::{Act, Action, Item, Menu};
 use ferrohealth_ui::view::dialog::{ConfirmForm, Confirmation, Stakes, confirm_dialog};
@@ -118,7 +118,7 @@ fn panel(ehr_id: &str, panel: Panel) -> Html {
         let fields = crate::paging::fields(Listing::AccessLog);
         post_open_pager(
             &current(),
-            PagerListing::new(tr(AccessMsg::Pages)),
+            pager::Listing::new(tr(AccessMsg::Pages)),
             window,
             PostTo {
                 id: "access-log-pager",

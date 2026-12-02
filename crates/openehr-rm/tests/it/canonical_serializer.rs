@@ -23,13 +23,10 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::canonical_fast_path::{any_text, any_value};
-use openehr_rm::v1_1::common::change_control::canonical_serializer_impl as stable;
 use openehr_rm::v1_2::common::change_control::canonical_form_impl::{
     canonical_json, canonical_object,
 };
-use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::{
-    self as current, CanonicalObject,
-};
+use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::{self, CanonicalObject};
 
 /// The canonical form of `value` through a `serde_json::Value`, as before.
 fn through_value<T: Serialize + ?Sized>(value: &T) -> Result<String, serde_json::Error> {
@@ -40,8 +37,11 @@ fn through_value<T: Serialize + ?Sized>(value: &T) -> Result<String, serde_json:
 /// `Value` path does, and fail where it fails.
 fn agrees<T: Serialize + ?Sized + std::fmt::Debug>(value: &T) {
     let reference = through_value(value);
-    let written = current::canonical_to_string(value);
-    let stable_written = stable::canonical_to_string(value);
+    let written = canonical_serializer_impl::canonical_to_string(value);
+    let stable_written =
+        openehr_rm::v1_1::common::change_control::canonical_serializer_impl::canonical_to_string(
+            value,
+        );
     if let Ok(reference) = reference {
         assert_eq!(
             written.expect("the serializer writes it"),
@@ -359,7 +359,7 @@ proptest! {
             other => canonical_json(other),
         }
         .expect("a JSON value canonicalises");
-        let written = current::canonical_object_without(&value, &skip).expect("it writes");
+        let written = canonical_serializer_impl::canonical_object_without(&value, &skip).expect("it writes");
         prop_assert_eq!(written, reference);
     }
 }
@@ -395,7 +395,8 @@ fn objects_nested_deep_out_of_name_order_are_written_as_the_value_path_writes_th
         }
         .expect("a JSON value canonicalises");
         assert_eq!(
-            current::canonical_object_without(&nested(depth), &["zeta"]).expect("it writes"),
+            canonical_serializer_impl::canonical_object_without(&nested(depth), &["zeta"])
+                .expect("it writes"),
             reference
         );
     }
@@ -420,18 +421,21 @@ fn a_member_left_out_is_left_out_only_at_the_top_level() {
         "proof": "p",
         "uid": "u",
     });
-    let written = current::canonical_object_without(&value, &["link", "proof"]).expect("it writes");
+    let written = canonical_serializer_impl::canonical_object_without(&value, &["link", "proof"])
+        .expect("it writes");
     assert_eq!(written, r#"{"items":[{"link":3}],"uid":"u"}"#);
     let variant = Shape::Struct {
         zeta: 1,
         alpha: vec![2],
     };
     assert_eq!(
-        current::canonical_object_without(&variant, &["Struct"]).expect("it writes"),
+        canonical_serializer_impl::canonical_object_without(&variant, &["Struct"])
+            .expect("it writes"),
         "{}"
     );
     assert_eq!(
-        current::canonical_object_without(&Shape::Tuple(1, None), &["Tuple"]).expect("it writes"),
+        canonical_serializer_impl::canonical_object_without(&Shape::Tuple(1, None), &["Tuple"])
+            .expect("it writes"),
         "{}"
     );
 }
@@ -450,7 +454,7 @@ proptest! {
         let mut expected = serde_json::Map::new();
         for (name, value, written_before) in &members {
             if *written_before {
-                let text = current::canonical_to_string(value).expect("it writes");
+                let text = canonical_serializer_impl::canonical_to_string(value).expect("it writes");
                 assembled.member_canonical(name, &text);
             } else {
                 assembled.member(name, value).expect("it writes");

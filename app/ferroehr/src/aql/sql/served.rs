@@ -20,7 +20,7 @@ use sea_query_sqlx::SqlxValues;
 
 use super::POLICY_REVISION_COL;
 use super::{CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
-use crate::storage::access_projection::POLICY_REVISIONS as POLICY_REVISIONS_COL;
+use crate::storage::access_projection;
 use crate::storage::sql_text::SqlText;
 use crate::storage::version_repo::served::{
     SERVED_CONTENT_COL, SERVED_ORIGINS_COL, SERVED_TOTAL_COL,
@@ -181,7 +181,10 @@ fn facts(held: usize) -> Vec<(&'static str, String)> {
         (false, _) => {}
     }
     if through {
-        facts.push((POLICY_REVISIONS_COL, POLICY_THROUGH_DOOR.to_owned()));
+        facts.push((
+            access_projection::POLICY_REVISIONS,
+            POLICY_THROUGH_DOOR.to_owned(),
+        ));
     }
     facts.extend([
         (SERVED_TOTAL_COL, TOTAL.to_owned()),

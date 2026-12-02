@@ -258,8 +258,8 @@ impl Body {
     /// ([`openehr_rm::v1_2::released::expressible_in_released`]); `None` for a
     /// canonical body, which the caller judges by reading it.
     pub(crate) fn expressible_in_released(&self) -> Option<bool> {
-        use openehr_rm::v1_2::released::expressible_in_released as judge;
-        each_typed!(self, rm => Some(judge(rm.as_ref())), _view => None)
+        use openehr_rm::v1_2::released::expressible_in_released;
+        each_typed!(self, rm => Some(expressible_in_released(rm.as_ref())), _view => None)
     }
 
     /// The typed RM view of the body, for the passes that walk any RM value;

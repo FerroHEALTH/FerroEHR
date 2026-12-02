@@ -13,7 +13,7 @@ use ferroehr::storage::codec::reassemble;
 use ferroehr::storage::render::nodes::StoredNode;
 use ferroehr::storage::row::ReadRow;
 
-use crate::fixtures::whole_rows as decompose;
+use crate::fixtures::whole_rows;
 use serde_json::Value;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
@@ -908,7 +908,7 @@ async fn node_codec_round_trips_through_the_database() {
     let pool = db.pool();
 
     // m5: round-trip EVERY corpus COMPOSITION through the real jsonb `node`
-    // store (decompose → INSERT → SELECT → reassemble), not just one sample.
+    // store (whole_rows → INSERT → SELECT → reassemble), not just one sample.
     // One container / one DB for speed; each composition gets its own vo.
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json");
@@ -926,7 +926,7 @@ async fn node_codec_round_trips_through_the_database() {
             continue;
         }
         let (vo, ehr_id) = seed_version(&pool).await;
-        let rows = decompose(&composition).unwrap_or_else(|e| panic!("decompose {path:?}: {e}"));
+        let rows = whole_rows(&composition).unwrap_or_else(|e| panic!("decompose {path:?}: {e}"));
         insert_nodes(&pool, vo, 1, ehr_id, &rows).await;
 
         let read: Vec<ReadRow> = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -963,7 +963,7 @@ async fn node_codec_round_trips_through_the_database() {
     // The CONTAINS shape works against real rows (IPS sample).
     let (vo, ehr_id) = seed_version(&pool).await;
     let composition = corpus_sample();
-    let rows = decompose(&composition).expect("decompose");
+    let rows = whole_rows(&composition).expect("decompose");
     insert_nodes(&pool, vo, 1, ehr_id, &rows).await;
     let contains: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM node c
@@ -1005,7 +1005,7 @@ async fn template_id_is_read_back_from_version() {
         .await
         .expect("set template_id");
     // Nodes so the read-back can reassemble the current version.
-    let rows = decompose(&corpus_sample()).expect("decompose");
+    let rows = whole_rows(&corpus_sample()).expect("decompose");
     insert_nodes(&pool, vo, 1, ehr_id, &rows).await;
 
     let service = FerroEhrService::new(&db::domain::DomainPools::from_shared(&pool));

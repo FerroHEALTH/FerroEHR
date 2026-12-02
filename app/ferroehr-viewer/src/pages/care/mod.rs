@@ -21,7 +21,7 @@ use ferrohealth_ui::view::coding::{Coding, Layout, coding};
 use ferrohealth_ui::view::empty::empty_quiet;
 use ferrohealth_ui::view::form::Field;
 
-use crate::bff::care::{CarePath, CareRow, Role as CareRole, Span};
+use crate::bff::care::{CarePath, CareRow, Span};
 use crate::bff::grants::{PartyRef, Validity};
 use crate::error::ViewerError;
 use crate::locale::policy::PolicyMsg;
@@ -55,9 +55,9 @@ pub const ROLE_TERMINOLOGY: &str =
 /// The care role a form posted as `name`: a code of [`ROLES`], or another as
 /// `terminology|code`.
 #[must_use]
-pub fn posted_role(code: &str) -> CareRole {
+pub fn posted_role(code: &str) -> crate::bff::care::Role {
     if let Some((terminology, code)) = code.split_once('|') {
-        return CareRole {
+        return crate::bff::care::Role {
             rubric: code.to_owned(),
             code: code.to_owned(),
             terminology: terminology.to_owned(),
@@ -67,7 +67,7 @@ pub fn posted_role(code: &str) -> CareRole {
         .iter()
         .find(|(known, _)| *known == code)
         .map_or_else(|| code.to_owned(), |(_, words)| tr(*words));
-    CareRole {
+    crate::bff::care::Role {
         rubric,
         code: code.to_owned(),
         terminology: ROLE_TERMINOLOGY.to_owned(),
@@ -77,8 +77,8 @@ pub fn posted_role(code: &str) -> CareRole {
 /// A role select over [`ROLES`], `chosen` selected; a chosen role outside
 /// them is kept as its own option.
 #[must_use]
-pub fn role_select(id: &str, chosen: &CareRole) -> Html {
-    let token = |role: &CareRole| {
+pub fn role_select(id: &str, chosen: &crate::bff::care::Role) -> Html {
+    let token = |role: &crate::bff::care::Role| {
         if role.terminology == ROLE_TERMINOLOGY {
             role.code.clone()
         } else {
@@ -158,7 +158,7 @@ pub fn period_words(period: &Validity) -> String {
 
 /// A care role drawn as a coding.
 #[must_use]
-pub fn role_coding(role: &CareRole) -> Html {
+pub fn role_coding(role: &crate::bff::care::Role) -> Html {
     coding(
         &current(),
         Coding::new(role.code.clone(), role.rubric.clone()).system(role.terminology.clone()),

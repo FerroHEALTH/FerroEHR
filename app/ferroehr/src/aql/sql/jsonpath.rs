@@ -102,7 +102,7 @@ fn jsonpath_operand(
     sp: &StdPredicate,
     value: sea_query::Value,
 ) -> Result<sea_query::Value, AqlError> {
-    use sea_query::Value as V;
+    use sea_query::Value;
     let primitive = sp
         .types
         .names()
@@ -111,17 +111,17 @@ fn jsonpath_operand(
     if !primitive {
         return Err(unsupported_leaf(sp));
     }
-    let refuse = |value: &'static str, compared: &'static str| -> Result<V, AqlError> {
+    let refuse = |value: &'static str, compared: &'static str| -> Result<Value, AqlError> {
         Err(SqlError::UncoercibleComparison { value, compared }.into())
     };
     match (sp.coercion, value) {
-        (Coercion::Text, V::Bool(Some(b))) => Ok(V::from(b.to_string())),
-        (Coercion::Text, V::BigInt(Some(i))) => Ok(V::from(i.to_string())),
-        (Coercion::Text, V::Int(Some(i))) => Ok(V::from(i.to_string())),
-        (Coercion::Text, V::Double(Some(r))) => Ok(V::from(r.to_string())),
+        (Coercion::Text, Value::Bool(Some(b))) => Ok(Value::from(b.to_string())),
+        (Coercion::Text, Value::BigInt(Some(i))) => Ok(Value::from(i.to_string())),
+        (Coercion::Text, Value::Int(Some(i))) => Ok(Value::from(i.to_string())),
+        (Coercion::Text, Value::Double(Some(r))) => Ok(Value::from(r.to_string())),
         (Coercion::Text, v)
-        | (Coercion::Magnitude, v @ (V::BigInt(_) | V::Int(_) | V::Double(_)))
-        | (Coercion::Boolean, v @ V::Bool(_)) => Ok(v),
+        | (Coercion::Magnitude, v @ (Value::BigInt(_) | Value::Int(_) | Value::Double(_)))
+        | (Coercion::Boolean, v @ Value::Bool(_)) => Ok(v),
         (Coercion::Magnitude, _) => refuse("not a number", "a number"),
         (Coercion::Boolean, _) => refuse("not a Boolean", "a Boolean"),
         (Coercion::Temporal | Coercion::Raw, _) => Err(unsupported_leaf(sp)),

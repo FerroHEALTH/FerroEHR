@@ -105,13 +105,10 @@ fn the_typed_check_answers_as_the_released_reader() {
 /// Every other resource kind a commit stamps, read the same way.
 #[test]
 fn the_typed_check_answers_as_the_released_reader_for_every_kind() {
-    use openehr_rm::v1_1 as old;
-    use openehr_rm::v1_2 as new;
+    use openehr_rm::{v1_1, v1_2};
     fn agree<New, Old>(doc: &Value) -> Option<bool>
     where
-        New: serde::de::DeserializeOwned
-            + serde::Serialize
-            + openehr_rm::v1_2::released::Expressible,
+        New: serde::de::DeserializeOwned + serde::Serialize + v1_2::released::Expressible,
         Old: serde::de::DeserializeOwned,
     {
         let typed = openehr_its::json::from_canonical_value::<New>(doc).ok()?;
@@ -146,36 +143,38 @@ fn the_typed_check_answers_as_the_released_reader_for_every_kind() {
                 continue;
             };
             let verdict = match doc.get("_type").and_then(Value::as_str) {
-                Some("EHR_STATUS") => {
-                    agree::<new::ehr::ehr_status::EhrStatus, old::ehr::ehr_status::EhrStatus>(&doc)
-                }
-                Some("EHR_ACCESS") => {
-                    agree::<new::ehr::ehr_access::EhrAccess, old::ehr::ehr_access::EhrAccess>(&doc)
-                }
+                Some("EHR_STATUS") => agree::<
+                    v1_2::ehr::ehr_status::EhrStatus,
+                    v1_1::ehr::ehr_status::EhrStatus,
+                >(&doc),
+                Some("EHR_ACCESS") => agree::<
+                    v1_2::ehr::ehr_access::EhrAccess,
+                    v1_1::ehr::ehr_access::EhrAccess,
+                >(&doc),
                 Some("FOLDER") => agree::<
-                    new::common::directory::folder::Folder,
-                    old::common::directory::folder::Folder,
+                    v1_2::common::directory::folder::Folder,
+                    v1_1::common::directory::folder::Folder,
                 >(&doc),
                 Some("PERSON") => agree::<
-                    new::demographic::person::Person,
-                    old::demographic::person::Person,
+                    v1_2::demographic::person::Person,
+                    v1_1::demographic::person::Person,
                 >(&doc),
                 Some("ORGANISATION") => agree::<
-                    new::demographic::organisation::Organisation,
-                    old::demographic::organisation::Organisation,
+                    v1_2::demographic::organisation::Organisation,
+                    v1_1::demographic::organisation::Organisation,
                 >(&doc),
                 Some("GROUP") => {
-                    agree::<new::demographic::group::Group, old::demographic::group::Group>(&doc)
+                    agree::<v1_2::demographic::group::Group, v1_1::demographic::group::Group>(&doc)
                 }
                 Some("AGENT") => {
-                    agree::<new::demographic::agent::Agent, old::demographic::agent::Agent>(&doc)
+                    agree::<v1_2::demographic::agent::Agent, v1_1::demographic::agent::Agent>(&doc)
                 }
                 Some("ROLE") => {
-                    agree::<new::demographic::role::Role, old::demographic::role::Role>(&doc)
+                    agree::<v1_2::demographic::role::Role, v1_1::demographic::role::Role>(&doc)
                 }
                 Some("PARTY_RELATIONSHIP") => agree::<
-                    new::demographic::party_relationship::PartyRelationship,
-                    old::demographic::party_relationship::PartyRelationship,
+                    v1_2::demographic::party_relationship::PartyRelationship,
+                    v1_1::demographic::party_relationship::PartyRelationship,
                 >(&doc),
                 _ => None,
             };

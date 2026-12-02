@@ -19,7 +19,7 @@ use ferrohealth_ui::html::Html;
 use ferrohealth_ui::icon::Glyph;
 use ferrohealth_ui::table::filter::{Find, find_form};
 use ferrohealth_ui::table::model::{Paging, StateSource, Window};
-use ferrohealth_ui::table::pager::{Listing as PagerListing, PostTo, post_pager};
+use ferrohealth_ui::table::pager::{self, PostTo, post_pager};
 use ferrohealth_ui::table::view::{Body, Column, DataTable, Role, cell, data_table, title_cell};
 use ferrohealth_ui::view::action::ActionGroup;
 use ferrohealth_ui::view::action_menu::{Act, Action};
@@ -33,7 +33,7 @@ use ferrohealth_ui::view::template::list::{
 
 use crate::bff::PAGE_SIZE;
 use crate::bff::audit::search_audit;
-use crate::bff::audit::{ACTIONS, AuditPage as Listed, AuditRow, OUTCOMES};
+use crate::bff::audit::{ACTIONS, AuditPage, AuditRow, OUTCOMES};
 use crate::error::ViewerError;
 use crate::locale::console::ConsoleMsg;
 use crate::locale::{Msg, current, tr, tr_with};
@@ -112,7 +112,7 @@ impl Filters {
     }
 
     /// Runs the search for the page starting at `offset`.
-    async fn search(&self, offset: u32) -> Result<Listed, ViewerError> {
+    async fn search(&self, offset: u32) -> Result<AuditPage, ViewerError> {
         search_audit(
             self.from.clone(),
             self.to.clone(),
@@ -277,7 +277,7 @@ fn chips(filters: &Filters) -> Option<Html> {
 }
 
 /// The records of one page, as a table.
-fn table(page: &Listed, filters: &Filters) -> Html {
+fn table(page: &AuditPage, filters: &Filters) -> Html {
     let columns = [
         Column::text("event", tr(ConsoleMsg::AuditEvent)).role(Role::Title),
         Column::text("when", tr(ConsoleMsg::AuditWhen)).role(Role::Sub),
@@ -346,7 +346,7 @@ fn store_off() -> Html {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum LogModel {
     /// The page of records the kept position finds.
-    Listed(Listed),
+    Listed(AuditPage),
     /// The CDR keeps no local audit store.
     StoreOff,
     /// The CDR's refusal.
@@ -380,7 +380,7 @@ async fn read_log() -> LogModel {
 }
 
 /// The Audit log's list card over the page `page`.
-fn log_card(page: &Listed, filters: &Filters) -> Html {
+fn log_card(page: &AuditPage, filters: &Filters) -> Html {
     let paging = Paging {
         page: crate::paging::current(Listing::Audit).page,
         size: PAGE_SIZE,
@@ -402,7 +402,7 @@ fn log_card(page: &Listed, filters: &Filters) -> Html {
     let pager = (window.pages > 1).then(|| {
         post_pager(
             &current(),
-            PagerListing::new(tr(ConsoleMsg::AuditPages)).sizes(SIZES),
+            pager::Listing::new(tr(ConsoleMsg::AuditPages)).sizes(SIZES),
             window,
             PostTo {
                 id: "audit-pager",

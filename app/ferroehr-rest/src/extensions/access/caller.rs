@@ -35,7 +35,7 @@ use ferroehr::party_binding::grants::capabilities::Capabilities;
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::versioning::episode::EpisodeKey;
 use ferrohealth_smart::federation::{Attribute, Field};
-use ferrohealth_smart::kind::CallerKind as SmartKind;
+use ferrohealth_smart::kind;
 use ferrohealth_smart::openehr;
 use ferrohealth_smart::openehr::smart_scopes::{
     Compartment, Permission, ResourceFamily, SmartScope,
@@ -290,7 +290,8 @@ fn kind(principal: Option<&Principal>, subject: bool, capabilities: &Capabilitie
     let smart = principal.access.caller();
     // NOTE: EHDS Art. 4(2), whoever acts for someone else is their representative whatever
     // issuer it logged in through, so the representation is read before the person (#5613).
-    let represents = smart.is_some_and(|caller| matches!(caller.kind(), SmartKind::RelatedPerson));
+    let represents =
+        smart.is_some_and(|caller| matches!(caller.kind(), kind::CallerKind::RelatedPerson));
     if represents || principal.represented.is_some() {
         return CallerKind::Representative;
     }
@@ -302,13 +303,13 @@ fn kind(principal: Option<&Principal>, subject: bool, capabilities: &Capabilitie
     let external = smart.is_some_and(|caller| {
         matches!(
             caller.kind(),
-            SmartKind::ExternalPerson(_) | SmartKind::ExternalOrganisation(_)
+            kind::CallerKind::ExternalPerson(_) | kind::CallerKind::ExternalOrganisation(_)
         )
     });
     if external || capabilities.holds(Operation::AccessService) {
         return CallerKind::AccessService;
     }
-    if smart.is_some_and(|caller| matches!(caller.kind(), SmartKind::System)) {
+    if smart.is_some_and(|caller| matches!(caller.kind(), kind::CallerKind::System)) {
         return CallerKind::System;
     }
     CallerKind::Professional

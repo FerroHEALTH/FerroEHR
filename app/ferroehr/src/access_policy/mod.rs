@@ -27,7 +27,7 @@ use sqlx::PgPool;
 
 use crate::party_binding::grants::live::LiveGrants;
 use crate::policy_register::listen::Listened;
-use crate::storage::access_policy as store;
+use crate::storage::access_policy;
 use crate::storage::error::StorageError;
 use crate::system_log::retention::LogRetention;
 use crate::system_log::sender::AuditSender;
@@ -317,7 +317,7 @@ impl LivePolicy {
             return Ok(());
         }
         let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
-        let Some(row) = store::newest(&self.pool).await? else {
+        let Some(row) = access_policy::newest(&self.pool).await? else {
             return Ok(());
         };
         if row.version <= self.in_force().version {

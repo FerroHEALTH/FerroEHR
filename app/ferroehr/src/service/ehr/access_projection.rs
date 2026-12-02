@@ -36,8 +36,8 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::EhrAccessSettings;
-use crate::storage::access_projection::{self as store, Classed, Rows, Source};
-use crate::storage::version_repo::ehr_access::{self as heads, CurrentAccess};
+use crate::storage::access_projection::{self, Classed, Rows, Source};
+use crate::storage::version_repo::ehr_access::{self, CurrentAccess};
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::change::{Change, Committed};
@@ -114,7 +114,7 @@ fn rows_of(access: Option<&Value>) -> Rows {
         Ok(classified) => classified,
         Err(error) => return unprojected(&error),
     };
-    Rows::Settings(store::SettingsRow {
+    Rows::Settings(access_projection::SettingsRow {
         default_access: EhrAccessSettings::Directives(Box::new(read))
             .default_access()
             .code(),
@@ -138,7 +138,7 @@ fn unprojected(error: &(dyn std::error::Error + 'static)) -> Rows {
 
 /// The rows of an EHR held closed.
 fn held_closed() -> Rows {
-    Rows::Settings(store::SettingsRow {
+    Rows::Settings(access_projection::SettingsRow {
         default_access: EhrAccessSettings::HeldClosed.default_access().code(),
         settings: None,
     })
@@ -201,7 +201,7 @@ impl AccessCommit {
             vo_id: committed.vo_id,
             sys_version: committed.sys_version,
         };
-        store::replace(tx, source, &rows_of(body.as_ref())).await?;
+        access_projection::replace(tx, source, &rows_of(body.as_ref())).await?;
         Ok(())
     }
 }
@@ -223,7 +223,7 @@ async fn project_stored(tx: &mut PgConnection, access: CurrentAccess) -> Result<
         vo_id: access.vo_id,
         sys_version: access.sys_version,
     };
-    store::replace(tx, source, &rows_of(body.as_ref())).await?;
+    access_projection::replace(tx, source, &rows_of(body.as_ref())).await?;
     Ok(())
 }
 
@@ -237,7 +237,7 @@ pub(crate) async fn project_current(
     tx: &mut PgConnection,
     ehr_id: EhrId,
 ) -> Result<(), ServiceError> {
-    match heads::current_ehr_access(tx, ehr_id).await? {
+    match ehr_access::current_ehr_access(tx, ehr_id).await? {
         Some(access) => project_stored(tx, access).await,
         None => Ok(()),
     }
@@ -267,17 +267,17 @@ impl FerroEhrService {
     ) -> Result<(), ServiceError> {
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        store::lock(&mut tx).await?;
-        if rebuild == Rebuild::Fill && store::filled(&mut tx).await? {
+        access_projection::lock(&mut tx).await?;
+        if rebuild == Rebuild::Fill && access_projection::filled(&mut tx).await? {
             return Ok(());
         }
-        store::clear(&mut tx).await?;
-        let current = heads::every_current_with_settings(&mut tx).await?;
+        access_projection::clear(&mut tx).await?;
+        let current = ehr_access::every_current_with_settings(&mut tx).await?;
         let count = current.len();
         for access in current {
             project_stored(&mut tx, access).await?;
         }
-        store::mark_filled(&mut tx).await?;
+        access_projection::mark_filled(&mut tx).await?;
         // NOTE: our own design (#5762), the projection fill, which runs at boot and from the command line.
         tx.commit().await?;
         self.ehr_access.forget_every();
@@ -392,7 +392,7 @@ mod tests {
 
     /// The settings of `access` as the projection stores them.
     fn classed(access: &Value) -> Classed {
-        let Rows::Settings(store::SettingsRow {
+        let Rows::Settings(access_projection::SettingsRow {
             default_access: "restricted",
             settings: Some(classed),
         }) = rows_of(Some(access))
@@ -440,7 +440,7 @@ mod tests {
             )
         };
         let class = |upper: &str| {
-            let Rows::Settings(store::SettingsRow {
+            let Rows::Settings(access_projection::SettingsRow {
                 settings: Some(classed),
                 ..
             }) = rows_of(Some(&access(settings("open", vec![deny(upper)], vec![]))))

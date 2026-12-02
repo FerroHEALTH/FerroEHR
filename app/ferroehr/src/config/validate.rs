@@ -189,33 +189,33 @@ impl FerroEhrConfig {
     /// `master05-identification_package.adoc` §Archetype Identifiers and AOM2
     /// `org.openehr.am.aom2.adl_code_definitions.adoc` for the node codes.
     fn validate_cohort(&self, errors: &mut Vec<ConfigError>) {
-        use crate::service::linkage::cohort::config as cohort;
+        use crate::service::linkage::cohort::config;
         for (key, binding) in &self.privacy.cohort.predicates {
-            if !cohort::PREDICATE_KEYS.contains(&key.as_str()) {
+            if !config::PREDICATE_KEYS.contains(&key.as_str()) {
                 errors.push(ConfigError::semantic(format!(
                     "privacy.cohort.predicates names `{key}`, which is not a cohort predicate; the \
                      bindable keys are {}",
-                    cohort::PREDICATE_KEYS.join(", ")
+                    config::PREDICATE_KEYS.join(", ")
                 )));
                 continue;
             }
             let is_birth_date = binding.kind == PredicateKind::BirthDate;
-            if (key == cohort::BIRTH_DATE_KEY) != is_birth_date {
+            if (key == config::BIRTH_DATE_KEY) != is_birth_date {
                 errors.push(ConfigError::semantic(format!(
                     "privacy.cohort.predicates.{key}.kind = \"{}\" — `{}` is the age-band predicate \
                      and takes kind \"birth_date\"; no other key does",
                     binding.kind.as_str(),
-                    cohort::BIRTH_DATE_KEY
+                    config::BIRTH_DATE_KEY
                 )));
             }
-            if !cohort::is_demographic_archetype_hrid(&binding.archetype) {
+            if !config::is_demographic_archetype_hrid(&binding.archetype) {
                 errors.push(ConfigError::semantic(format!(
                     "privacy.cohort.predicates.{key}.archetype = {:?} is not a demographic archetype \
                      HRID (openEHR-DEMOGRAPHIC-<CLASS>.<concept>.v<n>)",
                     binding.archetype
                 )));
             }
-            if !cohort::is_node_code(&binding.node) {
+            if !config::is_node_code(&binding.node) {
                 errors.push(ConfigError::semantic(format!(
                     "privacy.cohort.predicates.{key}.node = {:?} is not a node code (an ADL 1.4 \
                      at-code such as at0012, or an ADL 2 id-code such as id5)",

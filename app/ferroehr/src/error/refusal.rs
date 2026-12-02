@@ -222,25 +222,29 @@ impl super::ServiceError {
     /// malformed read or a timeout.
     #[must_use]
     pub fn message(&self) -> String {
-        use super::ServiceError as E;
+        use super::ServiceError;
         match self {
-            E::NotFound(r) => r.message.clone(),
-            E::BadRequest(r) => r.message.clone(),
-            E::Conflict(r) => r.message.clone(),
-            E::VersionConflict(r) | E::Unrecorded(r) | E::Restricted(r) => r.message.clone(),
-            E::Forbidden(r) => r.message.clone(),
-            E::Fault(f) | E::Overloaded(f) | E::AccessRefreshing(f) => f.message.to_owned(),
+            ServiceError::NotFound(r) => r.message.clone(),
+            ServiceError::BadRequest(r) => r.message.clone(),
+            ServiceError::Conflict(r) => r.message.clone(),
+            ServiceError::VersionConflict(r)
+            | ServiceError::Unrecorded(r)
+            | ServiceError::Restricted(r) => r.message.clone(),
+            ServiceError::Forbidden(r) => r.message.clone(),
+            ServiceError::Fault(f)
+            | ServiceError::Overloaded(f)
+            | ServiceError::AccessRefreshing(f) => f.message.to_owned(),
             // A server fault's detail is a log record, never client text.
-            E::Internal(_)
-            | E::JsonWrite(_)
-            | E::Signing(_)
-            | E::SigningFailed(_)
-            | E::SigningCanonical(_)
-            | E::Database(_)
-            | E::Acquire(_) => super::INTERNAL_MESSAGE.to_owned(),
-            E::Storage(e) => storage_message(e),
-            E::Unprocessable { violation, .. } => violation.to_string(),
-            E::ValidationFailed(v) => v
+            ServiceError::Internal(_)
+            | ServiceError::JsonWrite(_)
+            | ServiceError::Signing(_)
+            | ServiceError::SigningFailed(_)
+            | ServiceError::SigningCanonical(_)
+            | ServiceError::Database(_)
+            | ServiceError::Acquire(_) => super::INTERNAL_MESSAGE.to_owned(),
+            ServiceError::Storage(e) => storage_message(e),
+            ServiceError::Unprocessable { violation, .. } => violation.to_string(),
+            ServiceError::ValidationFailed(v) => v
                 .iter()
                 .map(|e| format!("{}: {}", e.path, e.message))
                 .collect::<Vec<_>>()
@@ -254,23 +258,23 @@ impl super::ServiceError {
 /// it: a typed conflict names itself, a codec fault and a driver failure read
 /// as curated text.
 fn storage_message(e: &crate::storage::error::StorageError) -> String {
-    use crate::storage::error::{CODEC_MESSAGE, INTERNAL_MESSAGE, StorageError as S};
+    use crate::storage::error::{CODEC_MESSAGE, INTERNAL_MESSAGE, StorageError};
     match e {
-        S::ContributionUidInUse(_) | S::TrunkPositionInUse { .. } | S::SubjectInUse(_, _) => {
-            e.to_string()
-        }
-        S::NotAStructureRoot(_)
-        | S::MixedArray { .. }
-        | S::InvalidRows(_)
-        | S::TrunklessContainer { .. }
-        | S::BodyDecode(_)
-        | S::BodyEncode(_) => CODEC_MESSAGE.to_owned(),
-        S::Database(_)
-        | S::Acquire(_)
-        | S::DanglingReference(_)
-        | S::FenceKey(_)
-        | S::FenceRandom(_) => INTERNAL_MESSAGE.to_owned(),
-        S::GuardMoved(_) => "the record moved while the write was judged".to_owned(),
+        StorageError::ContributionUidInUse(_)
+        | StorageError::TrunkPositionInUse { .. }
+        | StorageError::SubjectInUse(_, _) => e.to_string(),
+        StorageError::NotAStructureRoot(_)
+        | StorageError::MixedArray { .. }
+        | StorageError::InvalidRows(_)
+        | StorageError::TrunklessContainer { .. }
+        | StorageError::BodyDecode(_)
+        | StorageError::BodyEncode(_) => CODEC_MESSAGE.to_owned(),
+        StorageError::Database(_)
+        | StorageError::Acquire(_)
+        | StorageError::DanglingReference(_)
+        | StorageError::FenceKey(_)
+        | StorageError::FenceRandom(_) => INTERNAL_MESSAGE.to_owned(),
+        StorageError::GuardMoved(_) => "the record moved while the write was judged".to_owned(),
     }
 }
 

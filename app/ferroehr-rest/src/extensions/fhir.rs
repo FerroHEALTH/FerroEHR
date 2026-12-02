@@ -15,7 +15,7 @@
 
 use axum::Json;
 use axum::response::{IntoResponse, Response};
-use fhir_search::token::System as TokenSystem;
+use fhir_search::token;
 use http::StatusCode;
 use http::header::{CONTENT_TYPE, HeaderValue};
 use ihe_atna::retrieve::Criterion;
@@ -377,9 +377,9 @@ fn criterion_of(criterion: &Criterion) -> Result<AuditCriterion, Refused> {
             .map(|value| match value {
                 Value::Token(token) => Ok(AuditToken {
                     system: match token.system() {
-                        TokenSystem::Any => AuditTokenSystem::Any,
-                        TokenSystem::Absent => AuditTokenSystem::Absent,
-                        TokenSystem::Is(system) => AuditTokenSystem::Named(system.to_owned()),
+                        token::System::Any => AuditTokenSystem::Any,
+                        token::System::Absent => AuditTokenSystem::Absent,
+                        token::System::Is(system) => AuditTokenSystem::Named(system.to_owned()),
                     },
                     code: token.code().map(str::to_owned),
                 }),
@@ -455,7 +455,7 @@ fn sole_patient(query: &Query) -> Option<String> {
     }
     match criterion.any_of() {
         [Value::Reference(text) | Value::String(text) | Value::Uri(text)] => Some(text.clone()),
-        [Value::Token(token)] if !matches!(token.system(), TokenSystem::Is(_)) => {
+        [Value::Token(token)] if !matches!(token.system(), token::System::Is(_)) => {
             token.code().map(str::to_owned)
         }
         _ => None,
@@ -480,8 +480,8 @@ fn token_code(code: &str, value: &Value, system: &str) -> Result<String, Refused
         return Err(Refused::Invalid(format!("`{code}` is not a token")));
     };
     let system_ok = match token.system() {
-        TokenSystem::Any | TokenSystem::Absent => true,
-        TokenSystem::Is(named) => !system.is_empty() && named == system,
+        token::System::Any | token::System::Absent => true,
+        token::System::Is(named) => !system.is_empty() && named == system,
     };
     if !system_ok {
         return Err(Refused::NotSupported(format!(

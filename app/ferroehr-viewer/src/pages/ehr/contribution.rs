@@ -18,7 +18,7 @@ use ferrohealth_ui::html::Html;
 use ferrohealth_ui::icon::Glyph;
 use ferrohealth_ui::table::model::Paging;
 use ferrohealth_ui::table::model::Window;
-use ferrohealth_ui::table::pager::{Listing as PagerListing, PostTo, post_pager};
+use ferrohealth_ui::table::pager::{self, PostTo, post_pager};
 use ferrohealth_ui::table::view::{Body, Column, DataTable, Role, cell, data_table, title_cell};
 use ferrohealth_ui::view::action::ActionGroup;
 use ferrohealth_ui::view::chart::{ActivityChart, activity_chart};
@@ -31,7 +31,7 @@ use ferrohealth_ui::view::template::list::list_empty;
 
 use crate::bff::ehr_detail::commit::commit_contribution;
 use crate::bff::ehr_detail::commit::staged::{StagedChange, StagedKind};
-use crate::bff::ehr_detail::contributions::ContributionPage as Listed;
+use crate::bff::ehr_detail::contributions::ContributionPage;
 use crate::bff::ehr_detail::contributions::{
     contribution_activity, fetch_contribution, list_contributions,
 };
@@ -97,7 +97,7 @@ fn activity(days: Result<LastDays, Refused>) -> Html {
 }
 
 /// The contributions of one page, as a table.
-fn listing(ehr_id: &str, page: &Listed) -> Html {
+fn listing(ehr_id: &str, page: &ContributionPage) -> Html {
     let columns = [
         Column::text("contribution", tr(RecordsMsg::ColumnContribution)).role(Role::Title),
         Column::text("committed", tr(RecordsMsg::ColumnCommitted)).role(Role::Sub),
@@ -136,7 +136,7 @@ fn change_words(rubric: &str) -> String {
 
 /// Reads the page of contributions the paging asks for, the last page when
 /// it asks past the end.
-async fn page_of(ehr_id: &str, paging: Paging) -> Result<(Listed, Window), ViewerError> {
+async fn page_of(ehr_id: &str, paging: Paging) -> Result<(ContributionPage, Window), ViewerError> {
     let asked = Window::over(u32::MAX, paging);
     let page = list_contributions(ehr_id.to_owned(), asked.start, asked.size).await?;
     let window = Window::over(page.total, paging);
@@ -154,7 +154,7 @@ struct ContributionsPanel {
     /// The contributions per day, or the CDR's refusal of them.
     activity: Result<LastDays, Refused>,
     /// The page of the list, or the CDR's refusal of it.
-    list: Result<Listed, Refused>,
+    list: Result<ContributionPage, Refused>,
 }
 
 /// What the page reads.
@@ -190,7 +190,7 @@ fn contributions_panel(ehr_id: &str, model: ContributionsPanel) -> Html {
             let pager = (window.pages > 1).then(|| {
                 post_pager(
                     &current(),
-                    PagerListing::new(tr(RecordsMsg::ContributionsPages)),
+                    pager::Listing::new(tr(RecordsMsg::ContributionsPages)),
                     window,
                     PostTo {
                         id: "contributions-pager",

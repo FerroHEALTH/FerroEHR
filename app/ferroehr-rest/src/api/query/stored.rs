@@ -18,7 +18,7 @@
 use http::HeaderMap;
 
 use openehr_its::rest::generated::query::{
-    Query as StoredQueryBody, QueryExecuteStoredQueryParams, QueryExecuteStoredQueryVersionParams,
+    self, QueryExecuteStoredQueryParams, QueryExecuteStoredQueryVersionParams,
 };
 use openehr_its::rest::runtime::ApiError;
 
@@ -149,7 +149,7 @@ fn stored_body_request(
     // required-list loses this real conflict to the docs text): `{}` executes a parameterless
     // stored query.
     let (rest, caseload) = super::caseload::split(body)?;
-    let parsed: StoredQueryBody = response::query_body(h, &rest)?;
+    let parsed: query::Query = response::query_body(h, &rest)?;
     // The docs-text SHOULD-list draws no GET/POST distinction ("All query
     // execution requests SHOULD support at least the following parameters"),
     // so the URL forms are accepted on the POSTs too; a value carried in BOTH
