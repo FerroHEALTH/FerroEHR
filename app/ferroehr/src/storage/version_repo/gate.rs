@@ -13,8 +13,10 @@
 //! content identity of the version it deletes, and a create of a persistent
 //! COMPOSITION whether a live one of its template exists. A target whose tip
 //! the read finds archived is brought back to the hot tier by a statement of
-//! its own, so every shape's read settles on a generic plan (#6392). No
-//! openEHR spec governs the SQL: our own design; the guarded concepts are RM
+//! its own, so every shape's read settles on a generic plan (#6392). A
+//! commit that rides selects beside them the party store's revisions and the
+//! snapshot its access fences are checked against (#6838). No openEHR spec
+//! governs the SQL: our own design; the guarded concepts are RM
 //! ehr master04 §EHR Creation and §EHR Active Status and RM common master06
 //! §The 'Virtual Version Tree'.
 
@@ -231,13 +233,15 @@ impl Form {
     }
 }
 
-/// The statement text of `form`.
+/// The statement text of `form`, selecting the party store's revisions and
+/// the statement's snapshot when `door`.
 ///
 /// `$1` the EHR, `$2` the target (an array in a form of several, unread in a
 /// form of none), `$3` the persistent template, `$4` the persistent category
 /// code, `$5` the deleted lifecycle state, `$6` to `$8` the tree id of the
-/// version a delete addresses and `$9` the items a FOLDER references.
-fn statement(form: Form) -> String {
+/// version a delete addresses, `$9` the items a FOLDER references and `$10`
+/// the snapshot the ride's facts copy holds.
+fn statement(form: Form, door: bool) -> String {
     let shape = form.shape;
     let update = if shape.updates() {
         concat!(
@@ -298,8 +302,15 @@ fn statement(form: Form) -> String {
         "false"
     };
     let mut sql = SqlText::new();
+    sql.push("SELECT ");
+    if door {
+        sql.push(concat!(
+            party_revisions!("$10"),
+            "pg_current_snapshot()::text AS fence_snapshot, "
+        ));
+    }
     sql.push(concat!(
-        "SELECT e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
+        "e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
         access_revision!("e.id"),
         ", now() AS ts, "
     ))
@@ -456,9 +467,16 @@ fn one_target(target: usize) -> SqlText {
 /// Returns [`StorageError::Database`] on a driver failure.
 pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, StorageError> {
     static STATEMENTS: LazyLock<Vec<String>> =
-        LazyLock::new(|| Form::all().map(statement).collect());
+        LazyLock::new(|| Form::all().map(|form| statement(form, false)).collect());
+    static DOOR_STATEMENTS: LazyLock<Vec<String>> =
+        LazyLock::new(|| Form::all().map(|form| statement(form, true)).collect());
+    // NOTE: our own design (#6838), a commit that rides reads the party store's revisions and its
+    // fence snapshot in its gate read, so it sends no read of the party store of its own.
+    let door = crate::party_binding::request::gate_reads_door();
+    let held = door.then(crate::party_binding::request::door).flatten();
     let form = Form::of(&ask);
-    let sql = STATEMENTS
+    let statements = if door { &DOOR_STATEMENTS } else { &STATEMENTS };
+    let sql = statements
         .get(form.index())
         .ok_or_else(|| StorageError::InvalidRows("no gate read of this form".to_owned()))?;
     let query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(ask.ehr_id);
@@ -472,19 +490,29 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
     } else {
         query.bind(ask.targets.first().map(|vo_id| vo_id.0))
     };
-    let rows = query
+    let query = query
         .bind(ask.persistent.map(|p| p.template_id))
         .bind(ask.persistent.map(|p| p.category_code))
         .bind(ask.persistent.map(|p| p.deleted_state))
         .bind(ask.addressed.map(|(trunk, _, _)| trunk))
         .bind(ask.addressed.map(|(_, branch, _)| branch))
         .bind(ask.addressed.map(|(_, _, version)| version))
-        .bind(ask.items)
-        .fetch_all(&mut *conn)
-        .await?;
+        .bind(ask.items);
+    let query = if door {
+        query.bind(held.as_deref())
+    } else {
+        query
+    };
+    let rows = query.fetch_all(&mut *conn).await?;
     let first = rows
         .first()
         .ok_or_else(|| StorageError::InvalidRows("the gate read returned no row".to_owned()))?;
+    if door {
+        let fence: String = first.try_get("fence_snapshot")?;
+        crate::party_binding::request::confirmed(&std::sync::Arc::new(crate::db::snapshot::read(
+            fence,
+        )?));
+    }
     let is_modifiable: Option<bool> = first.try_get("is_modifiable")?;
     let restriction = match first.try_get::<Option<bool>, _>("restricted")? {
         Some(restricted) if is_modifiable.is_some() => Some((

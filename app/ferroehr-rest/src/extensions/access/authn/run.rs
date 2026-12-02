@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The authenticated request run: the credential verified once, then the
-//! caller bound, granted, gated and served, and a bodiless `GET` or an AQL
-//! `POST` run as a ride that may run once more from the binding on (#6320).
-//! No openEHR spec governs the order: our own design.
+//! caller bound, granted, gated and served, and a bodiless `GET`, an AQL
+//! `POST` or a clinical commit run as a ride that may run once more from the
+//! binding on (#6320, #6838). No openEHR spec governs the order: our own
+//! design.
 
 use std::sync::Arc;
 
@@ -36,18 +37,21 @@ pub(crate) fn middleware(
     let bodiless = axum::body::HttpBody::size_hint(req.body()).exact() == Some(0);
     let enabled = layer.authenticator.enabled();
     if enabled && req.method() == http::Method::GET && bodiless {
-        Box::pin(riding(layer, req, None, next))
-    } else if enabled
-        && req.method() == http::Method::POST
-        && layer.post_rides.admits(
-            req.extensions()
-                .get::<MatchedPath>()
-                .map(MatchedPath::as_str),
-        )
-    {
-        Box::pin(riding_post(layer, req, next))
-    } else {
-        Box::pin(served(layer, req, next))
+        return Box::pin(riding(layer, req, None, false, next));
+    }
+    let ride = enabled
+        .then(|| {
+            layer.rides.admits(
+                req.method(),
+                req.extensions()
+                    .get::<MatchedPath>()
+                    .map(MatchedPath::as_str),
+            )
+        })
+        .flatten();
+    match ride {
+        Some(writes) => Box::pin(riding_body(layer, req, writes, next)),
+        None => Box::pin(served(layer, req, next)),
     }
 }
 
@@ -59,31 +63,60 @@ const POST_RIDES: [&str; 3] = [
     "query_execute_stored_query_version_body",
 ];
 
-/// The route templates of [`POST_RIDES`] under a deployment's openEHR base
-/// path, matched against a request's `MatchedPath`.
+/// The clinical commits that may ride (#6838): each one's gate read selects
+/// the party store's revisions, judged before its guarded statement.
+const WRITE_RIDES: [&str; 8] = [
+    "composition_create",
+    "composition_update",
+    "composition_delete",
+    "contribution_create",
+    "ehr_status_update",
+    "directory_create",
+    "directory_update",
+    "directory_delete",
+];
+
+/// The routes of [`POST_RIDES`] and [`WRITE_RIDES`] under a deployment's
+/// openEHR base path, by method and template, matched against a request's
+/// method and `MatchedPath`, each with whether it may commit.
 #[derive(Debug, Default)]
-pub(crate) struct PostRides {
-    templates: Vec<String>,
+pub(crate) struct Rides {
+    routes: Vec<(http::Method, String, bool)>,
 }
 
-impl PostRides {
-    /// The templates of the API mounted in `namespaces`.
+impl Rides {
+    /// The routes of the API mounted in `namespaces`.
     pub(crate) fn new(namespaces: &crate::api::Namespaces) -> Self {
-        // NOTE: our own design (#6320), a POST rides only when its operation is named in
-        // POST_RIDES, so a route added later stays off until it is named there.
-        let templates = openehr_its::rest::generated::query::ROUTES
+        // NOTE: our own design (#6320, #6838), a request with a body rides only when its operation
+        // is named in POST_RIDES or WRITE_RIDES, so a route added later stays off until named there.
+        let reads = openehr_its::rest::generated::query::ROUTES
             .iter()
             .filter(|(method, _, op)| *method == "POST" && POST_RIDES.contains(op))
-            .map(|(_, path, _)| {
-                format!("{}{}", namespaces.openehr, crate::api::normalize_path(path))
+            .map(|route| (route, false));
+        let writes = openehr_its::rest::generated::ehr::ROUTES
+            .iter()
+            .filter(|(_, _, op)| WRITE_RIDES.contains(op))
+            .map(|route| (route, true));
+        let routes = reads
+            .chain(writes)
+            .filter_map(|((method, path, _), writes)| {
+                let method = http::Method::from_bytes(method.as_bytes()).ok()?;
+                let template =
+                    format!("{}{}", namespaces.openehr, crate::api::normalize_path(path));
+                Some((method, template, writes))
             })
             .collect();
-        Self { templates }
+        Self { routes }
     }
 
-    /// Whether a `POST` to the route template `matched` may ride.
-    fn admits(&self, matched: Option<&str>) -> bool {
-        matched.is_some_and(|matched| self.templates.iter().any(|held| held == matched))
+    /// Whether a `method` request to the route template `matched` may ride,
+    /// and if so whether it may commit.
+    fn admits(&self, method: &http::Method, matched: Option<&str>) -> Option<bool> {
+        let matched = matched?;
+        self.routes
+            .iter()
+            .find(|(held, template, _)| held == method && template == matched)
+            .map(|(_, _, writes)| *writes)
     }
 }
 
@@ -106,9 +139,10 @@ async fn served(layer: AuthLayer, req: Request, mut next: Next) -> Response {
     run.await
 }
 
-/// The AQL `POST` `req` as a ride ([`riding`]), its body taken back as the
-/// bytes the body limit buffered it into, which the rerun reads again.
-async fn riding_post(layer: AuthLayer, req: Request, next: Next) -> Response {
+/// The AQL `POST` or the commit `req` as a ride ([`riding`]) that `writes`
+/// when it may commit, its body taken back as the bytes the body limit
+/// buffered it into, which the rerun reads again.
+async fn riding_body(layer: AuthLayer, req: Request, writes: bool, next: Next) -> Response {
     let (parts, body) = req.into_parts();
     let bytes = match buffered(body).await {
         Ok(bytes) => bytes,
@@ -119,6 +153,7 @@ async fn riding_post(layer: AuthLayer, req: Request, next: Next) -> Response {
         layer,
         Request::from_parts(parts, Body::from(bytes)),
         Some(again),
+        writes,
         next,
     )
     .await
@@ -138,10 +173,17 @@ async fn buffered(body: Body) -> Result<Bytes, Box<Response>> {
         })
 }
 
-/// The bodiless `GET` or the AQL `POST` `req`, whose body `kept` holds,
-/// authenticated once and, on a service whose clinical statements can read
-/// the party store's revisions, served as a ride, so it can run again whole.
-async fn riding(layer: AuthLayer, req: Request, kept: Option<Bytes>, mut next: Next) -> Response {
+/// The bodiless `GET`, the AQL `POST` or the commit `req`, whose body `kept`
+/// holds, authenticated once and, on a service whose clinical statements can
+/// read the party store's revisions, served as a ride that `writes` when it
+/// may commit, so it can run again whole.
+async fn riding(
+    layer: AuthLayer,
+    req: Request,
+    kept: Option<Bytes>,
+    writes: bool,
+    mut next: Next,
+) -> Response {
     // NOTE: our own design (#6320), each step of a ride runs in an allocation of its own, so the
     // frame that waits beside a run holds only what the rerun needs.
     let auth = &layer.authenticator;
@@ -176,6 +218,7 @@ async fn riding(layer: AuthLayer, req: Request, kept: Option<Bytes>, mut next: N
     let ((resp, records), ridden) = ferroehr::party_binding::request::ride(
         door,
         bindings,
+        writes,
         ferroehr::system_log::held::holding(Box::pin(decided(
             &layer,
             access.clone(),
@@ -195,8 +238,8 @@ async fn riding(layer: AuthLayer, req: Request, kept: Option<Bytes>, mut next: N
         };
     }
     // NOTE: our own design (#6320), the run the store overtook leaves nothing: its answer, its
-    // access records and what it would have counted go unused, and the request runs on the path
-    // that reads the store's revisions first, which answers whatever they are.
+    // access records and what it would have counted go unused (a commit wrote nothing, #6838), and
+    // the request runs on the path that reads the store's revisions first.
     drop((resp, records));
     ferroehr::telemetry::access_path::count_policy_rerun(op);
     Box::pin(decided(
@@ -326,38 +369,69 @@ mod tests {
     use super::*;
 
     /// Of every `POST` route the API mounts, only the three AQL executions
-    /// ride, so a `POST` route added later does not (#6320).
+    /// ride as reads, and of every `POST`, `PUT` and `DELETE` route only the
+    /// eight clinical commits ride as commits, so a route added later does
+    /// not (#6320, #6838).
     #[test]
-    fn only_the_aql_executions_ride_on_post() {
+    fn only_the_aql_executions_and_the_clinical_commits_ride() {
         let namespaces = crate::api::Namespaces::of(&ferroehr::config::rest::ApiConfig::default());
-        let rides = PostRides::new(&namespaces);
+        let rides = Rides::new(&namespaces);
         let doc = crate::api::api_doc(&namespaces);
-        let mut riding: Vec<&str> = Vec::new();
-        let mut posts = 0;
+        let mut reads: Vec<&str> = Vec::new();
+        let mut writes: Vec<&str> = Vec::new();
+        let mut routes = 0;
         for (path, item) in &doc.paths.paths {
-            let Some(post) = item.post.as_ref() else {
-                continue;
-            };
-            posts += 1;
-            let op = post.operation_id.as_deref().unwrap_or_default();
-            assert_eq!(
-                rides.admits(Some(path.as_str())),
-                POST_RIDES.contains(&op),
-                "POST {path} ({op})"
-            );
-            if rides.admits(Some(path.as_str())) {
-                riding.push(op);
+            for (method, operation) in [
+                (http::Method::POST, item.post.as_ref()),
+                (http::Method::PUT, item.put.as_ref()),
+                (http::Method::DELETE, item.delete.as_ref()),
+            ] {
+                let Some(operation) = operation else {
+                    continue;
+                };
+                routes += 1;
+                let op = operation.operation_id.as_deref().unwrap_or_default();
+                let commits = path.starts_with(&namespaces.openehr)
+                    && path.contains("/ehr/")
+                    && WRITE_RIDES.contains(&op);
+                let expected = if method == http::Method::POST && POST_RIDES.contains(&op) {
+                    Some(false)
+                } else if commits {
+                    Some(true)
+                } else {
+                    None
+                };
+                assert_eq!(
+                    rides.admits(&method, Some(path.as_str())),
+                    expected,
+                    "{method} {path} ({op})"
+                );
+                match expected {
+                    Some(false) => reads.push(op),
+                    Some(true) => writes.push(op),
+                    None => {}
+                }
             }
         }
-        riding.sort_unstable();
+        reads.sort_unstable();
         let mut expected = POST_RIDES.to_vec();
         expected.sort_unstable();
-        assert_eq!(riding, expected, "each AQL execution rides, and only those");
-        assert!(
-            posts > POST_RIDES.len(),
-            "the walk saw the other POST routes"
+        assert_eq!(reads, expected, "each AQL execution rides, and only those");
+        writes.sort_unstable();
+        let mut expected = WRITE_RIDES.to_vec();
+        expected.sort_unstable();
+        assert_eq!(
+            writes, expected,
+            "each clinical commit rides, and only those"
         );
-        assert!(!rides.admits(None), "an unmatched request never rides");
+        assert!(
+            routes > POST_RIDES.len() + WRITE_RIDES.len(),
+            "the walk saw the other routes"
+        );
+        assert!(
+            rides.admits(&http::Method::POST, None).is_none(),
+            "an unmatched request never rides"
+        );
     }
 
     /// The rerun of a `POST` ride reads the very bytes the body limit

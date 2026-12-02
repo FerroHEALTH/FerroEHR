@@ -2190,6 +2190,23 @@ writer's change and its own, and the writing replica confirms both copies at
 the revision its committed transaction produced (#6265). **Our own design:** the revision and the
 confirmation.
 
+The clinical commits of that list (a COMPOSITION create, update or delete, a
+CONTRIBUTION, an `EHR_STATUS` commit and a directory create, update or
+delete, by their matched route) ride on the party copies as well, where the
+party domain shares the clinical database (#6838). The ride notes the
+parties its decision read the copies by, and the commit's gate read selects
+the party store's revisions through `party_door.party_revisions(held)` with
+its own `pg_current_snapshot()`, which the guarded statement checks the
+access fences against. After the gate read and before the guarded statement,
+`party_binding::request::write_held` judges the copies against those
+revisions: a copy found behind refuses the write before anything is written,
+the run is dropped, and the request runs once more from the binding on, with
+its body kept by reference, on the path that reads the party store first. A
+run judged held is the request's answer, so a commit that may have written
+never runs again. The commit sends three round trips where it sent four, and
+the door call is one nested statement. **Our own design**, the write side of
+the ride.
+
 **The access fences** (#6851, #6854). A clinical write is decided on the
 party copies, so a party change committed between that decision and the
 write's commit must refuse the write. Every change of a binding row a copy

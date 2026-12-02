@@ -306,6 +306,41 @@ async fn a_grant_withdrawn_between_the_gate_and_the_commit_refuses_it_across_dat
     .await;
 }
 
+/// A grant another replica withdrew before a commit, which this replica's copy
+/// has not seen, is found by the commit's gate read where the party and
+/// clinical domains share a database (#6838): the commit rides on the copy as
+/// it stands, its gate read selects the party store's revisions, and the run
+/// is dropped before its guarded statement, so the request decided again is
+/// refused and nothing is written. A riding commit that wrote is the answer
+/// and writes once.
+#[tokio::test]
+async fn a_grant_withdrawn_before_a_riding_commit_is_found_by_its_gate_read() {
+    let (_db, pool) = common::migrated_pool().await;
+    let pools = DomainPools::from_shared(&pool);
+    let (app, svc) = replica(&pools, Arc::default(), Arc::default(), At::Gate).await;
+    let ehr = ehr_of(&app).await;
+    let person = scopes::bound(&pools.party, "bob").await;
+    scopes::grant_role(&pools.party, person, "USER").await;
+    let granted = scopes::grant(&pools.party, person).await;
+    let (status, body) = commit(&app, &ehr, "bob").await;
+    assert_eq!(status, StatusCode::CREATED, "bob commits: {body}");
+    let before = compositions(&pools.clinical, &ehr).await;
+    assert_eq!(before, 1, "the commit wrote one version");
+    scopes::withdraw(&pools.party, granted).await;
+    svc.answer_fences().await.expect("the fences hold");
+    let (status, body) = commit(&app, &ehr, "bob").await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "the commit decided on the copy before the withdrawal is decided again: {body}"
+    );
+    assert_eq!(
+        compositions(&pools.clinical, &ehr).await,
+        before,
+        "the dropped run wrote no version"
+    );
+}
+
 /// A grant withdrawn after a guarded write's statements in its transaction
 /// and before the fence check ahead of its commit refuses the write over
 /// `pools`, and nothing of it is written: the check, not the guarded
