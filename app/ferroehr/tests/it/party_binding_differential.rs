@@ -11,7 +11,6 @@
 //! to a party: our own design.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use ferrohealth_smart::party::source::Lookup;
 use rand::rngs::StdRng;
@@ -25,6 +24,7 @@ use crate::party_binding_source::{
 };
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::VoId;
+use ferroehr::party_binding::source::LocalPartySource;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::version_update::WriteRequest;
@@ -321,11 +321,20 @@ async fn lookup(svc: &FerroEhrService, k: &str, groups: bool) -> Lookup {
         .expect("the source answers")
 }
 
-/// Every login's lookup on each replica equals the store's.
-async fn agree(replicas: &[&FerroEhrService; 2], store: &FerroEhrService, step: usize, when: &str) {
+/// Every login's lookup on each replica equals the store's, read by a
+/// source that holds no copy.
+async fn agree(
+    replicas: &[&FerroEhrService; 2],
+    store: &LocalPartySource,
+    step: usize,
+    when: &str,
+) {
     for k in KEYS {
         for groups in [false, true] {
-            let fresh = lookup(store, k, groups).await;
+            let fresh = store
+                .read(LOGIN, GUID, k, groups.then_some(GROUPS), TODAY)
+                .await
+                .expect("the store answers");
             for (n, replica) in replicas.iter().enumerate() {
                 assert_eq!(
                     lookup(replica, k, groups).await,
@@ -346,19 +355,11 @@ async fn every_held_lookup_equals_the_store_through_a_sequence_of_party_writes()
     let first = first.with_binding_mapping(mapping());
     let second =
         FerroEhrService::new(&DomainPools::from_shared(&db.pool())).with_binding_mapping(mapping());
-    let store =
-        FerroEhrService::new(&DomainPools::from_shared(&db.pool())).with_binding_mapping(mapping());
-    for replica in [&first, &second] {
-        let listened = replica.bindings().listened();
-        crate::policy_fixtures::listen(&db, &[Arc::clone(listened)]);
-        for _ in 0..250 {
-            if listened.is_listening() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        assert!(listened.is_listening(), "the binding listener connects");
-    }
+    let store = LocalPartySource::new(
+        ferroehr::db::domain_pool_from(&db.pool(), ferroehr::db::domain::Domain::Party),
+        NAMESPACE,
+    )
+    .with_mapping(Arc::new(mapping()));
     let replicas = [&first, &second];
     let mut model = Model::default();
     let mut rng = StdRng::seed_from_u64(SEED);

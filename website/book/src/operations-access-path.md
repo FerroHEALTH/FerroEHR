@@ -29,15 +29,15 @@ An instance reports its own copies and its own listeners; with
 
 ## The policy copies and their listeners
 
-An instance holds five copies kept fresh by a `LISTEN` on their own
+An instance holds four copies kept fresh by a `LISTEN` on their own
 notification channel. The `listener` label names the copy as the
 `policy_listeners` health indicator does: `ehr_access` (each EHR's
-`EHR_ACCESS` settings and the settings classes), `party_binding` (the bound
-`PERSON`s' names), `policy_registers` (the operational-policy registers),
-`access_policy` and `registered_templates` (the registered template
-addresses). The grants, the caller facts and the binding lookups have no
-listener: a change of one stamps what it changed, and each request's read of
-the party store judges the copy by those stamps.
+`EHR_ACCESS` settings and the settings classes), `policy_registers` (the
+operational-policy registers), `access_policy` and `registered_templates`
+(the registered template addresses). The grants, the caller facts, the
+binding lookups and the bound `PERSON`s' names have no listener: a change of
+one stamps what it changed, and each request's read of the party store
+judges the copy by those stamps.
 
 A read of a COMPOSITION by its version id takes the version's body from the
 instance's copy of the versions it read, up to 64 MiB. Before it serves one,
@@ -80,9 +80,9 @@ reaches it is unseen in the read it makes of the party store, so a
 deprovisioned login is refused on its next request on every instance
 ([several instances](installation/several-instances.md)). A binding change
 sends no notification: that read drops the lookups it reaches. A new version
-of a `PERSON` drops its name on every instance once its notification arrives,
-and the instance whose own commit changed the side table drops its names
-before it answers. In `access_copy_lookups`,
+of a bound `PERSON` stamps it too, so the next request's read drops its name
+on every instance, and the instance whose own commit changed the side table
+drops its names before it answers. In `access_copy_lookups`,
 `access_copy_refills` and `access_copy_drops` the `copy` label is `binding`
 for the lookups and `party_name` for the names.
 

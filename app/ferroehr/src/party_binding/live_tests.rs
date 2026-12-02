@@ -16,10 +16,8 @@ use ferrohealth_smart::party::{Markers, Membership, PartyRef, PartyState};
 use uuid::Uuid;
 
 use super::{BindingCopy, Change, Filled, LiveBindings, LookupKey};
-use crate::db::domain::Domain;
 use crate::db::snapshot::Snapshot;
 use crate::party_binding::grants::live::revisions::BindingsRead;
-use crate::policy_register::listen::{Listened, Subscriber};
 
 /// The entries the copies keep in these tests.
 const CAP: u64 = 8;
@@ -30,23 +28,16 @@ const KEYS: usize = 64;
 /// A read of the store's revisions that found no binding stamp unseen.
 const SEEN: Option<&BindingsRead> = Some(&BindingsRead::Seen);
 
-/// A copy of [`CAP`] lookups and names whose listener is connected, so it
-/// holds what it reads.
-async fn listening() -> LiveBindings {
-    listening_on(BindingCopy::new(CAP)).await
+/// A copy of [`CAP`] lookups and names, which holds what it reads.
+fn holding() -> LiveBindings {
+    holding_copy(BindingCopy::new(CAP))
 }
 
-/// `copy` with its listener connected.
-async fn listening_on(copy: BindingCopy) -> LiveBindings {
-    let copy = Arc::new(copy);
-    let dropping: Arc<dyn Subscriber> = Arc::<BindingCopy>::clone(&copy);
-    let listened = Arc::new(Listened::with_subscriber(
-        super::CHANNEL,
-        Domain::Party,
-        dropping,
-    ));
-    listened.connected().await;
-    LiveBindings { copy, listened }
+/// The bindings over `copy`.
+fn holding_copy(copy: BindingCopy) -> LiveBindings {
+    LiveBindings {
+        copy: Arc::new(copy),
+    }
 }
 
 /// The key of the `n`th login.
@@ -105,7 +96,7 @@ fn key_change(n: usize) -> String {
 
 #[tokio::test]
 async fn the_lookups_stay_under_the_cap_and_an_evicted_one_reads_the_store() {
-    let bindings = listening().await;
+    let bindings = holding();
     let reads = AtomicUsize::new(0);
     for round in 0..2 {
         for n in 0..KEYS {
@@ -136,7 +127,7 @@ async fn the_lookups_stay_under_the_cap_and_an_evicted_one_reads_the_store() {
 /// (#6048, #6875).
 #[tokio::test]
 async fn a_lookup_a_stamp_unseen_reaches_is_read_again() {
-    let bindings = listening().await;
+    let bindings = holding();
     let reads = AtomicUsize::new(0);
     let at = |store: BindingsRead| {
         let (bindings, reads) = (&bindings, &reads);
@@ -186,7 +177,7 @@ async fn a_lookup_a_stamp_unseen_reaches_is_read_again() {
 /// A read that judged no stamp reads the store and holds nothing.
 #[tokio::test]
 async fn a_read_that_judged_no_stamp_holds_nothing() {
-    let bindings = listening().await;
+    let bindings = holding();
     let reads = AtomicUsize::new(0);
     for _ in 0..2 {
         let read = async {
@@ -216,7 +207,7 @@ async fn a_read_that_judged_no_stamp_holds_nothing() {
 /// snapshot saw (#6875).
 #[tokio::test]
 async fn a_lookup_read_between_a_stamp_and_its_confirmation_is_dropped() {
-    let bindings = listening().await;
+    let bindings = holding();
     let reads = AtomicUsize::new(0);
     let stale = async {
         reads.fetch_add(1, Ordering::Relaxed);
@@ -254,7 +245,7 @@ async fn a_lookup_read_between_a_stamp_and_its_confirmation_is_dropped() {
 
 #[tokio::test]
 async fn the_names_stay_under_the_cap_and_an_evicted_one_reads_the_store() {
-    let bindings = listening().await;
+    let bindings = holding();
     let reads = AtomicUsize::new(0);
     let parties: Vec<(Uuid, Option<String>)> = (0..KEYS)
         .map(|n| (Uuid::now_v7(), (n % 3 != 0).then(|| format!("Person {n}"))))
@@ -307,7 +298,7 @@ async fn concurrent<E: Clone>(
 /// are all answered what the store holds (#6374).
 #[tokio::test]
 async fn concurrent_misses_of_one_login_make_one_store_read() {
-    let bindings = listening().await;
+    let bindings = holding();
     let (answers, reads) = concurrent(
         &bindings,
         16,
@@ -324,7 +315,7 @@ async fn concurrent_misses_of_one_login_make_one_store_read() {
 /// A failed read holds nothing, so each waiter behind it reads on its own.
 #[tokio::test]
 async fn a_failed_read_leaves_each_miss_to_read_on_its_own() {
-    let bindings = listening().await;
+    let bindings = holding();
     let (answers, reads) =
         concurrent(&bindings, 4, &BindingsRead::Seen, Err::<Lookup, _>("down")).await;
     for answer in answers {
@@ -341,7 +332,7 @@ async fn a_failed_read_leaves_each_miss_to_read_on_its_own() {
 /// lookup share one read of it.
 #[tokio::test]
 async fn concurrent_lookups_behind_the_store_make_one_store_read() {
-    let bindings = listening().await;
+    let bindings = holding();
     let (_, reads) = concurrent(
         &bindings,
         1,
@@ -362,7 +353,7 @@ async fn concurrent_lookups_behind_the_store_make_one_store_read() {
 /// lookup, from one read each.
 #[tokio::test]
 async fn two_logins_on_one_stripe_are_each_answered_their_own_lookup() {
-    let bindings = listening_on(BindingCopy::striped(CAP, 1)).await;
+    let bindings = holding_copy(BindingCopy::striped(CAP, 1));
     let reads = AtomicUsize::new(0);
     let reads = &reads;
     let lookups = [1, 2, 1, 2].map(|n| {
@@ -423,7 +414,7 @@ fn unseen(bindings: &LiveBindings, changes: &str) -> BindingsRead {
 /// they are taken with no read (#6403, #6875).
 #[tokio::test]
 async fn a_change_set_drops_only_the_lookups_it_reaches() {
-    let bindings = listening().await;
+    let bindings = holding();
     let logins = [1, 2, 3, 4, 5];
     let seen = BindingsRead::Seen;
     assert_eq!(reading(&bindings, &logins, &seen).await, logins.to_vec());
@@ -457,12 +448,10 @@ async fn a_change_set_drops_only_the_lookups_it_reaches() {
 }
 
 /// A change set that names a change no row names, or does not parse, drops
-/// every lookup, and so does any payload on the channel other than a
-/// `PERSON`'s container, since no binding change notifies (#6403, #6875,
-/// #6972).
+/// every lookup (#6403, #6875).
 #[tokio::test]
 async fn a_change_set_unread_drops_every_lookup() {
-    let bindings = listening().await;
+    let bindings = holding();
     let logins = [1, 2, 3];
     let seen = BindingsRead::Seen;
     reading(&bindings, &logins, &seen).await;
@@ -476,28 +465,52 @@ async fn a_change_set_unread_drops_every_lookup() {
         logins.to_vec(),
         "an unread change"
     );
-    bindings.copy.notified(r#"{"c": [{"p": "x"}]}"#).await;
-    assert_eq!(
-        reading(&bindings, &logins, &seen).await,
-        logins.to_vec(),
-        "a notified change set"
-    );
-    bindings.copy.notified("not a change set").await;
-    assert_eq!(
-        reading(&bindings, &logins, &seen).await,
-        logins.to_vec(),
-        "unparsed"
-    );
-    bindings.copy.notified(&party_of(1).to_string()).await;
+}
+
+/// The names `bindings` holds of parties `parties`: each read through it,
+/// counting the reads of the store.
+async fn named(bindings: &LiveBindings, parties: &[usize]) -> Vec<usize> {
+    let mut read = Vec::new();
+    for &n in parties {
+        let reads = AtomicUsize::new(0);
+        let name = bindings
+            .name(party_of(n), async {
+                reads.fetch_add(1, Ordering::Relaxed);
+                Ok::<_, Infallible>(Some(format!("name {n}")))
+            })
+            .await
+            .expect("the read succeeds");
+        assert_eq!(name.as_deref(), Some(format!("name {n}").as_str()));
+        if reads.load(Ordering::Relaxed) > 0 {
+            read.push(n);
+        }
+    }
+    read
+}
+
+/// A stamp of a party the store's read found unseen drops that party's name
+/// with the lookups it reaches, and a change no row names drops every name,
+/// so a rename committed on another replica holds on this one's next
+/// request with no notification (#7003).
+#[tokio::test]
+async fn a_party_stamp_drops_its_name() {
+    let bindings = holding();
+    let parties = [1, 2];
+    assert_eq!(named(&bindings, &parties).await, parties.to_vec());
+    assert!(named(&bindings, &parties).await.is_empty(), "held");
+    let party = format!(r#"{{"p": "{}"}}"#, party_of(1));
+    reading(&bindings, &[1], &unseen(&bindings, &party)).await;
+    assert_eq!(named(&bindings, &parties).await, vec![1], "by party");
+    reading(&bindings, &[1], &unseen(&bindings, &key_change(1))).await;
     assert!(
-        reading(&bindings, &logins, &seen).await.is_empty(),
-        "a PERSON's container drops its name and no lookup"
+        named(&bindings, &parties).await.is_empty(),
+        "a key change drops no name"
     );
-    bindings.copy.reset().await;
+    reading(&bindings, &[1], &unseen(&bindings, r#""*""#)).await;
     assert_eq!(
-        reading(&bindings, &logins, &seen).await,
-        logins.to_vec(),
-        "a reset"
+        named(&bindings, &parties).await,
+        parties.to_vec(),
+        "a change no row names"
     );
 }
 
@@ -506,7 +519,7 @@ async fn a_change_set_unread_drops_every_lookup() {
 /// (#6875).
 #[tokio::test]
 async fn an_exact_read_moves_the_copy_and_drops_only_what_it_found() {
-    let bindings = listening().await;
+    let bindings = holding();
     let logins = [1, 2];
     let seen = BindingsRead::Seen;
     assert_eq!(reading(&bindings, &logins, &seen).await, logins.to_vec());
@@ -545,7 +558,7 @@ async fn an_exact_read_moves_the_copy_and_drops_only_what_it_found() {
 /// is taken, and drops nothing (#6875).
 #[tokio::test]
 async fn a_settled_read_moves_the_copy_and_keeps_its_lookups() {
-    let bindings = listening().await;
+    let bindings = holding();
     let logins = [1, 2];
     assert_eq!(
         reading(&bindings, &logins, &BindingsRead::Seen).await,
