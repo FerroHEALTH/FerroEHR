@@ -58,7 +58,7 @@ pub enum FactsRead {
 pub enum BindingsRead {
     /// The read was given no lookup copy, so it judged no stamp; it carries
     /// the transaction of the newest stamp, which a copy judges against its
-    /// own snapshot ([`stamps_read`]).
+    /// own snapshot (`stamps_read`).
     Unread {
         /// `party.binding_newest()` as the read found it.
         newest_stamp: i64,
