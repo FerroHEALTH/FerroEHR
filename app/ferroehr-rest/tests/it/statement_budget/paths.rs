@@ -297,6 +297,8 @@ struct Budget {
 // average is a coarse guard (#6238).
 // NOTE: owner approval of 2026-11-30 (#6851), the access fences raise the party and ROLE commit
 // round trips to their measured counts, and the guarded writes' wire to 15 bytes above their own.
+// NOTE: our own design (#7001), the party, demographic AQL and ITI-81 wire ceilings come down to
+// 15 bytes above their measured figures, the margin of the approval above.
 const BUDGETS: [Budget; 39] = [
     Budget {
         path: Path::CommitJson,
@@ -421,7 +423,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 1,
         notifies: 0,
         wal: 567,
-        wire: 26_303,
+        wire: 26_187,
     },
     Budget {
         path: Path::PartyRead,
@@ -433,7 +435,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 3,
         notifies: 0,
         wal: 1035,
-        wire: 5291,
+        wire: 4492,
     },
     Budget {
         path: Path::CommitContribution,
@@ -445,7 +447,9 @@ const BUDGETS: [Budget; 39] = [
         nested: 0,
         notifies: 0,
         wal: 176_992,
-        wire: 201_044,
+        // NOTE: our own design (#6989), 15 bytes above the 201,007 every request measures once the
+        // fence copier's round counts apart, the guarded writes' margin of the owner approval above.
+        wire: 201_022,
     },
     Budget {
         path: Path::ReadAtTime,
@@ -494,7 +498,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 7,
         notifies: 1,
         wal: 5987,
-        wire: 7594,
+        wire: 6861,
     },
     Budget {
         path: Path::AqlMatches,
@@ -518,7 +522,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 3,
         notifies: 0,
         wal: 1027,
-        wire: 11_339,
+        wire: 10_340,
     },
     Budget {
         path: Path::CommitPartyScored,
@@ -530,7 +534,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 7,
         notifies: 1,
         wal: 8450,
-        wire: 9946,
+        wire: 9213,
     },
     Budget {
         path: Path::ReadVersion,
@@ -614,7 +618,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 7,
         notifies: 1,
         wal: 5887,
-        wire: 8529,
+        wire: 7890,
     },
     Budget {
         path: Path::PartyDelete,
@@ -626,7 +630,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 7,
         notifies: 1,
         wal: 3751,
-        wire: 7080,
+        wire: 6441,
     },
     Budget {
         path: Path::CommitOrganisation,
@@ -638,7 +642,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 4,
         notifies: 0,
         wal: 6175,
-        wire: 7245,
+        wire: 6385,
     },
     Budget {
         path: Path::CommitGroup,
@@ -650,7 +654,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 4,
         notifies: 0,
         wal: 5971,
-        wire: 7074,
+        wire: 6221,
     },
     Budget {
         path: Path::CommitRole,
@@ -662,7 +666,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 9,
         notifies: 0,
         wal: 6292,
-        wire: 10_536,
+        wire: 9804,
     },
     Budget {
         path: Path::CommitAgent,
@@ -674,7 +678,7 @@ const BUDGETS: [Budget; 39] = [
         nested: 4,
         notifies: 0,
         wal: 5971,
-        wire: 7054,
+        wire: 6201,
     },
     Budget {
         path: Path::EhrCreate,
@@ -2042,12 +2046,12 @@ fn median(figures: &[u64]) -> u64 {
 fn wire_ledger(m: &Measure) -> String {
     let total = m.wire.total();
     let mut out = format!(
-        "database wire per request (each request {:?}): {} sent, {} received; \
+        "database wire per request (each request {:?}): {} B sent, {} B received; \
          by statement, the calls over {} requests and the bytes per request:\n",
         m.wire_each,
-        m.requests,
         total.sent.div_euclid(m.requests),
         total.received.div_euclid(m.requests),
+        m.requests,
     );
     let mut lines: Vec<_> = m
         .wire
