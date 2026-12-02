@@ -3,23 +3,20 @@
 
 //! Each replica's copy of the binding lookups and the bound `PERSON`s' names
 //! (#5771), over a real PostgreSQL 19 with two services on one store: a held
-//! lookup reads nothing, a deprovisioning and a binding change hold on the
-//! next request of every replica by the binding stamps, which no
-//! notification is needed for, a rename holds once the `PERSON`'s
-//! notification arrives, a request whose commit changed the side table marks
-//! it for its own replica, and with the listener down every request reads the
-//! store. No openEHR spec governs resolving a login to a party: our own
-//! design.
+//! lookup reads nothing, and a deprovisioning, a binding change and a rename
+//! hold on the next request of every replica by the binding stamps, with no
+//! notification (#6972, #7003); a request whose commit changed the side table
+//! marks it for its own replica. No openEHR spec governs resolving a login to
+//! a party: our own design.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use ferrohealth_smart::party::PartyRef;
 use ferrohealth_smart::party::source::Lookup;
 
 use crate::party_binding_source::{
-    GROUPS, GUID, LOGIN, NAMESPACE, PERSON_TEMPLATE, TODAY, delete, identities, key, mapping,
-    person, professional, update,
+    GROUPS, GUID, LOGIN, NAMESPACE, OTHER_TEMPLATE, PERSON_TEMPLATE, TODAY, create, delete,
+    identities, key, mapping, person, professional, update,
 };
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::VoId;
@@ -27,9 +24,6 @@ use ferroehr::party_binding::live::tracking;
 use ferroehr::party_binding::{IdentifierSelector, NameSelector, PersonSelectors};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
-
-/// How long a replica may take to hear a notification.
-const HEARD: Duration = Duration::from_secs(5);
 
 /// The mapping of the source tests, naming each `PERSON` by its identity.
 fn named() -> ferroehr::party_binding::BindingMapping {
@@ -43,24 +37,13 @@ fn named() -> ferroehr::party_binding::BindingMapping {
     mapping().with_person_selectors(PERSON_TEMPLATE, PersonSelectors::new(key).with_name(name))
 }
 
-/// Two replicas over one fresh store, each listening on its own connection.
+/// Two replicas over one fresh store, which no change notifies (#7003).
 async fn replicas() -> (testkit::TestDb, FerroEhrService, FerroEhrService) {
     let (db, first) = crate::fixtures::service().await;
     crate::fixtures::open_key_spaces(&db, &[LOGIN]).await;
     let first = first.with_binding_mapping(named());
     let second =
         FerroEhrService::new(&DomainPools::from_shared(&db.pool())).with_binding_mapping(named());
-    for replica in [&first, &second] {
-        let listened = replica.bindings().listened();
-        crate::policy_fixtures::listen(&db, &[Arc::clone(listened)]);
-        for _ in 0..250 {
-            if listened.is_listening() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        assert!(listened.is_listening(), "the binding listener connects");
-    }
     (db, first, second)
 }
 
@@ -83,34 +66,6 @@ fn parties(lookup: &Lookup) -> Vec<PartyRef> {
 
 fn person_ref(vo: VoId) -> PartyRef {
     PartyRef::new(NAMESPACE, "PERSON", vo.to_string())
-}
-
-/// Waits until `replica` has heard a notification after the `seen`th, which
-/// only a write of a `PERSON`'s version sends.
-async fn heard(replica: &FerroEhrService, seen: u64) {
-    assert!(
-        replica
-            .bindings()
-            .listened()
-            .notified_after(seen, HEARD)
-            .await,
-        "the replica hears the change"
-    );
-}
-
-/// Waits until `replica` has heard every notification of the commits before,
-/// so a lookup held after it is dropped by none of them.
-async fn settled(replica: &FerroEhrService) {
-    let listened = replica.bindings().listened();
-    loop {
-        let seen = listened.notifications();
-        if !listened
-            .notified_after(seen, Duration::from_millis(300))
-            .await
-        {
-            return;
-        }
-    }
 }
 
 /// The side table changed under the triggers' backs, as only its owner can:
@@ -138,14 +93,13 @@ async fn unheard(db: &testkit::TestDb, statement: &str) {
 }
 
 /// A held lookup is answered without a read, and a deprovisioning on one
-/// replica holds on the other's next lookup, before and after it hears the
-/// `PERSON`'s notification (#6972).
+/// replica holds on the other's next lookup by the stamps alone (#6972,
+/// #7003).
 #[tokio::test]
 async fn a_deprovisioning_holds_on_every_replica() {
     let (db, first, second) = replicas().await;
     let value = "1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8";
     let (vo, uid) = professional(&first, value).await;
-    settled(&second).await;
     assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
 
     unheard(
@@ -164,7 +118,6 @@ async fn a_deprovisioning_holds_on_every_replica() {
     )
     .await;
 
-    let seen = second.bindings().listened().notifications();
     let ((), changed) = tracking(delete(&first, PartyKind::Person, &uid)).await;
     assert!(
         changed,
@@ -179,10 +132,8 @@ async fn a_deprovisioning_holds_on_every_replica() {
     assert_eq!(
         lookup(&second, value).await,
         Lookup::Deprovisioned,
-        "the stamps decide the next lookup, before any notification"
+        "the stamps decide the next lookup"
     );
-    heard(&second, seen).await;
-    assert_eq!(lookup(&second, value).await, Lookup::Deprovisioned);
 }
 
 /// A write drops on every replica only the lookups its change set reaches:
@@ -195,17 +146,11 @@ async fn a_write_drops_only_the_lookups_it_changed() {
     let moved = "5b6c7d8e-9f0a-4b1c-9d2e-3f4a5b6c7d8e";
     let (held, _) = professional(&first, kept).await;
     let (vo, uid) = professional(&first, moved).await;
-    settled(&first).await;
-    settled(&second).await;
     for replica in [&first, &second] {
         assert_eq!(parties(&lookup(replica, kept).await), [person_ref(held)]);
         assert_eq!(parties(&lookup(replica, moved).await), [person_ref(vo)]);
     }
-    let seen = [&first, &second].map(|replica| replica.bindings().listened().notifications());
     delete(&first, PartyKind::Person, &uid).await;
-    for (replica, seen) in [&first, &second].into_iter().zip(seen) {
-        heard(replica, seen).await;
-    }
     unheard(
         &db,
         &format!("UPDATE party.binding_identifier SET value = 'elsewhere' WHERE value = '{kept}'"),
@@ -294,26 +239,26 @@ async fn only_a_group_external_id_under_its_issuer_drops_a_lookup() {
 }
 
 /// A new binding holds on the next lookup of a replica that held the key
-/// unbound, before and after it hears the `PERSON`'s notification (#6972).
+/// unbound (#6972).
 #[tokio::test]
 async fn a_new_binding_holds_on_every_replica() {
     let (_db, first, second) = replicas().await;
     let value = "2c3d4e5f-6071-4b82-9ca3-b4c5d6e7f809";
     assert_eq!(parties(&lookup(&second, value).await), []);
-    let seen = second.bindings().listened().notifications();
     let (vo, _) = professional(&first, value).await;
     assert_eq!(
         parties(&lookup(&second, value).await),
         [person_ref(vo)],
-        "the stamps decide the next lookup, before any notification"
+        "the stamps decide the next lookup"
     );
-    heard(&second, seen).await;
-    assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
 }
 
-/// A rename holds on the next name read of every replica.
+/// A rename committed on one replica holds on the next request of every
+/// replica, which reads the bound `PERSON`'s name after its lookup: the
+/// version stamps the `PERSON` (#7003), so that lookup's read drops the name
+/// held. With no lookup between, the held name stands.
 #[tokio::test]
-async fn a_rename_holds_on_every_replica() {
+async fn a_rename_holds_on_the_next_request_of_every_replica() {
     let (_db, first, second) = replicas().await;
     let value = "3d4e5f60-7182-4c93-8db4-c5d6e7f8091a";
     let (vo, uid) = professional(&first, value).await;
@@ -321,25 +266,36 @@ async fn a_rename_holds_on_every_replica() {
         let source = replica.party_source(NAMESPACE);
         async move { source.name(vo.0).await.expect("the name") }
     };
+    assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
     assert_eq!(name(&second).await.as_deref(), Some("professional"));
 
     let mut renamed = person(PERSON_TEMPLATE, &[key(value)]);
     renamed["identities"] = identities("renamed");
-    let seen = second.bindings().listened().notifications();
     update(&first, PartyKind::Person, vo, &uid, &renamed, "532").await;
-    heard(&second, seen).await;
-    assert_eq!(name(&second).await.as_deref(), Some("renamed"));
+    assert_eq!(
+        name(&second).await.as_deref(),
+        Some("professional"),
+        "the name held stands until a request's lookup reads the stamps"
+    );
+    assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
+    assert_eq!(
+        name(&second).await.as_deref(),
+        Some("renamed"),
+        "the lookup's read found the PERSON's stamp and dropped the name"
+    );
 }
 
-/// With the listener down, every lookup reads the store.
+/// Every change of the side table made through its triggers decides the
+/// next lookup of the replica that holds it, which listens to nothing; a
+/// change made under the triggers' backs stamps nothing, so the held lookup
+/// stands (#6875, #7003).
 #[tokio::test]
-async fn with_the_listener_down_every_lookup_reads_the_store() {
+async fn a_held_lookup_stands_until_a_stamp_reaches_it() {
     let (db, svc) = crate::fixtures::service().await;
     crate::fixtures::open_key_spaces(&db, &[LOGIN]).await;
     let svc = svc.with_binding_mapping(named());
-    assert!(!svc.bindings().listened().is_listening());
     let value = "4e5f6071-8293-4da4-9ec5-d6e7f8091a2b";
-    let (vo, _) = professional(&svc, value).await;
+    let (vo, uid) = professional(&svc, value).await;
     assert_eq!(parties(&lookup(&svc, value).await), [person_ref(vo)]);
     unheard(
         &db,
@@ -348,35 +304,25 @@ async fn with_the_listener_down_every_lookup_reads_the_store() {
     .await;
     assert_eq!(
         parties(&lookup(&svc, value).await),
-        [],
-        "the lookup read the store again"
+        [person_ref(vo)],
+        "the held lookup reads no statement"
     );
-}
-
-/// Two replicas over one fresh store, the second listening where no change
-/// of the store is notified, with the database its listener connects to.
-async fn deaf_second() -> (
-    testkit::TestDb,
-    FerroEhrService,
-    FerroEhrService,
-    testkit::TestDb,
-) {
-    let (db, first) = crate::fixtures::service().await;
-    crate::fixtures::open_key_spaces(&db, &[LOGIN]).await;
-    let first = first.with_binding_mapping(named());
-    let second =
-        FerroEhrService::new(&DomainPools::from_shared(&db.pool())).with_binding_mapping(named());
-    let elsewhere = crate::policy_fixtures::deaf(&[Arc::clone(second.bindings().listened())]).await;
-    (db, first, second, elsewhere)
+    unheard(
+        &db,
+        &format!("UPDATE party.binding_identifier SET value = '{value}' WHERE selector = 'key'"),
+    )
+    .await;
+    delete(&svc, PartyKind::Person, &uid).await;
+    assert_eq!(lookup(&svc, value).await, Lookup::Deprovisioned);
 }
 
 /// A deprovisioning and a new binding committed on another replica decide
-/// the next lookup of a replica whose notification never arrives: a held
-/// lookup is taken only at the binding revision the request reads from the
-/// store (#6048).
+/// the next lookup of a replica that hears of neither: a held lookup is
+/// taken only when no stamp that reaches it is unseen at the read the
+/// request makes of the store (#6048, #6875).
 #[tokio::test]
-async fn a_change_whose_notification_is_withheld_decides_the_next_lookup() {
-    let (_db, first, second, _elsewhere) = deaf_second().await;
+async fn a_change_on_another_replica_decides_the_next_lookup() {
+    let (_db, first, second) = replicas().await;
     let value = "4e5f6071-8293-4da4-9ec5-d6e7f8091a2b";
     let other = "5f607182-93a4-4eb5-8fd6-e7f8091a2b3c";
     let (vo, uid) = professional(&first, value).await;
@@ -385,11 +331,6 @@ async fn a_change_whose_notification_is_withheld_decides_the_next_lookup() {
 
     delete(&first, PartyKind::Person, &uid).await;
     let (bound, _) = professional(&first, other).await;
-    assert_eq!(
-        second.bindings().listened().notifications(),
-        0,
-        "the second replica heard nothing"
-    );
     assert_eq!(lookup(&second, value).await, Lookup::Deprovisioned);
     assert_eq!(parties(&lookup(&second, other).await), [person_ref(bound)]);
 }
@@ -413,7 +354,7 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
         .await
         .expect("a listener connects");
     heard
-        .listen(ferroehr::party_binding::live::CHANNEL)
+        .listen("ferroehr_party_binding")
         .await
         .expect("the listener listens");
     let snapshot = || async {
@@ -542,4 +483,69 @@ async fn heard_now(heard: &mut sqlx::postgres::PgListener) -> Vec<String> {
         );
     }
     payloads
+}
+
+/// A version of a bound `PERSON` stamps its party, so every replica's next
+/// lookup drops its name, and notifies nothing; a version of a `PERSON` that
+/// holds no binding key stamps nothing, since no replica holds its name
+/// (#7003).
+#[tokio::test]
+async fn a_bound_person_version_stamps_its_party_and_notifies_nothing() {
+    let (db, svc) = crate::fixtures::service().await;
+    crate::fixtures::open_key_spaces(&db, &[LOGIN]).await;
+    let svc = svc.with_binding_mapping(named());
+    let pool = db.pool();
+    let value = "6071a2b3-c4d5-4e6f-8a7b-9c0d1e2f3a4b";
+    let (bound, uid) = professional(&svc, value).await;
+    let (unbound, other_uid) = create(&svc, PartyKind::Person, &person(OTHER_TEMPLATE, &[])).await;
+    let mut heard = sqlx::postgres::PgListener::connect_with(&pool)
+        .await
+        .expect("a listener connects");
+    heard
+        .listen("ferroehr_party_binding")
+        .await
+        .expect("the listener listens");
+    let stamped_since = |before: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<String>>(
+                "SELECT party.binding_changes($1::pg_snapshot)::text",
+            )
+            .bind(before)
+            .fetch_one(&pool)
+            .await
+            .expect("the stamps read")
+        }
+    };
+    let snapshot = || async {
+        sqlx::query_scalar::<_, String>("SELECT pg_current_snapshot()::text")
+            .fetch_one(&pool)
+            .await
+            .expect("the snapshot reads")
+    };
+
+    let before = snapshot().await;
+    let mut renamed = person(PERSON_TEMPLATE, &[key(value)]);
+    renamed["identities"] = identities("renamed");
+    update(&svc, PartyKind::Person, bound, &uid, &renamed, "532").await;
+    let changes = stamped_since(before).await.expect("the rename stamps");
+    assert!(
+        changes.contains(&format!(r#"{{"p": "{bound}"}}"#)),
+        "the rename stamps the bound PERSON: {changes}"
+    );
+
+    let before = snapshot().await;
+    let mut other = person(OTHER_TEMPLATE, &[]);
+    other["identities"] = identities("someone else");
+    update(&svc, PartyKind::Person, unbound, &other_uid, &other, "532").await;
+    assert_eq!(
+        stamped_since(before).await,
+        None,
+        "a PERSON with no binding key stamps nothing"
+    );
+    assert_eq!(
+        heard_now(&mut heard).await,
+        Vec::<String>::new(),
+        "and nothing notifies"
+    );
 }

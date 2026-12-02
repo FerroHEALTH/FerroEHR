@@ -36,7 +36,7 @@ async fn a_killed_listener_degrades_health_until_it_reconnects() {
     let listeners = svc.policy_listeners();
     assert_eq!(
         listeners.len(),
-        5,
+        4,
         "every policy copy that listens is listed"
     );
     let health = PolicyListenersHealth::new(listeners.clone());

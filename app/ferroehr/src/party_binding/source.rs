@@ -222,7 +222,7 @@ impl LocalPartySource {
         today: &str,
     ) -> Result<Lookup, LookupError> {
         let read = self.read_store(issuer, identifier_type, value, group_issuer, today);
-        let Some(live) = self.live.as_ref().filter(|live| !live.unlistened()) else {
+        let Some(live) = self.live.as_ref() else {
             // NOTE: our own design (#6851), a writing request's decision rests on a snapshot taken
             // no later than the rows it reads, which the store's revisions read gives.
             if crate::party_binding::request::writing() && !crate::party_binding::request::riding()
