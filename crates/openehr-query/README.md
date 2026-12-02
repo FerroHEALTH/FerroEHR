@@ -36,7 +36,8 @@ ANTLR runtime.
   reported by name, never by value.
 - The `federation` feature: `federation::parse_federated` lifts the
   federation-only `FROM ENDPOINT p [ … ]` / `ORGANISATION [ … ]` directive
-  out of a query and parses the rest as strict AQL, which `to_aql` renders
+  of the Federation Tier with AQL 1.1.0 (§8.1), its node list optional, out
+  of a query and parses the rest as strict AQL, which `to_aql` renders
   without it; `federation::to_federated_aql` renders it back.
 - The AST is engine-agnostic: this crate deliberately stops at the syntax
   layer, so any execution engine (SQL generation, in-memory evaluation) can
