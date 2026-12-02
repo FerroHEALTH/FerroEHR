@@ -4,6 +4,8 @@
 //! The template constraints a Web Template node captures beside its document,
 //! read by the validation walk and the composition builder; none is serialized.
 
+use openehr_its::adl14_slot::{self, AssertionMatch};
+
 use crate::flat::validation::subtype;
 
 /// An AOM 1.4 `C_ATTRIBUTE.existence` constraint on a single RM attribute
@@ -118,9 +120,9 @@ pub struct WebTemplateArchetypeSlot {
     pub min: i32,
     /// The maximum number of permitted fillers; `-1` means unbounded.
     pub max: i32,
-    /// The `includes` assertions; a filler must match at least one of them.
+    /// The `includes` assertions, read by [`adl14_slot::admits`].
     pub includes: Vec<SlotAssertion>,
-    /// The `excludes` assertions; a filler must match none of them.
+    /// The `excludes` assertions, read by [`adl14_slot::admits`].
     pub excludes: Vec<SlotAssertion>,
 }
 
@@ -153,9 +155,12 @@ impl SlotAssertion {
         }
     }
 
-    /// Whether the assertion is a match-all pattern (`.*` or `.+`).
-    fn matches_all(&self) -> bool {
-        matches!(self, Self::Pattern(pattern) if matches!(pattern.trim(), ".*" | ".+"))
+    /// How the assertion reads against `archetype_id`.
+    fn read(&self, archetype_id: &str) -> AssertionMatch {
+        AssertionMatch {
+            open: matches!(self, Self::Pattern(pattern) if adl14_slot::open_pattern(pattern)),
+            matched: self.matches(archetype_id),
+        }
     }
 }
 
@@ -163,25 +168,21 @@ impl WebTemplateArchetypeSlot {
     /// Returns whether the slot admits a filler of RM type `rm_type` whose
     /// archetype id is `archetype_id` (AOM 1.4 `ARCHETYPE_SLOT`).
     ///
-    /// Patterns are anchored at both ends and listed ids match exactly; an
-    /// empty `includes` admits every id, and a match-all exclude beside a
-    /// non-empty `includes` is the ADL 1.4 closed-slot idiom. A slot
-    /// [`Self::defect`] reports fails closed.
+    /// Patterns are anchored at both ends and listed ids match exactly; the
+    /// lists decide by [`adl14_slot::admits`], the one 1.4 rule the OPT 1.4
+    /// writer applies too. A slot [`Self::defect`] reports fails closed.
     #[must_use]
     pub fn admits(&self, rm_type: &str, archetype_id: &str) -> bool {
         if !rm_type_is_known(&self.rm_type) || !subtype::conforms(rm_type, &self.rm_type) {
             return false;
         }
-        let included = self.includes.is_empty()
-            || self
-                .includes
+        let read = |assertions: &[SlotAssertion]| {
+            assertions
                 .iter()
-                .any(|assertion| assertion.matches(archetype_id) == Some(true));
-        included
-            && !self.excludes.iter().any(|assertion| {
-                let closed_idiom = !self.includes.is_empty() && assertion.matches_all();
-                !closed_idiom && assertion.matches(archetype_id) != Some(false)
-            })
+                .map(|assertion| assertion.read(archetype_id))
+                .collect::<Vec<_>>()
+        };
+        adl14_slot::admits(&read(&self.includes), &read(&self.excludes))
     }
 
     /// Returns the first defect that keeps the slot from being evaluated: a

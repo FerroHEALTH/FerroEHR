@@ -1241,6 +1241,8 @@ fn admissible_children(
 /// The validation-only slot record from an AOM2 `ARCHETYPE_SLOT`, with every
 /// include and exclude assertion (AOM2 §ARCHETYPE_SLOT).
 fn archetype_slot(s: &ArchetypeSlot) -> WebTemplateArchetypeSlot {
+    // TODO(#5825): the validator reads this slot by the ADL 1.4 rule; ADL2 master04.3
+    // §Formal Semantics of include and exclude Constraints reads a lone list as a recommendation.
     let (min, max) = occurrences(s.occurrences.as_ref());
     WebTemplateArchetypeSlot {
         rm_type: s.rm_type_name.clone(),
