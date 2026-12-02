@@ -11,7 +11,7 @@ use std::sync::Arc;
 use axum::body::{Body, Bytes};
 use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::system_log::event::ActorAuthentication;
 use ferrohealth_smart::resource::Access;
@@ -172,25 +172,32 @@ async fn riding(layer: AuthLayer, req: Request, kept: Option<Bytes>, mut next: N
     let again = parts.clone();
     let door = Some(layer.service.grants().held_snapshot());
     let bindings = Some(Arc::clone(layer.service.bindings()));
-    let (resp, ridden) = ferroehr::party_binding::request::ride(
+    // NOTE: our own design (#7012), the ride's access records wait until it is the answer.
+    let ((resp, records), ridden) = ferroehr::party_binding::request::ride(
         door,
         bindings,
-        Box::pin(decided(
+        ferroehr::system_log::held::holding(Box::pin(decided(
             &layer,
             access.clone(),
             Request::from_parts(parts, body),
             &mut next,
-        )),
+        ))),
     )
     .await;
     let op = ridden.op().unwrap_or("unnamed");
     if matches!(Box::pin(layer.service.ride_held(ridden)).await, Ok(true)) {
-        return resp;
+        if records.is_empty() {
+            return resp;
+        }
+        return match Box::pin(layer.service.record_events(records)).await {
+            Ok(()) => resp,
+            Err(error) => crate::overview::error::RestError::from(error).into_response(),
+        };
     }
-    // NOTE: our own design (#6320), the run the store overtook leaves nothing: its answer and
-    // what it would have counted go unused, and the request runs on the path that reads the
-    // store's revisions first, which answers whatever they are.
-    drop(resp);
+    // NOTE: our own design (#6320), the run the store overtook leaves nothing: its answer, its
+    // access records and what it would have counted go unused, and the request runs on the path
+    // that reads the store's revisions first, which answers whatever they are.
+    drop((resp, records));
     ferroehr::telemetry::access_path::count_policy_rerun(op);
     Box::pin(decided(
         &layer,
