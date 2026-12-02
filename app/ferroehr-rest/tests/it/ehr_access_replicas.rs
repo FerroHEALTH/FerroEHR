@@ -473,7 +473,7 @@ async fn a_lost_listener_reads_the_settings_on_every_request() {
 /// again, so no replica's listener stays connected while the task runs.
 async fn cut_listeners(pool: PgPool) {
     loop {
-        // NOTE: PostgreSQL 18 pg_terminate_backend, a listener that reconnects is cut again.
+        // NOTE: PostgreSQL 19 pg_terminate_backend, a listener that reconnects is cut again.
         let cut = sqlx::query(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
              WHERE datname = current_database() AND query LIKE 'LISTEN %ferroehr_ehr_access%'",
