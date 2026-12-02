@@ -7,8 +7,16 @@
 //!
 //! ```text
 //! fromClause : FROM directive CONTAINS containsExpr | FROM containsExpr
-//! directive  : (ENDPOINT | ORGANISATION) IDENTIFIER? '[' STRING (',' STRING)* ']'
+//! directive  : (ENDPOINT | ORGANISATION) IDENTIFIER? nodeList
+//!            | (ENDPOINT | ORGANISATION) IDENTIFIER
+//! nodeList   : '[' STRING (',' STRING)* ']'
 //! ```
+//!
+//! The list is optional and, when written, non-empty (Federation Tier with AQL
+//! 1.1.0, §8.1 `directive-form`). A list-less directive only binds its alias
+//! (§8.1 `listless-directive`), so it needs one. A list-less `ORGANISATION`
+//! parses, with [`Directive::ids`] absent, so a gateway can name the reason
+//! §8.1 and N10 make it refuse that form with `400`.
 //!
 //! # Examples
 //!
@@ -21,13 +29,13 @@
 //! )?;
 //! let directive = federated.directive.as_ref().ok_or("no directive")?;
 //! assert_eq!(directive.kind, DirectiveKind::Endpoint);
-//! assert_eq!(directive.ids, ["node_1", "node_2"]);
+//! assert_eq!(directive.ids.as_deref(), Some(["node_1", "node_2"].map(String::from).as_slice()));
 //! assert_eq!(to_aql(&federated.query, None), "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c");
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-// NOTE: no released openEHR specification defines this directive or its
-// grammar — the shape follows the federation gateways that use it; our own extension.
+// NOTE: Federation Tier with AQL 1.1.0, §8.1 `directive-form`: the directive
+// is a federation-only extension of AQL, which the strict parser refuses.
 
 use std::fmt::Write as _;
 
@@ -51,11 +59,15 @@ pub enum DirectiveKind {
 pub struct Directive {
     /// The selector.
     pub kind: DirectiveKind,
-    /// The variable the directive binds (`p` in `ENDPOINT p [ … ]`).
+    /// The variable the directive binds (`p` in `ENDPOINT p [ … ]`), always
+    /// present when the list is absent.
     pub variable: Option<String>,
-    /// The listed identifiers, decoded, in the order written.
-    pub ids: Vec<String>,
-    /// Where the directive was written, keyword to closing bracket.
+    /// The listed identifiers, decoded, in the order written, never empty; or
+    /// `None` for a list-less directive, which selects no nodes (Federation
+    /// Tier with AQL 1.1.0, §8.1 `listless-directive`).
+    pub ids: Option<Vec<String>>,
+    /// Where the directive was written, keyword to its last token (the closing
+    /// bracket, or the variable of a list-less directive).
     pub span: Span,
 }
 
@@ -75,8 +87,8 @@ pub struct Federated {
 /// # Errors
 /// [`ParseError::Lex`] when `src` does not tokenize, and [`ParseError::Syntax`]
 /// when the directive is malformed (an empty or unterminated list, an
-/// identifier that is not a string, no `CONTAINS` after it) or the remaining
-/// query is not AQL.
+/// identifier that is not a string, neither a list nor a variable, no
+/// `CONTAINS` after it) or the remaining query is not AQL.
 pub fn parse_federated(src: &str) -> Result<Federated, ParseError> {
     let stream = lex_spanned(src)?;
     let Some(from) = stream.tokens().iter().position(|t| *t == Token::From) else {
@@ -124,8 +136,35 @@ fn directive(
         }
         _ => None,
     };
-    expect(stream, at, &Token::LeftBracket)?;
+    let (ids, last) = match tokens.get(at) {
+        Some(Token::Contains(_)) if variable.is_some() => (None, at.saturating_sub(1)),
+        _ => {
+            let (ids, close) = node_list(stream, at)?;
+            (Some(ids), close)
+        }
+    };
+    let contains = last.saturating_add(1);
+    if !matches!(stream.tokens().get(contains), Some(Token::Contains(_))) {
+        return Err(fault(stream, contains));
+    }
+    let directive = Directive {
+        kind,
+        variable,
+        ids,
+        span: Span::new(stream.byte_span(&(keyword..last.saturating_add(1)))),
+    };
+    Ok((directive, contains))
+}
+
+/// Reads the non-empty node list opening at token `open`, returning its
+/// decoded identifiers and the index of its closing bracket.
+fn node_list(stream: &SpannedTokens, open: usize) -> Result<(Vec<String>, usize), ParseError> {
+    let tokens = stream.tokens();
+    if tokens.get(open) != Some(&Token::LeftBracket) {
+        return Err(fault(stream, open));
+    }
     let mut ids = Vec::new();
+    let mut at = open;
     loop {
         at = at.saturating_add(1);
         match tokens.get(at) {
@@ -135,30 +174,9 @@ fn directive(
         at = at.saturating_add(1);
         match tokens.get(at) {
             Some(Token::Comma) => {}
-            Some(Token::RightBracket) => break,
+            Some(Token::RightBracket) => return Ok((ids, at)),
             _ => return Err(fault(stream, at)),
         }
-    }
-    let close = at;
-    let contains = close.saturating_add(1);
-    if !matches!(stream.tokens().get(contains), Some(Token::Contains(_))) {
-        return Err(fault(stream, contains));
-    }
-    let directive = Directive {
-        kind,
-        variable,
-        ids,
-        span: Span::new(stream.byte_span(&(keyword..close.saturating_add(1)))),
-    };
-    Ok((directive, contains))
-}
-
-/// Succeeds when the token at `at` is `wanted`.
-fn expect(stream: &SpannedTokens, at: usize, wanted: &Token) -> Result<(), ParseError> {
-    if stream.tokens().get(at) == Some(wanted) {
-        Ok(())
-    } else {
-        Err(fault(stream, at))
     }
 }
 
@@ -188,13 +206,16 @@ pub fn to_federated_aql(federated: &Federated) -> String {
     if let Some(variable) = &directive.variable {
         let _ = write!(prefix, " {variable}");
     }
-    prefix.push_str(" [");
-    for (i, id) in directive.ids.iter().enumerate() {
-        if i > 0 {
-            prefix.push_str(", ");
+    if let Some(ids) = &directive.ids {
+        prefix.push_str(" [");
+        for (i, id) in ids.iter().enumerate() {
+            if i > 0 {
+                prefix.push_str(", ");
+            }
+            let _ = write!(prefix, "'{}'", escape_string(id));
         }
-        let _ = write!(prefix, "'{}'", escape_string(id));
+        prefix.push(']');
     }
-    prefix.push_str("] CONTAINS ");
+    prefix.push_str(" CONTAINS ");
     to_aql(&federated.query, Some(&prefix))
 }
