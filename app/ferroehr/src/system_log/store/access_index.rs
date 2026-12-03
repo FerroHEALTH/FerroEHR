@@ -220,7 +220,9 @@ impl AuditStore {
                 .fetch_one(&mut *acquire(&self.pool).await?)
                 .await?;
         let target = target.unwrap_or(0);
-        let _running = self.catch_up.running.lock().await;
+        // NOTE: our own design (#6027, #7031), the wait for the running catch-up keeps none of the
+        // connections this request holds idle.
+        let _running = crate::db::acquire::awaiting(self.catch_up.running.lock()).await;
         if self.cursor().await? >= target {
             return Ok(());
         }
@@ -313,5 +315,41 @@ mod tests {
             crate::system_log::search_refusal(AuditError::IndexBehind(CATCH_UP_WAIT)),
             ServiceError::Overloaded(_)
         ));
+    }
+
+    /// A search waiting for the running catch-up keeps no connection, so
+    /// another user of the pool connects while it waits (#7031).
+    #[tokio::test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test is the other user of the pool, outside any request scope"
+    )]
+    async fn a_search_waiting_for_a_catch_up_keeps_no_connection() {
+        let db = testkit::db().await.expect("testkit database");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(CATCH_UP_WAIT / 2)
+            .connect_lazy(db.url())
+            .expect("a pool of one connection, opened by its first checkout");
+        let store = crate::system_log::store::AuditStore::new(pool.clone());
+        let running = store.catch_up.running.lock().await;
+        let waiting = tokio::spawn(crate::db::acquire::request_scope({
+            let store = store.clone();
+            async move { store.catch_up().await }
+        }));
+        while pool.size() == 0 {
+            tokio::task::yield_now().await;
+        }
+        let other = pool.acquire().await;
+        assert!(
+            other.is_ok(),
+            "the waiting search leaves its connection to the pool: {other:?}"
+        );
+        drop(other);
+        drop(running);
+        waiting
+            .await
+            .expect("the search task")
+            .expect("the search catches up once the catch-up is released");
     }
 }
