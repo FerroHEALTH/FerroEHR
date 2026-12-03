@@ -41,8 +41,8 @@ async fn login_role(db: &testkit::TestDb, suffix: &str, roles: &str) -> (String,
 /// template, so a login role that is a MEMBER of it holds what
 /// `ferroehr_migrator` holds in a deployment where that role owns them —
 /// every schema, and no superuser attribute (which is an attribute, never
-/// inherited: `PostgreSQL` 18, CREATE ROLE,
-/// <https://www.postgresql.org/docs/18/sql-createrole.html>).
+/// inherited: `PostgreSQL` 19, CREATE ROLE,
+/// <https://www.postgresql.org/docs/19/sql-createrole.html>).
 async fn migrator_dsn(db: &testkit::TestDb) -> String {
     let owner: String = sqlx::query_scalar("SELECT current_user::text")
         .fetch_one(&db.pool())
