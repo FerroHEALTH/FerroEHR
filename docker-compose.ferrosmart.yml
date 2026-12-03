@@ -149,6 +149,13 @@ services:
     restart: "no"
 
   ferroehr:
+    # FerroEHR starts once FerroSMART serves and its clients are applied, so
+    # the issuer answers at boot, and `up --wait` counts the one-shot as done
+    # whether or not the viewer profile runs (Compose, depends_on condition
+    # service_completed_successfully).
+    depends_on:
+      ferrosmart-clients:
+        condition: service_completed_successfully
     environment: &ferrosmart-trust
       # FerroSMART is the issuer named `ferrosmart`, beside the quickstart's
       # `basic_users` and `quickstart` issuers.
