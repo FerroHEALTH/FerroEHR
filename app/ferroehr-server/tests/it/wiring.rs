@@ -461,10 +461,17 @@ async fn run_report_writes_a_redacted_file_naming_an_unreachable_database() -> a
 
 /// Runs the built `ferroehr config check` against `toml` with an empty
 /// environment, returning whether it succeeded and its stdout plus stderr.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test runner names the built binary in the environment; this is no FerroEHR configuration"
+)]
 fn config_check(toml: &str) -> (bool, String) {
     let file = assert_fs::NamedTempFile::new("ferroehr.toml").expect("a temp config path");
     file.write_str(toml).expect("write the config");
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ferroehr"))
+    // NOTE: nextest sets CARGO_BIN_EXE_<name> at run time to the binary in an extracted archive
+    // (https://nexte.st/docs/configuration/env-vars/), where the build-time path does not exist.
+    let binary = std::env::var_os("CARGO_BIN_EXE_ferroehr").expect("the runner names the binary");
+    let output = std::process::Command::new(binary)
         .args(["config", "check", "--config"])
         .arg(file.path())
         .env_clear()
