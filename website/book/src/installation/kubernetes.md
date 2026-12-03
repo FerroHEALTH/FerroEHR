@@ -41,7 +41,7 @@ kubectl -n ferroehr create secret generic ferroehr-db \
   --from-literal=FERROEHR__DATABASE__URL='postgres://ferroehr_clinical:***@pg-host:5432/ferroehr?sslmode=verify-full'
 
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 43.1.2-rc4 -n ferroehr \
+  --version 43.2.0-rc4 -n ferroehr \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
   --set image.tag=6.0.0-rc3 \
@@ -71,7 +71,7 @@ boot would be.
 reference. To read the chart's metadata without installing it:
 
 ```shell
-helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 43.1.2-rc4
+helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 43.2.0-rc4
 ```
 
 ### Pin two versions, not one
@@ -84,7 +84,7 @@ against.
 
 | | Selects | Pin with | Line |
 |---|---|---|---|
-| Chart version | templates, values schema, defaults | `--version 43.1.2-rc4` | SemVer over the chart's own contract |
+| Chart version | templates, values schema, defaults | `--version 43.2.0-rc4` | SemVer over the chart's own contract |
 | Image tag | the server binary | `--set image.tag=6.0.0-rc3` (or `image.digest`) | the application's SemVer line |
 
 Always pin the image to an immutable version or, better, a `@sha256` digest,
@@ -184,7 +184,7 @@ image, and FerroTERM.
 > the image itself as the authority:
 >
 > ```shell
-> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 43.1.2-rc4 \
+> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 43.2.0-rc4 \
 >   -s templates/configmap.yaml --set database.existingSecret=ferroehr-db \
 >   | sed -n '/ferroehr.toml/,$p' | sed '1d;s/^    //' > /tmp/ferroehr.toml
 > docker run --rm -v /tmp/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro \
@@ -337,7 +337,7 @@ are examples.
 Replace them in a values file of your own and pass both:
 
 ```shell
-helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 43.1.2-rc4 --untar
+helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 43.2.0-rc4 --untar
 helm install ferroehr ./ferroehr -n ferroehr \
   -f ./ferroehr/values-production.yaml -f my-site-values.yaml
 ```

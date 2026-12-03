@@ -1692,6 +1692,76 @@
         },
         "extraVolumeMounts": {
           "type": "array"
+        },
+        "state": {
+          "description": "FerroBRIDGE state store ([state] and [state.seal]). With a DSN the chart writes both sections; without one it writes neither.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "description": "An EXISTING Secret holding the state store DSN under existingSecretKey; read through [state] url_file.",
+              "type": "string"
+            },
+            "existingSecretKey": {
+              "description": "Key within existingSecret holding the DSN.",
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "description": "Inline DSN, DEV/TEST ONLY: it lands in a chart-managed Secret. Ignored when existingSecret is set.",
+              "type": "string"
+            },
+            "caConfigMap": {
+              "description": "An EXISTING ConfigMap holding the CA of the database certificate, read through [state] tls_ca_file.",
+              "type": "string"
+            },
+            "caConfigMapKey": {
+              "description": "Key within caConfigMap holding the PEM CA certificate.",
+              "type": "string",
+              "minLength": 1
+            },
+            "seal": {
+              "description": "The state store keys ([state.seal]).",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "existingSecret": {
+                  "description": "An EXISTING Secret holding the lookup key and each seal key. Empty: the chart generates them once and keeps the Secret.",
+                  "type": "string"
+                },
+                "lookupKeySecretKey": {
+                  "description": "Key within the seal Secret holding the lookup key.",
+                  "type": "string",
+                  "pattern": "^[-._a-zA-Z0-9]+$"
+                },
+                "keys": {
+                  "description": "The seal keys, newest first.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "secretKey"
+                    ],
+                    "properties": {
+                      "id": {
+                        "description": "The key id every sealed row records.",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]{1,64}$"
+                      },
+                      "secretKey": {
+                        "description": "Key within the seal Secret holding the base64 of the 32-byte key.",
+                        "type": "string",
+                        "pattern": "^[-._a-zA-Z0-9]+$"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

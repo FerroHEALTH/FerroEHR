@@ -617,6 +617,14 @@ refusal_registry_gate() {
     "_helpers.tpl|sets a key the chart already writes|${bridge}|--set-string bridge.config.terminology.endpoint.url=http://tx.example.com/r4|bridge.config.terminology;terminology.enabled=false"
     "_helpers.tpl|sets a key the chart already writes|${bridge}|--set-string bridge.config.mappings.directory=/srv/mappings|bridge.config.mappings.directory;bridge.mappings.existingConfigMap"
     "_helpers.tpl|sets a key the chart already writes|${bridge}|--set-string bridge.config.server.listen=[::]:9090|bridge.config.server.listen"
+    "_helpers.tpl|sets a key the chart already writes|${bridge}|--set-string bridge.config.state.url_file=/srv/state-url|bridge.config.state.url_file;bridge.state"
+    "_helpers.tpl|refusing to render a secret into FerroBRIDGE's ConfigMap|${bridge}|--set-string bridge.config.state.url=SENTINEL_PROBE|bridge.config.state.url;_file"
+    "_helpers.tpl|sets a key the chart already writes|${CI_DIR}/all-features-values.yaml|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe --set-string bridge.config.identity_source.endpoint.url=http://pix.example.org/fhir|bridge.config.identity_source.endpoint.url;ferropix.enabled=false"
+    "_helpers.tpl|needs FerroBRIDGE's state store and bridge.state names none|${bridge}|--set bridge.state.existingSecret= --set bridge.config.operator.enabled=true|bridge.config.operator.enabled;bridge.state.existingSecret;PostgreSQL 19"
+    "_helpers.tpl|bridge.config.state is set while bridge.state names no DSN|${bridge}|--set bridge.state.existingSecret= --set bridge.config.state.max_connections=SENTINEL_PROBE|bridge.config.state;bridge.state.existingSecret"
+    "_helpers.tpl|needs [facade.custodian]|${bridge}|--set bridge.config.facade.enabled=true|bridge.config.facade.custodian.name;bridge.config.facade.custodian.identifier_system;bridge.config.facade.custodian.identifier_value"
+    "_helpers.tpl|without an endpoint: set bridge.config.identity_source.endpoint.url|${bridge}|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe|bridge.config.identity_source.endpoint.url;ferropix.enabled=true"
+    "_helpers.tpl|keys every EHR by the patient's ITI-83 pseudonym|${bridge}|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe --set-string bridge.config.identity_source.endpoint.url=http://pix.example.org/fhir|bridge.config.identity_source.pseudonym_domain;bridge.config.identity_source.source_domains"
     "bridge.yaml|with an empty bridge.networkPolicy.ingressFrom|${bridge}|--set bridge.networkPolicy.ingressFrom=null|bridge.networkPolicy.ingressFrom;auth.enabled"
     "bridge.yaml|with an empty bridge.cdr.existingSecret|${bridge}|--set bridge.cdr.existingSecret=|bridge.cdr.existingSecret;client_secret"
     "_helpers.tpl|without bridge.cdr.oauth.issuer and bridge.cdr.oauth.clientId|${bridge}|--set bridge.cdr.oauth.clientId=|bridge.cdr.oauth.issuer;bridge.cdr.oauth.clientId;system/"
@@ -1155,6 +1163,49 @@ CASES
   fi
 }
 usage_report_gate
+
+# ── The generated state-store keys: present, kept, mounted, never compared ────
+# Every golden names bridge.state.seal.existingSecret, so no golden holds a
+# generated key. This render takes the other path: no seal Secret named, so
+# the chart generates one (`lookup` finds nothing under `helm template`). The
+# check asserts the Secret, its keep annotation, its mount and the `_file`
+# keys that read it, and that each value is the base64 of 32 bytes; the
+# values themselves are masked and never printed or compared.
+bridge_seal_generation_gate() {
+  bold "── generated state-store keys: kept, mounted, read by _file ─"
+  local rendered secret deploy config key value failed=0
+  rendered="$(mktemp)"
+  helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/bridge-values.yaml" \
+    --set bridge.state.seal.existingSecret= > "$rendered"
+  secret="$(yq 'select(.kind == "Secret" and .metadata.name == "ferroehr-bridge-state-seal")' "$rendered")"
+  [[ -n "$secret" ]] || { red "  no ferroehr-bridge-state-seal Secret rendered"; failed=1; }
+  [[ "$(yq '.metadata.annotations."helm.sh/resource-policy"' <<<"$secret")" == "keep" ]] \
+    || { red "  the generated seal Secret carries no helm.sh/resource-policy: keep"; failed=1; }
+  for key in lookup_key seal_key_chart_1; do
+    value="$(yq ".data.${key} // \"\"" <<<"$secret" | base64 -d 2>/dev/null | base64 -d 2>/dev/null | wc -c | tr -d ' ')"
+    [[ "$value" == "32" ]] || { red "  the generated seal Secret's ${key} is not the base64 of 32 bytes"; failed=1; }
+  done
+  deploy="$(yq 'select(.kind == "Deployment" and .metadata.name == "ferroehr-bridge")' "$rendered")"
+  [[ "$(yq '.spec.template.spec.volumes[] | select(.name == "state-seal") | .secret.secretName' <<<"$deploy")" == "ferroehr-bridge-state-seal" ]] \
+    || { red "  the state-seal volume does not mount the generated Secret"; failed=1; }
+  [[ "$(yq '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "state-seal") | .mountPath' <<<"$deploy")" == "/etc/ferrobridge/secrets/state-seal" ]] \
+    || { red "  the state-seal volume is not mounted at /etc/ferrobridge/secrets/state-seal"; failed=1; }
+  config="$(yq 'select(.kind == "ConfigMap" and .metadata.name == "ferroehr-bridge") | .data."config.toml"' "$rendered")"
+  grep -qF 'lookup_key_file = "/etc/ferrobridge/secrets/state-seal/lookup_key"' <<<"$config" \
+    || { red "  config.toml does not read the lookup key through lookup_key_file"; failed=1; }
+  grep -qF 'key_file = "/etc/ferrobridge/secrets/state-seal/seal_key_chart_1"' <<<"$config" \
+    || { red "  config.toml does not read the seal key through key_file"; failed=1; }
+  if grep -qE '^[[:space:]]*(lookup_key|key)[[:space:]]*=' <<<"$config"; then
+    red "  config.toml carries a key value inline"; failed=1
+  fi
+  rm -f "$rendered"
+  if [[ "$failed" -eq 0 ]]; then
+    echo "  the generated seal Secret is kept, mounted and read through _file, each key 32 bytes (values masked)"
+  else
+    FAIL=1
+  fi
+}
+bridge_seal_generation_gate
 
 # ── The migration Job: its account, and every database it must prepare ───────
 # Two claims a golden cannot state. (1) The hook ServiceAccount survives a

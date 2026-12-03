@@ -56,6 +56,52 @@ data:
   config.toml: |
     {{- $configToml | nindent 4 }}
 ---
+{{- if include "ferroehr.bridgeState" . }}
+{{- if not .Values.bridge.state.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "ferroehr.bridgeStateSecret" . }}
+  annotations:
+    kubernetes.io/description: >-
+      The DSN of FerroBRIDGE's state store from bridge.state.url, for a test deployment. A production release names its own Secret in bridge.state.existingSecret.
+  labels:
+    {{- include "ferroehr.bridgeLabels" . | nindent 4 }}
+type: Opaque
+data:
+  url: {{ .Values.bridge.state.url | b64enc | quote }}
+---
+{{- end }}
+{{- if not .Values.bridge.state.seal.existingSecret }}
+{{- /* The state store's keys, generated once and kept: the store pins the
+       lookup key, so a new key would leave every sealed row unreadable.
+       `lookup` reads the Secret a previous release created and reuses its
+       values, and the keep policy leaves it in place when the release is
+       uninstalled (https://helm.sh/docs/howto/charts_tips_and_tricks/#tell-helm-not-to-uninstall-a-resource).
+       No specification governs this: FerroEHR's own design. */}}
+{{- $sealName := include "ferroehr.bridgeSealSecret" . }}
+{{- $previous := lookup "v1" "Secret" .Release.Namespace $sealName }}
+{{- $previousData := dig "data" (dict) ($previous | default dict) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $sealName }}
+  annotations:
+    helm.sh/resource-policy: keep
+    kubernetes.io/description: >-
+      The lookup key and seal keys of FerroBRIDGE's state store, generated once by the chart and kept on uninstall. Back it up: the store cannot be read under other keys.
+  labels:
+    {{- include "ferroehr.bridgeLabels" . | nindent 4 }}
+type: Opaque
+data:
+  {{- $names := list .Values.bridge.state.seal.lookupKeySecretKey }}
+  {{- range .Values.bridge.state.seal.keys }}{{- $names = append $names .secretKey }}{{- end }}
+  {{- range $name := $names }}
+  {{ $name }}: {{ get $previousData $name | default (randBytes 32 | b64enc) | quote }}
+  {{- end }}
+---
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -99,7 +145,7 @@ spec:
                boot, so a changed config.toml or mapping list rolls the pods.
                The hash covers the list of mapping keys, not the operator's
                ConfigMap contents, which the chart cannot read. */}}
-        checksum/config: {{ printf "%s|%s|%s|%s" $configToml .Values.bridge.mappings.existingConfigMap (join "," .Values.bridge.mappings.files) .Values.bridge.cdr.existingSecret | sha256sum }}
+        checksum/config: {{ printf "%s|%s|%s|%s|%s|%s" $configToml .Values.bridge.mappings.existingConfigMap (join "," .Values.bridge.mappings.files) .Values.bridge.cdr.existingSecret (include "ferroehr.bridgeStateSecret" .) (include "ferroehr.bridgeSealSecret" .) | sha256sum }}
       labels:
         {{- include "ferroehr.bridgeSelectorLabels" . | nindent 8 }}
     spec:
@@ -177,6 +223,19 @@ spec:
             - name: cdr-credential
               mountPath: {{ include "ferroehr.bridgeSecretDir" . }}
               readOnly: true
+            {{- if include "ferroehr.bridgeState" . }}
+            - name: state-dsn
+              mountPath: {{ include "ferroehr.bridgeStateDir" . }}
+              readOnly: true
+            - name: state-seal
+              mountPath: {{ include "ferroehr.bridgeSealDir" . }}
+              readOnly: true
+            {{- if .Values.bridge.state.caConfigMap }}
+            - name: state-ca
+              mountPath: {{ include "ferroehr.bridgeStateCaDir" . }}
+              readOnly: true
+            {{- end }}
+            {{- end }}
             {{- range .Values.bridge.mappings.files }}
             - name: mappings
               mountPath: {{ printf "%s/%s" (include "ferroehr.bridgeMappingsDir" $) . | quote }}
@@ -201,6 +260,32 @@ spec:
             items:
               - key: client_secret
                 path: client_secret
+        {{- if include "ferroehr.bridgeState" . }}
+        - name: state-dsn
+          secret:
+            secretName: {{ include "ferroehr.bridgeStateSecret" . }}
+            items:
+              - key: {{ include "ferroehr.bridgeStateSecretKey" . }}
+                path: url
+        - name: state-seal
+          secret:
+            secretName: {{ include "ferroehr.bridgeSealSecret" . }}
+            items:
+              - key: {{ .Values.bridge.state.seal.lookupKeySecretKey }}
+                path: {{ .Values.bridge.state.seal.lookupKeySecretKey }}
+              {{- range .Values.bridge.state.seal.keys }}
+              - key: {{ .secretKey }}
+                path: {{ .secretKey }}
+              {{- end }}
+        {{- if .Values.bridge.state.caConfigMap }}
+        - name: state-ca
+          configMap:
+            name: {{ .Values.bridge.state.caConfigMap }}
+            items:
+              - key: {{ .Values.bridge.state.caConfigMapKey }}
+                path: ca.crt
+        {{- end }}
+        {{- end }}
         {{- with .Values.bridge.mappings.existingConfigMap }}
         - name: mappings
           configMap:
@@ -257,7 +342,7 @@ metadata:
   name: {{ include "ferroehr.bridgeFullname" . }}
   annotations:
     kubernetes.io/description: >-
-      Ingress for FerroBRIDGE: only its HTTP port, and only from the bridge.networkPolicy.ingressFrom peers. Egress admits this release's CDR{{ if .Values.terminology.enabled }}, its FerroTERM{{ end }}{{ if .Values.bridge.networkPolicy.extraEgress }}, the bridge.networkPolicy.extraEgress rules{{ end }} and DNS.
+      Ingress for FerroBRIDGE: only its HTTP port, and only from the bridge.networkPolicy.ingressFrom peers. Egress admits this release's CDR{{ if .Values.terminology.enabled }}, its FerroTERM{{ end }}{{ if and .Values.ferropix.enabled (eq (toString (dig "facade" "enabled" false (.Values.bridge.config | default dict))) "true") }}, its FerroPIX{{ end }}{{ if .Values.bridge.networkPolicy.extraEgress }}, the bridge.networkPolicy.extraEgress rules{{ end }} and DNS.
   labels:
     {{- include "ferroehr.bridgeLabels" . | nindent 4 }}
 spec:
@@ -291,6 +376,19 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "ferroehr.terminologySelectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8080
+    {{- end }}
+    {{- if and .Values.ferropix.enabled (eq (toString (dig "facade" "enabled" false (.Values.bridge.config | default dict))) "true") }}
+    {{- /* The in-cluster FerroPIX the chart named as [identity_source]; the
+           CDR's own egress rule to it uses the same selector. */}}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferropix
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: server
       ports:
         - protocol: TCP
           port: 8080

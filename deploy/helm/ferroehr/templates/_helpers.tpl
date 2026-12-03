@@ -852,7 +852,7 @@ entry in Chart.yaml to it. Bumping FerroBRIDGE is this line plus
 `bridge.image.digest` in values.yaml.
 */}}
 {{- define "ferroehr.bridgePinnedVersion" -}}
-0.0.29
+0.0.32
 {{- end }}
 
 {{/*
@@ -929,6 +929,39 @@ point inside it.
 
 {{- define "ferroehr.bridgeMappingsDir" -}}
 /etc/ferrobridge/mappings
+{{- end }}
+
+{{/*
+FerroBRIDGE's state store: "true" when bridge.state names a DSN, the Secret
+that holds it and the one that holds its keys, and where each is mounted. No
+specification governs this: FerroEHR's own design.
+*/}}
+{{- define "ferroehr.bridgeState" -}}
+{{- if or .Values.bridge.state.existingSecret .Values.bridge.state.url -}}true{{- end -}}
+{{- end }}
+
+{{- define "ferroehr.bridgeStateSecret" -}}
+{{- .Values.bridge.state.existingSecret | default (printf "%s-state" (include "ferroehr.bridgeFullname" .)) -}}
+{{- end }}
+
+{{- define "ferroehr.bridgeStateSecretKey" -}}
+{{- ternary .Values.bridge.state.existingSecretKey "url" (ne .Values.bridge.state.existingSecret "") -}}
+{{- end }}
+
+{{- define "ferroehr.bridgeSealSecret" -}}
+{{- .Values.bridge.state.seal.existingSecret | default (printf "%s-state-seal" (include "ferroehr.bridgeFullname" .)) -}}
+{{- end }}
+
+{{- define "ferroehr.bridgeStateDir" -}}
+/etc/ferrobridge/secrets/state
+{{- end }}
+
+{{- define "ferroehr.bridgeSealDir" -}}
+/etc/ferrobridge/secrets/state-seal
+{{- end }}
+
+{{- define "ferroehr.bridgeStateCaDir" -}}
+/etc/ferrobridge/state-ca
 {{- end }}
 
 {{/*
@@ -1068,6 +1101,9 @@ config.auth.issuer names, or one of kind `federation`.
 {{- if dig "cdm" "url" "" $config -}}
 {{- $leaks = append $leaks "bridge.config.cdm.url" -}}
 {{- end -}}
+{{- if dig "state" "url" "" $config -}}
+{{- $leaks = append $leaks "bridge.config.state.url" -}}
+{{- end -}}
 {{- if $leaks -}}
 {{- fail (printf "refusing to render a secret into FerroBRIDGE's ConfigMap: %s. A ConfigMap is not a sensitive object (it is readable with namespace read and not covered by Secret encryption at rest), so set the key's `_file` sibling instead and mount the file from a Secret with bridge.extraVolumes and bridge.extraVolumeMounts. The CDR client secret itself comes from bridge.cdr.existingSecret." (join ", " $leaks)) -}}
 {{- end -}}
@@ -1083,6 +1119,16 @@ config.auth.issuer names, or one of kind `federation`.
 {{- if hasKey (dig "server" (dict) $config) "listen" -}}
 {{- $owned = append $owned "bridge.config.server.listen (the image listens on 0.0.0.0:8080, which the Service, the probes and the NetworkPolicy name)" -}}
 {{- end -}}
+{{- $stateConfig := dig "state" (dict) $config -}}
+{{- range $key := list "url_file" "tls_ca" "tls_ca_file" "seal" -}}
+{{- if hasKey $stateConfig $key -}}{{- $owned = append $owned (printf "bridge.config.state.%s (bridge.state writes the store's DSN, CA and keys)" $key) -}}{{- end -}}
+{{- end -}}
+{{- $facade := dig "facade" (dict) $config -}}
+{{- $facadeOn := eq (toString (dig "enabled" false $facade)) "true" -}}
+{{- $identity := dig "identity_source" (dict) $config -}}
+{{- if and $facadeOn $.Values.ferropix.enabled (hasKey (dig "endpoint" (dict) $identity) "url") -}}
+{{- $owned = append $owned "bridge.config.identity_source.endpoint.url (ferropix.enabled=true points [identity_source] at this release's FerroPIX; set ferropix.enabled=false to name another PIXm Manager)" -}}
+{{- end -}}
 {{- $readsReport := include "ferroehr.bridgeReadsUsageReport" $ -}}
 {{- if $readsReport -}}
 {{- range $key := list "enabled" "deployment" -}}
@@ -1091,6 +1137,57 @@ config.auth.issuer names, or one of kind `federation`.
 {{- end -}}
 {{- if $owned -}}
 {{- fail (printf "bridge.config sets a key the chart already writes into FerroBRIDGE's config.toml, and an injection that overwrites cannot be told apart from one that agrees: %s. Drop the key." (join "; " $owned)) -}}
+{{- end -}}
+{{- /* The state store and the facade's two required tables, conditioned as
+       FerroBRIDGE itself conditions them (its configuration reference:
+       [state], [identity_source], [facade.custodian]). No specification
+       governs the chart side: FerroEHR's own design. */ -}}
+{{- $needsState := list -}}
+{{- if $facadeOn -}}{{- $needsState = append $needsState "bridge.config.facade.enabled" -}}{{- end -}}
+{{- if hasKey $config "inbound" -}}{{- $needsState = append $needsState "bridge.config.inbound" -}}{{- end -}}
+{{- if eq (toString (dig "operator" "enabled" false $config)) "true" -}}{{- $needsState = append $needsState "bridge.config.operator.enabled" -}}{{- end -}}
+{{- if include "ferroehr.bridgeState" $ -}}
+{{- $state := deepCopy $stateConfig -}}
+{{- $_ := set $state "url_file" (printf "%s/url" (include "ferroehr.bridgeStateDir" $)) -}}
+{{- if $.Values.bridge.state.caConfigMap -}}
+{{- $_ := set $state "tls_ca_file" (printf "%s/ca.crt" (include "ferroehr.bridgeStateCaDir" $)) -}}
+{{- end -}}
+{{- $keys := list -}}
+{{- range $key := $.Values.bridge.state.seal.keys -}}
+{{- $keys = append $keys (dict "id" $key.id "key_file" (printf "%s/%s" (include "ferroehr.bridgeSealDir" $) $key.secretKey)) -}}
+{{- end -}}
+{{- $_ := set $state "seal" (dict "lookup_key_file" (printf "%s/%s" (include "ferroehr.bridgeSealDir" $) $.Values.bridge.state.seal.lookupKeySecretKey) "keys" $keys) -}}
+{{- $_ := set $config "state" $state -}}
+{{- else if $needsState -}}
+{{- fail (printf "%s needs FerroBRIDGE's state store and bridge.state names none: create a PostgreSQL 19 database and a role that owns it, put its DSN in a Secret, and name it in bridge.state.existingSecret (bridge.state.url only for a test)." (join ", " $needsState)) -}}
+{{- else if $stateConfig -}}
+{{- fail "bridge.config.state is set while bridge.state names no DSN: the chart writes [state] only from bridge.state.existingSecret (or bridge.state.url for a test), so name the store there." -}}
+{{- end -}}
+{{- if $facadeOn -}}
+{{- $custodian := dig "custodian" (dict) $facade -}}
+{{- $missing := list -}}
+{{- range $key := list "name" "identifier_system" "identifier_value" -}}
+{{- if not (get $custodian $key) -}}{{- $missing = append $missing (printf "bridge.config.facade.custodian.%s" $key) -}}{{- end -}}
+{{- end -}}
+{{- if $missing -}}
+{{- fail (printf "bridge.config.facade.enabled=true needs [facade.custodian], the healthcare provider that holds the records behind this CDR and that every document FerroBRIDGE writes names: set %s." (join ", " $missing)) -}}
+{{- end -}}
+{{- $identity = deepCopy $identity -}}
+{{- $endpoint := dig "endpoint" (dict) $identity -}}
+{{- if $.Values.ferropix.enabled -}}
+{{- $_ := set $endpoint "url" (include "ferropix.fhirBaseUrl" (dict "Values" $.Values.ferropix "Release" $.Release "Chart" (dict "Name" "ferropix"))) -}}
+{{- else if not (get $endpoint "url") -}}
+{{- fail "bridge.config.facade.enabled=true and ferropix.enabled=false leave FerroBRIDGE's [identity_source] without an endpoint: set bridge.config.identity_source.endpoint.url to the FHIR base of your PIXm Manager, or set ferropix.enabled=true to use this release's FerroPIX." -}}
+{{- end -}}
+{{- $_ := set $identity "endpoint" $endpoint -}}
+{{- $missing = list -}}
+{{- range $key := list "pseudonym_domain" "source_domains" -}}
+{{- if not (get $identity $key) -}}{{- $missing = append $missing (printf "bridge.config.identity_source.%s" $key) -}}{{- end -}}
+{{- end -}}
+{{- if $missing -}}
+{{- fail (printf "bridge.config.facade.enabled=true needs [identity_source], which keys every EHR by the patient's ITI-83 pseudonym: set %s (absolute URIs)." (join ", " $missing)) -}}
+{{- end -}}
+{{- $_ := set $config "identity_source" $identity -}}
 {{- end -}}
 {{- if not (hasKey $config "cdr") -}}{{- $_ := set $config "cdr" (dict) -}}{{- end -}}
 {{- $cdr = get $config "cdr" -}}
