@@ -199,7 +199,12 @@ jobs:
           path: ${{ runner.temp }}
       # The shard index reaches the command through `env:`, never interpolated
       # into the script (the workflow-security rule in reliability.md).
-      - run: cargo llvm-cov --no-report nextest --archive-file "$RUNNER_TEMP/coverage-tests.tar.zst" --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}"
+      # `nextest run --extract-to` canonicalises its destination, which must
+      # already exist, and a shard that built nothing has no target directory.
+      - run: |
+          set -euo pipefail
+          mkdir -p target/llvm-cov-target
+          cargo llvm-cov --no-report nextest --archive-file "$RUNNER_TEMP/coverage-tests.tar.zst" --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}"
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.shard_count }}
