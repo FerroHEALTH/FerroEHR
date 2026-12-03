@@ -113,24 +113,11 @@ fn select_clause(out: &mut String, query: &SelectQuery) {
 fn column_expr(out: &mut String, col: &ColumnExpr) {
     match col {
         ColumnExpr::Path(p) => identified_path(out, p),
-        ColumnExpr::Primitive(p) => primitive(out, p),
+        ColumnExpr::Primitive(p) => {
+            let _ = write!(out, "{p}");
+        }
         ColumnExpr::Aggregate(a) => aggregate(out, a),
         ColumnExpr::Function(f) => function_call(out, f),
-    }
-}
-
-/// Render a literal so it reparses as the same variant: a whole-valued
-/// `Real` must keep its decimal point (`36.0`, not `36`, which would
-/// reparse as an `Integer`); everything else uses the source-preserving
-/// `Display`.
-fn primitive(out: &mut String, p: &crate::ast::Primitive) {
-    match p {
-        crate::ast::Primitive::Real(r) if r.fract() == 0.0 && r.is_finite() => {
-            let _ = write!(out, "{r:?}");
-        }
-        other => {
-            let _ = write!(out, "{other}");
-        }
     }
 }
 
@@ -418,7 +405,9 @@ fn matches_operand(out: &mut String, operand: &MatchesOperand) {
                     out.push_str(", ");
                 }
                 match item {
-                    ValueListItem::Primitive(p) => primitive(out, p),
+                    ValueListItem::Primitive(p) => {
+                        let _ = write!(out, "{p}");
+                    }
                     ValueListItem::Parameter(p) => out.push_str(p),
                     ValueListItem::Terminology(t) => terminology(out, t),
                 }
@@ -434,7 +423,9 @@ fn matches_operand(out: &mut String, operand: &MatchesOperand) {
 
 fn terminal(out: &mut String, term: &Terminal) {
     match term {
-        Terminal::Primitive(p) => primitive(out, p),
+        Terminal::Primitive(p) => {
+            let _ = write!(out, "{p}");
+        }
         Terminal::Parameter(p) => out.push_str(p),
         Terminal::Path(p) => identified_path(out, p),
         Terminal::Function(f) => function_call(out, f),

@@ -799,6 +799,9 @@ impl fmt::Display for Primitive {
         match self {
             Primitive::String(s) => write!(f, "'{}'", crate::printer::escape_string(s)),
             Primitive::Integer(i) => write!(f, "{i}"),
+            // A whole-valued real keeps its decimal point (`36.0`), since `36` reads back
+            // as an `Integer`; `f64`'s `Debug` writes that form.
+            Primitive::Real(r) if r.fract() == 0.0 && r.is_finite() => write!(f, "{r:?}"),
             Primitive::Real(r) => write!(f, "{r}"),
             Primitive::Boolean(b) => write!(f, "{b}"),
             Primitive::Null => f.write_str("NULL"),
