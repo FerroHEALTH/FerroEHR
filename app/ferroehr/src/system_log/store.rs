@@ -1323,7 +1323,7 @@ pub(super) fn stored_record(row: &PgRow) -> Result<(Vec<u8>, StoredRecord), Audi
     event.justification = stored_justification(row, chain_seq)?;
     event.legal_basis = row
         .try_get::<Option<&str>, _>("legal_basis")?
-        .map(crate::system_log::event::legal_basis_of)
+        .map(serde_json::from_str::<ehds_logging::regulatory::LegalBasis>)
         .transpose()
         .map_err(|_unreadable| unreadable("its legal basis is none this build writes"))?;
     event.result_count = count(row, "result_count", chain_seq)?;
