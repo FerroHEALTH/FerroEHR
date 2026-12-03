@@ -48,8 +48,8 @@ BEGIN
   -- without them compose would run with no domain grants at all and a "roles
   -- absent" NOTICE nobody reads. NOINHERIT and no membership in one another —
   -- a role that could inherit the other domain's grants would make the
-  -- boundary a naming convention (PostgreSQL 18, CREATE ROLE
-  -- https://www.postgresql.org/docs/18/sql-createrole.html).
+  -- boundary a naming convention (PostgreSQL 19, CREATE ROLE
+  -- https://www.postgresql.org/docs/19/sql-createrole.html).
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_clinical') THEN
     CREATE ROLE ferroehr_clinical NOLOGIN NOINHERIT;
   END IF;
