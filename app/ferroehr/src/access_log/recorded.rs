@@ -34,7 +34,7 @@ use crate::system_log::binding::BindingRecord;
 use crate::system_log::categories::{ClassifiedContent, MapDigest};
 use crate::system_log::event::{
     AccessDecision, AccessDomain, ActingMode, AuditEvent, EntryScope, EventActionCode,
-    EventOutcome, EventType, QueryNaming, TokenAttributes, legal_basis_of, legal_basis_text,
+    EventOutcome, EventType, QueryNaming, TokenAttributes, legal_basis_text,
 };
 use crate::system_log::render::StoredRecord;
 use crate::system_log::store::{access_domain, object_class, resource_class};
@@ -383,7 +383,7 @@ fn accessor_and_access(
     event.object_id = text(Detail::ObjectId)?.or_else(|| core.object_id().map(str::to_owned));
     event.purpose = text(Detail::Purpose)?.or_else(|| core.purpose(token_purposes));
     event.legal_basis = text(Detail::LegalBasis)?
-        .map(|basis| legal_basis_of(&basis))
+        .map(|basis| serde_json::from_str::<ehds_logging::regulatory::LegalBasis>(&basis))
         .transpose()
         .map_err(|_unreadable| RecordedError::Value(Detail::LegalBasis))?;
     event.result_count = details

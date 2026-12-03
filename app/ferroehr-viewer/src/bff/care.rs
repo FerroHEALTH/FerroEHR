@@ -293,16 +293,6 @@ pub struct NewCare {
     pub period: Validity,
 }
 
-/// An access terminology code as a `DV_CODED_TEXT`.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the viewer writes the canonical-JSON under_care_of PARTY_RELATIONSHIP of the \
-              draft access control package"
-)]
-fn access(code: &str) -> serde_json::Value {
-    coded(code, code, "openehr_access")
-}
-
 /// A `DV_CODED_TEXT` of `rubric`, `code` and `terminology`.
 #[expect(
     clippy::disallowed_types,
@@ -352,14 +342,14 @@ pub fn new_document(care: &NewCare) -> String {
     };
     serde_json::json!({
         "_type": "PARTY_RELATIONSHIP",
-        "name": access("under_care_of"),
+        "name": coded("under_care_of", "under_care_of", "openehr_access"),
         "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2",
         "details": { "_type": "ITEM_TREE", "archetype_node_id": "at0001",
             "name": { "_type": "DV_TEXT", "value": "details" },
             "items": [
-                { "_type": "ELEMENT", "archetype_node_id": "at0002", "name": access("care_role"),
+                { "_type": "ELEMENT", "archetype_node_id": "at0002", "name": coded("care_role", "care_role", "openehr_access"),
                   "value": coded(&care.role.rubric, &care.role.code, &care.role.terminology) },
-                { "_type": "ELEMENT", "archetype_node_id": "at0003", "name": access("provider"),
+                { "_type": "ELEMENT", "archetype_node_id": "at0003", "name": coded("provider", "provider", "openehr_access"),
                   "value": { "_type": "DV_IDENTIFIER", "issuer": care.provider.0,
                              "id": care.provider.1, "type": "ORGANISATION" } }
             ] },
