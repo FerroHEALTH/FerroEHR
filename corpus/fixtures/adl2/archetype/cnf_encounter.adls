@@ -1,0 +1,29 @@
+archetype (adl_version=2.0.6; rm_release=1.0.2)
+    openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0
+
+language
+    original_language = <[ISO_639-1::en]>
+
+description
+    lifecycle_state = <"unmanaged">
+    original_author = <
+        ["name"] = <"openEHR CNF">
+    >
+
+definition
+    COMPOSITION[id1] matches {    -- CNF encounter
+        content cardinality matches {1..*; unordered} matches {
+            allow_archetype OBSERVATION[id2] matches {
+                include
+                    archetype_id/value matches {/openEHR-EHR-OBSERVATION\..*/}
+            }
+        }
+    }
+
+terminology
+    term_definitions = <
+        ["en"] = <
+            ["id1"] = <text = <"CNF encounter">; description = <"The COMPOSITION every CNF template specialises">>
+            ["id2"] = <text = <"Observation">; description = <"The observation slot a template fills">>
+        >
+    >

@@ -101,6 +101,18 @@ pub(super) fn check_identification(
         }
     }
 
+    // NOTE: AOM2 `org.openehr.am.aom2.template.adoc` §Invariants, `Inv_is_specialised`: a
+    // template with no `specialize` parent is invalid.
+    if v.kind == crate::source::ArtefactKind::Template && !v.is_specialised() {
+        out.push(ValidationIssue::new(
+            ValidationCode::AomTemplateSpecialised,
+            format!(
+                "template {} specialises no parent archetype",
+                v.archetype_id
+            ),
+        ));
+    }
+
     // VACSD / VASID: specialisation depth + parent id (master03 §Validity Rules,
     // G3). Standalone half for non-specialised; parent-dependent half via `repo`.
     check_specialisation_depth(v, repo, out);

@@ -27,6 +27,12 @@ use crate::common::send;
 const BASE: &str = "/ferroehr/rest/openehr/v1";
 const HRID: &str = "openEHR-EHR-COMPOSITION.t_clinical_info.v1.0.0";
 
+/// The COMPOSITION every template here specialises, as AOM2 `TEMPLATE`
+/// `Inv_is_specialised` asks, and its interface id.
+const TEMPLATE_PARENT: &str =
+    include_str!("../../../../corpus/fixtures/adl2/archetype/cnf_encounter.adls");
+const TEMPLATE_PARENT_ID: &str = "openEHR-EHR-COMPOSITION.cnf_encounter.v1";
+
 /// A spec-valid ADL2 operational-template source (`adl_version=2.0.6`), the same
 /// shape `app/ferroehr/tests/service_definition.rs` builds: header + HRID,
 /// `language`, `description` (mandatory — AOM2 master03 §Validity Rules VARD),
@@ -632,6 +638,8 @@ async fn upload_with_absent_parent_is_400_with_vasid() {
 #[tokio::test]
 async fn upload_nested_past_the_engine_bound_is_a_400_naming_the_bound() {
     let (_pg, app) = common::app(common::api_config(false)).await;
+    let (status, _h, body) = send(&app, upload_source(TEMPLATE_PARENT.to_owned())).await;
+    assert_eq!(status, StatusCode::CREATED, "the templates' parent: {body}");
     let levels = openehr_lang::nesting::MAX_NESTING_DEPTH + 2;
     let mut open = String::new();
     for k in 0..levels {
@@ -675,27 +683,28 @@ fn template_using(hrid: &str, fillers: &[&str]) -> String {
     let mut content = String::new();
     let mut terms = String::new();
     for (k, filler) in fillers.iter().enumerate() {
-        let id = k + 2;
+        let id = k + 1;
         write!(
             content,
-            "\n            use_archetype OBSERVATION[id{id}, {filler}]"
+            "\n            use_archetype OBSERVATION[id2.{id}, {filler}]"
         )
         .expect("a String write");
         write!(
             terms,
-            "\n            [\"id{id}\"] = <text = <\"Filler {id}\"> description = <\"Filler {id}.\">>"
+            "\n            [\"id2.{id}\"] = <text = <\"Filler {id}\"> description = <\"Filler {id}.\">>"
         )
         .expect("a String write");
     }
     format!(
         "template (adl_version=2.0.6; rm_release=1.1.0)\n    {hrid}\n\n\
+         specialize\n    {TEMPLATE_PARENT_ID}\n\n\
          language\n    original_language = <[ISO_639-1::en]>\n\n\
          description\n    original_author = <[\"name\"] = <\"FerroEHR tests\">>\n    lifecycle_state = <\"published\">\n    details = <\n        \
          [\"en\"] = <\n            language = <[ISO_639-1::en]>\n        >\n    >\n\n\
-         definition\n    COMPOSITION[id1] matches {{\n        \
-         content cardinality matches {{0..*; unordered}} matches {{{content}\n        }}\n    }}\n\n\
+         definition\n    COMPOSITION[id1.1] matches {{\n        \
+         content matches {{{content}\n        }}\n    }}\n\n\
          terminology\n    term_definitions = <\n        [\"en\"] = <\n            \
-         [\"id1\"] = <text = <\"Root\"> description = <\"Root.\">>{terms}\n        >\n    >\n"
+         [\"id1.1\"] = <text = <\"Root\"> description = <\"Root.\">>{terms}\n        >\n    >\n"
     )
 }
 
@@ -737,6 +746,8 @@ fn varxr_details(body: &str) -> Vec<String> {
 #[tokio::test]
 async fn upload_with_unheld_constituents_is_400_naming_each_with_varxr() {
     let (_pg, app) = common::app(common::api_config(false)).await;
+    let (status, _h, body) = send(&app, upload_source(TEMPLATE_PARENT.to_owned())).await;
+    assert_eq!(status, StatusCode::CREATED, "the templates' parent: {body}");
     let hrid = "openEHR-EHR-COMPOSITION.t_unheld.v1.0.0";
     let missing = [
         "openEHR-EHR-OBSERVATION.unheld_a.v1",
@@ -774,6 +785,8 @@ async fn upload_with_unheld_constituents_is_400_naming_each_with_varxr() {
 #[tokio::test]
 async fn a_template_whose_constituent_is_deleted_names_it_on_every_compiled_read() {
     let (pg, app) = common::app(common::api_config(false)).await;
+    let (status, _h, body) = send(&app, upload_source(TEMPLATE_PARENT.to_owned())).await;
+    assert_eq!(status, StatusCode::CREATED, "the templates' parent: {body}");
     let constituent = "openEHR-EHR-OBSERVATION.held_then_gone.v1.0.0";
     let hrid = "openEHR-EHR-COMPOSITION.t_held_then_gone.v1.0.0";
     let (status, _h, body) = send(&app, upload_source(adl2_source("archetype", constituent))).await;

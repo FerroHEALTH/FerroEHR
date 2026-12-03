@@ -510,38 +510,20 @@ terminology
     >
 "#;
 
-const FILLER_TEMPLATE: &str = r#"template (adl_version=2.0.6; rm_release=1.0.2; generated)
-    openEHR-EHR-COMPOSITION.cnf_adl2_flat_a.v1.0.0
+/// The CNF template that fills the content slot of [`FILLER_PARENT`].
+const FILLER_TEMPLATE: &str =
+    include_str!("../../../../corpus/fixtures/adl2/opt/flat_parity_a.adls");
 
-language
-    original_language = <[ISO_639-1::en]>
-
-description
-    lifecycle_state = <"unmanaged">
-    original_author = <
-        ["name"] = <"openEHR CNF">
-    >
-
-definition
-    COMPOSITION[id1] matches {    -- Adl2 flat
-        content cardinality matches {1..*; unordered} matches {
-            use_archetype OBSERVATION[id2, openEHR-EHR-OBSERVATION.cnf_count_a.v1.0.0]
-        }
-    }
-
-terminology
-    term_definitions = <
-        ["en"] = <
-            ["id1"] = <text = <"Adl2 flat">; description = <"ADL2 FLAT-parity encounter">>
-            ["id2"] = <text = <"Observation one">; description = <"The filled observation">>
-        >
-    >
-"#;
+/// The COMPOSITION archetype every CNF template specialises (AOM2 `TEMPLATE`
+/// `Inv_is_specialised`).
+const FILLER_PARENT: &str =
+    include_str!("../../../../corpus/fixtures/adl2/archetype/cnf_encounter.adls");
 
 #[test]
 fn v2_4_template_filler_subtree_reaches_the_web_template() {
     let mut repo = ArchetypeRepository::default();
     repo.insert(parse_artefact(FILLER_ARCHETYPE, Dialect::Adl2).expect("parse filler archetype"));
+    repo.insert(parse_artefact(FILLER_PARENT, Dialect::Adl2).expect("parse the template's parent"));
     let template = parse_artefact(FILLER_TEMPLATE, Dialect::Adl2).expect("parse template");
     let opt = create_opt(&template, &repo).expect("create_opt inlines the filler");
     let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
