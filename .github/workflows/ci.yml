@@ -451,7 +451,7 @@ jobs:
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: zizmor@1.31.1
-      - name: zizmor / Audit .github/workflows + .github/actions
+      - name: zizmor / Audit .github/workflows + .github/actions + .github/dependabot.yml
         if: ${{ !cancelled() }}
         # GH_TOKEN enables the ONLINE audits, which is the point of running this
         # beside SHA pinning: impostor-commit verifies that a pinned commit
@@ -462,10 +462,11 @@ jobs:
         #
         # The composite actions are audited too (#2775): they carry `uses:` of
         # their own, so a pin only they declare would otherwise be the one
-        # `uses:` in the estate nothing checks.
+        # `uses:` in the estate nothing checks. dependabot.yml is audited too,
+        # so its cooldowns stay at the floor `dependabot-cooldown` sets.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: zizmor --min-severity=low .github/workflows/ .github/actions/
+        run: zizmor --min-severity=low .github/workflows/ .github/actions/ .github/dependabot.yml
 
       # ---- actionlint --------------------------------------------------
       # actionlint (github.com/rhysd/actionlint) is the CORRECTNESS half of the pair
