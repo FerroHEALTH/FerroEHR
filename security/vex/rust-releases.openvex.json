@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/rust-dependencies-of-published-releases",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-11-25T00:00:00Z",
-  "version": 2,
+  "timestamp": "2026-12-03T00:00:00Z",
+  "version": 3,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -70,6 +70,28 @@
       "status": "affected",
       "impact_statement": "The server binary and the ferroehr image of FerroEHR 3.0.0 to 5.7.0 statically link Zstandard 1.5.7 through zstd-sys (2.0.16+zstd.1.5.7 up to 5.4.2, 2.1.2+zstd.1.5.7 from 5.5.0). The server's outbound HTTP clients (reqwest with tower-http response decompression) advertise the zstd content coding and decompress a zstd-encoded response with that code. In Zstandard 1.5.1 to 1.5.7, crafted compressed data can expose the decoder's internal buffer (64 KiB by default), which may hold uninitialised memory or literals of earlier decompressions on the same context, through the decompressed output. A server FerroEHR calls could send such a response and read back what the decompressed body reaches. The viewer image does not link Zstandard. FerroEHR 6.0.0 links zstd-sys 2.2.0+zstd.1.6.0, which carries the upstream fix, so 6.0.0 and later releases carry no affected version.",
       "action_statement": "Upgrade to FerroEHR 6.0.0 or later, whose server binary and ferroehr image link Zstandard 1.6.0; no earlier release receives the fix. Until the upgrade, point outbound integrations only at servers you operate or trust, through a proxy that does not pass the zstd content coding through."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140014",
+        "aliases": [
+          "GHSA-8wcq-xq25-7fhm",
+          "RUSTSEC-2026-0594"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/cookie@0.18.2"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "impact_statement": "The ferroehr-viewer image of FerroEHR 5.7.0, the latest published release, and of every 5.x release before it locks cookie 0.18.2, which the viewer program links through ferrohealth-session for its sealed session cookie: the session store writes and opens that cookie through the crate's PrivateJar (AES-256-GCM). Through 0.18.2, PrivateJar draws its nonces from rand::thread_rng(), whose buffered state is duplicated when a process calls fork() without exec(), so two such processes that add private cookies on the same thread with one key can repeat a nonce (GHSA-8wcq-xq25-7fhm). The viewer's own code starts no child process and never forks, but the vulnerable crate ships in these images, so the statement does not argue the finding away. The ferroehr image and the server binary do not link the crate. FerroEHR 6.0.0 locks cookie 0.18.3, which carries the upstream fix, so 6.0.0 and later releases carry no affected version.",
+      "action_statement": "Upgrade to FerroEHR 6.0.0 or later, whose ferroehr-viewer image carries cookie 0.18.3; no earlier release receives the fix. Until the upgrade, run the viewer as the image starts it, one process with no wrapper that forks it after start-up."
     }
   ]
 }

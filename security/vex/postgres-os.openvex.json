@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-11-30T00:00:00Z",
-  "version": 17,
+  "timestamp": "2026-12-03T00:00:00Z",
+  "version": 18,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3069,6 +3069,33 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "The flaw is in the pam_econf configuration handler, which Linux-PAM compiles only when it is built with libeconf. Debian's Linux-PAM 1.7.0-5 in the image is built without it: libpam0g depends on libaudit1, libc6 and debconf alone, libeconf0 is not installed, and neither libpam.so.0 nor security/pam_env.so links libeconf (ldd in the :main image of 2026-11-28, amd64 and arm64). The image also runs PostgreSQL as a non-root user, and no administrator runs a privileged PAM program inside it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-120666",
+        "aliases": [
+          "GHSA-jmxr-64pp-4vfg"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl-provider-legacy"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The ferroehr-postgres image is the official postgres image on Debian trixie (PostgreSQL 18 in the published 5.7.0 release, PostgreSQL 19 in the image built from main) with the build-time GnuPG toolchain purged and gosu replaced by a POSIX-sh wrapper; its processes are the PostgreSQL server and its children, started by the upstream docker-entrypoint.sh. The server is built with OpenSSL and maps libssl.so.3 and libcrypto.so.3 from libssl3t64 for TLS on client connections (the ssl settings an operator enables), for SCRAM-SHA-256 and its tls-server-end-point channel binding (a hash of the server certificate), and for its own hashing and random numbers. The image also carries the openssl command-line program and the legacy provider (openssl-provider-legacy), which no process of the image runs or loads: the entrypoint and the server never execute openssl, and the legacy provider is loaded only when an OpenSSL configuration names it, which neither the image nor FerroEHR does. The flaw is in the AES-SIV cipher of the OpenSSL 3.5 default provider (libcrypto) before 3.5.10, which covers the 3.5.7 of the published image and the 3.5.9 of the image built from main: additional authenticated data passed after the plaintext is left out of the tag, and the advisory states that OpenSSL's own TLS, QUIC and CMS implementations do not use AES-SIV this way (OpenSSL security advisory of 2026-12-01). AES-SIV is no TLS cipher suite, so the server's TLS never selects it, and the pgcrypto extension, the one place PostgreSQL selects a cipher by name, offers only Blowfish and AES in the CBC, CFB and ECB modes (PostgreSQL documentation, pgcrypto, Raw Encryption Functions); FerroEHR creates no extension. Debian has no fix for trixie, and the statement goes when the image carries one."
     }
   ]
 }
