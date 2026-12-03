@@ -74,7 +74,9 @@ pub(super) fn accessor(
 }
 
 /// The `ehds-logging` level of an authentication assurance level.
-const fn assurance(level: ferrohealth_smart::assurance::AssuranceLevel) -> AssuranceLevel {
+pub(super) const fn assurance(
+    level: ferrohealth_smart::assurance::AssuranceLevel,
+) -> AssuranceLevel {
     match level {
         ferrohealth_smart::assurance::AssuranceLevel::Low => AssuranceLevel::Low,
         ferrohealth_smart::assurance::AssuranceLevel::Substantial => AssuranceLevel::Substantial,
