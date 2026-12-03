@@ -143,6 +143,18 @@ pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt
         work.insert(Archetype::TemplateOverlay(Box::new(overlay)));
     }
 
+    // An ADL 1.4 root enters the ADL 2 model with its lone slot lists bound, as
+    // a 1.4 artefact held in the repository does.
+    let bound_root;
+    let root = if crate::adl14::authored_flat::is_adl14(&root_view) {
+        let mut copy = root.clone();
+        crate::adl14::slots::bind_lone_lists(&mut copy);
+        bound_root = copy;
+        &bound_root
+    } else {
+        root
+    };
+
     // Flatten the root's own specialisation lineage (against its `specialize`
     // parent) to the plain flat form (OPT2 master03 §Flattening builds on the
     // standard flattening).

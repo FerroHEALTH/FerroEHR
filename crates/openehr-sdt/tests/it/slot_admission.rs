@@ -14,7 +14,7 @@ use openehr_its::opt14;
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::constraint::{
-    SlotAssertion, SlotDefect, WebTemplateArchetypeSlot,
+    SlotAssertion, SlotDefect, SlotSemantics, WebTemplateArchetypeSlot,
 };
 use openehr_sdt::flat::webtemplate::model::WebTemplateNode;
 
@@ -31,6 +31,7 @@ fn slot(rm_type: &str, includes: &[&str], excludes: &[&str]) -> WebTemplateArche
             .iter()
             .map(|&p| SlotAssertion::Pattern(p.to_owned()))
             .collect(),
+        semantics: SlotSemantics::Adl14,
     }
 }
 
@@ -132,6 +133,7 @@ fn ids_slot(includes: &[&str], excludes: &[&str]) -> WebTemplateArchetypeSlot {
         max: -1,
         includes: ids(includes),
         excludes: ids(excludes),
+        semantics: SlotSemantics::Adl14,
     }
 }
 

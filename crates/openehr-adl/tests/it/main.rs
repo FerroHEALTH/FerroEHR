@@ -51,6 +51,7 @@ mod opt_spec;
 mod opt_term_constraint;
 mod repository_versions;
 mod rules_parse;
+mod slot_origin;
 mod template_constituents;
 mod templates_corpus;
 mod use_archetype_body;

@@ -60,6 +60,8 @@
 )]
 #[cfg(feature = "opt14")]
 pub mod adl14_slot;
+#[cfg(feature = "opt14")]
+pub mod adl2_slot;
 #[cfg(feature = "xml")]
 pub mod aom2;
 #[cfg(feature = "xml")]

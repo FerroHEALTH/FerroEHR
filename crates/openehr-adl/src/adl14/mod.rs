@@ -23,6 +23,7 @@ mod metadata;
 mod multiplicity;
 pub mod opt;
 pub(crate) mod quantity_property;
+pub(crate) mod slots;
 pub mod specialised_codes;
 pub(crate) mod term_constraint;
 mod walk;
