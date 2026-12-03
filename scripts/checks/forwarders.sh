@@ -23,22 +23,27 @@
 # forwarder stays (a crate-root re-export, say); --update keeps the reason
 # while the key stands.
 #
-# A rise fails and names each new forwarder with its target and place. A fall
+# A forwarder whose key the baseline does not carry fails and is named with
+# its target and place, whatever the total (#7037): a new forwarder that
+# takes the place of a removed one is still new. So does a rise. A fall
 # passes with a one-line note, so a pull request that removes forwarders
 # touches neither file; the scheduled ratchet-tighten workflow runs --update
 # on main and opens the pull request that lowers the count. --update never
-# raises the count: a forwarder that has to stay is a hand edit of both files
-# in a change that says why. --files checks only the forwarders of the named
+# raises the count and never records a key the baseline lacks: a forwarder
+# that has to stay, or one that moved to another file or owner, is a hand
+# edit of the baseline (and of the count for a rise) in a change that says
+# why. --files checks only the forwarders of the named
 # files against the baseline, which is what the per-edit hook runs.
 #
 # Usage:
 #   scripts/checks/forwarders.sh                  # measure the tree
-#   scripts/checks/forwarders.sh --update         # record a count that held or fell, and the keys
+#   scripts/checks/forwarders.sh --update         # record a count that held or fell, and the keys that remain
 #   scripts/checks/forwarders.sh --files F...     # the named files carry no forwarder the baseline lacks
 #   scripts/checks/forwarders.sh --self-test      # the exceptions, a rise, a fall, --update and --files
 #
-# Exit 0 = the count held or fell, 1 = it rose or a named file carries a new
-# forwarder, 2 = usage or the tool failed.
+# Exit 0 = the count held or fell with every key in the baseline, 1 = a
+# forwarder the baseline does not carry, a rise, or a named file carrying a
+# new forwarder, 2 = usage or the tool failed.
 #
 # No specification governs this: our own design.
 set -Eeuo pipefail
@@ -151,8 +156,15 @@ ratchet() {
   total="$(grep -c '' <<<"$listing" || true)"
   [[ -n "$listing" ]] || total=0
   count="$(committed_count "$count_file")"
+  new="$(marked "$listing" "$baseline" | grep '^NEW ' || true)"
 
   if [[ "$mode" == update ]]; then
+    if [[ -f "$baseline" && -n "$new" ]]; then
+      echo "forwarders: the tree carries forwarders $baseline does not:"
+      indented "$new"
+      echo "--update never records a new key: call the targets directly, or add the key by hand and say why."
+      return 1
+    fi
     if [[ -n "$count" && "$total" -gt "$count" ]]; then
       echo "forwarders: the tree carries $total forwarders and $count_file allows $count;"
       echo "--update never raises it: call the targets directly, or raise the file by hand and say why."
@@ -168,24 +180,20 @@ ratchet() {
     echo "forwarders: $count_file holds no count; run $0 --update and commit it."
     return 1
   fi
-  new="$(marked "$listing" "$baseline" | grep '^NEW ' || true)"
+  if [[ -n "$new" ]]; then
+    echo "forwarders: $(grep -c '' <<<"$new") forwarders the baseline does not carry ($total in the tree, $count allowed):"
+    indented "$new"
+    echo "Call the target directly (.claude/rules/rust-style.md, \"No function only forwards to another\")."
+    echo "A forwarder that moved to another file or owner keeps its place by a hand edit of its key in $baseline."
+    return 1
+  fi
   if [[ "$total" -gt "$count" ]]; then
-    echo "forwarders: the forwarders rose from $count to $total. The ones the baseline does not carry:"
-    if [[ -n "$new" ]]; then
-      indented "$new"
-    else
-      echo "  none; a forwarder the baseline carries now stands twice."
-    fi
+    echo "forwarders: the forwarders rose from $count to $total; a forwarder the baseline carries now stands twice."
     echo "Call the target directly (.claude/rules/rust-style.md, \"No function only forwards to another\")."
     return 1
   fi
   if [[ "$total" -lt "$count" ]]; then
     echo "forwarders: OK, the forwarders fell from $count to $total; the scheduled ratchet-tighten workflow records the lower count."
-    return 0
-  fi
-  if [[ -n "$new" ]]; then
-    echo "forwarders: OK ($total forwarders, as $count_file records), and $(grep -c '' <<<"$new") of them"
-    echo "moved since $baseline was written; $0 --update records their keys."
     return 0
   fi
   echo "forwarders: OK ($total forwarders, as $count_file records, every one in $baseline)."
@@ -329,6 +337,18 @@ EOF
   files_check "$tree" "$baseline" "$work/elsewhere.rs" >"$work/answer" 2>&1 || answer=$?
   [[ "$answer" == 0 ]] || fail "--files measured a file outside the tree: $(cat "$work/answer")"
 
+  # A new forwarder in place of a removed one fails though the count holds,
+  # and --update does not record it (#7037).
+  cp "$tree/app/demo/src/lib.rs" "$work/lib.rs"
+  printf 'pub fn load(id: u32) -> u32 {\n    store::load(id) + 1\n}\n' >"$tree/app/demo/src/lib.rs"
+  [[ "$(run check)" == 1 ]] || fail "a swap of one forwarder for a new one passed: $(cat "$work/answer")"
+  grep -Fq 'app/demo/src/store.rs: Store::get -> self.read(id) (app/demo/src/store.rs:2)' "$work/answer" ||
+    fail "a swap did not name the new forwarder, its target and its place: $(cat "$work/answer")"
+  cp "$baseline" "$work/baseline.before"
+  [[ "$(run update)" == 1 ]] || fail "--update recorded a new key: $(cat "$work/answer")"
+  cmp -s "$baseline" "$work/baseline.before" || fail "--update rewrote the baseline on a swap: $(cat "$baseline")"
+  mv "$work/lib.rs" "$tree/app/demo/src/lib.rs"
+
   # A reason on a baseline line survives --update while its key stands.
   rm "$tree/app/demo/src/store.rs"
   awk -F'\t' '/^app\// { print $0 "\tthe crate root names it" ; next } { print }' "$baseline" >"$work/reasoned"
@@ -348,7 +368,7 @@ EOF
   [[ "$(committed_count "$count_file")" == 0 ]] || fail "--update did not record the lower count"
   [[ "$(run check)" == 0 ]] || fail "the lowered count was refused: $(cat "$work/answer")"
 
-  echo "forwarders: self-test OK (the exceptions, a move, a rise, --files, a kept reason, a fall)."
+  echo "forwarders: self-test OK (the exceptions, a move, a rise, --files, a swap, a kept reason, a fall)."
 }
 
 case "${1:-}" in
