@@ -1550,18 +1550,16 @@ bridge:
   # with its client secret, and at least one `bridge.networkPolicy.ingressFrom`
   # peer; the render is refused without any of them.
   enabled: false
-  # -- Replica count. FerroBRIDGE keeps no state of its own while its FHIR
-  # facade is off, so replicas are a throughput choice. Above 1, turn
-  # `podDisruptionBudget` below on.
+  # -- Replica count. Every replica shares the state store (`bridge.state`),
+  # so replicas are a throughput choice. Above 1, turn `podDisruptionBudget`
+  # below on.
   replicaCount: 1
   # -- Topology spread for FerroBRIDGE's pods. Empty uses the chart's default:
   # one replica per node, `ScheduleAnyway`, scoped to the ReplicaSet being
   # rolled. Set it to replace that wholesale.
   topologySpreadConstraints: []
   # -- Deployment update strategy. Empty leaves the API default
-  # (`RollingUpdate`). Set `{type: Recreate}` when `extraVolumes` mounts a
-  # ReadWriteOnce claim (the FHIR facade's identity store): a rolling update
-  # surges a second pod that cannot attach it on another node.
+  # (`RollingUpdate`).
   strategy: {}
   image:
     # -- FerroBRIDGE image repository. A separate product on its own release
@@ -1571,13 +1569,13 @@ bridge:
     # -- Pull policy.
     pullPolicy: IfNotPresent
     # -- Image tag. Empty falls back to the FerroBRIDGE release this chart is
-    # pinned to (0.0.29), never `.Chart.appVersion`, which is FerroEHR's line.
+    # pinned to (0.0.32), never `.Chart.appVersion`, which is FerroEHR's line.
     # A tag other than that pin is REFUSED while `digest` below is non-empty:
     # the digest wins, so the tag would be inert. Clear `digest` to deploy a tag.
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:3ed9e916f5ca1937459ace05a152dcf6190b75cb1e0fab0fbdc957868417eb53
+    digest: sha256:f747a68c50559a5daa089a26d90a2422295e9054045ae195c5c362cae2b263a6
   service:
     # -- Service port. The Service is always ClusterIP and the container always
     # listens on 8080.
@@ -1633,15 +1631,66 @@ bridge:
     # rollout annotation hashes this list, not the ConfigMap's contents, so
     # restart the workload after editing it.
     files: []
+  # FerroBRIDGE's state store: the PostgreSQL 19 database every replica keeps
+  # the identity map, the audit outbox, the change feed and the console's
+  # mapping revisions in (FerroBRIDGE's `[state]`). The chart creates no
+  # database: create one and a role that owns it on a PostgreSQL 19 server,
+  # this release's or another, and give the chart its DSN. FerroBRIDGE
+  # applies its own migrations at start. With a DSN the chart writes
+  # `[state]` and `[state.seal]`; without one it writes neither, and the
+  # render is refused when `config.facade.enabled`, `config.inbound` or
+  # `config.operator.enabled` needs the store.
+  state:
+    # -- Name of an EXISTING Secret holding the state store's DSN
+    # (`postgres://ferrobridge:...@host:5432/ferrobridge?sslmode=verify-full`;
+    # FerroBRIDGE refuses a DSN without `sslmode`). Mounted as a file and read
+    # through `[state] url_file`, so the DSN never enters the ConfigMap or the
+    # environment.
+    existingSecret: ""
+    # -- Key WITHIN existingSecret that holds the DSN.
+    existingSecretKey: url
+    # -- Inline DSN (DEV/TEST ONLY, it lands in a chart-managed Secret).
+    # Ignored when existingSecret is set.
+    url: ""
+    # -- An EXISTING ConfigMap holding the CA the database's certificate chains
+    # to, read through `[state] tls_ca_file`. Empty mounts none.
+    caConfigMap: ""
+    # -- Key WITHIN caConfigMap holding the PEM CA certificate.
+    caConfigMapKey: ca.crt
+    seal:
+      # -- Name of an EXISTING Secret holding the state store's keys: the
+      # lookup key under `lookupKeySecretKey` and each seal key under its
+      # `keys[].secretKey`, each the base64 of 32 random bytes
+      # (`openssl rand -base64 32`). Empty: the chart generates the keys once,
+      # in a Secret it never deletes and reuses on every upgrade. Back that
+      # Secret up: the store pins the lookup key, so a store whose keys are
+      # lost cannot be read again.
+      existingSecret: ""
+      # -- Key WITHIN the seal Secret holding the lookup key, under which
+      # identifier values are stored as an HMAC. It never changes.
+      lookupKeySecretKey: lookup_key
+      # -- The seal keys, newest first: `id` is the id every sealed row records
+      # and `secretKey` the key WITHIN the seal Secret holding its base64. The
+      # first key seals and every listed key opens what was sealed under it,
+      # so a rotation adds the new key first and keeps the old one.
+      keys:
+        - id: chart-1
+          secretKey: seal_key_chart_1
   # -- Further FerroBRIDGE configuration, rendered into its config.toml beside
   # the keys the chart writes (FerroBRIDGE's configuration reference:
   # https://ferrobridge.eu/docs/operate/configuration.html). FerroBRIDGE
   # refuses an unknown key at boot, so a typo here is a crash loop, not a
   # silent default. Refused at render: `cdr.endpoint`,
   # `server.listen`, `terminology` while `terminology.enabled` is on,
-  # `mappings.directory` while `mappings.existingConfigMap` is set, and any
-  # secret-shaped key (a password, a token, `cdm.url`), whose `_file` sibling
-  # takes a file you mount with `extraVolumes`. A mapping set turns the
+  # `mappings.directory` while `mappings.existingConfigMap` is set,
+  # `state.url`, `state.url_file`, `state.tls_ca_file` and `state.seal`, which
+  # `bridge.state` writes, and any secret-shaped key (a password, a token,
+  # `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with
+  # `extraVolumes`. With `facade.enabled` the render needs
+  # `facade.custodian` (`name`, `identifier_system`, `identifier_value`) and
+  # `identity_source` (`pseudonym_domain`, `source_domains`); its
+  # `endpoint.url` is this release's FerroPIX while `ferropix.enabled` is on,
+  # and yours to name otherwise. A mapping set turns the
   # FHIRconnect operations on, and FerroBRIDGE then refuses to start until
   # an `auth.issuer.<name>` table names the issuer of its callers' tokens, or
   # `auth.enabled` is false.
