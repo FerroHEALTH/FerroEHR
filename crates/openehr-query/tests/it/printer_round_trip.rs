@@ -164,6 +164,50 @@ fn string_literals_with_escapes_round_trip_at_every_emission_site() {
     }
 }
 
+/// The scheduled fuzz artifact of #6957
+/// (`fuzz/regressions/aql_query/crash_6957_whole_real_predicate.aql`): a
+/// whole-valued real inside a path predicate printed as `0`, which reads back
+/// as an `Integer`. Every primitive emission site now keeps the decimal point:
+/// the FROM predicate, a node predicate, a SELECT path predicate, a SELECT
+/// literal, a WHERE terminal and a MATCHES list.
+#[test]
+fn whole_valued_reals_round_trip_at_every_emission_site() {
+    for src in [
+        // The artifact itself.
+        "SELECT c/composcomposer FROM EHR e[ehr_value=.0]\n",
+        "SELECT c/uid/value FROM COMPOSITION c CONTAINS OBSERVATION o[at0001 and value/magnitude>36.0]",
+        "SELECT o/data[magnitude=-2.0]/value FROM OBSERVATION o",
+        "SELECT 36.0 FROM EHR e",
+        "SELECT c/uid/value FROM COMPOSITION c WHERE c/x/magnitude >= 1e2",
+        "SELECT c/uid/value FROM COMPOSITION c WHERE c/x/magnitude MATCHES {1.0, 2.5}",
+    ] {
+        assert_round_trips(src);
+    }
+}
+
+/// The column path a query names keeps a whole-valued real predicate operand
+/// as a real, so the path text reads back as the same predicate.
+#[test]
+fn a_column_path_keeps_a_whole_valued_real_operand_as_a_real() {
+    let parsed = openehr_query::parser::parse_str(
+        "SELECT o/data[magnitude=36]/value, o/data[magnitude=36.0]/value FROM OBSERVATION o",
+    )
+    .unwrap();
+    let paths: Vec<String> = parsed
+        .select
+        .columns
+        .iter()
+        .map(|c| match &c.column {
+            openehr_query::ast::ColumnExpr::Path(p) => p.column_path_text(),
+            other => panic!("expected a path column, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        paths,
+        ["/data[magnitude=36]/value", "/data[magnitude=36.0]/value"]
+    );
+}
+
 /// The single function call in `src`'s SELECT column.
 fn select_call(src: &str) -> openehr_query::ast::FunctionCall {
     let parsed = openehr_query::parser::parse_str(src)

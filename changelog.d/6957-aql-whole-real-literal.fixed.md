@@ -1,0 +1,1 @@
+- A whole-valued real literal in an AQL path predicate, such as `.0` or `36.0`, keeps its decimal point when the query is printed back and in a result set column's `path`, so it reads back as a real and not as an integer (#6957).
