@@ -24,6 +24,12 @@ const OBSERVATION: &str = "openEHR-EHR-OBSERVATION.del_constituent.v1.0.0";
 const PARENT: &str = "openEHR-EHR-OBSERVATION.del_parent.v1.0.0";
 const CHILD: &str = "openEHR-EHR-OBSERVATION.del_parent-child.v1.0.0";
 
+/// The COMPOSITION every template here specialises, as AOM2 `TEMPLATE`
+/// `Inv_is_specialised` asks, and its interface id.
+const TEMPLATE_PARENT: &str =
+    include_str!("../../../../corpus/fixtures/adl2/archetype/cnf_encounter.adls");
+const TEMPLATE_PARENT_ID: &str = "openEHR-EHR-COMPOSITION.cnf_encounter.v1";
+
 /// Upload one ADL2 source and assert it is stored.
 async fn upload(app: &Router, source: String) {
     let req = common::req("POST", common::full("/definition/template/adl2"))
@@ -78,15 +84,16 @@ fn artefact(keyword: &str, hrid: &str, parent: Option<&str>, root: &str) -> Stri
 fn template_using(hrid: &str, rm_type: &str, filler: &str) -> String {
     format!(
         "template (adl_version=2.0.6; rm_release=1.1.0)\n    {hrid}\n\n\
+         specialize\n    {TEMPLATE_PARENT_ID}\n\n\
          language\n    original_language = <[ISO_639-1::en]>\n\n\
          description\n    original_author = <[\"name\"] = <\"FerroEHR tests\">>\n    lifecycle_state = <\"published\">\n    details = <\n        \
          [\"en\"] = <\n            language = <[ISO_639-1::en]>\n        >\n    >\n\n\
-         definition\n    COMPOSITION[id1] matches {{\n        \
-         content cardinality matches {{0..*; unordered}} matches {{\n            \
-         use_archetype {rm_type}[id2, {filler}]\n        }}\n    }}\n\n\
+         definition\n    COMPOSITION[id1.1] matches {{\n        \
+         content matches {{\n            \
+         use_archetype {rm_type}[id2.1, {filler}]\n        }}\n    }}\n\n\
          terminology\n    term_definitions = <\n        [\"en\"] = <\n            \
-         [\"id1\"] = <text = <\"Root\"> description = <\"Root.\">>\n            \
-         [\"id2\"] = <text = <\"Filler\"> description = <\"Filler.\">>\n        >\n    >\n"
+         [\"id1.1\"] = <text = <\"Root\"> description = <\"Root.\">>\n            \
+         [\"id2.1\"] = <text = <\"Filler\"> description = <\"Filler.\">>\n        >\n    >\n"
     )
 }
 
@@ -96,6 +103,7 @@ fn template_using(hrid: &str, rm_type: &str, filler: &str) -> String {
 #[tokio::test]
 async fn deleting_an_archetype_templates_use_is_409_naming_every_template() {
     let (_pg, app) = common::test_router().await;
+    upload(&app, TEMPLATE_PARENT.to_owned()).await;
     let first = "openEHR-EHR-COMPOSITION.del_uses_a.v1.0.0";
     let second = "openEHR-EHR-COMPOSITION.del_uses_b.v1.0.0";
     upload(
@@ -124,6 +132,7 @@ async fn deleting_an_archetype_templates_use_is_409_naming_every_template() {
 #[tokio::test]
 async fn deleting_a_specialisation_parent_is_409_naming_the_child_and_its_users() {
     let (_pg, app) = common::test_router().await;
+    upload(&app, TEMPLATE_PARENT.to_owned()).await;
     let template = "openEHR-EHR-COMPOSITION.del_uses_child.v1.0.0";
     upload(
         &app,
@@ -153,6 +162,7 @@ async fn deleting_a_specialisation_parent_is_409_naming_the_child_and_its_users(
 #[tokio::test]
 async fn deleting_an_archetype_nothing_uses_is_204() {
     let (_pg, app) = common::test_router().await;
+    upload(&app, TEMPLATE_PARENT.to_owned()).await;
     let unused = "openEHR-EHR-OBSERVATION.del_unused.v1.0.0";
     let user = "openEHR-EHR-COMPOSITION.del_user.v1.0.0";
     upload(

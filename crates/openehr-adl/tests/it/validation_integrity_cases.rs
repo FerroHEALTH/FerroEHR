@@ -705,3 +705,50 @@ terminology
     let issues = validate_source_integrity(child, Dialect::Adl2, Some(&repo)).unwrap();
     assert_raises(&issues, ValidationCode::Valc);
 }
+
+/// The CNF template that specialises `cnf_encounter` and fills its slot.
+const SPECIALISED_TEMPLATE: &str =
+    include_str!("../../../../corpus/fixtures/adl2/opt/flat_parity_a.adls");
+
+#[test]
+fn a_template_without_a_specialize_parent_is_invalid() {
+    // AOM2 `org.openehr.am.aom2.template.adoc` §Invariants, `Inv_is_specialised`.
+    let src = SPECIALISED_TEMPLATE.replacen(
+        "specialize\n    openEHR-EHR-COMPOSITION.cnf_encounter.v1\n\n",
+        "",
+        1,
+    );
+    assert_ne!(src, SPECIALISED_TEMPLATE, "the fixture states a parent");
+    let issues = validate_source_integrity(&src, Dialect::Adl2, None).unwrap();
+    assert_raises(&issues, ValidationCode::AomTemplateSpecialised);
+    let issue = issues
+        .iter()
+        .find(|i| i.code == ValidationCode::AomTemplateSpecialised)
+        .unwrap();
+    assert_eq!(issue.code.mnemonic(), "TEMPLATE.Inv_is_specialised");
+    assert!(
+        issue
+            .message
+            .contains("openEHR-EHR-COMPOSITION.cnf_adl2_flat_a"),
+        "{issue:?}"
+    );
+}
+
+#[test]
+fn a_template_with_a_specialize_parent_meets_the_invariant() {
+    let issues = validate_source_integrity(SPECIALISED_TEMPLATE, Dialect::Adl2, None).unwrap();
+    assert!(
+        !mnemonics(&issues).contains(&"TEMPLATE.Inv_is_specialised"),
+        "{issues:?}"
+    );
+}
+
+#[test]
+fn an_archetype_without_a_parent_is_not_held_to_the_template_invariant() {
+    // The invariant is TEMPLATE's: a top-level ARCHETYPE specialises nothing.
+    let issues = validate_source_integrity(BASE, Dialect::Adl2, None).unwrap();
+    assert!(
+        !mnemonics(&issues).contains(&"TEMPLATE.Inv_is_specialised"),
+        "{issues:?}"
+    );
+}

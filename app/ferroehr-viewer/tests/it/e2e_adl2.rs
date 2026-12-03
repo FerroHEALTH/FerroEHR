@@ -49,6 +49,10 @@ const NEEDS_CONSTITUENT: &str = "openEHR-EHR-COMPOSITION.cnf_needs_constituent.v
 /// The archetype that scene deletes from under [`NEEDS_CONSTITUENT`].
 const CONSTITUENT: &str = "openEHR-EHR-OBSERVATION.cnf_constituent.v1.0.0";
 
+/// The COMPOSITION [`NEEDS_CONSTITUENT`] specialises, as AOM2 `TEMPLATE`
+/// `Inv_is_specialised` asks.
+const TEMPLATE_PARENT: &str = "openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0";
+
 /// The ADL2 listing, as URL state.
 const LIST_URL: &str = "/templates?family=adl2";
 
@@ -79,6 +83,39 @@ async fn remove_adl2_artefacts(hrids: &[&str]) {
             "ADL2 artefact cleanup -> {status}"
         );
     }
+}
+
+/// Store [`TEMPLATE_PARENT`] over the upload route: `201` stored, `409`
+/// already held. A shared stack keeps it, since other templates build on it.
+///
+/// # Panics
+/// On any answer other than `201`/`409`.
+async fn ensure_template_parent() {
+    let Some(cdr) = env("UI_E2E_CDR_URL") else {
+        println!("NOTE adl2 template parent not stored: UI_E2E_CDR_URL unset");
+        return;
+    };
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../corpus/fixtures/adl2/archetype/cnf_encounter.adls"
+    ))
+    .expect("the template parent fixture exists");
+    let (user, pass) = common::admin_credentials();
+    let status = reqwest::Client::new()
+        .post(format!(
+            "{cdr}/ferroehr/rest/openehr/v1/definition/template/adl2"
+        ))
+        .header("Content-Type", "text/plain")
+        .basic_auth(&user, Some(&pass))
+        .body(source)
+        .send()
+        .await
+        .expect("upload the template parent")
+        .status();
+    assert!(
+        status == StatusCode::CREATED || status == StatusCode::CONFLICT,
+        "{TEMPLATE_PARENT} upload -> {status}"
+    );
 }
 
 /// Remove one ADL2 artefact's row from the stack's database, the state the
@@ -352,6 +389,7 @@ async fn a_template_missing_a_constituent_says_so_on_every_tab() {
     let (user, pass) = common::admin_credentials();
     login_basic_as(&h, &user, &pass).await;
     remove_adl2_artefacts(&[NEEDS_CONSTITUENT, CONSTITUENT]).await;
+    ensure_template_parent().await;
 
     common::upload_template(&h, "adl2", &fixture_adl2_path("needs_constituent.adls")).await;
     h.wait_url_contains("/templates/upload").await;
