@@ -491,10 +491,11 @@ jobs:
         # (https://github.com/rhysd/actionlint/blob/main/docs/usage.md).
         #
         # SC2016 ("expressions don't expand in single quotes") is excluded, and
-        # only it: every occurrence in this repo is a `printf` format string or a
-        # `jq` filter, where single quotes are the CORRECT idiom precisely
-        # because the shell must not expand `%s` or `$`. Nothing else is
-        # suppressed — the run is clean at actionlint's own default severity.
+        # only it: every occurrence in this repo is a `printf` format string, a
+        # `jq` filter or a `sed` script, where single quotes are the CORRECT
+        # idiom precisely because the shell must not expand `%s`, `$` or a
+        # backtick. Nothing else is suppressed: the run is clean at actionlint's
+        # own default severity.
         run: |
           docker run --rm \
             -v "$PWD:/repo" --workdir /repo \
