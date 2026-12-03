@@ -55,8 +55,10 @@ env:
   # The ONE place this lane's shard count lives. Raising it is this line: the
   # matrix and the `--partition` divisor are both derived from it below, so they
   # cannot drift apart. When it needs raising, the pipeline-budget watcher says
-  # so rather than someone noticing a slow pull request (#3131).
-  COVERAGE_SHARDS: "3"
+  # so rather than someone noticing a slow pull request (#3131). A shard
+  # compiles nothing (#6938), so a shard costs its setup, its partition of the
+  # tests and its report.
+  COVERAGE_SHARDS: "6"
 
 jobs:
   # The database image and the shard list the coverage jobs read.
@@ -108,11 +110,49 @@ jobs:
   # a list, but the SonarQube Cloud coverage documentation says multiple reports
   # are "consumed sequentially without a defined strategy for handling
   # conflicts", and the README badge is this number.
-  coverage:
-    name: coverage ${{ matrix.shard }}/${{ needs.changes.outputs.shard_count }}
+  #
+  # The instrumented tests are compiled once, here, into a nextest archive
+  # (`cargo llvm-cov nextest-archive`), and every shard runs its partition of
+  # that archive (#6938). Each shard compiled the whole workspace before, about
+  # seven minutes of every shard. `cargo llvm-cov nextest --archive-file`
+  # extracts the archive into the shard's own `target/llvm-cov-target`, where
+  # the tests write their profiles, and `cargo llvm-cov report
+  # --nextest-archive-file` reads the archive's binary list to find the
+  # objects there (cargo-llvm-cov 0.9.2, `src/report.rs`; CHANGELOG #266 and
+  # #355), so each shard reports from what it holds.
+  coverage-build:
+    name: coverage build
     needs: changes
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: llvm-tools-preview
+          cache-shared-key: sonar
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-llvm-cov,cargo-nextest
+      - run: cargo llvm-cov nextest-archive --locked --workspace --exclude ferroehr-viewer --all-features --archive-file "$RUNNER_TEMP/coverage-tests.tar.zst"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-nextest-archive
+          path: ${{ runner.temp }}/coverage-tests.tar.zst
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  coverage:
+    name: coverage ${{ matrix.shard }}/${{ needs.changes.outputs.shard_count }}
+    needs: [changes, coverage-build]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: read # the CI PostgreSQL image on GHCR
@@ -144,21 +184,31 @@ jobs:
       # xmllint is what the C14N XML parity gate shells out to (serialization.md).
       - name: xmllint
         run: command -v xmllint >/dev/null || bash scripts/lib/apt-install.sh libxml2-utils
+      # The toolchain without a cache: the shard compiles nothing, and the
+      # codegen drift tests run rustfmt.
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           components: llvm-tools-preview
-          cache-shared-key: sonar
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache: false
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-llvm-cov,cargo-nextest
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-nextest-archive
+          path: ${{ runner.temp }}
       # The shard index reaches the command through `env:`, never interpolated
       # into the script (the workflow-security rule in reliability.md).
-      - run: cargo llvm-cov --no-report nextest --locked --workspace --exclude ferroehr-viewer --all-features --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}"
+      # `nextest run --extract-to` canonicalises its destination, which must
+      # already exist, and a shard that built nothing has no target directory.
+      - run: |
+          set -euo pipefail
+          mkdir -p target/llvm-cov-target
+          cargo llvm-cov --no-report nextest --archive-file "$RUNNER_TEMP/coverage-tests.tar.zst" --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}"
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.shard_count }}
-      - run: cargo llvm-cov report --lcov --output-path "lcov-shard-${SHARD}.info"
+      - run: cargo llvm-cov report --nextest-archive-file "$RUNNER_TEMP/coverage-tests.tar.zst" --lcov --output-path "lcov-shard-${SHARD}.info"
         env:
           SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
