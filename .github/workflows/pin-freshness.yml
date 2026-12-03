@@ -112,3 +112,80 @@ jobs:
             echo "an image or a release could not be read; the comparison is incomplete" >&2
             exit 1
           fi
+
+  tools:
+    name: CI tool pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tool-pin readers over fixtures
+        run: bash scripts/checks/pin-freshness.sh --self-test
+
+      - name: Compare every CI tool pin with its install-action manifest or upstream release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          status=0
+          bash scripts/checks/pin-freshness.sh --tools > tools.txt || status=$?
+          cat tools.txt
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update one issue per CI tool behind
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          awk '$1 == "STALE" { tool = $2; sub(/:$/, "", tool); print tool }' tools.txt | sort -u > behind.txt
+          while read -r tool; do
+            if ! [[ "$tool" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+              echo "not a tool name: $tool" >&2
+              exit 1
+            fi
+            title="CI tool pin behind: $tool"
+            {
+              echo "\`scripts/checks/pin-freshness.sh --tools\` found \`$tool\` pinned behind."
+              echo
+              echo '```text'
+              grep -F "STALE      $tool: " tools.txt
+              echo '```'
+              echo
+              echo "A tool taiki-e/install-action installs moves to the newest version the manifest"
+              echo "of the pinned action lists, or the action moves first; a digest-pinned image"
+              echo "moves to the release's tag and digest. Then re-run the gates."
+              echo
+              echo "Reported by [this run]($RUN_URL)."
+            } > body.md
+            number="$(gh issue list --state open --limit 500 --json number,title \
+              --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file body.md
+              echo "updated #$number for $tool"
+            else
+              # This job's default token may not read the organisation's issue
+              # types, and then the issue lands with its label alone.
+              bash scripts/gh/fields.sh new task medium low \
+                --title "$title" --body-file body.md --label ci
+            fi
+          done < behind.txt
+
+      # 2 means a manifest or a release could not be read: the comparison is
+      # incomplete, so the job fails after filing what it could compare.
+      - name: Every CI tool pin was compared
+        env:
+          STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          if [ "$STATUS" -eq 2 ]; then
+            echo "a manifest or a release could not be read; the comparison is incomplete" >&2
+            exit 1
+          fi
