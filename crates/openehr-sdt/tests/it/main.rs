@@ -39,6 +39,8 @@ mod prohibited_context;
 mod raw_attributes;
 mod shape_tolerance;
 mod slot_admission;
+mod slot_rule_agreement;
+mod slot_semantics_by_origin;
 mod spec_vectors;
 mod string_pattern;
 mod structured;

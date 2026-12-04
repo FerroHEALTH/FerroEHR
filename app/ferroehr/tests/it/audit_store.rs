@@ -508,7 +508,7 @@ async fn access_fields_round_trip_on_both_write_paths() {
         rows[0]
             .get::<Option<String>, _>("legal_basis")
             .as_deref()
-            .map(ferroehr::system_log::event::legal_basis_of)
+            .map(serde_json::from_str::<ehds_logging::regulatory::LegalBasis>)
             .transpose()
             .expect("the stored legal basis reads back"),
         single.legal_basis,

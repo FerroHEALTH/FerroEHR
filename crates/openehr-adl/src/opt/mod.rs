@@ -86,6 +86,12 @@ pub enum OptError {
         /// The bound that was crossed.
         limit: usize,
     },
+    /// The root is a template with no `specialize` parent. AOM2 `TEMPLATE`
+    /// holds `Inv_is_specialised` and `OPERATIONAL_TEMPLATE` holds
+    /// `Specialisation_validity: is_specialised` (AOM2 §3.6.6), so no OPT is
+    /// built from it. Carries the template's identifier.
+    #[error("template {0} specialises no parent archetype (AOM2 TEMPLATE Inv_is_specialised)")]
+    UnspecialisedTemplate(String),
 }
 
 /// The `other_meta_data` key under which [`create_opt`] records each inlined
@@ -120,8 +126,15 @@ pub struct RawOpt {
 /// [`OptError::UnresolvedReference`] if a filler / external reference is absent
 /// from `repo`, [`OptError::CyclicReference`] if the fillers reference each
 /// other in a cycle, [`OptError::NestingTooDeep`] if inlining composes a tree
-/// past the engine bound.
+/// past the engine bound, [`OptError::UnspecialisedTemplate`] if `root` is a
+/// template that specialises no parent.
 pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt, OptError> {
+    let root_view = view(root);
+    if root_view.kind == crate::source::ArtefactKind::Template && !root_view.is_specialised() {
+        return Err(OptError::UnspecialisedTemplate(
+            root_view.archetype_id.to_string(),
+        ));
+    }
     // A working repository seeded with the passed repo plus the root's local
     // overlays (master10: overlays are local specialised archetypes, referenced
     // as slot fillers and inlined here).
@@ -129,6 +142,18 @@ pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt
     for overlay in root_overlays(root) {
         work.insert(Archetype::TemplateOverlay(Box::new(overlay)));
     }
+
+    // An ADL 1.4 root enters the ADL 2 model with its lone slot lists bound, as
+    // a 1.4 artefact held in the repository does.
+    let bound_root;
+    let root = if crate::adl14::authored_flat::is_adl14(&root_view) {
+        let mut copy = root.clone();
+        crate::adl14::slots::bind_lone_lists(&mut copy);
+        bound_root = copy;
+        &bound_root
+    } else {
+        root
+    };
 
     // Flatten the root's own specialisation lineage (against its `specialize`
     // parent) to the plain flat form (OPT2 master03 §Flattening builds on the

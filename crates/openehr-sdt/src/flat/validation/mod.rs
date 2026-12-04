@@ -1114,8 +1114,8 @@ mod tests {
     use super::*;
     use crate::flat::rmpath;
     use crate::flat::webtemplate::constraint::{
-        SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
-        WebTemplateExistence, WebTemplateSlot,
+        SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+        WebTemplateCodeList, WebTemplateExistence, WebTemplateSlot,
     };
     use crate::flat::webtemplate::model::{
         WebTemplateCardinality, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType,
@@ -2115,6 +2115,7 @@ mod tests {
                     .iter()
                     .map(|s| SlotAssertion::Pattern((*s).to_owned()))
                     .collect(),
+                semantics: SlotSemantics::Adl14,
             }],
         }];
         root
@@ -2167,8 +2168,8 @@ mod tests {
 
     #[test]
     fn slot_blanket_exclude_ignored_when_includes_present() {
-        // ADL 1.4 closed-slot idiom: specific include + a blanket `.*` exclude. The
-        // specific include wins (AOM 1.4 has no is_closed) — the filler passes.
+        // NOTE: ADL2 master04.3-cadl_complex_types.adoc §Formal Semantics of include and exclude
+        // Constraints: a substantive include beside an open `.*` exclude binds, so the filler passes.
         let root = obs_slot(&[r"openEHR-EHR-OBSERVATION\.bp\.v1"], &[".*"], 0, -1);
         assert!(
             walk_only(

@@ -23,6 +23,11 @@ use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 
 const FAMILY: &str = "openEHR-EHR-OBSERVATION.repo_obs";
 
+/// The COMPOSITION every template here specialises (AOM2 `TEMPLATE`
+/// `Inv_is_specialised`), whose content slot the fillers fill.
+const TEMPLATE_PARENT: &str =
+    include_str!("../../../../corpus/fixtures/adl2/archetype/cnf_encounter.adls");
+
 /// An ADL2 archetype `hrid` whose root term names it.
 fn archetype(hrid: &str) -> Archetype {
     parse(&format!(
@@ -37,32 +42,34 @@ fn archetype(hrid: &str) -> Archetype {
     ))
 }
 
-/// An ADL2 template `hrid` filling its content with each of `references`.
+/// An ADL2 template `hrid` specialising [`TEMPLATE_PARENT`] and filling its
+/// content slot with each of `references`.
 fn template_using(hrid: &str, references: &[&str]) -> Archetype {
     let mut fillers = String::new();
     let mut terms = String::new();
     for (i, reference) in references.iter().enumerate() {
-        let code = i + 2;
+        let code = i + 1;
         writeln!(
             fillers,
-            "            use_archetype OBSERVATION[id{code}, {reference}]"
+            "            use_archetype OBSERVATION[id2.{code}, {reference}]"
         )
         .expect("write to a String");
         writeln!(
             terms,
-            "            [\"id{code}\"] = <text = <\"Filler {code}\"> description = <\"Filler.\">>"
+            "            [\"id2.{code}\"] = <text = <\"Filler {code}\"> description = <\"Filler.\">>"
         )
         .expect("write to a String");
     }
     parse(&format!(
         "template (adl_version=2.0.6; rm_release=1.1.0)\n    {hrid}\n\n\
+         specialize\n    openEHR-EHR-COMPOSITION.cnf_encounter.v1\n\n\
          language\n    original_language = <[ISO_639-1::en]>\n\n\
          description\n    lifecycle_state = <\"published\">\n    details = <\n        \
          [\"en\"] = <\n            language = <[ISO_639-1::en]>\n        >\n    >\n\n\
-         definition\n    COMPOSITION[id1] matches {{\n        \
-         content cardinality matches {{0..*; unordered}} matches {{\n{fillers}        }}\n    }}\n\n\
+         definition\n    COMPOSITION[id1.1] matches {{\n        \
+         content matches {{\n{fillers}        }}\n    }}\n\n\
          terminology\n    term_definitions = <\n        [\"en\"] = <\n            \
-         [\"id1\"] = <text = <\"Root\"> description = <\"Root.\">>\n{terms}        >\n    >\n"
+         [\"id1.1\"] = <text = <\"Root\"> description = <\"Root.\">>\n{terms}        >\n    >\n"
     ))
 }
 
@@ -112,7 +119,8 @@ fn two_major_versions_of_one_archetype_resolve_each_to_its_own() {
 
 #[test]
 fn one_template_compiles_against_both_major_versions() {
-    let repo = holding(&[id("1.0.0"), id("1.10.0"), id("2.0.0"), id("2.1.0")]);
+    let mut repo = holding(&[id("1.0.0"), id("1.10.0"), id("2.0.0"), id("2.1.0")]);
+    repo.insert(parse(TEMPLATE_PARENT));
     let template = template_using(
         "openEHR-EHR-COMPOSITION.repo_uses_both.v1.0.0",
         &[&id("1"), &id("2")],

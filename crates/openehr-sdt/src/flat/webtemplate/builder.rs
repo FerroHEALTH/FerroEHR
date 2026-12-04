@@ -29,8 +29,9 @@ use openehr_its::opt14::types::{
 };
 
 use super::constraint::{
-    SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
-    WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateStructuralStub,
+    SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+    WebTemplateCodeList, WebTemplateConstraintBinding, WebTemplateExistence,
+    WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
 use super::implicit::{self, attribute_existence};
@@ -942,6 +943,7 @@ fn archetype_slot(s: &openehr_its::opt14::types::ArchetypeSlot) -> WebTemplateAr
         max,
         includes: s.includes.iter().map(slot_assertion).collect(),
         excludes: s.excludes.iter().map(slot_assertion).collect(),
+        semantics: SlotSemantics::Adl14,
     }
 }
 

@@ -15,6 +15,7 @@ use openehr_am::v2_4::aom2::constraint_model::c_attribute::CAttribute;
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::beom::core::assertion::Assertion;
+use openehr_its::adl14_slot::{AssertionMatch, open_pattern};
 
 use super::catalogue::ValidationCode;
 use super::specialisation::ParentScan;
@@ -241,50 +242,32 @@ fn slot_widens_by_literal(
     None
 }
 
-/// True if the parent slot admits the archetype `id` (satisfies an `include`
-/// assertion and is not caught by a specific `exclude`).
+/// True if the parent slot admits the archetype `id`, by the ADL 2 rule
+/// ([`openehr_its::adl2_slot::admits`]): a lone list is a recommendation, and
+/// a substantive list beside an open one binds. An ADL 1.4 parent's lone list
+/// arrives already bound in that form ([`crate::adl14::slots`]).
 fn slot_admits(slot: &ArchetypeSlot, id: &str) -> bool {
     if slot.is_closed {
         return false;
     }
-    if slot.includes.as_ref().is_none_or(Vec::is_empty) {
-        // An open slot with no includes admits anything not excluded.
-        return !slot
-            .excludes
-            .iter()
-            .flatten()
-            .any(|a| assertion_matches(a, id));
-    }
-    slot.includes
-        .iter()
-        .flatten()
-        .any(|a| assertion_matches(a, id))
-        && !slot
-            .excludes
-            .iter()
-            .flatten()
-            .any(|a| assertion_specific_match(a, id))
-}
-
-/// True if a slot assertion's regex constraint matches `id`.
-fn assertion_matches(a: &Assertion, id: &str) -> bool {
-    let Some(re) = assertion_regex(a) else {
-        return false;
-    };
-    regex::Regex::new(&re).is_ok_and(|rx| rx.is_match(id))
-}
-
-/// True if a slot assertion is a *specific* (non-universal) regex that matches
-/// `id` (a universal `.*`/`.+` exclude does not exclude a matched include).
-fn assertion_specific_match(a: &Assertion, id: &str) -> bool {
-    let Some(re) = assertion_regex(a) else {
-        return false;
-    };
-    let trimmed = re.trim();
-    if trimmed == ".*" || trimmed == ".+" {
-        return false;
-    }
-    regex::Regex::new(&re).is_ok_and(|rx| rx.is_match(id))
+    let read =
+        |list: &Option<Vec<Assertion>>| -> Vec<AssertionMatch> {
+            list.iter()
+                .flatten()
+                .map(|a| {
+                    let regex = assertion_regex(a);
+                    AssertionMatch {
+                        open: regex.as_deref().is_some_and(open_pattern),
+                        // NOTE: no specification governs this: our own design; a slot
+                        // assertion with no archetype-id regex matches no filler.
+                        matched: Some(regex.is_some_and(|re| {
+                            regex::Regex::new(&re).is_ok_and(|rx| rx.is_match(id))
+                        })),
+                    }
+                })
+                .collect()
+        };
+    openehr_its::adl2_slot::admits(&read(&slot.includes), &read(&slot.excludes))
 }
 
 /// Extract the regex body of a slot assertion's `matches {/re/}` constraint,

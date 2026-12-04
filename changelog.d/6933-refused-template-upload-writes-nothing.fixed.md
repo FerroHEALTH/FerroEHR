@@ -1,0 +1,1 @@
+- A template upload refused with `409 Conflict` writes nothing. It updated the definition revision row and held that row's lock until the refusal rolled back, so a re-sent template made a dead row version and made other definition writes wait on it. The definition triggers now fire only for a row a statement changes (clinical migration `0012`).

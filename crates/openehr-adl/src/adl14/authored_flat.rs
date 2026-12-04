@@ -20,6 +20,11 @@ pub(crate) fn flattening_parent<'a>(v: &ArchetypeView<'a>) -> Option<&'a str> {
         .filter(|_| !is_authored_flat(v.adl_version))
 }
 
+/// Whether `v` is an ADL 1.4 artefact, authored in its own flat form.
+pub(crate) fn is_adl14(v: &ArchetypeView<'_>) -> bool {
+    is_authored_flat(v.adl_version)
+}
+
 /// Whether an artefact declaring `adl_version` is authored in the ADL 1.4 flat
 /// form (`AOM2/master03-archetype_package.adoc` §ADL Version); an absent or
 /// unreadable version reads as ADL 2.

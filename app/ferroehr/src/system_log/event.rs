@@ -276,16 +276,6 @@ pub fn legal_basis_text(basis: ehds_logging::regulatory::LegalBasis) -> String {
     serde_json::to_string(&basis).expect("a legal basis should always serialize")
 }
 
-/// The legal basis a stored form holds ([`legal_basis_text`]).
-///
-/// # Errors
-/// The `serde_json` error when the text is no legal basis this build writes.
-pub fn legal_basis_of(
-    text: &str,
-) -> Result<ehds_logging::regulatory::LegalBasis, serde_json::Error> {
-    serde_json::from_str(text)
-}
-
 /// One coded value the access token states, a FHIR `Coding` reduced to its
 /// system and code.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]

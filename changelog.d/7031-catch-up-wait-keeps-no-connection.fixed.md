@@ -1,0 +1,1 @@
+- An ITI-81 token search (`address` or a token parameter) that waits for another search's catch-up of the access-log index no longer keeps an audit connection idle meanwhile, so a burst of such searches leaves the audit pool to the access records being written.

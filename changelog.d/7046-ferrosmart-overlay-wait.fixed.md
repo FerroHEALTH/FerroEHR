@@ -1,0 +1,1 @@
+- `docker compose ... -f docker-compose.ferrosmart.yml ... up -d --wait` exits 0 once the stack is healthy. The one-shot `ferrosmart-clients` had no running dependent without the `viewer` profile, so `--wait` counted its exit as a failure. FerroEHR now starts after it, so FerroEHR also reads FerroSMART's keys at its first start.

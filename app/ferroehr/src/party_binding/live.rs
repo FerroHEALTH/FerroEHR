@@ -566,7 +566,9 @@ impl LiveBindings {
         let _reading = if let Ok(reading) = stripe.try_lock() {
             reading
         } else {
-            let reading = stripe.lock().await;
+            // NOTE: our own design (#6027, #7029), the holder's read may need a connection this
+            // request keeps, so the wait for the stripe keeps none.
+            let reading = crate::db::acquire::handoff(stripe.lock()).await;
             if let Some(kept) = self.copy.lookups.get(&key).await {
                 crate::party_binding::request::consulted_all(kept.parties.iter().copied());
                 let lookup = kept.lookup.clone();

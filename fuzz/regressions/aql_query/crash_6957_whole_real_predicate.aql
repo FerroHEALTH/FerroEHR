@@ -1,0 +1,1 @@
+SELECT c/composcomposer FROM EHR e[ehr_value=.0]

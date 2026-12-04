@@ -5,7 +5,8 @@
 //! a lookup or a name the cap evicted is read again with the store's
 //! answer, so the cap changes no answer (#5926). Concurrent misses of one
 //! login share one store read (#6374). A lookup is taken only when the
-//! store's read found no binding stamp unseen that reaches it (#6875).
+//! store's read found no binding stamp unseen that reaches it (#6875). A
+//! miss waiting for another request's read keeps no connection (#7029).
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -369,6 +370,41 @@ async fn two_logins_on_one_stripe_are_each_answered_their_own_lookup() {
         assert_eq!(answer.expect("the read succeeds"), found(n), "login {n}");
     }
     assert_eq!(reads.load(Ordering::Relaxed), 2, "one read per login");
+}
+
+/// A miss waiting for another request's read of the same login keeps no
+/// connection meanwhile, so that read takes the one connection of the pool
+/// and both are answered (#7029).
+#[tokio::test]
+async fn a_miss_waiting_for_a_read_keeps_no_connection() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(std::time::Duration::from_secs(5))
+        .connect(db.url())
+        .await
+        .expect("a pool of one connection");
+    let bindings = holding();
+    let waiting = tokio::sync::Notify::new();
+    let reader = crate::db::acquire::request_scope(async {
+        let read = async {
+            waiting.notified().await;
+            let mut conn = crate::db::acquire::acquire(&pool).await?;
+            sqlx::query("SELECT 1").execute(&mut *conn).await?;
+            Ok::<_, crate::storage::error::StorageError>(filled(found(1)))
+        };
+        bindings.lookup(key(1), SEEN, read).await
+    });
+    let waiter = crate::db::acquire::request_scope(async {
+        let kept = crate::db::acquire::acquire(&pool).await;
+        drop(kept.expect("the waiter's own statement connects"));
+        waiting.notify_one();
+        let read = async { Ok::<_, crate::storage::error::StorageError>(filled(found(2))) };
+        bindings.lookup(key(1), SEEN, read).await
+    });
+    let (read, behind) = tokio::join!(reader, waiter);
+    assert_eq!(read.expect("the read takes the connection"), found(1));
+    assert_eq!(behind.expect("the waiter is answered"), found(1));
 }
 
 /// The party the `n`th login's lookup rests on.

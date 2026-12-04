@@ -13,7 +13,7 @@
 //! `PostgreSQL` documentation gives the instrument its own shape — "if you
 //! wish to analyze a data-modifying query without changing your tables, you can
 //! roll the command back afterwards ... use it inside a transaction and roll
-//! back afterwards" (<https://www.postgresql.org/docs/18/sql-explain.html>).
+//! back afterwards" (<https://www.postgresql.org/docs/19/sql-explain.html>).
 //! Every statement below therefore runs inside a transaction that is rolled
 //! back.
 //!
@@ -24,7 +24,7 @@
 //! store; what these tests pin is the access path each statement HAS. Turning
 //! the setting off "discourages the planner from using [a sequential scan] if
 //! there are other methods available" and cannot suppress one entirely
-//! (<https://www.postgresql.org/docs/18/runtime-config-query.html>), so an
+//! (<https://www.postgresql.org/docs/19/runtime-config-query.html>), so an
 //! index that disappears, or a predicate rewritten so no index can serve it,
 //! still surfaces here as a `Seq Scan` and fails the assertion.
 //!
@@ -136,7 +136,7 @@ pub(crate) const EXPLAIN: &str = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ";
 
 /// Open the transaction an explain runs in: sequential scans discouraged, and
 /// rolled back by the caller so `ANALYZE` leaves nothing behind (`PostgreSQL`
-/// docs, <https://www.postgresql.org/docs/18/sql-explain.html>).
+/// docs, <https://www.postgresql.org/docs/19/sql-explain.html>).
 #[expect(
     clippy::disallowed_methods,
     reason = "a test reads the database on a raw pool connection, outside any request"
@@ -161,9 +161,9 @@ pub(crate) struct Scan {
     pub(crate) index: Option<String>,
     /// The condition the node bound that index with, where it used one.
     index_cond: Option<String>,
-    /// Rows the node returned, averaged over its loops — `PostgreSQL` 18
+    /// Rows the node returned, averaged over its loops — `PostgreSQL` 19
     /// reports this as a fraction rather than an integer
-    /// (<https://www.postgresql.org/docs/18/sql-explain.html>).
+    /// (<https://www.postgresql.org/docs/19/sql-explain.html>).
     pub(crate) rows: f64,
     /// Whether the executor ever ran the node. A pruned partition does not
     /// appear in the plan at all; a node that appears but never ran was left
@@ -472,7 +472,7 @@ async fn the_if_match_check_probes_the_head_row_by_primary_key() {
 /// The lookup the foreign-key trigger of `node` and `vo_attestation` runs on
 /// the referenced `version` for every inserted row, as `pg_stat_statements`
 /// records it (`PostgreSQL` docs § Foreign Keys,
-/// <https://www.postgresql.org/docs/18/ddl-constraints.html#DDL-CONSTRAINTS-FK>).
+/// <https://www.postgresql.org/docs/19/ddl-constraints.html#DDL-CONSTRAINTS-FK>).
 const FK_VERSION_LOOKUP_SQL: &str = "SELECT 1 FROM version x \
      WHERE tier OPERATOR(pg_catalog.=) $1 AND vo_id OPERATOR(pg_catalog.=) $2 \
      AND sys_version OPERATOR(pg_catalog.=) $3 FOR KEY SHARE OF x";
@@ -779,7 +779,7 @@ async fn a_point_read_on_the_partitioned_parent_probes_both_partitions() {
 ///
 /// The session's statistics snapshot is dropped first: a session reuses the
 /// snapshot it first read within a transaction
-/// (<https://www.postgresql.org/docs/18/monitoring-stats.html>).
+/// (<https://www.postgresql.org/docs/19/monitoring-stats.html>).
 async fn head_update_counters(pool: &PgPool) -> (i64, i64) {
     drop(
         sqlx::query("SELECT pg_stat_clear_snapshot()")
@@ -838,7 +838,7 @@ async fn the_head_row_update_is_heap_only() {
     // H1: the columns a commit writes on the head row are in no index, so every
     // one of those updates is heap-only — no index insert, and the new tuple
     // stays on its own page ("Heap-Only Tuples (HOT)",
-    // <https://www.postgresql.org/docs/18/storage-hot.html>).
+    // <https://www.postgresql.org/docs/19/storage-hot.html>).
     assert_eq!(
         heap_only, updated,
         "H1: every commit's head-row update is heap-only ({heap_only} of {updated})"
@@ -1074,7 +1074,7 @@ async fn aql_over_the_population_holds_the_delay_on_own_records_by_key() {
 
 /// The archetype columns carry one statistics object in each store, so the
 /// planner sees that an archetype fixes its RM type, entity and major version
-/// instead of multiplying their selectivities (PostgreSQL 18, "Extended
+/// instead of multiplying their selectivities (PostgreSQL 19, "Extended
 /// Statistics"; clinical #4399, party #4437).
 #[tokio::test]
 async fn the_archetype_columns_carry_dependency_statistics() {
@@ -1486,7 +1486,7 @@ async fn a_template_like_reads_the_template_index() {
 ///
 /// The index exists because `committed_at` is physically correlated with
 /// insertion order on a table no row is ever updated in, which is the case BRIN
-/// is for (<https://www.postgresql.org/docs/18/brin-intro.html>). The statement
+/// is for (<https://www.postgresql.org/docs/19/brin-intro.html>). The statement
 /// names no tier, so it reads both partitions: every shipped time-window
 /// listing filters the `commit_audit.time_committed` copy of the same instant
 /// instead of this column, so what this test pins is that the index still
@@ -1513,7 +1513,7 @@ async fn a_commit_time_range_serves_from_the_brin_index() {
 
     let scans = scans(&plan);
     // H7: the range is served by a bitmap scan over the BRIN index — a BRIN
-    // index can only ever be reached that way (PostgreSQL 18, "BRIN Indexes").
+    // index can only ever be reached that way (PostgreSQL 19, "BRIN Indexes").
     let hot = on(&scans, "version_hot");
     assert_eq!(hot.len(), 1, "one version_hot node:\n{}", render(&scans));
     assert_eq!(
@@ -1532,7 +1532,7 @@ async fn a_commit_time_range_serves_from_the_brin_index() {
     // the primary key and the tree uniqueness alone, no commit-time index, so
     // no other path exists for this predicate — which is what "cannot suppress
     // sequential scans entirely" means here
-    // (<https://www.postgresql.org/docs/18/runtime-config-query.html>).
+    // (<https://www.postgresql.org/docs/19/runtime-config-query.html>).
     let cold = on(&scans, "version_cold");
     assert_eq!(cold.len(), 1, "one version_cold node:\n{}", render(&scans));
     assert!(
@@ -2297,7 +2297,7 @@ async fn an_ehr_lookup_by_subject_enters_through_the_subject_index() {
 
 /// Analyze every partition and plain table of both stores and no partitioned
 /// parent: the statistics autovacuum leaves, since "partitioned tables are not
-/// processed by autovacuum" (`PostgreSQL` 18 docs § 24.1.3).
+/// processed by autovacuum" (`PostgreSQL` 19 docs § 24.1.3).
 pub(crate) async fn analyze_as_autovacuum(pool: &PgPool) {
     let leaves: Vec<String> = sqlx::query_scalar(
         "SELECT format('%I.%I', n.nspname, c.relname) \
@@ -2551,7 +2551,7 @@ async fn the_maintenance_task_analyzes_the_partitioned_parents() {
             .expect("commit a composition");
     }
     // `inherited` marks the statistics of a parent over all its partitions
-    // (`PostgreSQL` 18 docs, `pg_stats`).
+    // (`PostgreSQL` 19 docs, `pg_stats`).
     let parent_stats = || async {
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM pg_stats \

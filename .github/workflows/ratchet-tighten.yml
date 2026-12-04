@@ -141,7 +141,7 @@ jobs:
           forwarders_before=$(git show HEAD:scripts/checks/forwarders.count | awk '/^[[:space:]]*(#|$)/ { next } { print; exit }')
           bash scripts/checks/forwarders.sh --update
           forwarders_after=$(awk '/^[[:space:]]*(#|$)/ { next } { print; exit }' scripts/checks/forwarders.count)
-          # As for duplication: a key that moved with the count unchanged is no reason for a PR.
+          # An unchanged count leaves nothing to record: the guard above already failed any new key.
           if [ "$forwarders_before" = "$forwarders_after" ]; then
             git checkout -- scripts/checks/forwarders.count scripts/checks/forwarders-baseline.txt
           fi

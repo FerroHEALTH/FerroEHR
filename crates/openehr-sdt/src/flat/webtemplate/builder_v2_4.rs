@@ -47,8 +47,8 @@ use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
-    SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateExistence,
-    WebTemplateStructuralStub,
+    SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+    WebTemplateExistence, WebTemplateStructuralStub,
 };
 use super::facts::WebTemplateNodeFacts;
 use super::implicit;
@@ -1258,6 +1258,7 @@ fn archetype_slot(s: &ArchetypeSlot) -> WebTemplateArchetypeSlot {
             .flatten()
             .flat_map(slot_assertions)
             .collect(),
+        semantics: SlotSemantics::Adl2,
     }
 }
 

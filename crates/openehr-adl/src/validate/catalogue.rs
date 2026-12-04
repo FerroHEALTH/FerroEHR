@@ -332,6 +332,10 @@ pub enum ValidationCode {
     /// language is in the openEHR `languages` code set (RM
     /// `org.openehr.rm.common.resource_description_item.adoc` §Invariants).
     RmRdiLanguage,
+    /// `TEMPLATE.Inv_is_specialised` — a template specialises a parent
+    /// archetype (AOM2 `org.openehr.am.aom2.template.adoc` §Invariants;
+    /// `AOM2/master10-templates.adoc`: templates are specialised archetypes).
+    AomTemplateSpecialised,
 }
 
 impl ValidationCode {
@@ -450,6 +454,7 @@ impl ValidationCode {
             Self::RmArOriginalLanguage => "AUTHORED_RESOURCE.Original_language_valid",
             Self::RmTdLanguage => "TRANSLATION_DETAILS.Language_valid",
             Self::RmRdiLanguage => "RESOURCE_DESCRIPTION_ITEM.Language_valid",
+            Self::AomTemplateSpecialised => "TEMPLATE.Inv_is_specialised",
         }
     }
 
@@ -578,6 +583,7 @@ mod tests {
             ValidationCode::Vunk,
             ValidationCode::Vtpnc,
             ValidationCode::Vtpin,
+            ValidationCode::AomTemplateSpecialised,
         ];
         let mut seen = std::collections::HashSet::new();
         for c in all {
@@ -589,6 +595,6 @@ mod tests {
             };
             assert_eq!(c.severity(), expected, "{c} severity");
         }
-        assert_eq!(seen.len(), 92);
+        assert_eq!(seen.len(), 93);
     }
 }

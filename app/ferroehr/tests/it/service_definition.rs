@@ -763,7 +763,8 @@ async fn opt_errors() {
 // ── ADL2 artefacts (on adl2_artefact, HRID-keyed) ────────────────────────────
 
 const ADL2_OPT_HRID: &str = "openEHR-EHR-COMPOSITION.t_clinical_info.v1.0.0";
-const ADL2_ARCH_HRID: &str = "openEHR-EHR-OBSERVATION.bp.v1.0.0";
+/// The archetype the template specialises (AOM2 `TEMPLATE` `Inv_is_specialised`).
+const ADL2_ARCH_HRID: &str = "openEHR-EHR-COMPOSITION.vitals_base.v1.0.0";
 const ADL2_TMPL_HRID: &str = "openEHR-EHR-COMPOSITION.t_vitals.v2.0.0";
 
 #[tokio::test]
@@ -778,7 +779,11 @@ async fn adl2_upload_get_list_by_kind_delete() {
         Some("openEHR-EHR-COMPOSITION.discharge.v1"),
     );
     let adl2_arch = adl2_source("archetype", ADL2_ARCH_HRID, None);
-    let adl2_tmpl = adl2_source("template", ADL2_TMPL_HRID, None);
+    let adl2_tmpl = adl2_source(
+        "template",
+        ADL2_TMPL_HRID,
+        Some("openEHR-EHR-COMPOSITION.vitals_base.v1"),
+    );
     assert!(svc.template_adl2_upload("this is not adl2").await.is_err());
     assert_eq!(svc.artefacts_count().await.unwrap(), 0);
 
@@ -1086,7 +1091,18 @@ async fn query_store_get_list_delete() {
 async fn adl2_template_upload_wire_conflicts_on_duplicate() {
     let (_db, svc) = crate::fixtures::service().await;
 
-    let tmpl = adl2_source("template", "openEHR-EHR-COMPOSITION.t_wire.v1.0.0", None);
+    svc.template_adl2_upload(&adl2_source(
+        "archetype",
+        "openEHR-EHR-COMPOSITION.t_wire_base.v1.0.0",
+        None,
+    ))
+    .await
+    .expect("upload the template's parent");
+    let tmpl = adl2_source(
+        "template",
+        "openEHR-EHR-COMPOSITION.t_wire.v1.0.0",
+        Some("openEHR-EHR-COMPOSITION.t_wire_base.v1"),
+    );
     let hrid = svc.template_adl2_upload(&tmpl).await.expect("first upload");
     assert_eq!(hrid, "openEHR-EHR-COMPOSITION.t_wire.v1.0.0");
 
@@ -1323,11 +1339,16 @@ async fn adl2_template_with_filler_projects_the_filled_web_template() {
     }
     const ARCH: &str = include_str!("../../../../corpus/fixtures/adl2/archetype/cnf_count_a.adls");
     const TMPL: &str = include_str!("../../../../corpus/fixtures/adl2/opt/flat_parity_a.adls");
+    const PARENT: &str =
+        include_str!("../../../../corpus/fixtures/adl2/archetype/cnf_encounter.adls");
     let (_db, svc) = crate::fixtures::service().await;
 
     svc.template_adl2_upload(ARCH)
         .await
         .expect("upload the filler archetype");
+    svc.template_adl2_upload(PARENT)
+        .await
+        .expect("upload the template's parent");
     svc.template_adl2_upload(TMPL)
         .await
         .expect("upload the template");

@@ -620,9 +620,14 @@ async fn direct_route_commit_against_an_adl2_template_stamps_and_guards() {
         .expect("CNF count archetype source");
     let opt2 = std::fs::read_to_string(artifacts.join("adl2/opt/flat_parity_a.adls"))
         .expect("CNF FLAT-parity OPT2 source");
+    let parent = std::fs::read_to_string(artifacts.join("adl2/archetype/cnf_encounter.adls"))
+        .expect("CNF template parent source");
     svc.template_adl2_upload(&archetype)
         .await
         .expect("upload the ADL2 archetype");
+    svc.template_adl2_upload(&parent)
+        .await
+        .expect("upload the template's parent");
     svc.template_adl2_upload(&opt2)
         .await
         .expect("upload the ADL2 operational template");

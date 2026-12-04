@@ -71,6 +71,13 @@ bridge:
       clientId: ferrobridge
       scope: system/composition-*.cruds system/template-*.r system/aql-*.rs
       audience: ferroehr-machines
+  # The state store by Secret NAME, its DSN and its keys alike, so the render
+  # carries [state] and [state.seal] and no generated key ever lands in a
+  # golden; the generated path has its own render check in validate.sh.
+  state:
+    existingSecret: ferroehr-bridge-state
+    seal:
+      existingSecret: ferroehr-bridge-seal
   # A ConfigMap NAME and two of its keys: the chart mounts each key on its own,
   # which is the branch this overlay exists to render.
   mappings:

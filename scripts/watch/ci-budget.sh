@@ -73,6 +73,7 @@ readonly LANES=(
   'CI ui-e2e shards|ci.yml|^ui-e2e [a-z]+ [0-9]+/[0-9]+$|900|Raise UI_E2E_SHARDS in .github/workflows/ci.yml.'
   "CI ui-e2e server binary|ci.yml|^ui-e2e server binary$|900|Not shardable: look at [profile.e2e] in Cargo.toml and the job's sccache hit rate."
   'SonarQube Cloud coverage shards|sonar.yml|^coverage [0-9]+/[0-9]+$|900|Raise COVERAGE_SHARDS in .github/workflows/sonar.yml.'
+  "SonarQube Cloud coverage build|sonar.yml|^coverage build$|900|Not shardable: look at the job's cache hit and what the instrumented test build grew by."
 )
 # How many successful main runs are scanned, and how many of those in which a
 # lane ran form its sample. The median of the sample is the figure, so one
@@ -93,6 +94,10 @@ readonly CASES=(
   'CI ui-e2e server binary|ui-e2e server binary|yes'
   'CI ui-e2e server binary|ui-e2e desktop 1/3|no'
   'SonarQube Cloud coverage shards|coverage 2/4|yes'
+  'SonarQube Cloud coverage shards|coverage build|no'
+  'SonarQube Cloud coverage shards|coverage (viewer)|no'
+  'SonarQube Cloud coverage build|coverage build|yes'
+  'SonarQube Cloud coverage build|coverage 1/6|no'
 )
 
 if [[ "$SELF_TEST" == true ]]; then

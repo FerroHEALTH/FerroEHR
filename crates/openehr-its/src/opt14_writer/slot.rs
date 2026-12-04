@@ -6,16 +6,16 @@
 //!
 //! A 1.4 slot constrains its fillers with `include` and `exclude` assertions
 //! on `archetype_id/value` (`AM/docs/ADL1.4/master05-cadl.adoc` §Archetype
-//! Slots). ADL 1.4 states no rule for combining the two lists; the only
-//! specification text that does is ADL 2's (`AM/docs/ADL2/
-//! master04.3-cadl_complex_types.adoc` §Formal Semantics of include and
-//! exclude Constraints), which this module applies: a lone list is a
-//! recommendation that admits every archetype, and a substantive list paired
-//! with an open one (`.*`) is binding.
+//! Slots: "every constraint inside the block starting on an `allow_archetype`
+//! line contains constraints that must be met by archetypes in order to fill
+//! the slot"). This module reads each assertion against the filler and
+//! decides by [`crate::adl14_slot::admits`], the one 1.4 rule the composition
+//! validator applies too.
 
 use regex::Regex;
 
 use super::{interval, path};
+use crate::adl14_slot::{self, AssertionMatch};
 use crate::opt14::types::{ArchetypeSlot, Assertion, CObject, ExprItem, OperatorKind};
 use crate::xml::runtime::XmlAny;
 
@@ -32,8 +32,16 @@ impl Matcher {
     /// Returns whether the matcher admits every archetype id.
     fn is_open(&self) -> bool {
         match self {
-            Self::Pattern { source, .. } => matches!(source.trim(), ".*" | ".+"),
+            Self::Pattern { source, .. } => adl14_slot::open_pattern(source),
             Self::List(_) => false,
+        }
+    }
+
+    /// How the matcher reads against `archetype_id`.
+    fn read(&self, archetype_id: &str) -> AssertionMatch {
+        AssertionMatch {
+            open: self.is_open(),
+            matched: Some(self.matches(archetype_id)),
         }
     }
 
@@ -100,28 +108,16 @@ fn c_string(item: &XmlAny) -> Result<Matcher, SlotError> {
 
 /// Returns whether `slot` admits the archetype `archetype_id`.
 pub(super) fn admits(slot: &ArchetypeSlot, archetype_id: &str) -> Result<bool, SlotError> {
-    let includes = slot
-        .includes
-        .iter()
-        .map(matcher)
-        .collect::<Result<Vec<_>, _>>()?;
-    let excludes = slot
-        .excludes
-        .iter()
-        .map(matcher)
-        .collect::<Result<Vec<_>, _>>()?;
-    if includes.is_empty() || excludes.is_empty() {
-        return Ok(true);
-    }
-    let include_open = includes.iter().any(Matcher::is_open);
-    let exclude_open = excludes.iter().any(Matcher::is_open);
-    let any_include = includes.iter().any(|m| m.matches(archetype_id));
-    let any_exclude = excludes.iter().any(|m| m.matches(archetype_id));
-    Ok(match (include_open, exclude_open) {
-        (_, true) => any_include,
-        (true, false) => !any_exclude,
-        (false, false) => any_include && !any_exclude,
-    })
+    let read = |assertions: &[Assertion]| {
+        assertions
+            .iter()
+            .map(|assertion| matcher(assertion).map(|m| m.read(archetype_id)))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    Ok(adl14_slot::admits(
+        &read(&slot.includes)?,
+        &read(&slot.excludes)?,
+    ))
 }
 
 /// Returns whether removing the node at `index` of `siblings` keeps its
@@ -194,11 +190,13 @@ mod tests {
     const ADDRESS: &str = "openEHR-EHR-CLUSTER.address.v1";
 
     #[test]
-    fn a_lone_list_is_a_recommendation() {
+    fn a_lone_list_binds() {
         let only_device = slot(&["openEHR-EHR-CLUSTER\\.device\\.v1"], &[]);
-        assert!(admits(&only_device, ADDRESS).expect("evaluable"));
+        assert!(admits(&only_device, DEVICE).expect("evaluable"));
+        assert!(!admits(&only_device, ADDRESS).expect("evaluable"));
         let no_device = slot(&[], &["openEHR-EHR-CLUSTER\\.device\\.v1"]);
-        assert!(admits(&no_device, DEVICE).expect("evaluable"));
+        assert!(!admits(&no_device, DEVICE).expect("evaluable"));
+        assert!(admits(&no_device, ADDRESS).expect("evaluable"));
     }
 
     #[test]

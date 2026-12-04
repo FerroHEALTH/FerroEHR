@@ -948,6 +948,8 @@ definition
 \t\t\tallow_archetype CLUSTER[id6] matches {
 \t\t\t\tinclude
 \t\t\t\t\tarchetype_id/value matches {/openEHR-EHR-CLUSTER\\.foo.*\\.v1/}
+\t\t\t\texclude
+\t\t\t\t\tarchetype_id/value matches {/.*/}
 \t\t\t}
 \t\t\tallow_archetype CLUSTER[id9] matches {
 \t\t\t\tinclude
@@ -1109,12 +1111,13 @@ terminology
 
     #[test]
     fn vdssm_slot_restatement_is_not_a_proper_narrowing() {
-        // Redefining slot id6 with an `include` identical to the parent's is a
+        // Redefining slot id6 with lists identical to the parent's is a
         // restatement, not a proper narrowing (`master04.5` §`ARCHETYPE_SLOT`,
         // VDSSM).
         assert_raises(
             "\t\t/items matches { allow_archetype CLUSTER[id6] matches {\n\
-             \t\t\tinclude\n\t\t\t\tarchetype_id/value matches {/openEHR-EHR-CLUSTER\\.foo.*\\.v1/}\n\t\t} }",
+             \t\t\tinclude\n\t\t\t\tarchetype_id/value matches {/openEHR-EHR-CLUSTER\\.foo.*\\.v1/}\n\
+             \t\t\texclude\n\t\t\t\tarchetype_id/value matches {/.*/}\n\t\t} }",
             "",
             "VDSSM",
         );

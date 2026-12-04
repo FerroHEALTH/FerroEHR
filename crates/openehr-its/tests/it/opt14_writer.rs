@@ -1304,11 +1304,14 @@ fn excluding_a_mandatory_slot_closes_it_only_when_its_fillers_carry_its_lower_bo
 }
 
 #[test]
-fn a_lone_include_admits_any_filler_of_the_slot_type() {
+fn a_lone_include_refuses_a_filler_it_does_not_name() {
     let library = library();
     let mut definition = birth_summary_with_fills();
     definition.root.fills[0].filler = archetype_use(DEVICE);
-    assert!(openehr_its::opt14_writer::build(&definition, &library).is_ok());
+    assert!(matches!(
+        openehr_its::opt14_writer::build(&definition, &library),
+        Err(WriteError::SlotRefusesFiller { filler, .. }) if filler == DEVICE
+    ));
 }
 
 #[test]

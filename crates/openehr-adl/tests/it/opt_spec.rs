@@ -557,3 +557,41 @@ fn create_opt_records_the_specialisation_parent_of_each_overlay() {
         opt.other_meta_data
     );
 }
+
+/// AOM2 `TEMPLATE` `Inv_is_specialised` and `OPERATIONAL_TEMPLATE`
+/// `Specialisation_validity` (§3.6.6): a template with no `specialize` parent
+/// builds no OPT, so no OPT without a parent exists.
+#[test]
+fn create_opt_refuses_a_template_without_a_specialize_parent() {
+    let src = TEMPLATE_T_DISCHARGE.replacen(
+        "specialize\n    openEHR-EHR-COMPOSITION.discharge.v1\n\n",
+        "",
+        1,
+    );
+    assert_ne!(src, TEMPLATE_T_DISCHARGE, "the fixture states a parent");
+    let err = create_opt(&parse(&src), &base_repo()).expect_err("an unspecialised template");
+    assert_eq!(
+        err,
+        OptError::UnspecialisedTemplate(String::from("openEHR-EHR-COMPOSITION.t_discharge.v1.0.0"))
+    );
+    assert!(err.to_string().contains("Inv_is_specialised"), "{err}");
+}
+
+/// The overlay inside the template keeps its own parent, so a specialised
+/// template whose overlays chain to their parents still builds, with the root
+/// parent and every overlay parent recorded.
+#[test]
+fn create_opt_builds_a_specialised_template_through_its_overlay_chain() {
+    let opt = build_opt();
+    assert_eq!(
+        opt.parent_archetype_id.as_deref(),
+        Some("openEHR-EHR-COMPOSITION.discharge.v1.0.0")
+    );
+    assert!(
+        opt.other_meta_data
+            .get(openehr_adl::opt::OVERLAY_PARENTS_KEY)
+            .is_some_and(|pairs| pairs.contains("=openEHR-EHR-SECTION.event_info.v1.0.0")),
+        "{:?}",
+        opt.other_meta_data
+    );
+}

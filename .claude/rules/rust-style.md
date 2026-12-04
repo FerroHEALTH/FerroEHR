@@ -332,10 +332,14 @@ No specification governs this: our own design (#4663, owner ruling
   `scripts/checks/forwarders.count`. `scripts/checks/forwarders-baseline.txt`
   keys each counted forwarder by its path, owner and target call, with no
   line number, and a key may carry a tab and the reason the forwarder stays.
-  A rise fails and names each new forwarder, its target and its place. A
-  fall passes with a note, and the `Ratchet tighten` workflow lowers the
-  count on `main`, as it does for the duplication ratchet. `--update` never
-  raises the count and keeps each reason while its key stands.
+  A forwarder whose key the baseline does not carry fails and is named with
+  its target and place, even when the total holds, so a new forwarder that
+  takes the place of a removed one fails (#7037); a rise fails too. A fall
+  passes with a note, and the `Ratchet tighten` workflow lowers the count on
+  `main`, as it does for the duplication ratchet. `--update` never raises
+  the count, never records a new key, and keeps each reason while its key
+  stands; a forwarder that stays or moves to another file is a hand edit of
+  the baseline that says why.
 
 ## No Python, anywhere (owner hard rule, 2026-08-10)
 

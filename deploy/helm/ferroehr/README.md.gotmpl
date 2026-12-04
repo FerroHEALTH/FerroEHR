@@ -210,6 +210,36 @@ you name. Its mapping files come from a ConfigMap of yours
 FerroBRIDGE's own documentation is at
 <https://ferrobridge.eu/docs/>.
 
+### FerroBRIDGE's state store
+
+The FHIR facade, the inbound intake and the operator API keep their state in
+a PostgreSQL 19 database that every FerroBRIDGE replica shares, and the
+render refuses to turn any of them on without one. The chart creates no
+database. Create one and a role that owns it, then hand the chart the DSN:
+
+```sh
+psql -c "CREATE ROLE ferrobridge LOGIN PASSWORD '...'"
+psql -c "CREATE DATABASE ferrobridge OWNER ferrobridge"
+kubectl create secret generic ferrobridge-state \
+  --from-literal=url='postgres://ferrobridge:...@db:5432/ferrobridge?sslmode=verify-full'
+```
+
+and set `bridge.state.existingSecret=ferrobridge-state`. FerroBRIDGE applies
+its own migrations at start. If `bridge.networkPolicy.extraEgress` is in use,
+add a rule that reaches the database.
+
+The store seals what it keeps under keys in a second Secret. Name your own
+in `bridge.state.seal.existingSecret`, or let the chart generate one at the
+first install. The chart reuses that Secret on every upgrade and does not
+delete it on uninstall (`helm.sh/resource-policy: keep`). **Back it up with
+the database.** The store pins the lookup key, so a store whose keys are
+lost, or replaced by new ones, cannot be read again.
+
+With `bridge.config.facade.enabled` the render also needs
+`bridge.config.facade.custodian` (the healthcare provider that holds the
+records) and `bridge.config.identity_source`, whose endpoint is this
+release's FerroPIX while `ferropix.enabled` is on.
+
 {{ template "chart.requirementsSection" . }}
 
 > [!NOTE]
