@@ -517,9 +517,10 @@ jobs:
 
       - name: Install cargo-fuzz
         if: steps.discover.outputs.bump == '1'
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-fuzz@0.13.2
+        # install-action has no cargo-fuzz manifest, so it would fall back to
+        # cargo-binstall with no checksum; cargo install checks the crate against
+        # the crates.io index checksum and builds it with its own lock.
+        run: cargo install --locked cargo-fuzz --version 0.13.2
 
       # fuzz.yml's own build command, `--target` included (fuzzing rule: the
       # musl default cannot carry a sanitizer).
