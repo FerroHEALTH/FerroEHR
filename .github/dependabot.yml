@@ -125,11 +125,11 @@ updates:
       - "no-changelog"
     schedule:
       interval: "weekly"
-    # Between the cargo and actions windows. A base image ships in the product,
-    # like a crate — but a base-image digest bump is reviewed against a build
-    # and a Trivy scan before it can merge, which a crate bump is not.
+    # Seven days, the floor zizmor's `dependabot-cooldown` audit enforces: a
+    # base image ships in the product, like a crate, even though a base-image
+    # digest bump is also reviewed against a build and a Trivy scan.
     cooldown:
-      default-days: 5
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       # The three base images move together in one weekly PR (#2434); each
@@ -158,7 +158,7 @@ updates:
       interval: "weekly"
     # The base-image window: an image that ships in the quickstart.
     cooldown:
-      default-days: 5
+      default-days: 7
     open-pull-requests-limit: 2
     commit-message:
       prefix: "deps"
@@ -172,10 +172,11 @@ updates:
       - "no-changelog"
     schedule:
       interval: "weekly"
-    # Shorter than cargo: an action runs in CI but does not ship in the product,
-    # and these are digest-pinned, so a bump is a reviewed change of digest.
+    # Seven days, the floor zizmor's `dependabot-cooldown` audit enforces: an
+    # action does not ship in the product, but it runs in CI with the job's
+    # token, so a compromised release gets the same window as a crate.
     cooldown:
-      default-days: 3
+      default-days: 7
     groups:
       # One weekly PR for every action bump (#2434 — one codeql-action release
       # alone used to open three PRs, one per sub-action). A breaking action
