@@ -170,6 +170,8 @@ definition
             allow_archetype PARTY_RELATIONSHIP[id37] occurrences matches {0..*} matches {
                 include
                     archetype_id/value matches {/openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP\.representation\.v1(\..*)?/}
+                exclude
+                    archetype_id/value matches {/.*/}
             }
         }
     }

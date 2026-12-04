@@ -650,6 +650,27 @@ independently of the template, and the shipped default already refuses a
 national identifier anywhere in clinical content. See
 [Privacy & data minimisation](installation/config-privacy.md).
 
+### Archetype slots
+
+A filler in a slot is checked against the slot's `include` and `exclude`
+lists, read by the language the slot's archetype was written in:
+
+| The slot | ADL 1.4 archetype | ADL 2 archetype |
+|---|---|---|
+| no lists | admits any filler of the slot's type | admits any filler of the slot's type |
+| only an `include` list | admits only a filler the list names | a recommendation: admits any filler of the slot's type |
+| only an `exclude` list | refuses a filler the list names | a recommendation: admits any filler of the slot's type |
+| an `include` list and `exclude {/.*/}` | admits only a filler the include names | admits only a filler the include names |
+| `include {/.*/}` and an `exclude` list | refuses a filler the exclude names | refuses a filler the exclude names |
+
+ADL 1.4 binds each list on its own (ADL 1.4 §Archetype Slots). ADL 2 binds a
+list only beside the open opposite list (ADL 2 §Formal Semantics of include
+and exclude Constraints). An ADL 1.4 slot keeps its binding inside an ADL 2
+template or OPT2: it gains the open opposite list when the 1.4 archetype is
+used in ADL 2, which is ADL 2's own form for a hard constraint. A slot an ADL 2
+archetype restates follows ADL 2. FerroEHR raises no warning for a
+recommendation.
+
 ### Date and time patterns
 
 A template can constrain which parts of a date, time or date-time value must be

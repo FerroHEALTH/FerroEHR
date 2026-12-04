@@ -110,6 +110,18 @@ pub struct WebTemplateClosedAttribute {
     pub slots: Vec<WebTemplateArchetypeSlot>,
 }
 
+/// The language whose slot semantics decide a [`WebTemplateArchetypeSlot`]:
+/// the one of the operational template it was read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotSemantics {
+    /// ADL 1.4, an OPT 1.4: each list binds ([`adl14_slot::admits`]).
+    Adl14,
+    /// ADL 2, an OPT2: a lone list is a recommendation
+    /// ([`openehr_its::adl2_slot::admits`]). An ADL 1.4 constituent's lone list
+    /// enters an OPT2 already bound in the ADL 2 hard form.
+    Adl2,
+}
+
 /// An open `ARCHETYPE_SLOT` constraint (AOM 1.4 `ARCHETYPE_SLOT`); `max == -1` is
 /// unbounded.
 #[derive(Debug, Clone)]
@@ -120,10 +132,12 @@ pub struct WebTemplateArchetypeSlot {
     pub min: i32,
     /// The maximum number of permitted fillers; `-1` means unbounded.
     pub max: i32,
-    /// The `includes` assertions, read by [`adl14_slot::admits`].
+    /// The `includes` assertions, read by the rule of [`Self::semantics`].
     pub includes: Vec<SlotAssertion>,
-    /// The `excludes` assertions, read by [`adl14_slot::admits`].
+    /// The `excludes` assertions, read by the rule of [`Self::semantics`].
     pub excludes: Vec<SlotAssertion>,
+    /// The rule the lists are read by.
+    pub semantics: SlotSemantics,
 }
 
 /// One `includes` or `excludes` assertion of an `ARCHETYPE_SLOT`, in the form
@@ -166,11 +180,13 @@ impl SlotAssertion {
 
 impl WebTemplateArchetypeSlot {
     /// Returns whether the slot admits a filler of RM type `rm_type` whose
-    /// archetype id is `archetype_id` (AOM 1.4 `ARCHETYPE_SLOT`).
+    /// archetype id is `archetype_id` (AOM 1.4 and AOM2 `ARCHETYPE_SLOT`).
     ///
     /// Patterns are anchored at both ends and listed ids match exactly; the
-    /// lists decide by [`adl14_slot::admits`], the one 1.4 rule the OPT 1.4
-    /// writer applies too. A slot [`Self::defect`] reports fails closed.
+    /// lists decide by the rule of [`Self::semantics`]: [`adl14_slot::admits`],
+    /// the one 1.4 rule the OPT 1.4 writer applies too, or
+    /// [`openehr_its::adl2_slot::admits`]. A slot [`Self::defect`] reports fails
+    /// closed.
     #[must_use]
     pub fn admits(&self, rm_type: &str, archetype_id: &str) -> bool {
         if !rm_type_is_known(&self.rm_type) || !subtype::conforms(rm_type, &self.rm_type) {
@@ -182,7 +198,11 @@ impl WebTemplateArchetypeSlot {
                 .map(|assertion| assertion.read(archetype_id))
                 .collect::<Vec<_>>()
         };
-        adl14_slot::admits(&read(&self.includes), &read(&self.excludes))
+        let (includes, excludes) = (read(&self.includes), read(&self.excludes));
+        match self.semantics {
+            SlotSemantics::Adl14 => adl14_slot::admits(&includes, &excludes),
+            SlotSemantics::Adl2 => openehr_its::adl2_slot::admits(&includes, &excludes),
+        }
     }
 
     /// Returns the first defect that keeps the slot from being evaluated: a

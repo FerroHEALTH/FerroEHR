@@ -47,8 +47,8 @@ use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
-    SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateExistence,
-    WebTemplateStructuralStub,
+    SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+    WebTemplateExistence, WebTemplateStructuralStub,
 };
 use super::facts::WebTemplateNodeFacts;
 use super::implicit;
@@ -1241,8 +1241,6 @@ fn admissible_children(
 /// The validation-only slot record from an AOM2 `ARCHETYPE_SLOT`, with every
 /// include and exclude assertion (AOM2 §ARCHETYPE_SLOT).
 fn archetype_slot(s: &ArchetypeSlot) -> WebTemplateArchetypeSlot {
-    // TODO(#5825): the validator reads this slot by the ADL 1.4 rule; ADL2 master04.3
-    // §Formal Semantics of include and exclude Constraints reads a lone list as a recommendation.
     let (min, max) = occurrences(s.occurrences.as_ref());
     WebTemplateArchetypeSlot {
         rm_type: s.rm_type_name.clone(),
@@ -1260,6 +1258,7 @@ fn archetype_slot(s: &ArchetypeSlot) -> WebTemplateArchetypeSlot {
             .flatten()
             .flat_map(slot_assertions)
             .collect(),
+        semantics: SlotSemantics::Adl2,
     }
 }
 

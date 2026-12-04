@@ -624,7 +624,9 @@ fn v2_4_slot_patterns_come_from_the_assertion_tree() {
 
 /// Two slots under `content`: one includes a literal id, one excludes one
 /// (`AOM2/master04.5` §`C_STRING`: a `constraint` entry is a literal string or
-/// a delimited regex).
+/// a delimited regex), each beside the open opposite list that makes it
+/// binding (`ADL2/master04.3` §Formal Semantics of include and exclude
+/// Constraints).
 const LITERAL_SLOT_ARCHETYPE: &str = r#"archetype (adl_version=2.0.6; rm_release=1.0.2; generated)
     openEHR-EHR-COMPOSITION.wt_literal_slot_probe.v1.0.0
 
@@ -640,8 +642,12 @@ definition
             allow_archetype OBSERVATION[id2] occurrences matches {0..*} ∈ {
                 include
                     archetype_id/value matches {"openEHR-EHR-OBSERVATION.gamma.v1"}
+                exclude
+                    archetype_id/value matches {/.*/}
             }
             allow_archetype OBSERVATION[id3] occurrences matches {0..*} ∈ {
+                include
+                    archetype_id/value matches {/.*/}
                 exclude
                     archetype_id/value matches {"openEHR-EHR-OBSERVATION.delta.v1"}
             }

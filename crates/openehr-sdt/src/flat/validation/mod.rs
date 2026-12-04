@@ -1114,8 +1114,8 @@ mod tests {
     use super::*;
     use crate::flat::rmpath;
     use crate::flat::webtemplate::constraint::{
-        SlotAssertion, WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
-        WebTemplateExistence, WebTemplateSlot,
+        SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+        WebTemplateCodeList, WebTemplateExistence, WebTemplateSlot,
     };
     use crate::flat::webtemplate::model::{
         WebTemplateCardinality, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType,
@@ -2115,6 +2115,7 @@ mod tests {
                     .iter()
                     .map(|s| SlotAssertion::Pattern((*s).to_owned()))
                     .collect(),
+                semantics: SlotSemantics::Adl14,
             }],
         }];
         root
