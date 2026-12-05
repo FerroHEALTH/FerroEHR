@@ -95,9 +95,9 @@ fn main() {
     // Where those versions come from. A release lane stamps the lockstep
     // version it publishes to crates.io into the checkout and names it in
     // FERROEHR_OPENEHR_CRATE_VERSION; every other build carries the source
-    // tree's manifests, a floor below the published line. A named version the
-    // lock does not hold stops the build, so a report never claims a stamp
-    // that did not happen.
+    // tree's manifests, whose content may be ahead of that version. A named
+    // version the lock does not hold stops the build, so a report never claims
+    // a stamp that did not happen.
     let stamped = std::env::var("FERROEHR_OPENEHR_CRATE_VERSION").unwrap_or_default();
     let origin = match crate_origin(&openehr_crates, &stamped) {
         Ok(origin) => origin,

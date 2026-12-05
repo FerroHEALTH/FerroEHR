@@ -7,10 +7,14 @@ paths: ["crates/**"]
 The nine `crates/*` spec crates are **published on crates.io** (issue #1886;
 policy in `docs/VERSIONS.md` §Product and crate versioning, procedure in
 `.claude/rules/changelog.md` §Publishing the openehr-* crates). Published
-versions are immutable, so version hygiene is a hard rule. The version is set
-when the crates are published, never in a pull request (#4555): two open pull
-requests that both took "the next version" rewrote the same lines in nine
-manifests and two lockfiles, and the second always conflicted.
+versions are immutable, so version hygiene is a hard rule. The version is
+planned at release and written into the tree by the release pull request
+alone (#4555, #7091): two open pull requests that both took "the next
+version" rewrote the same lines in nine manifests and two lockfiles, and the
+second always conflicted. The tree carries the version crates.io publishes,
+so the root `[patch.crates-io]` entries resolve a family crate that requires
+the published line (FerroAUDIT's `ehds-logging`, `ihe-atna`) to these
+crates, and the graph holds one openEHR model.
 
 ## The authority: Cargo SemVer, judged by cargo-semver-checks
 
@@ -31,8 +35,8 @@ the same release, and counts any item removed or changed as a break (#6998):
 - **On every pull request and in the merge queue** that reaches `crates/`,
   a manifest, the lock or the toolchain, the `crate-semver` CI job runs
   `semver.sh report`: each of the nine against its newest release on
-  crates.io (main holds a floor below the published line, so crates.io is
-  the baseline), on the judge's default feature set and on
+  crates.io (main can carry a planned version not yet published, so
+  crates.io is the baseline), on the judge's default feature set and on
   `--only-explicit-features`. It names the release the change needs and
   refuses nothing the stamp can still answer; it fails only when it cannot
   judge a crate.
@@ -56,7 +60,8 @@ the same release, and counts any item removed or changed as a break (#6998):
 
 ## The version rule
 
-- **A pull request never edits the lockstep version.** It changes crate
+- **A pull request never edits the lockstep version**, the release pull
+  request excepted (below). It changes crate
   content freely and leaves every crate's `version` and every internal
   `path = "../openehr-*", version = "…"` requirement as they are, and so
   leaves both lockfiles' `openehr-*` entries alone.
@@ -72,18 +77,23 @@ the same release, and counts any item removed or changed as a break (#6998):
   with `workspace = true`, because `cargo package` renders the concrete value
   (#3036; an MSRV move is one). Tests, fixtures, vendored codegen inputs, and
   `CLAUDE.md` are not packaged.
-- **The publish step bumps, once per publish.** `scripts/release/publish-crates.sh
+- **The release pull request bumps, once per release.** `scripts/release/publish-crates.sh
   plan` reads the newest version crates.io holds of the nine, downloads
   `openehr-base`'s archive of it (checked against the index checksum), and
   reads the commit it was packaged from out of the `.cargo_vcs_info.json`
   cargo writes into every package. When packaged content is unchanged since
   that commit (`crate-version-guard.sh changed <sha> HEAD`), the version stays
   and the publish is a no-op; otherwise it is the version `semver.sh next`
-  derives from it, never below the manifests' own version. `publish-crates.sh stamp <version>` writes it
+  derives from it, never below the manifests' own version. On the
+  `release/vX.Y.Z` branch, `publish-crates.sh stamp <version>` writes it
   into the nine manifests, every internal requirement, `Cargo.lock` and
-  `fuzz/Cargo.lock` of the publishing checkout, uncommitted; cargo records
-  the commit with `"dirty": true`. The manifests on `main` keep the version
-  last set there, a floor below the published line.
+  `fuzz/Cargo.lock`, and the release pull request commits it with the
+  `no-crate-bump` label. A real release's plan and the real publish of
+  `publish-crates.yml` run `publish-crates.sh in-step`, which refuses when
+  the planned version differs from the tree's, so the version on crates.io
+  is always the one `main` states. A change merged after the stamp that
+  moves the plan (a break where the stamp answered a patch) refuses the tag
+  until the release branch stamps again.
 - **Changed content is never published under an existing version.** Before
   any upload, `publish-crates.sh publish` checks every crate that already
   holds the stamped version: the commit its archive was packaged from must
@@ -94,8 +104,13 @@ the same release, and counts any item removed or changed as a break (#6998):
   requirements move with the set, and the version answers the largest change
   the judge finds in any of the nine. The stamp refuses a tree whose nine manifests
   disagree.
-- Escape hatch: the `no-crate-bump` PR label, ONLY for a pull request that
-  must set the version by hand (a crate's first, manual release).
+- Escape hatch: the `no-crate-bump` PR label, ONLY for the release pull
+  request that stamps the version and for a crate's first, manual release.
+- **A break leaves the family behind until it follows.** The patch applies
+  only while the tree's version matches a family crate's requirement (The
+  Cargo Book, "Overriding Dependencies"): once a break stamps `0.9.0`, a
+  family crate on `^0.8` pulls the crates.io `0.8` copy again until it moves
+  to the new line.
 - Gaps in the published sequence are normal: a crate published on its own
   takes a number the set then skips.
 

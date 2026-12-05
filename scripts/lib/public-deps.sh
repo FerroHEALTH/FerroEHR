@@ -21,7 +21,7 @@
 # openehr-* API can expose (`ferrohealth-*`, `ferrobridge-*`, `fhir-types`,
 # `fhir-search`, `hl7v2-types`). The nine openehr-* siblings are left out:
 # they move in lockstep with the crate that requires them, and main holds
-# them at a floor below the published line (#4555). Every normal dependency
+# them at the version the tree carries (#4555, #7091). Every normal dependency
 # of those names counts, optional ones included: no specification says which
 # items a crate exposes, so the rule assumes it exposes them all, our own
 # design. Every match reads a here-string (scripts/checks/pipe-early-exit.sh).

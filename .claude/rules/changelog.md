@@ -240,15 +240,19 @@ optional:
   `0.0.10` while six siblings reached `0.0.15` (issue #2211), and a split set
   is a broken graph for every consumer, not a cosmetic lag. The lane also
   reads the registry back before reporting success, so a publish that
-  finished half the set fails instead of going green. Version bumps happen AT
-  PUBLISH time, never in a pull request (#4555): `publish-crates.sh plan`
+  finished half the set fails instead of going green. Version bumps happen in
+  the RELEASE pull request alone (#4555, #7091): `publish-crates.sh plan`
   picks the next lockstep version from crates.io by Cargo SemVer
   (`scripts/checks/semver.sh next`, #5353) when packaged content changed
-  since the commit the newest version was packaged from, `stamp` writes it
-  into the publishing checkout (manifests, internal requirements, both
-  lockfiles), and `publish` refuses changed content under a version crates.io
-  already holds; the `crate-version-guard` CI job and the local push hook
-  refuse a pull request that edits the version (full rule in
+  since the commit the newest version was packaged from; on the
+  `release/vX.Y.Z` branch run
+  `bash scripts/release/publish-crates.sh stamp "$(bash scripts/release/publish-crates.sh plan)"`,
+  commit the manifests and both lockfiles, and label the pull request
+  `no-crate-bump`. A real release's plan and the real publish run `in-step`,
+  which refuses a tree that does not carry the planned version, and `publish`
+  refuses changed content under a version crates.io already holds; the
+  `crate-version-guard` CI job and the local push hook refuse any other pull
+  request that edits the version (full rule in
   `.claude/rules/crates-publishing.md`). Rehearse with the
   `publish-crates.yml` dry run, or locally with `plan`, `stamp` and
   `cargo publish --workspace --dry-run --allow-dirty` (the whole-workspace form is still

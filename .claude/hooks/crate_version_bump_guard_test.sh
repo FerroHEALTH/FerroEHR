@@ -75,7 +75,7 @@ change() {
 }
 
 # A pull request changes packaged content and leaves the version alone; the
-# publish step bumps (#4555).
+# release pull request bumps (#4555, #7091).
 change bare-licence crates/openehr-sdt/LICENSE
 expect 0 'a bare LICENSE change without a version edit'
 

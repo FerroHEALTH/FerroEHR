@@ -526,6 +526,24 @@ criterion = { version = "0.8.2", features = ["html_reports"] }
 # crates publish takes a new lockstep version for an MSRV move (docs/VERSIONS.md §MSRV policy).
 # Database: PostgreSQL 19 (target 19.0+; 19.x is the current stable line; the server refuses an older one at boot).
 
+# ── One openEHR model in the graph ───────────────────────────────────────────
+# A family crate (FerroAUDIT's `ehds-logging`, `ihe-atna`) requires the
+# published openehr-* line; these entries resolve that requirement to this
+# tree's crates, so the graph holds one openEHR model and never a second copy
+# from crates.io (The Cargo Book, "Overriding Dependencies", `[patch]`). Cargo
+# applies an entry only while the path crate's version matches the
+# requirement, which is why the manifests carry the published line (#7091).
+[patch.crates-io]
+openehr-adl = { path = "crates/openehr-adl" }
+openehr-am = { path = "crates/openehr-am" }
+openehr-base = { path = "crates/openehr-base" }
+openehr-its = { path = "crates/openehr-its" }
+openehr-lang = { path = "crates/openehr-lang" }
+openehr-query = { path = "crates/openehr-query" }
+openehr-rm = { path = "crates/openehr-rm" }
+openehr-sdt = { path = "crates/openehr-sdt" }
+openehr-term = { path = "crates/openehr-term" }
+
 # ── Build-speed profiles ─────────────────────────────────────────────────────
 # Full debuginfo on ~400 deps + 18 workspace crates made dev builds/links slow
 # and grew target/ past 190 GB. Line tables keep file:line backtraces for our

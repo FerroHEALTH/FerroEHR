@@ -14,11 +14,13 @@
 # release's crates leg fails (re-running it here finishes the set, because
 # "already exists" counts as done).
 #
-#   - The lockstep version is set HERE, never in a pull request (#4555):
+#   - The lockstep version is planned from crates.io (#4555):
 #     `publish-crates.sh plan` reads crates.io and the commit its newest
-#     archive was packaged from, and `stamp` writes the result into this
-#     checkout only (manifests, internal requirements, both lockfiles). The
-#     publish refuses changed content under a version crates.io already holds.
+#     archive was packaged from. The dry run stamps the result into this
+#     checkout only; the real publish runs `in-step`, which refuses unless the
+#     tree already carries it (#7091), because the release pull request
+#     commits the version. The publish refuses changed content under a
+#     version crates.io already holds.
 #   - The default dispatch is a DRY RUN (`cargo publish --workspace --dry-run` —
 #     package + verify, no upload), mirroring publish-chart.yml; a real publish
 #     requires the `publish` input set to `true`.
@@ -129,11 +131,10 @@ jobs:
           tool: cargo-semver-checks@${{ steps.semver-pin.outputs.version }}
       - name: Install the public-API diff (cargo-public-api and its nightly)
         run: bash scripts/checks/semver.sh --install-public-api
-      - name: Plan and stamp the lockstep version
-        run: |
-          set -euo pipefail
-          version="$(bash scripts/release/publish-crates.sh plan)"
-          bash scripts/release/publish-crates.sh stamp "$version"
+      # The tree carries the version it publishes (#7091): a version the
+      # plan picks that the tree does not state is refused here.
+      - name: The tree carries the planned lockstep version
+        run: bash scripts/release/publish-crates.sh in-step
       - id: auth
         name: Exchange OIDC identity for a temporary crates.io token
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6

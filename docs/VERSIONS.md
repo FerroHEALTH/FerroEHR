@@ -31,8 +31,9 @@ generation): the generated crates carry an emitted `Generation` enum
 constant — with derived `Default` marking the current generation, from the
 codegen composition table); no version CONSTANT exists anywhere in them; the hand-written single-spec crates keep a literal
 crate-level `SPEC_VERSION`. The crates release in lockstep: a bump bumps all
-nine plus their internal version requirements, and the publish step makes
-that bump, never a pull request (#4555). The step follows The Cargo Book,
+nine plus their internal version requirements, and the release pull request
+makes that bump, never another pull request (#4555); the tree carries the
+version crates.io publishes and the publish refuses one it does not (#7091). The step follows The Cargo Book,
 "SemVer Compatibility", judged by `cargo-semver-checks` against crates.io
 (`scripts/checks/semver.sh`, #5353): a compatible change takes the next
 patch, a break the next minor at patch 0. The line leaves `0.0.z` for

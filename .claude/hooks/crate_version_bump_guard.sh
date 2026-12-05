@@ -4,15 +4,15 @@
 # .claude/hooks/crate_version_bump_guard.sh
 #
 # Claude Code PreToolUse hook (matcher: Bash). Blocks `git push` when the
-# outgoing commits edit the lockstep 0.0.x version of the published crates/*
-# members or an internal requirement: the publish step sets it, never a pull
-# request (.claude/rules/crates-publishing.md, #4555). The judgement is
+# outgoing commits edit the lockstep version of the published crates/*
+# members or an internal requirement: only the release pull request sets it
+# (.claude/rules/crates-publishing.md, #4555, #7091). The judgement is
 # scripts/checks/crate-version-guard.sh, the guard the crate-version-guard CI
 # job runs, called on origin/main and HEAD, so the hook and CI cannot drift
 # (#4217); this hook fails the push before CI would.
 #
-# Escape hatch (mirrors the CI `no-crate-bump` label, for a change that must
-# set the version by hand): FERROEHR_SKIP_CRATE_BUMP_GUARD=1 git push …
+# Escape hatch (mirrors the CI `no-crate-bump` label, for the release pull
+# request that stamps the version): FERROEHR_SKIP_CRATE_BUMP_GUARD=1 git push …
 #
 # Reads the tool-call JSON on stdin. Exit 2 blocks; exit 0 allows.
 
