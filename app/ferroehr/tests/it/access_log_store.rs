@@ -144,7 +144,8 @@ fn at(value: &str) -> DvDateTime {
 /// An entry is stored as its row part and the shared part its caller's
 /// entries name once, which join back into its canonical form; it is read
 /// back as it was written, and its content digest is the SHA-256 of its
-/// stored facts, never of the canonical form a reader renders (#5703, #6322).
+/// stored facts, never of the canonical form a reader renders (#5703, #6322);
+/// with the digests bound as bytes, the stored bytes are the same (#7079).
 #[tokio::test]
 async fn entries_are_stored_in_two_parts_that_join_into_their_canonical_form() {
     let testdb = testkit::db().await.expect("testkit database");
@@ -162,6 +163,22 @@ async fn entries_are_stored_in_two_parts_that_join_into_their_canonical_form() {
         .await
         .expect("the content digest");
         assert_eq!(content_digest, facts_digest(&pool, expected).await);
+        // The digests are bound as bytes (#7079): the stored shared-part key is
+        // still the SHA-256 of the part's text, the one the seal and verifier read.
+        let (key, of_text): (Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT encode(e.shared, 'hex'), encode(sha256(convert_to(sh.content, 'UTF8')), 'hex') \
+             FROM audit.access_log_entry e \
+             LEFT JOIN audit.access_log_shared sh ON sh.digest = e.shared WHERE e.id = $1",
+        )
+        .bind(expected)
+        .fetch_one(&pool)
+        .await
+        .expect("the shared part's key");
+        assert!(key.is_some(), "the entry names its shared part");
+        assert_eq!(
+            key, of_text,
+            "the shared part is keyed by the SHA-256 of its text"
+        );
         assert_ne!(
             content_digest,
             sha256_hex(&canonical),

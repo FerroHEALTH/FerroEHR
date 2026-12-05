@@ -27,33 +27,36 @@ async fn take(pool: &PgPool, policy: &[u8], entries: usize) -> Duration {
 
 /// Calls the intake statement with one batch of `entries` entries under
 /// `policy`, each naming the shared part `shared`, which the batch does not
-/// carry; how long the statement took, or its error.
+/// carry; how long the statement took, or its error. The render policy and
+/// the two digests are bound as bytes, three a row (#7079).
 async fn call(
     pool: &PgPool,
     policy: &[u8],
     entries: usize,
-    shared: Option<&str>,
+    shared: Option<[u8; 32]>,
 ) -> Result<Duration, sqlx::Error> {
     let now = jiff::Timestamp::now().to_string();
-    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 20);
+    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 18);
+    let mut bytes: Vec<Option<Vec<u8>>> = Vec::with_capacity(entries * 3);
     for n in 0..entries {
-        let mut row: Vec<Option<String>> = vec![None; 20];
+        let mut row: Vec<Option<String>> = vec![None; 18];
         row[0] = Some("ACCESS_LOG_ENTRY".to_owned());
         row[1] = Some(uuid::Uuid::now_v7().to_string());
         row[2] = Some(now.clone());
         row[3] = Some("{}".to_owned());
-        row[4] = shared.map(str::to_owned);
-        row[5] = Some(format!("{:064x}", n + 1));
-        row[13] = Some("R".to_owned());
+        row[11] = Some("R".to_owned());
         texts.extend(row);
+        let mut digest = vec![0_u8; 32];
+        digest[24..].copy_from_slice(&u64::try_from(n + 1).expect("a count").to_be_bytes());
+        bytes.extend([Some(policy.to_vec()), shared.map(Vec::from), Some(digest)]);
     }
     let started = Instant::now();
     sqlx::query(ferroehr::access_log::intake::PLAIN)
         .bind(&texts)
         .bind(vec![0_i16; entries])
-        .bind(vec![policy; entries])
+        .bind(&bytes)
         .bind(None::<uuid::Uuid>)
-        .bind(Vec::<String>::new())
+        .bind(Vec::<Vec<u8>>::new())
         .bind(Vec::<String>::new())
         .execute(pool)
         .await?;
@@ -153,8 +156,9 @@ async fn an_unknown_render_policy_or_shared_part_is_refused() {
     .fetch_one(&pool)
     .await
     .expect("the render policy");
-    let unknown = format!("{:064x}", 7);
-    let error = call(&pool, &policy, 1, Some(&unknown))
+    let mut unknown = [0_u8; 32];
+    unknown[31] = 7;
+    let error = call(&pool, &policy, 1, Some(unknown))
         .await
         .expect_err("a shared part neither stored nor in the batch");
     assert_eq!(code(&error).as_deref(), Some("23503"), "{error}");
