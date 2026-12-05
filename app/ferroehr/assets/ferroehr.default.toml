@@ -1949,8 +1949,9 @@ subject_namespaces = []
 # Exactly one of the pair may be set; the loader reads and trims the file.
 # Optional, unset by default (infrastructure).
 #? key_passphrase_file = ""
-# Armored RFC 9580 **public** keys retired from signing but retained for
-# verification, so versions signed before a key rotation keep verifying.
+# Armored ML-DSA-65+Ed25519 **public** certificates (RFC 9980 algorithm ID 30)
+# retired from signing but retained for verification, so versions signed before
+# a key rotation keep verifying. A classical certificate stops the boot.
 # Optional (infrastructure).
 #? retired_key_files = []
 # Read-time verification policy: `off` | `warn` | `strict`. **Unset** (the

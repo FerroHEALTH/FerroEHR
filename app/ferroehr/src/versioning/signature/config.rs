@@ -85,8 +85,10 @@ pub struct SigningConfig {
     /// File-based indirection for [`Self::key_passphrase`] (K8s/Docker secrets).
     /// Exactly one of the pair may be set; the loader reads and trims the file.
     pub key_passphrase_file: Option<PathBuf>,
-    /// Armored RFC 9580 **public** keys retired from signing but retained for
-    /// verification, so versions signed before a key rotation keep verifying.
+    /// Armored ML-DSA-65+Ed25519 **public** certificates (RFC 9980 algorithm
+    /// ID 30) retired from signing but retained for verification, so versions
+    /// signed before a key rotation keep verifying. A classical certificate
+    /// stops the boot.
     ///
     /// A stored `VERSION.signature` records no key identifier, and a signature
     /// is an immutable committed fact (RM common `master06` §Digital Signature)

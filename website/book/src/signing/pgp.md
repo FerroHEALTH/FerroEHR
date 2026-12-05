@@ -92,9 +92,7 @@ error rather than leaving a running server that cannot sign.
 ECDSA or Ed448 key in `key_file` stops startup with an error that names the
 key's fingerprint and points at `ferrohealth-sop generate-key`. Classical
 signatures are quantum-vulnerable, and a version signature is kept for the
-life of the record. Generate an ML-DSA-65+Ed25519 key and list the classical
-certificate's public half in `retired_key_files`: the versions it signed
-keep verifying.
+life of the record. Generate an ML-DSA-65+Ed25519 key instead.
 
 **The key is unlocked once, at boot.** The passphrase in
 `key_passphrase_file` decrypts the key when the server loads it and runs its
@@ -123,10 +121,9 @@ therefore keeps the old one verifiable: the replaced certificate's
 verification. A public key verifies and can never sign again, so a retired
 entry cannot become an active signer.
 
-A retired certificate may use any algorithm the server can verify,
-ML-DSA-65+Ed25519, Ed25519, RSA, ECDSA and Ed448 included, with its subkeys,
-so the classical signatures that versions before the move to
-ML-DSA-65+Ed25519 stored keep verifying.
+A retired certificate is ML-DSA-65+Ed25519, as the active key is. A
+classical certificate in `retired_key_files` stops startup with an error
+naming its algorithm, and a signature a classical key made does not verify.
 
 ## Server-generated versus client-supplied signatures
 

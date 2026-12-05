@@ -6,12 +6,13 @@
 //! RM common `master06-change_control_package.adoc` §Digital Signature names
 //! openPGP for the signature; RFC 9580 is the current `OpenPGP` standard. The
 //! key is ML-DSA-65+Ed25519 (RFC 9980 algorithm ID 30), signing through
-//! `ferrohealth-openpgp-pq`; a classical key is refused at boot. Every
-//! certificate verifies through [`crate::openpgp`], which keeps the classical
-//! signatures already stored verifiable against retired certificates.
+//! `ferrohealth-openpgp-pq`; a classical key is refused at boot. The
+//! certificates retired from signing are ML-DSA-65+Ed25519 too, so every
+//! signature verifies through `ferrohealth-openpgp-pq` alone.
 
 use std::path::Path;
 
+use ferrohealth_openpgp_pq::certificate::Certificate;
 use ferrohealth_openpgp_pq::composite::ALGORITHM_ID;
 use ferrohealth_openpgp_pq::encoding::{self, Encoding};
 use ferrohealth_openpgp_pq::key::{Key, Signer};
@@ -20,8 +21,6 @@ use pgp::composed::{Deserializable, DetachedSignature, SignedPublicKey, SignedSe
 use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::types::KeyDetails as _;
 use pgp::types::Password;
-
-use crate::openpgp::Certificate;
 
 /// A failure loading or exercising the configured `OpenPGP` signing key.
 #[derive(Debug, thiserror::Error)]
@@ -39,7 +38,8 @@ pub enum KeyError {
     #[error("parsing the armored OpenPGP key failed")]
     Parse(#[source] pgp::errors::Error),
     /// An ML-DSA-65+Ed25519 key or certificate failed its checks (RFC 9980,
-    /// RFC 9580 §5.2.3.10), or its passphrase does not unlock it.
+    /// RFC 9580 §5.2.3.10), its passphrase does not unlock it, or a retired
+    /// certificate is not ML-DSA-65+Ed25519.
     #[error("the ML-DSA-65+Ed25519 OpenPGP key or certificate is not usable")]
     Composite(#[source] ferrohealth_openpgp_pq::error::Error),
     /// The key cannot produce a signature: the fail-closed boot check.
@@ -49,9 +49,8 @@ pub enum KeyError {
     #[error(
         "the configured OpenPGP signing key {fingerprint} is {algorithm:?}, a classical key: \
          FerroEHR signs only with ML-DSA-65+Ed25519 (RFC 9980 algorithm ID 30). Generate one \
-         with `ferrohealth-sop generate-key --signing-only`, point record.signing.key_file at it, \
-         and list this certificate's public half in record.signing.retired_key_files so the \
-         versions it signed keep verifying"
+         with `ferrohealth-sop generate-key --signing-only` and point record.signing.key_file \
+         at it"
     )]
     ClassicalKey {
         /// The fingerprint of the key, upper-case hex.
@@ -90,7 +89,8 @@ pub(crate) enum PgpVerdict {
 pub struct PgpKey {
     signer: Box<Signer>,
     public: Certificate,
-    /// Certificates retired from signing and kept to verify what they signed.
+    /// ML-DSA-65+Ed25519 certificates retired from signing and kept to verify
+    /// what they signed.
     retired: Vec<Certificate>,
 }
 
@@ -126,13 +126,14 @@ impl PgpKey {
     }
 
     /// Load an armored secret key from an in-memory string, with the
-    /// verify-only certificates retired from signing.
+    /// verify-only ML-DSA-65+Ed25519 certificates retired from signing.
     ///
     /// # Errors
     /// [`KeyError::Parse`] if the armor is not a secret key;
     /// [`KeyError::ClassicalKey`] for a key that is not ML-DSA-65+Ed25519;
     /// [`KeyError::Composite`] for a key or certificate that fails its checks
-    /// or does not unlock; [`KeyError::Unusable`] if the boot check signature
+    /// or does not unlock, and for a retired certificate that is not
+    /// ML-DSA-65+Ed25519 (`Error::Algorithm`); [`KeyError::Unusable`] if the boot check signature
     /// fails.
     pub fn from_parts(
         armored: &str,
@@ -158,7 +159,7 @@ impl PgpKey {
         let signer = key.unlock(&password).map_err(KeyError::Composite)?;
         let key = Self {
             signer: Box::new(signer),
-            public: Certificate::Composite(Box::new(key.certificate().clone())),
+            public: key.certificate().clone(),
             retired,
         };
         // NOTE: fail-closed; a real signature proves the key unlocks and signs.
@@ -184,7 +185,8 @@ impl PgpKey {
     }
 
     /// Verify an armored detached signature over `data` against the key's
-    /// certificate and the retired ones.
+    /// certificate and the retired ones; a classical signature verifies
+    /// against none of them.
     pub(crate) fn verify(&self, data: &[u8], armored_sig: &str) -> PgpVerdict {
         let Ok((signature, _headers)) = DetachedSignature::from_string(armored_sig) else {
             return PgpVerdict::Malformed;
@@ -264,10 +266,10 @@ mod tests {
         ));
     }
 
-    /// A classical key is refused, naming it, and its certificate kept as
-    /// retired still verifies what it signed.
+    /// A classical key is refused as the signing key, naming it, as a
+    /// retired certificate, and as the maker of a signature.
     #[test]
-    fn a_classical_key_is_refused_and_its_certificate_still_verifies() {
+    fn a_classical_key_is_refused_to_sign_retire_and_verify() {
         let mut builder = SecretKeyParamsBuilder::default();
         builder
             .key_type(KeyType::Ed25519Legacy)
@@ -293,6 +295,16 @@ mod tests {
             fingerprint,
             format!("{:X}", classical.primary_key.fingerprint())
         );
+        assert!(matches!(
+            PgpKey::from_parts(
+                &armored(&composite(None)),
+                None,
+                vec![classical.to_public_key()],
+            ),
+            Err(KeyError::Composite(
+                ferrohealth_openpgp_pq::error::Error::Algorithm { .. }
+            ))
+        ));
         let stored = DetachedSignature::sign_binary_data(
             OsRng,
             &classical.primary_key,
@@ -300,16 +312,28 @@ mod tests {
             pgp::crypto::hash::HashAlgorithm::Sha256,
             &b"version"[..],
         )
-        .expect("a stored signature")
+        .expect("a classical signature")
         .to_armored_string(ArmorOptions::default())
         .expect("armor");
-        let new = PgpKey::from_parts(
-            &armored(&composite(None)),
-            None,
-            vec![classical.to_public_key()],
-        )
-        .expect("new key");
-        assert_eq!(new.verify(b"version", &stored), PgpVerdict::Valid);
-        assert_eq!(new.verify(b"versioN", &stored), PgpVerdict::Invalid);
+        let key = PgpKey::from_parts(&armored(&composite(None)), None, Vec::new()).expect("loads");
+        assert_eq!(key.verify(b"version", &stored), PgpVerdict::Invalid);
+    }
+
+    /// A signature by a retired ML-DSA-65+Ed25519 key verifies against its
+    /// certificate, and not once the certificate is gone.
+    #[test]
+    fn a_retired_composite_certificate_verifies_what_it_signed() {
+        let old = composite(None);
+        let stored = PgpKey::from_parts(&armored(&old), None, Vec::new())
+            .expect("the old key loads")
+            .sign(b"version")
+            .expect("a signature");
+        let new = armored(&composite(None));
+        let rotated = PgpKey::from_parts(&new, None, vec![old.certificate().signed().clone()])
+            .expect("the new key loads");
+        assert_eq!(rotated.verify(b"version", &stored), PgpVerdict::Valid);
+        assert_eq!(rotated.verify(b"versioN", &stored), PgpVerdict::Invalid);
+        let discarded = PgpKey::from_parts(&new, None, Vec::new()).expect("loads");
+        assert_eq!(discarded.verify(b"version", &stored), PgpVerdict::Invalid);
     }
 }
