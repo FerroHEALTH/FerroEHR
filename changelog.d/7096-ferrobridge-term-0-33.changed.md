@@ -1,0 +1,1 @@
+- FerroEHR takes `ferrobridge-term` 0.33, the FHIR terminology client on `fhir-types` 0.9, so the build links one copy of the generated FHIR model. The configuration keys are unchanged.
