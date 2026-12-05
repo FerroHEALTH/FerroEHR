@@ -237,11 +237,12 @@ credential stop startup.
 The feed delivers from the store and loses nothing across a repository
 outage or a restart.
 
-### `[audit.access_log]`: publication and trusted systems
+### `[audit.access_log]`: publication, the witness and trusted systems
 
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `publish_directory` | path | unset | A directory outside the database, ideally on write-once storage, where the server publishes the newest access-log checkpoint every 30 seconds as its own file, created once and never rewritten. Unset, the `access_log_checkpoints` health indicator reads `DEGRADED`. |
+| `witness` | table | unset | `[audit.access_log.witness.endpoint]`: an external checkpoint witness the server deposits each published checkpoint with, beside or instead of `publish_directory`. The table is the outbound endpoint every integration takes: `url` (the witness base; a deposit is a `POST` to `{url}/access-log-checkpoints`), `timeout`, `retry`, `tls` and `credentials`, such as the OAuth 2.0 client credentials grant with its `client_secret_file`. |
 | `trusted_key_files` | list of paths | `[]` | Armored OpenPGP public certificates of the systems whose exported logs this deployment imports. An import is refused when neither these nor the keyring's own key signed its checkpoint. |
 
 Signing the access log needs no key of this section. Whenever
@@ -259,3 +260,21 @@ and only a checkpoint published where that person cannot write shows it.
 Mount the directory from write-once storage, or from storage another system
 collects from, and give every instance the same one. See the
 [audit page](../audit-integrity.md#seals-checkpoints-and-the-transfer-of-a-log).
+
+A witness outside your control holds each checkpoint it receives and
+refuses a different one at a position it already holds, so a verifier can
+check the log against a copy nobody at this deployment can alter. Each run
+deposits the newest checkpoint with the same JSON the directory holds, and a
+checkpoint counts as published only once every configured target holds it.
+
+- **Contradiction or refusal:** when the witness holds another checkpoint at
+  the position (`409`) or refuses the deposit (`400`, `403`, `422`), the run
+  fails and logs at `ERROR` with the field `alert` set to
+  `access_log_witness_contradiction` or `access_log_witness_refused`. Alert
+  on those values.
+- **Unavailable:** a transport failure or a `503` is tried again up to
+  `retry.max_attempts` times in one run. Each wait is the backoff or the
+  witness's `Retry-After`, whichever is longer. A `Retry-After` longer than
+  `retry.max_backoff` ends the run, and no deposit is sent before it passes.
+- **Health:** while a run fails or a wait holds, the `access_log_checkpoints`
+  indicator reads `DEGRADED` with the tries and the witness's answer.

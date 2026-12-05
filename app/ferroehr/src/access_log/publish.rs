@@ -10,7 +10,9 @@
 //! writes the newest checkpoint, when it is newer than the last one published,
 //! as its own file, created once and never rewritten, so the directory can sit
 //! on write-once storage. Replicas publish the same checkpoints under the same
-//! names.
+//! names. The same JSON is deposited with an external witness when one is
+//! configured ([`crate::access_log::witness`], #7059); a checkpoint counts as
+//! published once every configured target holds it.
 //!
 //! No openEHR spec governs log publication: our own design
 //! (`docs/specifications/access-log`, semantics §Integrity).
@@ -25,6 +27,7 @@ use tokio::io::AsyncWriteExt as _;
 
 use crate::access_log::checkpoint::Checkpoints;
 use crate::access_log::store::AccessLogError;
+use crate::access_log::witness::{Witness, WitnessError};
 
 /// The time between two publication runs: thirty seconds.
 // NOTE: our own design (#5704); the newest entries a run has not published are the ones a removal hides.
@@ -55,6 +58,15 @@ pub enum PublishError {
         /// The file.
         path: PathBuf,
     },
+    /// The external witness did not hold the checkpoint.
+    #[error("the external witness did not hold access-log checkpoint {sequence}")]
+    Witness {
+        /// The checkpoint's sequence.
+        sequence: i64,
+        /// Why.
+        #[source]
+        source: WitnessError,
+    },
 }
 
 /// The outcome of the last publication run, read by the health indicator.
@@ -83,16 +95,19 @@ pub enum PublicationState {
 #[derive(Debug, Clone)]
 pub struct Publication {
     directory: Option<PathBuf>,
+    witness: Option<Witness>,
     state: Arc<Mutex<PublicationState>>,
     published: Arc<Mutex<Option<i64>>>,
 }
 
 impl Publication {
-    /// The publication into `directory`; `None` publishes nothing.
+    /// The publication into `directory` and to `witness`; with neither it
+    /// publishes nothing.
     #[must_use]
-    pub fn new(directory: Option<PathBuf>) -> Self {
+    pub fn new(directory: Option<PathBuf>, witness: Option<Witness>) -> Self {
         Self {
             directory,
+            witness,
             state: Arc::new(Mutex::new(PublicationState::Pending)),
             published: Arc::new(Mutex::new(None)),
         }
@@ -102,6 +117,19 @@ impl Publication {
     #[must_use]
     pub fn directory(&self) -> Option<&Path> {
         self.directory.as_deref()
+    }
+
+    /// The external witness checkpoints are deposited with, when one is
+    /// configured.
+    #[must_use]
+    pub const fn witness(&self) -> Option<&Witness> {
+        self.witness.as_ref()
+    }
+
+    /// Whether any target is configured, a directory or a witness.
+    #[must_use]
+    pub const fn publishes(&self) -> bool {
+        self.directory.is_some() || self.witness.is_some()
     }
 
     /// The outcome of the last run.
@@ -115,15 +143,15 @@ impl Publication {
 
     /// Publish the newest checkpoint of `checkpoints` when it is newer than
     /// the last one this process published; its sequence, or `None` while
-    /// the log holds no checkpoint or no directory is configured.
+    /// the log holds no checkpoint or no target is configured.
     ///
     /// # Errors
-    /// [`PublishError`] when the checkpoint cannot be read or written, or a
-    /// file of its name holds another checkpoint.
+    /// [`PublishError`] when the checkpoint cannot be read or written, a file
+    /// of its name holds another checkpoint, or the witness does not hold it.
     pub async fn publish(&self, checkpoints: &Checkpoints) -> Result<Option<i64>, PublishError> {
-        let Some(directory) = &self.directory else {
+        if !self.publishes() {
             return Ok(None);
-        };
+        }
         let newest = checkpoints.latest(None).await.map_err(PublishError::Read)?;
         let Some(newest) = newest else {
             return Ok(None);
@@ -135,7 +163,19 @@ impl Publication {
         if already.is_some_and(|sequence| sequence >= newest.sequence) {
             return Ok(Some(newest.sequence));
         }
-        write_once(directory, &newest).await?;
+        let text = published_text(&newest)?;
+        if let Some(directory) = &self.directory {
+            write_once(&file_name(directory, &newest), &text, &newest).await?;
+        }
+        if let Some(witness) = &self.witness {
+            witness
+                .deposit(text.as_bytes())
+                .await
+                .map_err(|source| PublishError::Witness {
+                    sequence: newest.sequence,
+                    source,
+                })?;
+        }
         checkpoints
             .mark_published(newest.sequence)
             .await
@@ -157,10 +197,10 @@ impl Publication {
                 PublicationState::Published { sequence, at }
             }
             Err(error) => {
-                tracing::error!(error = %error, "the access-log checkpoint could not be published");
+                alert(&error);
                 PublicationState::Failed {
                     at,
-                    reason: error.to_string(),
+                    reason: health_reason(&error),
                 }
             }
         };
@@ -178,15 +218,69 @@ pub fn file_name(directory: &Path, checkpoint: &AccessLogCheckpoint) -> PathBuf 
     ))
 }
 
-/// Write `checkpoint` into `directory` as a new file; a file of its name
-/// that already holds the same checkpoint is the same publication.
-async fn write_once(
-    directory: &Path,
-    checkpoint: &AccessLogCheckpoint,
-) -> Result<(), PublishError> {
-    let path = file_name(directory, checkpoint);
+/// Log a failed run at `ERROR`, with the `alert` field a collector matches:
+/// `access_log_witness_contradiction` when the witness holds another
+/// checkpoint at the position, `access_log_witness_refused` when it refused
+/// the deposit, `access_log_publication_failed` otherwise. No specification
+/// governs the field: our own design.
+fn alert(error: &PublishError) {
+    let kind = match error {
+        PublishError::Witness { source, .. } if source.is_contradiction() => {
+            "access_log_witness_contradiction"
+        }
+        PublishError::Witness { source, .. } if source.is_refusal() => "access_log_witness_refused",
+        _ => "access_log_publication_failed",
+    };
+    tracing::error!(
+        alert = kind,
+        error = %error,
+        cause = %source_chain(error),
+        "the access-log checkpoint could not be published"
+    );
+}
+
+/// The causes of `error` below it, joined, so the witness's problem detail
+/// reaches the log line.
+fn source_chain(error: &PublishError) -> String {
+    let mut causes = Vec::new();
+    let mut next = std::error::Error::source(error);
+    while let Some(cause) = next {
+        causes.push(cause.to_string());
+        next = cause.source();
+    }
+    causes.join(": ")
+}
+
+/// The reason the health indicator shows for a failed run: the error, the
+/// witness's tries and what it answered, without its URL or the credential's
+/// endpoint.
+fn health_reason(error: &PublishError) -> String {
+    match error {
+        PublishError::Witness {
+            source: source @ WitnessError::Answer { refusal, .. },
+            ..
+        } => format!("{error}: {source}: {refusal}"),
+        PublishError::Witness { source, .. } => format!("{error}: {source}"),
+        _ => error.to_string(),
+    }
+}
+
+/// The published JSON of `checkpoint`: the file's text and the witness's
+/// deposit alike.
+fn published_text(checkpoint: &AccessLogCheckpoint) -> Result<String, PublishError> {
     let mut text = serde_json::to_string_pretty(checkpoint).map_err(PublishError::Serialise)?;
     text.push('\n');
+    Ok(text)
+}
+
+/// Write `text`, the JSON of `checkpoint`, as the new file `path`; a file of
+/// its name that already holds the same checkpoint is the same publication.
+async fn write_once(
+    path: &Path,
+    text: &str,
+    checkpoint: &AccessLogCheckpoint,
+) -> Result<(), PublishError> {
+    let path = path.to_path_buf();
     let failed = |source| PublishError::Write {
         path: path.clone(),
         source,

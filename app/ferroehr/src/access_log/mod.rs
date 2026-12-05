@@ -10,7 +10,8 @@
 //! access, [`store`] keeps the records in the `audit` schema with their
 //! content digests, [`index`] copies their search columns off the request's
 //! commit, the [`frontier`] and the [`seal`] seal windows of them,
-//! and [`retention`] is the period each entry states, after which the store
+//! [`publish`] and [`witness`] keep copies of the checkpoints outside the
+//! database, and [`retention`] is the period each entry states, after which the store
 //! replaces it by its tombstone, whose window later folds ([`gap`],
 //! [`expiry`]). The draft is FerroEHR's
 //! change proposal and no openEHR release, so no openEHR spec governs this
@@ -41,3 +42,4 @@ pub mod store;
 pub mod stored_form;
 pub mod transfer;
 pub mod view;
+pub mod witness;

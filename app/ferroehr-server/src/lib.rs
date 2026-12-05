@@ -870,7 +870,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         assemble_service(&config, &pools, audit_sender, signer, deployment, ehr_index)?
             .with_access_log(access_log.clone()),
     );
-    let publication = access_log::spawn_schedule(&config, &access_log);
+    let publication = access_log::spawn_schedule(&config, &access_log)?;
     if audit_enabled {
         indicators.push(Arc::new(indicators::AccessLogCheckpointsHealth::new(
             access_log.seals(),
