@@ -224,7 +224,7 @@ proptest::proptest! {
             let (digest, row, shared, derived) = through_value(&entry);
             let mut linked = entry;
             let intake = IntakeEntry::of(&mut linked, None).expect("the intake form");
-            proptest::prop_assert_eq!(intake.content_digest, digest);
+            proptest::prop_assert_eq!(crate::digest::hex(&intake.content_digest), digest);
             proptest::prop_assert_eq!(intake.row, row);
             proptest::prop_assert_eq!(intake.shared, shared);
             proptest::prop_assert_eq!(intake.derived, derived);

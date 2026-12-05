@@ -21,7 +21,7 @@ use ferroehr::system_log::store::{AuditRecord, AuditStore};
 const ENTRIES: u64 = 50;
 
 /// The most allocations one access-log entry costs its request on Linux (#6322).
-const CEILING: u64 = 152;
+const CEILING: u64 = 151;
 
 /// A future whose every poll is counted into `count`.
 struct Counted<'a, F> {

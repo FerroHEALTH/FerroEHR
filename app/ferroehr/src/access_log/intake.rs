@@ -29,7 +29,7 @@ use sqlx::PgConnection;
 use crate::access_log::store::AccessLogError;
 use crate::access_log::stored_form;
 use crate::access_log::stored_form::parts::Derived;
-use crate::digest::sha256_hex;
+use crate::digest::{hex, sha256};
 use gather::{Job, Known, QUEUE, WRITERS, gather};
 /// The ITI-81 index row of an entry: what the search filters on and the
 /// render policy its projection is written under.
@@ -59,8 +59,13 @@ pub struct IndexRow {
 #[derive(Debug)]
 pub struct IntakeEntry {
     row: String,
+    /// The shared part's digest in hexadecimal, which the facts digest and
+    /// the writer's cache of stored parts name it by, and its text.
     shared: Option<(String, String)>,
-    content_digest: String,
+    /// The shared part's digest, as the statement binds it.
+    shared_digest: Option<[u8; 32]>,
+    /// The SHA-256 of the entry's stored facts, as the statement binds it.
+    content_digest: [u8; 32],
     derived: Derived,
     index: Option<IndexRow>,
 }
@@ -93,7 +98,10 @@ impl IntakeEntry {
         let row = stored_form::parts::index::without_columns(&row, &columns)
             .map_err(AccessLogError::Canonical)?;
         let derived = Derived::of(&cut).map_err(AccessLogError::Canonical)?;
-        let shared = shared.map(|text| (sha256_hex(&text), text));
+        let shared_digest = shared.as_deref().map(sha256);
+        let shared = shared
+            .zip(shared_digest)
+            .map(|(text, digest)| (hex(&digest), text));
         let columns = row_columns(&derived, index.as_ref())?;
         let digest = stored_form::parts::facts::facts_digest(
             stored_form::parts::facts::FORM,
@@ -103,9 +111,10 @@ impl IntakeEntry {
         )
         .map_err(AccessLogError::Canonical)?;
         Ok(Self {
-            content_digest: crate::digest::hex(&digest),
+            content_digest: digest,
             row,
             shared,
+            shared_digest,
             derived,
             index,
         })
@@ -163,15 +172,18 @@ impl IntakeEntry {
 /// entries: the [`TEXTS`] text columns of every entry in one array, entry
 /// after entry, and the outcome and render policy of each in one array each,
 /// so each array's framing is paid once a batch, not once a column (#6862).
+/// The render policy digest, the shared-part digest and the content digest of
+/// each entry go as their bytes in one array, three a row, not as
+/// hexadecimal text (#7079).
 #[derive(Debug, Default)]
 struct Columns<'e> {
     texts: Vec<Option<&'e str>>,
     outcomes: Vec<Option<i16>>,
-    policies: Vec<Option<&'e [u8]>>,
+    bytes: Vec<Option<&'e [u8]>>,
 }
 
 /// The text columns of one entry in [`Columns::texts`].
-const TEXTS: usize = 20;
+const TEXTS: usize = 18;
 
 impl<'e> Columns<'e> {
     /// `query` with the rows bound as its first three parameters, in the
@@ -180,10 +192,7 @@ impl<'e> Columns<'e> {
         self,
         query: sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments>,
     ) -> sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments> {
-        query
-            .bind(self.texts)
-            .bind(self.outcomes)
-            .bind(self.policies)
+        query.bind(self.texts).bind(self.outcomes).bind(self.bytes)
     }
 
     /// Adds `entry`'s row.
@@ -195,8 +204,6 @@ impl<'e> Columns<'e> {
             derived.uid.as_deref(),
             derived.time_recorded.as_deref(),
             Some(&entry.row),
-            entry.shared.as_ref().map(|(digest, _)| digest.as_str()),
-            Some(&entry.content_digest),
             derived.ehr_id.as_deref(),
             derived.party_id.as_deref(),
             derived.retain_until.as_deref(),
@@ -214,8 +221,11 @@ impl<'e> Columns<'e> {
         ];
         self.texts.extend(texts);
         self.outcomes.push(index.map(|index| index.outcome));
-        self.policies
-            .push(index.map(|index| index.render_policy.as_slice()));
+        self.bytes.extend([
+            index.map(|index| index.render_policy.as_slice()),
+            entry.shared_digest.as_ref().map(<[u8; 32]>::as_slice),
+            Some(entry.content_digest.as_slice()),
+        ]);
     }
 }
 
@@ -223,6 +233,8 @@ impl<'e> Columns<'e> {
 ///
 /// Its shared parts, one the store already holds or one
 /// the batch carries (`$5`, `$6`), stored or raised in the same statement,
+/// each entry's render policy, shared-part and content digests as bytes,
+/// three a row in `$3`,
 /// its entries' rows with their render policy by digest, and a hold of each
 /// under `$4` when it names a reservation (#6242). A part an entry outlives
 /// is raised under its row lock, and a part or policy the store does not
@@ -231,24 +243,25 @@ impl<'e> Columns<'e> {
 /// (#6322).
 pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
      u AS MATERIALIZED ( \
-       SELECT t[k + 1] AS c1, t[k + 2] AS c2, t[k + 3] AS c3, t[k + 4] AS c4, t[k + 5] AS c5, \
-              t[k + 6] AS c6, t[k + 7] AS c7, t[k + 8] AS c8, t[k + 9] AS c9, t[k + 10] AS c10, \
-              t[k + 11] AS c11, t[k + 12] AS c12, t[k + 13] AS c13, t[k + 14] AS c14, \
-              ($2::smallint[])[n] AS c15, t[k + 15] AS c16, t[k + 16] AS c17, \
-              t[k + 17] AS c18, t[k + 18] AS c19, t[k + 19] AS c20, t[k + 20] AS c21, \
-              ($3::bytea[])[n] AS c23, n \
+       SELECT t[k + 1] AS c1, t[k + 2] AS c2, t[k + 3] AS c3, t[k + 4] AS c4, \
+              ($3::bytea[])[3 * n - 1] AS c5, ($3::bytea[])[3 * n] AS c6, t[k + 5] AS c7, \
+              t[k + 6] AS c8, \
+              t[k + 7] AS c9, t[k + 8] AS c10, t[k + 9] AS c11, t[k + 10] AS c12, \
+              t[k + 11] AS c13, t[k + 12] AS c14, ($2::smallint[])[n] AS c15, t[k + 13] AS c16, \
+              t[k + 14] AS c17, t[k + 15] AS c18, t[k + 16] AS c19, t[k + 17] AS c20, \
+              t[k + 18] AS c21, ($3::bytea[])[3 * n - 2] AS c23, n \
          FROM (SELECT $1::text[] AS t) a, \
-              LATERAL (SELECT g.n, (g.n - 1) * 20 AS k \
+              LATERAL (SELECT g.n, (g.n - 1) * 18 AS k \
                          FROM generate_subscripts($2::smallint[], 1) AS g (n)) e), \
      held AS ( \
        SELECT s.digest, s.retain_until FROM audit.access_log_shared s \
-        WHERE s.digest IN (SELECT DISTINCT decode(u.c5, 'hex') FROM u WHERE u.c5 IS NOT NULL)), \
+        WHERE s.digest IN (SELECT DISTINCT u.c5 FROM u WHERE u.c5 IS NOT NULL)), \
      needed AS ( \
-       SELECT decode(u.c5, 'hex') AS digest, \
+       SELECT u.c5 AS digest, \
               greatest(max(coalesce(u.c9::date, 'infinity'::date)), current_date) AS until \
          FROM u WHERE u.c5 IS NOT NULL GROUP BY u.c5), \
-     batch AS (SELECT decode(b.digest, 'hex') AS digest, b.content \
-                 FROM unnest($5::text[], $6::text[]) AS b(digest, content)), \
+     batch AS (SELECT b.digest, b.content \
+                 FROM unnest($5::bytea[], $6::text[]) AS b(digest, content)), \
      carried AS ( \
        INSERT INTO audit.access_log_shared (digest, content, retain_until) \
        SELECT b.digest, b.content, n.until FROM batch b JOIN needed n ON n.digest = b.digest \
@@ -272,21 +285,21 @@ pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_curr
                         AND inbatch.digest IS NULL \
                         AND (held.digest IS NULL \
                              OR (held.retain_until < need.until AND raised.digest IS NULL \
-                                 AND audit.access_log_intake_part_gone(u.c5))) \
-                   THEN audit.access_log_intake_unknown('shared part', u.c5, \
+                                 AND audit.access_log_intake_part_gone(encode(u.c5, 'hex')))) \
+                   THEN audit.access_log_intake_unknown('shared part', encode(u.c5, 'hex'), \
                             held.digest IS NOT NULL) \
-                   ELSE decode(u.c5, 'hex') END, \
-              decode(u.c6, 'hex'), audit.access_log_canonical_uuid(u.c7), u.c8, u.c9::date, \
+                   ELSE u.c5 END, \
+              u.c6, audit.access_log_canonical_uuid(u.c7), u.c8, u.c9::date, \
               u.c10, u.c11, u.c12, u.c13, u.c14, u.c15, u.c16, u.c17, u.c18, u.c19, u.c20, u.c21, \
               CASE WHEN u.c23 IS NOT NULL AND policy.digest IS NULL \
                    THEN octet_length(audit.access_log_intake_unknown( \
                             'render policy', encode(u.c23, 'hex'), false)) \
                    ELSE policy.id END \
          FROM own_xid CROSS JOIN u \
-         LEFT JOIN held ON held.digest = decode(u.c5, 'hex') \
-         LEFT JOIN batch inbatch ON inbatch.digest = decode(u.c5, 'hex') \
-         LEFT JOIN needed need ON need.digest = decode(u.c5, 'hex') \
-         LEFT JOIN kept raised ON raised.digest = decode(u.c5, 'hex') \
+         LEFT JOIN held ON held.digest = u.c5 \
+         LEFT JOIN batch inbatch ON inbatch.digest = u.c5 \
+         LEFT JOIN needed need ON need.digest = u.c5 \
+         LEFT JOIN kept raised ON raised.digest = u.c5 \
          LEFT JOIN audit.audit_render_policy policy ON policy.digest = u.c23 \
         ORDER BY u.n \
        RETURNING id) \
@@ -320,14 +333,14 @@ pub async fn take_in(
     let mut shared = BTreeMap::new();
     let mut columns = Columns::default();
     for entry in entries {
-        if let Some((digest, content)) = &entry.shared
+        if let (Some((digest, content)), Some(bytes)) = (&entry.shared, &entry.shared_digest)
             && !stored.contains(digest.as_str())
         {
-            shared.insert(digest.as_str(), content.as_str());
+            shared.insert(bytes.as_slice(), content.as_str());
         }
         columns.push(entry);
     }
-    let (keys, texts): (Vec<&str>, Vec<&str>) = shared.into_iter().unzip();
+    let (keys, texts): (Vec<&[u8]>, Vec<&str>) = shared.into_iter().unzip();
     columns
         .bound(sqlx::query(PLAIN))
         .bind(reserved_by)
