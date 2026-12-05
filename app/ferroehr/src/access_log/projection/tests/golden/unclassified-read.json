@@ -47,7 +47,8 @@
             "valueCodeableConcept": {
               "coding": [
                 {
-                  "code": "high"
+                  "code": "http://eidas.europa.eu/LoA/high",
+                  "system": "urn:ietf:rfc:3986"
                 }
               ]
             }
