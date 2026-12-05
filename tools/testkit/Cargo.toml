@@ -41,7 +41,8 @@ testcontainers = { workspace = true, features = ["reusable-containers"] }
 testcontainers-modules = { workspace = true }
 # `syslog_tls`: the in-process syslog-over-TLS repository the audit tests send
 # their ATNA trail to, with a CA and leaf `rcgen` mints at bind time; `kx`:
-# the TLS peer that shows the key exchange group a client agrees on.
+# the TLS peer that shows the key exchange group a client agrees on; `ml_dsa`:
+# the ML-DSA-65 material (RFC 9881) that peer presents.
 rcgen = { workspace = true }
 rustls = { workspace = true }
 tokio-rustls = { workspace = true }

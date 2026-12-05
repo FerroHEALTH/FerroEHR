@@ -195,4 +195,41 @@ mod tests {
             agreed_by_the_repository(&classical).await
         );
     }
+
+    // NOTE: RFC 9881 and draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0905); every key on
+    // both sides is ML-DSA-65, so the handshake can only have signed and verified with ML-DSA.
+    #[tokio::test]
+    async fn the_repository_connection_verifies_an_ml_dsa_chain_and_presents_an_ml_dsa_identity() {
+        use assert_fs::prelude::*;
+        let pki = testkit::ml_dsa::MlDsaPki::mint().expect("the material is minted");
+        let peer = pki.peer(true).expect("the peer starts");
+        let dir = assert_fs::TempDir::new().expect("a temp dir");
+        let ca = dir.child("ca.pem");
+        ca.write_str(pki.ca()).expect("the CA is written");
+        let identity = dir.child("identity.pem");
+        identity
+            .write_str(&pki.client_identity())
+            .expect("the identity is written");
+        let config = SyslogConfig {
+            url: ferrohealth_secret::secret_url::SecretUrl::new(format!(
+                "tls://localhost:{}",
+                peer.address().port()
+            )),
+            tls: ferrohealth_config::tls::TlsClientSection {
+                client_identity_file: Some(identity.path().to_path_buf()),
+                trust_roots_without_revocation_file: Some(ca.path().to_path_buf()),
+                ..ferrohealth_config::tls::TlsClientSection::default()
+            },
+            ..SyslogConfig::default()
+        };
+        let (repository, _clearing) = repository(&config).await.expect("the repository builds");
+        let connection = repository
+            .connect()
+            .await
+            .expect("the repository is reached");
+        drop(connection);
+        let seen = peer.handshake(0).expect("the connection is recorded");
+        assert!(seen.completed, "{seen:?}");
+        assert_eq!(1, seen.client_certificates, "{seen:?}");
+    }
 }

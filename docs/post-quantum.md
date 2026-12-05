@@ -42,7 +42,7 @@ below are the rest.
 
 ## What FerroEHR does
 
-The REST and viewer listeners come from `ferrohealth-server` 0.12.4, which
+The REST and viewer listeners come from `ferrohealth-server` 0.16, which
 offers X25519MLKEM768 first in the TLS 1.3 key exchange, then X25519, P-256
 and P-384 for a peer that lacks the hybrid group. It enables rustls's
 `prefer-post-quantum` feature, and the lockfile holds no other TLS library,
@@ -63,27 +63,55 @@ offers only that (`app/ferroehr/src/system_log/syslog.rs`,
 
 The key exchange protects what a session carries against an attacker who
 records it now and decrypts it later, the risk the roadmap gives first
-place. The certificate signatures that authenticate a peer stay classical.
-RFC 9881 (October 2025, Proposed Standard) defines ML-DSA keys and
-signatures in X.509 certificates. The TLS 1.3 signature schemes for ML-DSA
-(`mldsa44` 0x0904, `mldsa65` 0x0905, `mldsa87` 0x0906) are defined by
-draft-ietf-tls-mldsa-06, which the IESG approved and which waits in the RFC
-Editor queue, not yet an RFC
+place. The certificate signatures that authenticate a peer are ML-DSA
+where the certificates are. RFC 9881 (October 2025, Proposed Standard)
+defines ML-DSA keys and signatures in X.509 certificates. The TLS 1.3
+signature schemes for ML-DSA are defined by draft-ietf-tls-mldsa-06, which
+waits in the RFC Editor queue
 (<https://datatracker.ietf.org/doc/draft-ietf-tls-mldsa/>, read
-2026-11-27). The rows stay `no` while that document is a draft and the
-operator's certificates decide the algorithm.
+2026-12-05), and IANA's TLS SignatureScheme registry assigns them
+`mldsa44` 0x0904, `mldsa65` 0x0905 and `mldsa87` 0x0906
+(<https://www.iana.org/assignments/tls-parameters/tls-signaturescheme.csv>,
+read 2026-12-05). rustls 0.23 with the aws-lc-rs provider, the provider of
+`ferrohealth-server`, signs and verifies all three and loads a PKCS #8
+ML-DSA key.
+
+Tests hold this over material whose every key is ML-DSA-65
+(`testkit::ml_dsa::MlDsaPki`), so a completed handshake can only have
+signed and verified with ML-DSA. The REST listener presents an ML-DSA
+certificate and admits a client whose ML-DSA certificate its
+`client_ca_file` CA signed (`app/ferroehr-rest/tests/it/server_tls_ml_dsa.rs`).
+The ITI-20 syslog connection and the outbound integration client verify an
+ML-DSA chain to their `trust_roots_without_revocation_file` root and present
+an ML-DSA client identity (`app/ferroehr/src/system_log/syslog.rs`,
+`app/ferroehr/tests/it/post_quantum.rs`). The badge counts the certificate
+rows in the configuration where the operator's certificates are ML-DSA; a
+deployment with ECDSA, RSA or Ed25519 certificates authenticates with those,
+and the rows are then not post-quantum safe for it.
 
 An outbound connection verifies the peer's chain by the root it ends at
-(`ferrohealth-server` 0.14 `PlatformTls`). A chain to a root of
+(`ferrohealth-server` 0.16 `PlatformTls`). A chain to a root of
 `trust_roots_file` or `trust_roots_without_revocation_file` is verified by
 webpki on every operating system, so it can carry ML-DSA certificates. A
-chain to a platform root goes to the platform's verifier, and the macOS
-verifier refuses ML-DSA (FerroHEALTH/FerroSYS#470), so the inventory scores
-the two apart.
+chain to a platform root goes to `rustls-platform-verifier` 0.7. On Linux it
+verifies with webpki over the same provider and reads its roots from
+`SSL_CERT_FILE` and `SSL_CERT_DIR` when either is set
+(`src/verification/others.rs`, `rustls-native-certs` 0.8
+`load_native_certs`). The macOS verifier refuses ML-DSA
+(FerroHEALTH/FerroSYS#470), and no test shows the Windows verifier taking
+it. FerroEHR ships for Linux alone (`.github/workflows/release.yml`:
+`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`;
+`.github/workflows/build-image.yml`: `linux/amd64` and `linux/arm64`), so
+the platform-root row counts as safe on those release targets. A Linux test
+(`app/ferroehr/tests/it/post_quantum.rs`, `platform_root`) runs the
+outbound integration client with no trust roots in a child process whose
+`SSL_CERT_FILE` names an ML-DSA-65 root, and the client reaches a peer whose
+chain is ML-DSA-65 throughout; with another ML-DSA root named there, the
+handshake fails.
 
 ## JOSE signatures
 
-`ferrohealth-smart` 0.35.0 signs and verifies every JWS in its `jws` module,
+`ferrohealth-smart` 0.41 signs and verifies every JWS in its `jws` module,
 ML-DSA-44, ML-DSA-65 and ML-DSA-87 (RFC 9964, `AKP` keys) among the
 algorithms. What it accepts on a verification is the list it is given:
 
@@ -134,9 +162,9 @@ ML-DSA key.
 | TLS 1.3 key exchange of the family clients: the issuer key sets, the viewer's OpenID Provider, the OTLP export and the FerroPULSE report | X25519MLKEM768 first (rustls prefer-post-quantum); X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `ferrohealth-smart resource, ferrohealth-smart oidc, ferrohealth-telemetry otlp, ferrohealth-usage-report` |
 | TLS 1.3 key exchange of the PostgreSQL connection | X25519MLKEM768 first (rustls prefer-post-quantum), agreed when the server's TLS library offers it | yes | RFC 10024 | `Cargo.toml (sqlx tls-rustls-aws-lc-rs)` |
 | TLS 1.2 key exchange where min_version lowers the floor | ECDHE over X25519, P-256 or P-384 | no | no standard yet | `ferrohealth-server tls (protocol_versions)` |
-| TLS certificate authentication of the listeners and of the client certificates FerroEHR presents | ECDSA, RSA or Ed25519, as the operator's certificates hold | no | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue | `ferrohealth-server tls, ferrohealth-server tls_client` |
-| Outbound TLS certificate verification, a chain to a root of trust_roots_file or trust_roots_without_revocation_file | ML-DSA (RFC 9881), ECDSA, RSA or Ed25519 certificates, verified by webpki on every operating system, the first with a revocation check | no | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue | `ferrohealth-server tls_client (PlatformTls), ferrohealth-smart client outbound, app/ferroehr/src/system_log/syslog.rs, app/ferroehr/src/outbound.rs` |
-| Outbound TLS certificate verification, a chain to a platform root | ECDSA, RSA or Ed25519, or ML-DSA where the platform's verifier takes it; the macOS verifier refuses ML-DSA (FerroHEALTH/FerroSYS#470) | no | no standard yet | `ferrohealth-server tls_client (PlatformTls), ferrohealth-smart client outbound, app/ferroehr/src/system_log/syslog.rs` |
+| TLS certificate authentication of the listeners and of the client certificates FerroEHR presents | ML-DSA-44, ML-DSA-65 or ML-DSA-87 in TLS 1.3 with ML-DSA certificates (RFC 9881); ECDSA, RSA or Ed25519 where the operator's certificates hold those | yes | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue (IANA TLS SignatureScheme 0x0904 to 0x0906) | `ferrohealth-server tls, ferrohealth-server tls_client, app/ferroehr-rest/tests/it/server_tls_ml_dsa.rs, app/ferroehr/src/system_log/syslog.rs (tests), app/ferroehr/tests/it/post_quantum.rs` |
+| Outbound TLS certificate verification, a chain to a root of trust_roots_file or trust_roots_without_revocation_file | ML-DSA (RFC 9881), ECDSA, RSA or Ed25519 certificates, verified by webpki on every operating system, the first with a revocation check | yes | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue (IANA TLS SignatureScheme 0x0904 to 0x0906) | `ferrohealth-server tls_client (PlatformTls), ferrohealth-smart client outbound, app/ferroehr/src/system_log/syslog.rs, app/ferroehr/src/outbound.rs, app/ferroehr/tests/it/post_quantum.rs` |
+| Outbound TLS certificate verification, a chain to a platform root | ML-DSA (RFC 9881), ECDSA, RSA or Ed25519 on the Linux release targets, where rustls-platform-verifier verifies with webpki over the provider's algorithms; the macOS verifier refuses ML-DSA (FerroHEALTH/FerroSYS#470) and Windows is untested, neither a release target | yes | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue (IANA TLS SignatureScheme 0x0904 to 0x0906) | `ferrohealth-server tls_client (PlatformTls), ferrohealth-smart client outbound, app/ferroehr/src/system_log/syslog.rs, app/ferroehr/tests/it/post_quantum.rs (platform_root), .github/workflows/release.yml, .github/workflows/build-image.yml` |
 | TLS record protection | AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 | yes | NIST IR 8547 4.1.3 | `ferrohealth-server tls` |
 | VERSION.signature in digest mode | SHA-256 of the canonical form | yes | NIST IR 8547 4.1.3 | `app/ferroehr/src/versioning/signature/signer.rs` |
 | VERSION.signature in pgp mode, signing | OpenPGP v6 detached signature over SHA2-512, ML-DSA-65+Ed25519 (RFC 9980 algorithm ID 30); a classical signing key is refused at boot | yes | RFC 9980 | `app/ferroehr/src/versioning/signature/key.rs` |
