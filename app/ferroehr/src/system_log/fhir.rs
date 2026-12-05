@@ -352,6 +352,18 @@ fn patient_lookup(event: &AuditEvent, subject: Option<&str>) -> PatientLookup {
     }
 }
 
+/// The `ihe-assuranceLevel` coding of `level` as the access log codes it
+/// through `ehds-logging`: the eIDAS level's URI (RFC 6711) as a code in the
+/// URI system, so one access codes its level one way in both records.
+fn assurance_coding(level: ferrohealth_smart::assurance::AssuranceLevel) -> Code {
+    // NOTE: FHIR R4 terminologies-systems defers an unlisted system to the HL7 OID registry,
+    // whose NamingSystem `uri` (2.16.840.1.113883.4.873) is urn:ietf:rfc:3986.
+    Code {
+        system: Some(String::from("urn:ietf:rfc:3986")),
+        code: super::fhir_accessor::assurance(level).uri().to_owned(),
+    }
+}
+
 /// The BALP exchange of a record that is no classified access.
 fn exchange(
     event: &AuditEvent,
@@ -379,10 +391,7 @@ fn exchange(
             )
             .with_organisation(event.provider_id().map(str::to_owned))
             .with_provider_identifier(event.actor.professional_id.clone())
-            .with_assurance(event.actor.assurance_level.map(|level| Code {
-                system: None,
-                code: level.as_str().to_owned(),
-            }))
+            .with_assurance(event.actor.assurance_level.map(assurance_coding))
             .with_roles(
                 event
                     .role_codings()

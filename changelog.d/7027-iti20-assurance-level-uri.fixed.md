@@ -1,0 +1,1 @@
+- The ITI-20 `AuditEvent` codes the `ihe-assuranceLevel` of its `agent:user` as the access log does: the eIDAS level's URI (`http://eidas.europa.eu/LoA/low`, `/substantial` or `/high`, RFC 6711; Regulation (EU) No 910/2014 Art 8(2)) as a code in the `urn:ietf:rfc:3986` system, where it wrote a bare `low`, `substantial` or `high` with no system.
