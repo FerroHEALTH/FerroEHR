@@ -299,14 +299,14 @@ ferrobridge-term = { version = "0.32.0", default-features = false, features = ["
 # retention floor, and with `witness` the client side of the external
 # checkpoint witness), and `ihe-atna`'s `retrieve` reads the ITI-81 query and
 # writes its searchset Bundle. Features are chosen per member.
-ihe-atna = { version = "=0.41.1", default-features = false }
-ehds-logging = { version = "=0.41.1", default-features = false }
+ihe-atna = { version = "=0.43.0", default-features = false }
+ehds-logging = { version = "=0.43.0", default-features = false }
 # The generated FHIR R4 model `ihe-atna` builds on, at the version it requires:
 # the CDR's ITI-81 page holds each typed BALP `AuditEvent`, and the viewer reads
 # the searchset, each `AuditEvent` and a refusal's `OperationOutcome` through it. `r4-resources` compiles R4's resources alone;
 # R4B is enabled only by `ferrobridge-term`'s `r4b`, the terminology wire,
 # without its resources. A caret range, as `ferrobridge-term`.
-fhir-types = { version = "0.8.2", default-features = false, features = ["r4-resources"] }
+fhir-types = { version = "0.9.0", default-features = false, features = ["r4-resources"] }
 # FerroBRIDGE's FHIR R4 search value grammar (the same Licensor's BUSL-1.1
 # code), whose token `ihe-atna` hands the ITI-81 route. A caret range, as
 # `ferrobridge-term`, with its floor at the version `ihe-atna` and `ihe-iti`
@@ -321,7 +321,7 @@ fhir-search = { version = "0.2.1", default-features = false }
 # Subscriber and Consumer (ITI-94, ITI-93) of `[pix]`, which reads every
 # Patient's `active` and links and rebuilds a subscription from its stored
 # Location.
-ihe-iti = { version = "=0.37.0", default-features = false }
+ihe-iti = { version = "=0.38.0", default-features = false }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }   # JWT encode for the test fixtures that mint tokens; aws-lc-rs crypto provider (matches the rustls stack)
 argon2 = "0.6"                      # password hashing (Argon2id); its `password-hash` feature re-exports the PHC string traits
 secrecy = "0.10"                   # wrap secrets, avoid logging
