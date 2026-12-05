@@ -145,9 +145,10 @@ The OpenPGP signatures FerroEHR makes (`VERSION.signature` in `pgp` mode,
 the access-log checkpoints and bundles and the system-log seals) are the
 RFC 9980 composite ML-DSA-65+Ed25519 (algorithm ID 30) through
 `ferrohealth-openpgp-pq`, and a classical signing key is refused at boot
-(#6600). Verification against the current and retired keys stays `no`:
-the signatures releases before it stored keep verifying against their
-retired classical certificates. Licence token verification accepts
+(#6600). Verification against the current and retired keys takes
+ML-DSA-65+Ed25519 certificates alone (#7087): a classical certificate in
+`retired_key_files` stops the boot, and a classical signature does not
+verify. Licence token verification accepts
 ML-DSA-65+Ed25519 anchors through the same path (#6607) and stays `no` while
 the Licensor's anchors are Ed25519, until a hardware token can hold an
 ML-DSA key.
@@ -168,7 +169,7 @@ ML-DSA key.
 | TLS record protection | AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 | yes | NIST IR 8547 4.1.3 | `ferrohealth-server tls` |
 | VERSION.signature in digest mode | SHA-256 of the canonical form | yes | NIST IR 8547 4.1.3 | `app/ferroehr/src/versioning/signature/signer.rs` |
 | VERSION.signature in pgp mode, signing | OpenPGP v6 detached signature over SHA2-512, ML-DSA-65+Ed25519 (RFC 9980 algorithm ID 30); a classical signing key is refused at boot | yes | RFC 9980 | `app/ferroehr/src/versioning/signature/key.rs` |
-| VERSION.signature in pgp mode, verification against the current and retired keys | ML-DSA-65+Ed25519 through ferrohealth-openpgp-pq; the signatures stored before it against the retired Ed25519, RSA, ECDSA or Ed448 certificates | no | RFC 9980 | `app/ferroehr/src/openpgp.rs, app/ferroehr/src/versioning/signature/key.rs` |
+| VERSION.signature in pgp mode, verification against the current and retired keys | ML-DSA-65+Ed25519 through ferrohealth-openpgp-pq, the current and every retired certificate; a classical retired certificate stops the boot and a classical signature does not verify | yes | RFC 9980 | `app/ferroehr/src/versioning/signature/key.rs, app/ferroehr/tests/it/signing_pgp.rs` |
 | Access-log checkpoint and exported bundle signatures | OpenPGP, the signing keyring's ML-DSA-65+Ed25519 key (RFC 9980 algorithm ID 30) | yes | RFC 9980 | `app/ferroehr/src/access_log/checkpoint.rs, app/ferroehr/src/access_log/store.rs` |
 | Verification of imported access-log bundles and checkpoints | OpenPGP, the algorithm each trusted system's certificate holds: ML-DSA-65+Ed25519 or classical | no | RFC 9980 | `app/ferroehr/src/openpgp.rs, app/ferroehr/src/versioning/signature/trust.rs, app/ferroehr/src/access_log/imported.rs` |
 | System-log seal signatures | OpenPGP, the signing keyring's ML-DSA-65+Ed25519 key (RFC 9980 algorithm ID 30) | yes | RFC 9980 | `app/ferroehr/src/system_log/seal.rs` |

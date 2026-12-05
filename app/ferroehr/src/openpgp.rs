@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The one `OpenPGP` verification path every signature FerroEHR checks takes.
+//! The `OpenPGP` verification path of the certificates another party chose:
+//! the Licensor's licence anchors and the systems a deployment trusts.
 //!
 //! A certificate whose primary key is ML-DSA-65+Ed25519 (RFC 9980 algorithm ID
 //! 30) verifies through `ferrohealth-openpgp-pq`: both halves must verify and a
 //! digest under 256 bits is refused before any cryptography (RFC 9980 §3.2,
-//! §5.3.1). Any other certificate holds a classical key retained to verify the
-//! signatures already stored, checked on its primary key and its subkeys. Every
+//! §5.3.1). Any other certificate holds the classical key its owner chose,
+//! checked on its primary key and its subkeys. Every
 //! signature over MD5, SHA-1 or RIPEMD-160 is refused before any cryptography
 //! (RFC 9580 §9.5).
 
@@ -24,7 +25,7 @@ pub enum Certificate {
     /// An ML-DSA-65+Ed25519 certificate (RFC 9980 algorithm ID 30), checked
     /// on construction.
     Composite(Box<ferrohealth_openpgp_pq::certificate::Certificate>),
-    /// A classical certificate, kept to verify the signatures it already made.
+    /// A classical certificate, as its owner chose.
     Classical(Box<SignedPublicKey>),
 }
 

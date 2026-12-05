@@ -4,8 +4,9 @@
 //! `OpenPGP`-mode integration tests: sign→verify round-trip with a
 //! generated ML-DSA-65+Ed25519 key, tamper detection, armor-parse failures, the
 //! fail-closed boot validation (missing path, garbled key, wrong passphrase),
-//! the refusal of every classical signing key, and the stored classical
-//! signatures that retired certificates keep verifying.
+//! the refusal of every classical key, as the signing key, as a retired
+//! certificate and as the maker of a signature, and the ML-DSA-65+Ed25519
+//! certificates retired from signing that keep verifying what they signed.
 
 use std::error::Error as _;
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead};
 use ferroehr::versioning::signature::key::KeyError;
 use ferroehr::versioning::signature::signer::{Signer, SigningError};
+use ferroehr::versioning::signature::trust::TrustedCertificates;
 use ferroehr::versioning::signature::verify::Verdict;
 use ferrohealth_openpgp_pq::encoding::{self, Encoding};
 use ferrohealth_openpgp_pq::key::Key;
@@ -46,8 +48,7 @@ fn armored<T: encoding::Block>(items: &[T]) -> String {
     String::from_utf8(encoding::encode(items, Encoding::Armored).expect("armor")).expect("text")
 }
 
-/// Generate a classical `key_type` signing key, as releases before the move to
-/// ML-DSA-65+Ed25519 signed with.
+/// Generate a classical `key_type` signing key.
 fn generate_classical_key(key_type: KeyType) -> SignedSecretKey {
     let mut builder = SecretKeyParamsBuilder::default();
     builder
@@ -61,8 +62,7 @@ fn generate_classical_key(key_type: KeyType) -> SignedSecretKey {
         .expect("generate key")
 }
 
-/// A detached signature over [`CANONICAL`] by `key`'s primary key, as a
-/// release before the move stored it.
+/// A detached signature over [`CANONICAL`] by `key`'s primary key.
 fn classical_signature(key: &SignedSecretKey) -> String {
     // NOTE: RFC 9580 §5.2.3.2; a digest shorter than the curve fails, and rPGP holds Ed448 to 512 bits.
     DetachedSignature::sign_binary_data(
@@ -260,11 +260,7 @@ fn every_classical_signing_key_is_refused_at_boot() {
         assert_eq!(*algorithm, expected, "{key_type:?}");
         assert_eq!(*fingerprint, format!("{:X}", key.primary_key.fingerprint()));
         let message = err.source().map(ToString::to_string).unwrap_or_default();
-        for needle in [
-            fingerprint.as_str(),
-            "ferrohealth-sop generate-key",
-            "retired_key_files",
-        ] {
+        for needle in [fingerprint.as_str(), "ferrohealth-sop generate-key"] {
             assert!(message.contains(needle), "{key_type:?}: {message}");
         }
     }
@@ -328,6 +324,11 @@ fn generate_key_pair() -> (String, String) {
 /// A `pgp`-mode signer whose `active` key signs and whose `retired` public
 /// certificates are kept for verification only.
 fn signer_with_retired(active: &str, retired: &[&str]) -> Signer {
+    try_signer_with_retired(active, retired).expect("build signer")
+}
+
+/// [`signer_with_retired`], with the boot refusal returned.
+fn try_signer_with_retired(active: &str, retired: &[&str]) -> Result<Signer, SigningError> {
     let config = SigningConfig {
         enabled: true,
         mode: Mode::Pgp,
@@ -337,7 +338,7 @@ fn signer_with_retired(active: &str, retired: &[&str]) -> Signer {
         retired_key_files: retired.iter().map(|cert| temp_file(cert)).collect(),
         verify_on_read: Some(VerifyOnRead::Strict),
     };
-    Signer::from_config(&config).expect("build signer")
+    Signer::from_config(&config)
 }
 
 /// The rotation property: a version signed before a key rotation still
@@ -373,24 +374,28 @@ fn a_version_signed_before_a_rotation_still_verifies() {
     );
 }
 
-/// A version signed by a classical key before the move to ML-DSA-65+Ed25519
-/// still verifies afterwards against the retired classical certificate.
+/// A classical certificate listed as retired stops the boot with the typed
+/// refusal of `ferrohealth-openpgp-pq`, and a signature a classical key made
+/// does not verify against the ML-DSA-65+Ed25519 keyring.
 #[test]
-fn a_classical_signature_verifies_after_the_move_to_ml_dsa_65_ed25519() {
-    for (key_type, _) in classical_key_types() {
+fn a_classical_retired_certificate_stops_the_boot_and_a_classical_signature_is_refused() {
+    let (new_secret, _) = generate_key_pair();
+    let keyring = signer_with_retired(&new_secret, &[]);
+    for (key_type, expected) in classical_key_types() {
         let old = generate_classical_key(key_type.clone());
-        let signature = classical_signature(&old);
-        let (new_secret, _) = generate_key_pair();
-        let rotated = signer_with_retired(&new_secret, &[&classical_certificate(&old)]);
+        let refused = try_signer_with_retired(&new_secret, &[&classical_certificate(&old)])
+            .expect_err("a classical retired certificate must be refused");
+        let SigningError::Key(KeyError::Composite(
+            ferrohealth_openpgp_pq::error::Error::Algorithm { found },
+        )) = refused
+        else {
+            panic!("{key_type:?}: expected the algorithm refusal, got {refused:?}");
+        };
+        assert_eq!(found, expected, "{key_type:?}");
         assert_eq!(
-            rotated.verify(CANONICAL, &signature),
-            Verdict::PgpValid,
-            "{key_type:?}: a retired certificate verifies the signature it stored"
-        );
-        assert_eq!(
-            rotated.verify(&format!("{CANONICAL} "), &signature),
+            keyring.verify(CANONICAL, &classical_signature(&old)),
             Verdict::PgpInvalid,
-            "{key_type:?}: tampered content still fails"
+            "{key_type:?}: a classical signature is refused"
         );
     }
 }
@@ -423,10 +428,10 @@ fn a_retired_certificate_does_not_make_verification_permissive() {
     );
 }
 
-/// A stored signature a classical certificate's signing subkey made verifies
-/// against that certificate kept as retired: verification walks the subkeys.
+/// A signature a trusted system's classical signing subkey made verifies
+/// against that system's certificate: verification walks the subkeys.
 #[test]
-fn a_stored_subkey_signature_verifies_against_its_retired_certificate() {
+fn a_trusted_system_subkey_signature_verifies_against_its_certificate() {
     let mut builder = SecretKeyParamsBuilder::default();
     builder
         .key_type(KeyType::Ed25519Legacy)
@@ -456,11 +461,8 @@ fn a_stored_subkey_signature_verifies_against_its_retired_certificate() {
     .expect("a subkey signature")
     .to_armored_string(ArmorOptions::default())
     .expect("armor the signature");
-    let (new_secret, _) = generate_key_pair();
-    let rotated = signer_with_retired(&new_secret, &[&classical_certificate(&key)]);
-    assert_eq!(rotated.verify(CANONICAL, &signature), Verdict::PgpValid);
-    assert_eq!(
-        rotated.verify(&format!("{CANONICAL} "), &signature),
-        Verdict::PgpInvalid
-    );
+    let trusted = TrustedCertificates::from_armored([classical_certificate(&key).as_str()])
+        .expect("the certificate is trusted");
+    assert!(trusted.verifies(CANONICAL.as_bytes(), &signature));
+    assert!(!trusted.verifies(format!("{CANONICAL} ").as_bytes(), &signature));
 }

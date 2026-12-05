@@ -454,7 +454,7 @@ the server's own signatures **strict** by default.
 | `mode` | enum{digest,pgp} | `digest` | A SHA-256 integrity digest, or an OpenPGP (RFC 9580) detached signature, ML-DSA-65+Ed25519 (RFC 9980). |
 | `key_file` | path | unset | Armored ML-DSA-65+Ed25519 secret key; **required for `pgp`** (a boot error otherwise). |
 | `key_passphrase` / `key_passphrase_file` | secret / path | unset | Key passphrase. At most one of the pair. |
-| `retired_key_files` | list of path | `[]` | Armored **public** keys retired from signing and kept for verification, so versions signed before a key rotation keep verifying. |
+| `retired_key_files` | list of path | `[]` | Armored ML-DSA-65+Ed25519 **public** certificates retired from signing and kept for verification, so versions signed before a key rotation keep verifying. A classical certificate is a boot error. |
 | `verify_on_read` | enum{off,warn,strict} | unset ⇒ `strict` when signing is enabled | Read-time recompute-and-compare policy for the server's own signatures. |
 
 `retired_key_files` exists because a stored `VERSION.signature` records no key
@@ -493,13 +493,8 @@ ferrohealth-sop generate-key --signing-only --with-key-password=pgp-pass \
 ```
 
 A **classical** key (Ed25519, EdDSA, RSA, ECDSA or Ed448) is refused at boot,
-naming its fingerprint. To move off one:
-
-1. Generate an ML-DSA-65+Ed25519 key as above and point `key_file` at it.
-2. Export the **public** half of the old certificate and add it to
-   `retired_key_files`, so versions signed with it still verify.
-3. Restart. New versions are signed with ML-DSA-65+Ed25519; old ones keep
-   verifying, because verification uses only public values.
+naming its fingerprint, in `key_file` and in `retired_key_files` alike, and a
+signature a classical key made does not verify.
 
 **On Kubernetes**, `digest` mode needs nothing; it is the default. `pgp` mode
 needs the key as a file and its passphrase as a secret, both of which the chart
