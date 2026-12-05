@@ -148,7 +148,12 @@ RFC 9980 composite ML-DSA-65+Ed25519 (algorithm ID 30) through
 (#6600). Verification against the current and retired keys takes
 ML-DSA-65+Ed25519 certificates alone (#7087): a classical certificate in
 `retired_key_files` stops the boot, and a classical signature does not
-verify. Licence token verification accepts
+verify. The verification of imported access-log bundles and checkpoints
+takes the algorithm each trusted system's certificate holds, the peer's
+choice, so the inventory scores it in two rows: safe against a system whose
+certificate is ML-DSA-65+Ed25519 (`versioning/signature/trust.rs` tests and
+`app/ferroehr/tests/it/access_log_imported.rs`), not safe against one whose
+certificate is classical. Licence token verification accepts
 ML-DSA-65+Ed25519 anchors through the same path (#6607) and stays `no` while
 the Licensor's anchors are Ed25519, until a hardware token can hold an
 ML-DSA key.
@@ -171,7 +176,8 @@ ML-DSA key.
 | VERSION.signature in pgp mode, signing | OpenPGP v6 detached signature over SHA2-512, ML-DSA-65+Ed25519 (RFC 9980 algorithm ID 30); a classical signing key is refused at boot | yes | RFC 9980 | `app/ferroehr/src/versioning/signature/key.rs` |
 | VERSION.signature in pgp mode, verification against the current and retired keys | ML-DSA-65+Ed25519 through ferrohealth-openpgp-pq, the current and every retired certificate; a classical retired certificate stops the boot and a classical signature does not verify | yes | RFC 9980 | `app/ferroehr/src/versioning/signature/key.rs, app/ferroehr/tests/it/signing_pgp.rs` |
 | Access-log checkpoint and exported bundle signatures | OpenPGP, the signing keyring's ML-DSA-65+Ed25519 key (RFC 9980 algorithm ID 30) | yes | RFC 9980 | `app/ferroehr/src/access_log/checkpoint.rs, app/ferroehr/src/access_log/store.rs` |
-| Verification of imported access-log bundles and checkpoints | OpenPGP, the algorithm each trusted system's certificate holds: ML-DSA-65+Ed25519 or classical | no | RFC 9980 | `app/ferroehr/src/openpgp.rs, app/ferroehr/src/versioning/signature/trust.rs, app/ferroehr/src/access_log/imported.rs` |
+| Verification of imported access-log bundles and checkpoints against a trusted system whose certificate is ML-DSA-65+Ed25519 | OpenPGP, ML-DSA-65+Ed25519 (RFC 9980 algorithm ID 30) through ferrohealth-openpgp-pq | yes | RFC 9980 | `app/ferroehr/src/openpgp.rs, app/ferroehr/src/versioning/signature/trust.rs (tests), app/ferroehr/src/access_log/imported.rs, app/ferroehr/tests/it/access_log_imported.rs` |
+| Verification of imported access-log bundles and checkpoints against a trusted system with a classical certificate | OpenPGP, the Ed25519, RSA, ECDSA or Ed448 key the trusted system chose | no | RFC 9980 | `app/ferroehr/src/openpgp.rs, app/ferroehr/src/versioning/signature/trust.rs, app/ferroehr/src/access_log/imported.rs` |
 | System-log seal signatures | OpenPGP, the signing keyring's ML-DSA-65+Ed25519 key (RFC 9980 algorithm ID 30) | yes | RFC 9980 | `app/ferroehr/src/system_log/seal.rs` |
 | Access-log and system-log seal chains and bundle digests | SHA-256 | yes | NIST IR 8547 4.1.3 | `app/ferroehr/src/access_log/seal.rs, app/ferroehr/src/access_log/chain.rs, app/ferroehr/src/system_log/content_digest.rs` |
 | Content digests and content keys: the DV_MULTIMEDIA integrity check and blob key, the access-log facts digest and the digest keys of results and settings | SHA-256 | yes | NIST IR 8547 4.1.3 | `app/ferroehr/src/digest.rs, app/ferroehr-ext/src/multimedia/offload.rs, app/ferroehr-ext/src/multimedia/blob.rs, app/ferroehr/src/access_log/stored_form/parts/facts.rs` |
