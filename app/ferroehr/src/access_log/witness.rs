@@ -29,7 +29,7 @@ use ferrohealth_smart::client::outbound::{OutboundClient, OutboundError, SendErr
 use ferrohealth_smart::config::ServerTls;
 use ferrohealth_smart::config::endpoint::{EndpointSection, RetrySection};
 use http::header::{ACCEPT, CONTENT_TYPE};
-use http::{HeaderMap, Method, StatusCode};
+use http::{Method, StatusCode};
 use jiff::Timestamp;
 use url::Url;
 
@@ -240,7 +240,9 @@ impl Witness {
         };
         let status = answer.status();
         let asked = (status == StatusCode::SERVICE_UNAVAILABLE)
-            .then(|| retry_after(answer.headers(), Timestamp::now()))
+            // NOTE: RFC 9110 §10.2.3, the wait the field names, read against the clock that
+            // received the answer.
+            .then(|| ihe_atna::retry_after::delay(answer.headers(), Timestamp::now()))
             .flatten();
         let body = match answer.bytes().await {
             Ok(body) => body,
@@ -282,13 +284,6 @@ fn without_url(error: SendError) -> SendError {
         SendError::Transport(error) => SendError::Transport(error.without_url()),
         other => other,
     }
-}
-
-/// The wait the `Retry-After` field of `headers` names, counted from `now`
-/// (RFC 9110 §10.2.3), read by `ihe-atna`'s parser; `None` for a field that
-/// is absent, unreadable or names no wait past `now`, so the backoff applies.
-fn retry_after(headers: &HeaderMap, now: Timestamp) -> Option<Duration> {
-    ihe_atna::retry_after::delay(headers, now)
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@
 use std::time::{Duration, Instant};
 
 use ehds_logging::witness::http::{DepositAnswer, HeldCheckpoint, Problem, WitnessRefusal};
-use ferrohealth_config::units::Duration as ConfigDuration;
+use ferrohealth_config::units;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_smart::config::endpoint::{EndpointSection, RetrySection};
 use serde_json::value::RawValue;
@@ -46,19 +46,19 @@ fn problem(status: u16, title: &str) -> Problem {
 
 /// The witness at `server`, tried `attempts` times with a 10 ms backoff up
 /// to `max_backoff`.
-fn witness(server: &MockServer, attempts: u32, max_backoff: ConfigDuration) -> Witness {
+fn witness(server: &MockServer, attempts: u32, max_backoff: units::Duration) -> Witness {
     witness_at(&format!("{}/audit", server.uri()), attempts, max_backoff)
 }
 
 /// The witness at `url`, tried `attempts` times with a 10 ms backoff up to
 /// `max_backoff`.
-fn witness_at(url: &str, attempts: u32, max_backoff: ConfigDuration) -> Witness {
+fn witness_at(url: &str, attempts: u32, max_backoff: units::Duration) -> Witness {
     let config = WitnessConfig {
         endpoint: EndpointSection {
             url: SecretUrl::new(url.to_owned()),
             retry: RetrySection {
                 max_attempts: attempts,
-                initial_backoff: ConfigDuration::from_millis(10),
+                initial_backoff: units::Duration::from_millis(10),
                 max_backoff,
             },
             ..EndpointSection::default()
@@ -84,7 +84,7 @@ async fn answering(answer: ResponseTemplate) -> MockServer {
 #[tokio::test]
 async fn a_201_is_held() {
     let server = answering(ResponseTemplate::new(201).set_body_json(held())).await;
-    let answer = witness(&server, 3, ConfigDuration::from_secs(1))
+    let answer = witness(&server, 3, units::Duration::from_secs(1))
         .deposit(CHECKPOINT)
         .await
         .expect("held");
@@ -96,7 +96,7 @@ async fn a_201_is_held() {
 #[tokio::test]
 async fn a_200_is_already_held() {
     let server = answering(ResponseTemplate::new(200).set_body_json(held())).await;
-    let answer = witness(&server, 3, ConfigDuration::from_secs(1))
+    let answer = witness(&server, 3, units::Duration::from_secs(1))
         .deposit(CHECKPOINT)
         .await
         .expect("already held");
@@ -115,7 +115,7 @@ async fn a_409_is_a_contradiction_with_the_held_checkpoint() {
             .set_body_json(body),
     )
     .await;
-    let error = witness(&server, 3, ConfigDuration::from_secs(1))
+    let error = witness(&server, 3, units::Duration::from_secs(1))
         .deposit(CHECKPOINT)
         .await
         .expect_err("a contradiction");
@@ -144,7 +144,7 @@ async fn a_400_403_or_422_is_a_refusal_tried_once() {
     ] {
         let server =
             answering(ResponseTemplate::new(status).set_body_json(problem(status, title))).await;
-        let error = witness(&server, 3, ConfigDuration::from_secs(1))
+        let error = witness(&server, 3, units::Duration::from_secs(1))
             .deposit(CHECKPOINT)
             .await
             .expect_err("a refusal");
@@ -165,7 +165,7 @@ async fn a_503_is_tried_up_to_the_bound_then_unavailable() {
     let server =
         answering(ResponseTemplate::new(503).set_body_json(problem(503, "Service Unavailable")))
             .await;
-    let error = witness(&server, 3, ConfigDuration::from_secs(1))
+    let error = witness(&server, 3, units::Duration::from_secs(1))
         .deposit(CHECKPOINT)
         .await
         .expect_err("unavailable");
@@ -203,7 +203,7 @@ async fn a_503_with_retry_after_waits_that_long_before_the_next_try() {
         .mount(&server)
         .await;
     let started = Instant::now();
-    let answer = witness(&server, 3, ConfigDuration::from_secs(2))
+    let answer = witness(&server, 3, units::Duration::from_secs(2))
         .deposit(CHECKPOINT)
         .await
         .expect("held on the second try");
@@ -225,7 +225,7 @@ async fn a_retry_after_past_the_bound_holds_the_next_deposit_back() {
             .set_body_json(problem(503, "Service Unavailable")),
     )
     .await;
-    let witness = witness(&server, 3, ConfigDuration::from_secs(1));
+    let witness = witness(&server, 3, units::Duration::from_secs(1));
     let first = witness.deposit(CHECKPOINT).await.expect_err("unavailable");
     assert!(
         matches!(first, WitnessError::Answer { attempts: 1, .. }),
@@ -253,7 +253,7 @@ async fn an_unreachable_witness_is_tried_up_to_the_bound() {
     let witness = witness_at(
         &format!("http://127.0.0.1:{port}/audit"),
         2,
-        ConfigDuration::from_secs(1),
+        units::Duration::from_secs(1),
     );
     let error = witness.deposit(CHECKPOINT).await.expect_err("unreachable");
     assert!(
@@ -267,7 +267,7 @@ async fn an_unreachable_witness_is_tried_up_to_the_bound() {
 #[tokio::test]
 async fn an_answer_outside_the_contract_is_an_error() {
     let server = answering(ResponseTemplate::new(418)).await;
-    let error = witness(&server, 3, ConfigDuration::from_secs(1))
+    let error = witness(&server, 3, units::Duration::from_secs(1))
         .deposit(CHECKPOINT)
         .await
         .expect_err("unexpected");
@@ -283,7 +283,7 @@ async fn an_answer_outside_the_contract_is_an_error() {
     );
 
     let server = answering(ResponseTemplate::new(201).set_body_string("not json")).await;
-    let error = witness(&server, 3, ConfigDuration::from_secs(1))
+    let error = witness(&server, 3, units::Duration::from_secs(1))
         .deposit(CHECKPOINT)
         .await
         .expect_err("unreadable");
