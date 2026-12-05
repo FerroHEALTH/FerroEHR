@@ -24,11 +24,12 @@
 # RESUMABLE, and idempotent: a release whose cycle changed no packaged crate
 # content publishes nothing and stays green.
 #
-# THE VERSION IS SET HERE (#4555). A pull request never edits the lockstep
-# version; `plan` picks it from crates.io and `stamp` writes it into the
-# publishing checkout, uncommitted. `plan` downloads the archive of the newest
-# published version, reads the commit it was packaged from out of the
-# `.cargo_vcs_info.json` cargo writes into every package
+# THE VERSION IS PLANNED HERE (#4555) AND THE TREE CARRIES IT (#7091). No
+# pull request but the release one edits the lockstep version: that one runs
+# `plan` and commits what `stamp` writes, and a real publish runs `in-step`,
+# which refuses when the tree states another version. `plan` downloads the
+# archive of the newest published version, reads the commit it was packaged
+# from out of the `.cargo_vcs_info.json` cargo writes into every package
 # (https://doc.rust-lang.org/cargo/commands/cargo-package.html), and asks
 # scripts/checks/crate-version-guard.sh whether packaged content changed
 # since. Unchanged, the version stays and the publish is a no-op; changed, it
@@ -41,6 +42,7 @@
 #
 # Usage:
 #   publish-crates.sh plan            # print the lockstep version to publish
+#   publish-crates.sh in-step         # print it when the tree carries it, else refuse
 #   publish-crates.sh stamp <version> # write it into the nine manifests, the
 #                                     # internal requirements and both locks
 #   publish-crates.sh publish         # upload each crate in dependency order
@@ -181,6 +183,18 @@ do_plan() {
   printf '%s\n' "$next"
 }
 
+# The planned version, on stdout, when the tree already carries it; a refusal
+# otherwise. A real publish runs this in place of a stamp, so the version on
+# crates.io is always the one the tree states, and a family crate that requires
+# the published line resolves to these crates through `[patch.crates-io]`.
+do_in_step() {
+  local want have
+  want="$(do_plan)"
+  have="$(manifest_version)"
+  [[ "$want" == "$have" ]] || die "the publish needs $want but the tree carries $have: the release pull request stamps the planned version ('publish-crates.sh stamp $want') and commits it (.claude/rules/crates-publishing.md)"
+  printf '%s\n' "$want"
+}
+
 # Write <version> into the nine manifests, every internal `path =
 # "../openehr-*", version = "…"` requirement, and the path entries of
 # Cargo.lock and fuzz/Cargo.lock. The edit stays in the publishing checkout:
@@ -208,11 +222,17 @@ do_stamp() {
   names="$(printf '"%s",' "${CRATES[@]}")"
   # A path package carries no source or checksum, so its lock entry is
   # rewritten in place; fuzz/ is its own workspace and has its own lock.
+  # While a second version of a name is in the graph, cargo names each
+  # dependency on it as `"<name> <version>"`, and those references move too.
   for lock in Cargo.lock fuzz/Cargo.lock; do
-    awk -v names="$names" -v old="\"$old\"" -v new="\"$new\"" '
-      BEGIN { n = split(names, list, ","); for (i = 1; i <= n; i++) ours[list[i]] = 1 }
+    awk -v names="$names" -v old="\"$old\"" -v new="\"$new\"" -v bare_old="$old" -v bare_new="$new" '
+      BEGIN { n = split(names, list, ","); for (i = 1; i <= n; i++) { ours[list[i]] = 1; gsub(/"/, "", list[i]); if (list[i] != "") ref[list[i]] = 1 } }
       $1 == "name" { hit = ($3 in ours); print; next }
       hit && $1 == "version" && $3 == old { sub(old, new) }
+      /^ "[a-z-]+ [^ "]+",?$/ {
+        split(substr($0, 3), parts, /[ "]/)
+        if ((parts[1] in ref) && parts[2] == bare_old) $0 = " \"" parts[1] " " bare_new "\"" (/,$/ ? "," : "")
+      }
       { hit = 0; print }
     ' "$lock" >"$lock.new"
     mv "$lock.new" "$lock"
@@ -269,7 +289,7 @@ do_publish() {
   refuse_double_publish "$(manifest_version)"
   for crate in "${CRATES[@]}"; do
     echo "::group::$crate"
-    # --allow-dirty: the version is stamped into this checkout, uncommitted.
+    # --allow-dirty: a release lane stamps this checkout, a no-op when the tree is in step.
     out="$(cargo publish -p "$crate" --locked --allow-dirty 2>&1)" || true
     printf '%s\n' "$out"
     echo "::endgroup::"
@@ -332,9 +352,10 @@ do_verify() {
 }
 
 # A fixture tree at lockstep <old>: the nine manifests with their internal
-# requirements, both locks, and decoys the stamp must leave alone (an external
-# dependency, a `[package.metadata]` version, a lock entry of another crate at
-# the same version). This script and the helper it sources sit at their paths.
+# requirements, both locks with a `"<name> <version>"` reference, and decoys
+# the stamp must leave alone (an external dependency, a `[package.metadata]`
+# version, a lock entry of another crate at the same version, a registry
+# reference to one of ours). This script and the helper it sources sit at their paths.
 stamp_fixture() {
   local root="$1" old="$2" crate prev="" lock
   mkdir -p "$root/scripts/release" "$root/scripts/gh" "$root/fuzz"
@@ -353,7 +374,7 @@ stamp_fixture() {
   for lock in Cargo.lock fuzz/Cargo.lock; do
     {
       printf 'version = 4\n\n[[package]]\nname = "decoy"\nversion = "%s"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n' "$old"
-      printf '\n[[package]]\nname = "ferroehr"\nversion = "%s"\ndependencies = [\n "openehr-base",\n]\n' "$old"
+      printf '\n[[package]]\nname = "ferroehr"\nversion = "%s"\ndependencies = [\n "openehr-base",\n "openehr-rm %s",\n "openehr-rm %s (registry+https://github.com/rust-lang/crates.io-index)",\n]\n' "$old" "$old" "$old"
       for crate in "${CRATES[@]}"; do
         printf '\n[[package]]\nname = "%s"\nversion = "%s"\n' "$crate" "$old"
       done
@@ -413,6 +434,10 @@ self_test() {
         expect "$lock $crate in ${root##*/}" \
           "$(grep -A1 -xF "name = \"$crate\"" "$root/$lock" | sed -n 2p)" "version = \"$new\""
       done
+      expect "$lock moves a qualified reference in ${root##*/}" \
+        "$(count_of "$root/$lock" " \"openehr-rm $new\",")" 1
+      expect "$lock leaves a registry reference in ${root##*/}" \
+        "$(count_of "$root/$lock" " \"openehr-rm $old (registry+")" 1
       for crate in decoy ferroehr; do
         expect "$lock leaves $crate in ${root##*/}" \
           "$(grep -A1 -xF "name = \"$crate\"" "$root/$lock" | sed -n 2p)" "version = \"$old\""
@@ -454,6 +479,7 @@ manifest_version_in() {
 
 case "${1:-}" in
 plan) do_plan ;;
+in-step) do_in_step ;;
 --self-test) self_test ;;
 stamp)
   [[ "$#" -eq 2 ]] || die "usage: $0 stamp <version>"
@@ -464,7 +490,7 @@ verify) do_verify ;;
 version) manifest_version ;;
 list) printf '%s\n' "${CRATES[@]}" ;;
 *)
-  echo "publish-crates: expected 'plan', 'stamp', 'publish', 'verify', 'version', 'list' or '--self-test', got '${1:-<none>}'" >&2
+  echo "publish-crates: expected 'plan', 'in-step', 'stamp', 'publish', 'verify', 'version', 'list' or '--self-test', got '${1:-<none>}'" >&2
   exit 2
   ;;
 esac

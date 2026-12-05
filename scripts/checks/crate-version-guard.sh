@@ -2,14 +2,15 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 # The crate-version guard (.claude/rules/crates-publishing.md). The nine
-# published crates/openehr-* members share one lockstep version, and the
-# publish step sets it (#4555) by Cargo SemVer (scripts/checks/semver.sh,
-# #5353): scripts/release/publish-crates.sh reads crates.io, stamps the next
-# version into the nine manifests, the internal requirements and both
-# lockfiles of the publishing checkout, and uploads.
-# A pull request therefore never edits that version. Two open pull requests
-# that both took "the next version" always conflicted on nine manifests and
-# two lockfiles.
+# published crates/openehr-* members share one lockstep version, planned at
+# release by Cargo SemVer (#4555, scripts/checks/semver.sh, #5353):
+# scripts/release/publish-crates.sh reads crates.io, the release pull request
+# stamps the planned version into the nine manifests, the internal
+# requirements and both lockfiles, and the publish refuses a tree that does
+# not carry it (#7091). Every other pull request leaves that version alone,
+# and this guard refuses one that moves it. Two open pull requests that both
+# took "the next version" always conflicted on nine manifests and two
+# lockfiles.
 #
 # Packaged content is what crate-packaged-paths.sh classifies, plus a root
 # [workspace.dependencies] or [workspace.package] entry a member inherits
@@ -134,12 +135,12 @@ guard() {
     before="$(manifest_version "$(manifest_at "$fork" "$path")")"
     after="$(manifest_version "$(manifest_at "$head" "$path")")"
     # A member new in this change has no version to keep.
-    [[ -z "$before" || "$before" == "$after" ]] || refuse "This change moves crates/openehr-$c from $before to ${after:-nothing}. The lockstep version is set by the publish step (scripts/release/publish-crates.sh), never in a pull request: revert the version edit (.claude/rules/crates-publishing.md). A pull request that must set it by hand carries the 'no-crate-bump' label."
+    [[ -z "$before" || "$before" == "$after" ]] || refuse "This change moves crates/openehr-$c from $before to ${after:-nothing}. The lockstep version moves only in the release pull request, which stamps it with scripts/release/publish-crates.sh and carries the 'no-crate-bump' label: revert the version edit (.claude/rules/crates-publishing.md)."
   done
-  [[ "$(internal_requirements "$fork")" == "$(internal_requirements "$head")" ]] || refuse "This change edits an internal 'path = \"../openehr-*\", version = \"…\"' requirement. The publish step stamps those with the lockstep version: revert the edit (.claude/rules/crates-publishing.md)."
+  [[ "$(internal_requirements "$fork")" == "$(internal_requirements "$head")" ]] || refuse "This change edits an internal 'path = \"../openehr-*\", version = \"…\"' requirement. The release pull request stamps those with the lockstep version: revert the edit (.claude/rules/crates-publishing.md)."
   packaged_changed "$base" "$head" || verdict=$?
   case "$verdict" in
-  0) echo "Packaged crate content changed: the next publish stamps a new lockstep version. Nothing to bump here." ;;
+  0) echo "Packaged crate content changed: the next release pull request stamps a new lockstep version. Nothing to bump here." ;;
   1) echo "No packaged crate content touched." ;;
   *) refuse "could not judge the packaged content of $base..$head." ;;
   esac

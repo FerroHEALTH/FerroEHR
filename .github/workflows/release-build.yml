@@ -100,9 +100,9 @@ jobs:
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-auditable@0.7.5
-      # The manifests on main hold a floor below the published line, so the
-      # release stamps the version its crates leg publishes; build.rs refuses
-      # the build when the lock does not then record it.
+      # The release stamps the version its crates leg publishes, a no-op on a
+      # real release, whose tree carries it (#7091); build.rs refuses the build
+      # when the lock does not then record it.
       - name: Stamp the published openehr-* version
         if: inputs.crate-version != ''
         env:

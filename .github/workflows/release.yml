@@ -178,15 +178,23 @@ jobs:
         run: bash scripts/checks/semver.sh --install-public-api
       # The crates the crates.io leg publishes, for the per-crate SBOM matrix:
       # the one list publish-crates.sh keeps, so the two cannot disagree. The
-      # lockstep version is planned here, once per run (#4555): pull requests
-      # never set it, and the SBOM and crates legs stamp this one value into
-      # their checkouts, so they package the same bytes.
+      # lockstep version is planned here, once per run (#4555), and a real
+      # release refuses unless the tree already carries it (#7091): the release
+      # pull request stamps and commits it, so the published version is the one
+      # the tree states. The SBOM and crates legs stamp this one value into
+      # their checkouts, a no-op on a real release.
       - id: crates
         name: The published crates and the lockstep version to publish
+        env:
+          IS_RELEASE: ${{ steps.kind.outputs.is-release }}
         run: |
           set -euo pipefail
           list="$(bash scripts/release/publish-crates.sh list | jq -R . | jq -sc .)"
-          version="$(bash scripts/release/publish-crates.sh plan)"
+          if [[ "$IS_RELEASE" == true ]]; then
+            version="$(bash scripts/release/publish-crates.sh in-step)"
+          else
+            version="$(bash scripts/release/publish-crates.sh plan)"
+          fi
           {
             echo "list=$list"
             echo "version=$version"
@@ -1472,9 +1480,10 @@ jobs:
   # and unpublished). Until the reviewer is configured the environment simply
   # does not pause and the leg publishes straight through.
   #
-  # The version is plan's `crate-version` (#4555): the newest crates.io version
-  # when packaged content is unchanged since the commit it was packaged from,
-  # the next 0.0.x otherwise. Idempotent: the shared script treats a version
+  # The version is plan's `crate-version` (#4555), which a real release's tree
+  # already carries (#7091): the newest crates.io version when packaged
+  # content is unchanged since the commit it was packaged from, the version
+  # scripts/checks/semver.sh next derives otherwise. Idempotent: the shared script treats a version
   # crates.io already holds as done only when its packaged content is the same,
   # so a release whose cycle changed no packaged crate content approves through
   # as a green no-op, a re-run after a partial publish finishes the set, and

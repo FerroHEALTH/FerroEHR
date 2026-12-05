@@ -9,8 +9,8 @@
 # as a minor release", and "0.0.z releases are always major changes".
 # cargo-semver-checks (https://github.com/obi1kenobi/cargo-semver-checks)
 # compares each crate's public API in the tree with its newest release on
-# crates.io, the baseline: main holds the manifests at a floor below the
-# published line, and the publish step stamps the version (#4555). A public
+# crates.io, the baseline: main carries the last published version, or the
+# planned one between the release pull request and the tag (#4555, #7091). A public
 # dependency moved to another compatibility line (scripts/lib/public-deps.sh)
 # breaks a crate where the judge cannot see it, so it counts as a break.
 #

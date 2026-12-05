@@ -113,10 +113,10 @@ pub struct Target {
 
 /// Where the recorded `openehr-*` crate versions come from.
 ///
-/// The `openehr-*` manifests in the source tree hold a floor below the line
-/// published on crates.io; the release lane writes the version it publishes
-/// into its checkout before it builds. No openEHR spec governs this: our own
-/// design.
+/// The `openehr-*` manifests in the source tree name the last published or
+/// planned version, while the content may have moved on since; the release
+/// lane writes the version it publishes into its checkout before it builds.
+/// No openEHR spec governs this: our own design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CrateOrigin {
