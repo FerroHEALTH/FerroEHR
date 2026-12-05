@@ -7,7 +7,8 @@
 //! The fast path ([`try_fast_validate`]) and the shared invariant helpers; the
 //! per-node checks the typed model cannot express ([`check_mandatory_containers`],
 //! [`check_archetyped_valid`], [`check_data_structure_shapes`]); and the
-//! [`terminology`], [`incomplete`] and [`typed_dispatch`] tiers.
+//! `terminology` (feature `terminology`), [`incomplete`] and [`typed_dispatch`]
+//! tiers.
 //!
 //! Violations read `Invariant <Name> failed on type <RM_TYPE>`, `<Name>` the
 //! class-table name (`RM/docs/UML/classes/*.adoc` §Invariants). No openEHR spec
@@ -28,13 +29,20 @@ mod fast;
 pub(crate) mod generated;
 // Module docs live in the module, so rustdoc resolves its links there.
 pub mod incomplete;
-// Module docs live in the module, so rustdoc resolves its links there.
+// Module docs live in the module, so rustdoc resolves its links there. It reads
+// the openEHR terminology bundle of `openehr-term` (CC BY-SA 3.0), so it is
+// behind the `terminology` feature.
+#[cfg(feature = "terminology")]
 pub mod terminology;
 // Module docs live in the module, so rustdoc resolves its links there.
 pub mod typed_dispatch;
 // RM-instance validation over typed RM (its own `//!` module docs carry the
 // detail), and the walk it runs, generated (`openehr-codegen -- emit-validate`).
+// The walk checks the terminology-backed invariants, so it is behind
+// `terminology` too.
+#[cfg(feature = "terminology")]
 pub mod tree;
+#[cfg(feature = "terminology")]
 mod tree_generated;
 
 /// Runs the fast-path class-invariant check for one canonical-JSON node,

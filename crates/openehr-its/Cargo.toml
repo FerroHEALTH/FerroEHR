@@ -99,6 +99,7 @@ json = [
     "dep:indexmap",
     "dep:openehr-base",
     "dep:openehr-rm",
+    "openehr-rm/terminology",
     "dep:openehr-lang",
     "dep:openehr-am",
     "dep:openehr-term",

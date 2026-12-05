@@ -25,12 +25,23 @@ generation modules: `v1_1` (RM 1.1.0, the latest released) and `v1_2`
   — `_type`-first self-tagging in BMM declaration order, strict reader — no
   derives, no serde attributes on spec types.
 - `validate` (per generation, e.g. `v1_2::validate`) — machine-classified RM
-  invariant cores generated from the BMM invariant expressions, plus
-  terminology-backed invariant enforcement via `openehr-term`.
+  invariant cores generated from the BMM invariant expressions, plus, with the
+  `terminology` feature, terminology-backed invariant enforcement and the
+  RM-instance walk via `openehr-term`.
 - `model` (per generation, e.g. `v1_2::model`) — the static RM attribute/type
   model (attribute → types, multiplicity, abstract → concrete descendant
   sets), the oracle an AQL planner or path validator needs, generated rather
   than reflected.
+
+## Terminology (`terminology` feature)
+
+The `terminology` feature, off by default, adds `validate::terminology` (the
+openEHR terminology-group and code-set invariants) and `validate::tree` (the
+RM-instance validation walk that checks them) in each generation. They read
+the openEHR Support Terminology bundle of `openehr-term`, whose data is
+licensed CC BY-SA 3.0, so without the feature this crate's dependency graph
+holds no CC BY-SA 3.0 crate. A crate that needs only the RM or draft types
+leaves it off.
 
 ## Draft packages (`draft` feature)
 

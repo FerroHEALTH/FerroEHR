@@ -49,9 +49,14 @@ the package version is the crate's own SemVer line
   `openehr_base::containers::NonEmptyVec<T>` (the bound is structural, so an
   empty list is unrepresentable rather than merely rejected). Its sibling
   `validate/terminology.rs` is the openEHR terminology-group / code-set binding
-  table over the `openehr-term` bundle — **this crate DOES depend on
-  `openehr-term`** (`openehr-term` reaches only `openehr-base`, so there is no
-  cycle). Its sibling `validate/typed_dispatch.rs` is the AUTHORITATIVE typed
+  table over the `openehr-term` bundle. It and the RM-instance walk
+  `validate/tree.rs` are behind the `terminology` feature (off by default,
+  #7075), the ONLY path to `openehr-term`, whose bundle is CC BY-SA 3.0: a
+  crate that takes only the RM or draft types carries no CC BY-SA 3.0 crate,
+  and a crate that validates RM instances enables `terminology` (`openehr-its`
+  `json`, `openehr-sdt` `flat`, `app/ferroehr`). Never make it a default or
+  reach `openehr-term` from an ungated path (`openehr-term` reaches only
+  `openehr-base`, so there is no cycle). Its sibling `validate/typed_dispatch.rs` is the AUTHORITATIVE typed
   tier: the `_type` → concrete-RM-type table that decodes a node through the
   emitted canonical-JSON `serde` impls and runs that class's `Validate` impl,
   returning `false` for a class it does not name (the caller then runs the
