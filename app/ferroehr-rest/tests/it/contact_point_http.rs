@@ -37,6 +37,10 @@ use crate::agreement_parties::{Accessor, Terms};
 use crate::common::{self, BASE};
 
 /// NCPeH-A's authorization server, a MyHealth@EU contact point.
+/// The "eHDSI `PurposeOfUse`" code system of eHDSI SAML Profile 10.0.0 §2.3,
+/// as a contact point writes it under `extensions.ihe_iua`.
+const PURPOSE_OF_USE_SYSTEM: &str = "urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e9e";
+
 const CONTACT_POINT: &str = "https://ncpeh-a.example";
 /// This node's audience at the contact point.
 const AUDIENCE: &str = "ferroehr-contact-point";
@@ -187,22 +191,28 @@ fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
     let now = jiff::Timestamp::now().as_second();
     let mut professional = json!({
         "hp_identifier": NAME_ID,
-        "name": "Synthetic Pharmacist",
-        "hp_professional_role": [{ "system": "2.16.840.1.113883.2.9.6.2.7", "code": "2262" }],
         "authentication_method": ferrohealth_smart::federation::contact::AUTHENTICATION_CLASSES[4]
     });
     if let (Some(professional), Some(extra)) = (professional.as_object_mut(), extra.as_object()) {
         professional.extend(extra.clone());
     }
-    let mut ehdsi = json!({
+    let mut iua = json!({
+        "subject_name": "Synthetic Pharmacist",
+        "subject_organization_id": provider,
+        "subject_role": [{ "system": "urn:oid:2.16.840.1.113883.2.9.6.2.7", "code": "2262" }],
+        "purpose_of_use": [{
+            "system": PURPOSE_OF_USE_SYSTEM,
+            "code": "TREATMENT"
+        }],
+        "home_community_id": "urn:oid:1.2.3"
+    });
+    if let Some(patient) = patient {
+        iua["person_id"] = json!(format!("{NAMESPACE}|{patient}"));
+    }
+    let ehdsi = json!({
         "professional": professional,
-        "provider": {
-            "healthcare_provider_identifier": provider,
-            "facility_type": "Pharmacy",
-            "home_community_id": "urn:oid:1.2.3"
-        },
+        "provider": { "facility_type": "Pharmacy" },
         "point_of_care": "Synthetic Pharmacy",
-        "purpose_of_use": "TREATMENT",
         "assertion": {
             "issuer": IDA_ISSUER,
             "id": "urn:uuid:ida-1",
@@ -213,13 +223,11 @@ fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
         "trc": { "id": "urn:uuid:trc-1", "not_before": now - 60, "not_on_or_after": now + 3600 },
         "message_id": "urn:uuid:msg-1"
     });
-    if let Some(patient) = patient {
-        ehdsi["patient"] = json!({ "id": format!("{NAMESPACE}|{patient}") });
-    }
     common::bearer(&json!({
         "iss": CONTACT_POINT, "sub": "hp-nameid", "client_id": "ncpeh-b", "aud": AUDIENCE,
         "exp": now + 600, "scope": SCOPE,
         "cnf": { "x5t#S256": certificate().thumbprint() },
+        "extensions": { "ihe_iua": iua },
         "ehdsi": ehdsi
     }))
 }

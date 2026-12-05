@@ -386,9 +386,11 @@ fn panic_body(fhir: FhirBase) -> PanicBody {
 /// Renders a refusal the stack writes itself as a problem, keeping its
 /// status.
 ///
-/// `408` is a predefined status (`Requests_and_responses.md` §HTTP status
-/// codes) and `413`, `429` and `503` additional codes the same section permits.
-/// The `instance` names the server's request id, as [`panic_body`]'s does.
+/// A handler that outruns the request timeout is a `503` (RFC 9110 §15.6.4)
+/// and a body still arriving then a `408` (RFC 9110 §15.5.9). `408` is a
+/// predefined status (`Requests_and_responses.md` §HTTP status codes) and
+/// `413`, `429` and `503` additional codes the same section permits. The
+/// `instance` names the server's request id, as [`panic_body`]'s does.
 fn refusal_body(fhir: FhirBase) -> RefusalBody {
     Arc::new(move |uri, ids: RequestIds<'_>, status, reason| {
         problem::stack_answer(&fhir, uri, ids.server, status, reason)
@@ -660,5 +662,51 @@ mod tests {
             }),
             "{exposition}"
         );
+    }
+
+    /// A handler that outruns the request timeout is answered `503` as a
+    /// problem (RFC 9110 §15.6.4, RFC 9457), never `408`, which tells a
+    /// client it may repeat a write the handler may already have made.
+    #[tokio::test]
+    async fn a_slow_handler_is_a_503_problem() {
+        use axum::Router;
+        use axum::routing::get;
+        use ferrohealth_health::lifecycle::Lifecycle;
+        use ferrohealth_health::registry::Registry;
+        use ferrohealth_server::health::Health;
+        use ferrohealth_server::section::ServerSection;
+        use tower::ServiceExt as _;
+
+        use super::stack_policy;
+        use crate::extensions::management::Observability;
+
+        let section = ServerSection {
+            request_timeout: ferrohealth_config::units::Duration::from_millis(50),
+            ..ServerSection::default()
+        };
+        let routes = Router::new().route("/slow", get(std::future::pending::<&'static str>));
+        let app = ferrohealth_server::stack::app(
+            routes,
+            Health::new(Registry::default(), Lifecycle::default()),
+            &section,
+            stack_policy(&Observability::default(), FhirBase::default()),
+        );
+        let resp = app
+            .oneshot(
+                http::Request::get("/slow")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            resp.headers().get(http::header::CONTENT_TYPE).unwrap(),
+            "application/problem+json"
+        );
+        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["status"], 503);
+        assert_eq!(body["detail"], ferrohealth_server::refusal::TIMEOUT);
     }
 }
