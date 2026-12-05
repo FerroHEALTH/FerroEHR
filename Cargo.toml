@@ -224,7 +224,7 @@ async-trait = "0.1"                 # still handy for dyn traits; native async-f
 # them; the viewer reads its scope grammar (`openehr-scopes`). 0.35 signs and
 # verifies every JWS in its own `jws` module over aws-lc-rs, ML-DSA among the
 # algorithms (#6689). Verified on crates.io 2026-11-26.
-ferrohealth-smart = { version = "=0.41.0", default-features = false, features = ["fetch"] }
+ferrohealth-smart = { version = "=0.41.1", default-features = false, features = ["fetch"] }
 # The operator consoles' OpenID Connect sign-in and session (FerroSMART, the
 # same Licensor's BUSL-1.1 code): the `[oidc]` and `[session]` sections, the
 # memory store, and the sign-in routes (`axum`), over ferrohealth-smart's
