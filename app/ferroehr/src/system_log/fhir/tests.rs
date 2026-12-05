@@ -459,6 +459,22 @@ fn a_client_acting_for_a_professional_names_the_professional() {
     assert_eq!(v["agent"][0]["network"]["address"], "10.216.24.150");
     assert_eq!(v["agent"][0]["type"]["coding"][0]["code"], "110152");
     assert_eq!(v["agent"][1]["who"]["display"], "ferroehr");
+    let assurance = user["extension"]
+        .as_array()
+        .expect("the agent:user's extensions")
+        .iter()
+        .find(|x| {
+            x["url"] == "https://profiles.ihe.net/ITI/BALP/StructureDefinition/ihe-assuranceLevel"
+        })
+        .expect("the ihe-assuranceLevel extension");
+    assert_eq!(
+        assurance["valueCodeableConcept"]["coding"][0],
+        serde_json::json!({
+            "system": "urn:ietf:rfc:3986",
+            "code": "http://eidas.europa.eu/LoA/substantial",
+        }),
+        "the eIDAS level's URI in the URI system, as the access log codes it: {v}"
+    );
     let rendered = v.to_string();
     assert!(!rendered.contains("loa-substantial"), "{rendered}");
 }
