@@ -108,11 +108,12 @@ impl FerroEhrConfig {
     }
 
     /// The outbound endpoints in use, each by the endpoint rules
-    /// ([`crate::outbound::problems`]): the ITI-20 feed and the terminology
-    /// server when they are configured. A credential beside one in the URL's
-    /// userinfo is refused: the upstream would receive two authorizations, and
-    /// which one it honours is not ours to guess. No openEHR spec governs
-    /// outbound authentication: our own design.
+    /// ([`crate::outbound::problems`]): the ITI-20 feed, the terminology
+    /// server and the access-log witness when they are configured. A
+    /// credential beside one in the URL's userinfo is refused: the upstream
+    /// would receive two authorizations, and which one it honours is not ours
+    /// to guess. No openEHR spec governs outbound authentication: our own
+    /// design.
     fn validate_outbound_clients(&self, errors: &mut Vec<ConfigError>) {
         if let Some(feed) = &self.audit.fhir_feed {
             errors.extend(
@@ -124,6 +125,13 @@ impl FerroEhrConfig {
         if let Some(terminology) = &self.terminology {
             errors.extend(
                 crate::outbound::problems("terminology.endpoint", &terminology.endpoint)
+                    .into_iter()
+                    .map(ConfigError::semantic),
+            );
+        }
+        if let Some(witness) = &self.audit.access_log.witness {
+            errors.extend(
+                crate::outbound::problems("audit.access_log.witness.endpoint", &witness.endpoint)
                     .into_iter()
                     .map(ConfigError::semantic),
             );

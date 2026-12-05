@@ -106,7 +106,7 @@ pub(crate) fn entry(n: u32, system_id: &str, ehr_id: &str) -> AccessLogEntry {
 
 /// Append four entries of `system_id`, alternating between the moved EHR and
 /// the one that stays.
-async fn append(checkpoints: &Checkpoints, system_id: &str) -> Vec<AccessLogEntry> {
+pub(crate) async fn append(checkpoints: &Checkpoints, system_id: &str) -> Vec<AccessLogEntry> {
     append_from(checkpoints, system_id, 1).await
 }
 
@@ -187,7 +187,7 @@ pub(crate) fn import_record() -> ImportRecord {
 }
 
 /// The id of the entry whose uid is that of `entry`.
-async fn id_of(pool: &PgPool, entry: &AccessLogEntry) -> i64 {
+pub(crate) async fn id_of(pool: &PgPool, entry: &AccessLogEntry) -> i64 {
     sqlx::query_scalar("SELECT id FROM audit.access_log_entry WHERE uid = $1::uuid")
         .bind(entry.uid.value())
         .fetch_one(pool)
@@ -719,7 +719,7 @@ async fn a_keyring_without_a_key_seals_no_checkpoint() {
 }
 
 /// A fresh directory under the system's temporary directory.
-fn publish_directory() -> std::path::PathBuf {
+pub(crate) fn publish_directory() -> std::path::PathBuf {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let path =
@@ -738,7 +738,7 @@ async fn the_newest_checkpoint_is_published_once_outside_the_database() {
     let pool = &testdb.pool();
     let log = checkpoints(pool, SYSTEM_A, keyring(&generate_key()));
     let directory = publish_directory();
-    let publication = Publication::new(Some(directory.clone()));
+    let publication = Publication::new(Some(directory.clone()), None);
     assert_eq!(publication.state(), PublicationState::Pending);
     assert_eq!(publication.publish(&log).await.expect("an empty log"), None);
 
@@ -780,7 +780,7 @@ async fn the_newest_checkpoint_is_published_once_outside_the_database() {
         serde_json::to_string(&forged).expect("the forged checkpoint writes"),
     )
     .expect("a file at the same name");
-    let refused = Publication::new(Some(other.clone()))
+    let refused = Publication::new(Some(other.clone()), None)
         .publish(&log)
         .await
         .expect_err("another checkpoint at the same name");

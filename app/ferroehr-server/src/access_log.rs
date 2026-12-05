@@ -80,19 +80,37 @@ pub fn build(
     ))
 }
 
-/// Start the publication of the access log's checkpoints.
-#[must_use]
-pub fn spawn_schedule(config: &FerroEhrConfig, checkpoints: &Checkpoints) -> Publication {
-    let publication = Publication::new(config.audit.access_log.publish_directory.clone());
+/// Start the publication of the access log's checkpoints: to the directory
+/// and to the external witness, whichever are configured.
+///
+/// # Errors
+/// An `[audit.access_log.witness]` table that builds no client.
+pub fn spawn_schedule(
+    config: &FerroEhrConfig,
+    checkpoints: &Checkpoints,
+) -> anyhow::Result<Publication> {
+    let section = &config.audit.access_log;
+    let witness = section
+        .witness
+        .as_ref()
+        .map(ferroehr::access_log::witness::Witness::new)
+        .transpose()
+        .context("building the [audit.access_log.witness] client")?;
+    let publication = Publication::new(section.publish_directory.clone(), witness);
     if !checkpoints.seals() {
         tracing::info!("no OpenPGP key in the keyring: the access log is not sealed");
-        return publication;
+        return Ok(publication);
     }
-    if let Some(directory) = publication.directory() {
-        tracing::info!(
-            directory = %directory.display(),
-            "access-log checkpoints published outside the database"
-        );
+    if publication.publishes() {
+        if let Some(directory) = publication.directory() {
+            tracing::info!(
+                directory = %directory.display(),
+                "access-log checkpoints published outside the database"
+            );
+        }
+        if publication.witness().is_some() {
+            tracing::info!("access-log checkpoints deposited with the external witness");
+        }
         drop(tokio::spawn(ferroehr::access_log::publish::scheduled(
             publication.clone(),
             checkpoints.clone(),
@@ -101,10 +119,11 @@ pub fn spawn_schedule(config: &FerroEhrConfig, checkpoints: &Checkpoints) -> Pub
     } else {
         tracing::warn!(
             "access-log checkpoints are not published outside the database: removing the \
-             newest entries goes undetected; set [audit.access_log] publish_directory"
+             newest entries goes undetected; set [audit.access_log] publish_directory or \
+             [audit.access_log.witness]"
         );
     }
-    publication
+    Ok(publication)
 }
 
 /// Run one `ferroehr access-log …` subcommand.

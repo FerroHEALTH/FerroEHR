@@ -51,6 +51,7 @@ mod access_log_shared_collect;
 mod access_log_storage;
 mod access_log_store;
 mod access_log_verify_steps;
+mod access_log_witness;
 mod access_origins;
 mod access_path_metrics;
 mod access_policy;

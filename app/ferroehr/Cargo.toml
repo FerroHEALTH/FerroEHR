@@ -137,8 +137,12 @@ rand = "0.8"
 # floor. The `fhir` feature adds their `balp` features: the access record and
 # the other audit records written as the BALP `AuditEvent`, and the ATX: FHIR
 # Feed.
-ihe-atna = { workspace = true, features = ["atna"] }
-ehds-logging.workspace = true
+# `retry-after`: the `Retry-After` reader the access-log witness client
+# waits by (`access_log::witness`).
+ihe-atna = { workspace = true, features = ["atna", "retry-after"] }
+# `witness`: the deposit path and the answer types of the external
+# access-log checkpoint witness (`access_log::witness`).
+ehds-logging = { workspace = true, features = ["witness"] }
 # The FHIR R4 `AuditEvent` the ITI-81 retrieval serves, typed as `ihe-atna`
 # writes it, so a page is never read back from JSON (`fhir`).
 fhir-types = { workspace = true, optional = true }

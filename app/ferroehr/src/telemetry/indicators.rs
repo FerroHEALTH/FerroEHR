@@ -520,11 +520,12 @@ impl HealthIndicator for InstancesHealth {
 /// The chainer seals what it appends in checkpoints stored beside the log, so a
 /// change to a sealed entry is detected. Removing the newest entries together
 /// with the checkpoints that seal them is detected only against a checkpoint
-/// published outside the database, which is the recommended setup. The
-/// indicator reads `DEGRADED` without a signing key, without a publication
-/// directory, and while publication fails; the log still records, so it never
-/// takes the instance out of rotation. No openEHR spec governs log
-/// publication: our own design (#5704).
+/// published outside the database, which is the recommended setup: a
+/// write-once directory, an external witness (#7059), or both. The indicator
+/// reads `DEGRADED` without a signing key, with neither target, while
+/// publication fails, and while the witness holds the next deposit back with
+/// `Retry-After`; the log still records, so it never takes the instance out of
+/// rotation. No openEHR spec governs log publication: our own design (#5704).
 #[derive(Debug)]
 pub struct AccessLogCheckpointsHealth {
     seals: bool,
@@ -553,17 +554,23 @@ impl HealthIndicator for AccessLogCheckpointsHealth {
                      checkpoints; configure [record.signing] in pgp mode",
                 );
             }
-            if self.publication.directory().is_none() {
+            if !self.publication.publishes() {
                 return Outcome::degraded(
                     "access-log checkpoints are not published outside the database, so removing \
                      the newest entries goes undetected; set [audit.access_log] \
-                     publish_directory",
+                     publish_directory or [audit.access_log.witness]",
                 );
             }
+            let waiting = self
+                .publication
+                .witness()
+                .and_then(crate::access_log::witness::Witness::not_before)
+                .map(|until| format!("; the witness asked for no deposit before {until}"))
+                .unwrap_or_default();
             match self.publication.state() {
                 PublicationState::Pending | PublicationState::Published { .. } => Outcome::up(),
                 PublicationState::Failed { at, reason } => Outcome::degraded(format!(
-                    "the access-log checkpoint could not be published at {at}: {reason}"
+                    "the access-log checkpoint could not be published at {at}: {reason}{waiting}"
                 )),
             }
         })
@@ -664,20 +671,22 @@ mod tests {
     /// (#5704).
     #[tokio::test]
     async fn the_checkpoints_indicator_reads_degraded_until_they_are_published() {
-        let unsealed = AccessLogCheckpointsHealth::new(false, Publication::new(None));
+        let unsealed = AccessLogCheckpointsHealth::new(false, Publication::new(None, None));
         let outcome = unsealed.check().await;
         assert_eq!(outcome.state(), State::Degraded);
         let detail = outcome.detail().unwrap_or_default();
         assert!(detail.contains("not sealed"), "{detail}");
 
-        let unpublished = AccessLogCheckpointsHealth::new(true, Publication::new(None));
+        let unpublished = AccessLogCheckpointsHealth::new(true, Publication::new(None, None));
         let outcome = unpublished.check().await;
         assert_eq!(outcome.state(), State::Degraded);
         let detail = outcome.detail().unwrap_or_default();
         assert!(detail.contains("publish_directory"), "{detail}");
 
-        let published =
-            AccessLogCheckpointsHealth::new(true, Publication::new(Some(std::env::temp_dir())));
+        let published = AccessLogCheckpointsHealth::new(
+            true,
+            Publication::new(Some(std::env::temp_dir()), None),
+        );
         assert_eq!(published.check().await.state(), State::Up);
     }
 }

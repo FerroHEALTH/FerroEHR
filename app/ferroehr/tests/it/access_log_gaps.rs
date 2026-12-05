@@ -259,7 +259,7 @@ async fn a_published_checkpoint_verifies_after_its_window_folds() {
         uuid::Uuid::now_v7()
     ));
     std::fs::create_dir_all(&directory).expect("the publication directory");
-    let publication = Publication::new(Some(directory.clone()));
+    let publication = Publication::new(Some(directory.clone()), None);
     let all = entries(&["2029-01-01"; 6]);
     sealed(log.store(), all[..3].to_vec()).await;
     assert_eq!(publication.publish(&log).await.expect("publish"), Some(3));
