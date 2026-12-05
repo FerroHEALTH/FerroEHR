@@ -35,6 +35,7 @@ mod admission;
 pub mod https;
 pub mod json_literals;
 pub mod kx;
+pub mod ml_dsa;
 pub mod roles;
 pub mod seeded;
 mod server_settings;
