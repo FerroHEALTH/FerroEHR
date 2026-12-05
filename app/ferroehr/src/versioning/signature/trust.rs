@@ -101,3 +101,50 @@ fn certificate(path: &Path) -> Result<Certificate, KeyError> {
         SignedPublicKey::from_string(&armored).map_err(KeyError::Parse)?;
     Certificate::from_signed(certificate).map_err(KeyError::Composite)
 }
+
+#[cfg(test)]
+mod tests {
+    use ferrohealth_openpgp_pq::encoding::{self, Encoding};
+    use ferrohealth_openpgp_pq::key::Key;
+    use ferrohealth_openpgp_pq::mode::Mode;
+    use pgp::types::Password;
+
+    use super::*;
+
+    /// A trusted system's ML-DSA-65+Ed25519 key, its armored certificate,
+    /// and its armored detached signature over `data`.
+    fn signed_by_a_composite_system(data: &[u8]) -> (String, String) {
+        let key = Key::generate(&["trusted system <system@ferroehr.local>"]).expect("a key");
+        let certificate = String::from_utf8(
+            encoding::encode(
+                std::slice::from_ref(key.certificate().signed()),
+                Encoding::Armored,
+            )
+            .expect("armor the certificate"),
+        )
+        .expect("armor is text");
+        let signature = key
+            .unlock(&Password::empty())
+            .expect("the key unlocks")
+            .sign(data, Mode::Binary)
+            .expect("a signature");
+        let signature = String::from_utf8(
+            encoding::encode(&[signature], Encoding::Armored).expect("armor the signature"),
+        )
+        .expect("armor is text");
+        (certificate, signature)
+    }
+
+    // NOTE: RFC 9980 §3.2; both halves of the composite verify, so the trust holds against a quantum
+    // adversary only while the trusted system's certificate is ML-DSA-65+Ed25519.
+    #[test]
+    fn a_trusted_composite_system_verifies_and_a_change_or_a_stranger_does_not() {
+        let (certificate, signature) = signed_by_a_composite_system(b"checkpoint");
+        let trusted = TrustedCertificates::from_armored([certificate.as_str()]).expect("trusted");
+        assert!(trusted.verifies(b"checkpoint", &signature));
+        assert!(!trusted.verifies(b"checkpoinT", &signature));
+        let (stranger, _) = signed_by_a_composite_system(b"checkpoint");
+        let others = TrustedCertificates::from_armored([stranger.as_str()]).expect("trusted");
+        assert!(!others.verifies(b"checkpoint", &signature));
+    }
+}

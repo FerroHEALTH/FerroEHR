@@ -1,0 +1,1 @@
+- `docs/post-quantum.md` scores the verification of imported access-log bundles and checkpoints by the trusted system's certificate: safe when it is ML-DSA-65+Ed25519, held by a test, and not safe when it is classical, the peer's choice. The README badge reads 23/25 (#7088).
