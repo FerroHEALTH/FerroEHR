@@ -257,6 +257,8 @@ fn crate_origin(linked: &str, stamped: &str) -> Result<&'static str, String> {
 /// The lock format lists each package as a `[[package]]` table with `name`,
 /// `version` and a `dependencies` array whose entries are `"name"` or
 /// `"name version"` (<https://doc.rust-lang.org/cargo/guide/cargo-toml-vs-cargo-lock.html>).
+/// Cargo writes the version only while two versions of the name are locked,
+/// and then it alone says which `[[package]]` the dependency is.
 fn linked_openehr_crates(lock: &str) -> String {
     let packages: Vec<&str> = lock.split("[[package]]").collect();
     let field = |block: &str, key: &str| {
@@ -278,14 +280,19 @@ fn linked_openehr_crates(lock: &str) -> String {
         .take_while(|line| !line.starts_with(']'))
         .filter_map(|line| {
             let entry = line.trim().trim_end_matches(',').trim_matches('"');
-            let name = entry.split(' ').next()?;
-            name.starts_with("openehr-").then(|| name.to_owned())
+            let mut words = entry.split(' ');
+            let name = words.next()?;
+            name.starts_with("openehr-")
+                .then(|| (name.to_owned(), words.next().map(str::to_owned)))
         })
-        .filter_map(|name| {
-            let version = packages
-                .iter()
-                .find(|block| field(block, "name = ").as_deref() == Some(name.as_str()))
-                .and_then(|block| field(block, "version = "))?;
+        .filter_map(|(name, named)| {
+            let version = match named {
+                Some(version) => version,
+                None => packages
+                    .iter()
+                    .find(|block| field(block, "name = ").as_deref() == Some(name.as_str()))
+                    .and_then(|block| field(block, "version = "))?,
+            };
             Some(format!("{name}={version}"))
         })
         .collect();
