@@ -41,7 +41,7 @@ request_decompression = true
 |---|---|---|---|
 | `listen` | socket address | `0.0.0.0:8080` | The IP address and port the listener binds: every interface at the port the container image exposes. A host name is refused at startup. `PORT` alone gives `0.0.0.0:<PORT>`, and `FERROEHR__SERVER__LISTEN` wins over both. Set `127.0.0.1:8080` to keep a bare binary on the loopback. |
 | `base_path` | string | empty | The path every route is served under, the health routes included. Empty serves them at the process root. The openEHR API path is [`api.base_path`](#api). |
-| `request_timeout` | duration | `"30s"` | A request still running after this long is answered `408` with the openEHR error body. |
+| `request_timeout` | duration | `"30s"` | A request still running after this long is answered `503` (RFC 9110 §15.6.4), or `408` when its body is still arriving (RFC 9110 §15.5.9), as RFC 9457 problem details. |
 | `header_read_timeout` | duration | `"30s"` | How long a client may take to send its request head, counted from accept for a connection's first request and from the first byte of each later request on a kept-alive connection; a client that has not sent it by then, one that sent nothing after connecting included, is disconnected. Bounds the slow-header and the silent connection, which no other limit reaches. `"0s"` is refused. |
 | `idle_timeout` | duration | `"2min"` | How long a kept-alive HTTP/1.1 connection may wait for its next request; past it the server closes the connection with a clean end of stream. Keep it longer than the idle timeout of your clients (Go's `http.DefaultTransport` keeps an idle connection 90 s) and of any load balancer, ingress controller or proxy in front, so they close an idle connection first and never send a request into one the server is closing. `"0s"` is refused. |
 | `body_limit` | size | `"64MiB"` | The largest request body any route reads, refused `413` above it. The bulk routes (operational-template upload, `/message/import`) take up to this; [`api.body_limit`](#api) narrows the rest of the clinical surface below it. The largest operational template in the vendored CKM corpus is several megabytes, well below this ceiling. |
@@ -71,7 +71,9 @@ To size it for your deployment:
 A `503` with `Retry-After` under the bound tells a client to back off; add replicas when it shows at your normal load. The `/metrics` series `ferrohealth_server_admission_waits_total`, `ferrohealth_server_admission_wait_duration_seconds` (by `outcome`, `admitted` or `expired`) and `ferrohealth_server_admission_refusals_total` (by `reason`, `queue_full` or `wait_expired`) show how often requests wait and why they are refused. Many `wait_expired` refusals mean stalls longer than `admission_wait`; many `queue_full` refusals mean sustained load past capacity.
 
 A refusal the listener writes itself (`408`, `413`, `429`, `503`) and a handler
-that panics (`500`) answer the standard openEHR `{ error, message }` body. `413`
+that panics (`500`) answer as RFC 9457 problem details. A handler that outruns
+`request_timeout` is a `503`, so a client never reads it as a request it may
+send again unchanged; `408` answers only a body that did not arrive in time. `413`
 and `429` are not in the ITS-REST status table; ITS-REST admits them as
 additional, non-conflicting codes, and they are what RFC 9110 §15.5.14 and
 RFC 6585 §4 define for these refusals. A panic's message reaches neither the

@@ -42,6 +42,10 @@ use crate::agreement_parties::{Accessor, Terms};
 use crate::common::{self, BASE};
 
 /// The `federation` issuer.
+/// The "eHDSI `PurposeOfUse`" code system of eHDSI SAML Profile 10.0.0 §2.3,
+/// as a contact point writes it under `extensions.ihe_iua`.
+const PURPOSE_OF_USE_SYSTEM: &str = "urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e9e";
+
 const FEDERATION: &str = "https://federation.example";
 /// This node's audience at that issuer.
 const AUDIENCE: &str = "ferroehr-federation";
@@ -811,20 +815,24 @@ fn contact_point_token(certificate: &ClientCertificate) -> String {
         "iss": CONTACT_POINT, "sub": "hp-nameid", "client_id": "ncpeh-b", "aud": AUDIENCE,
         "exp": now + 600, "scope": "patient/*.rs",
         "cnf": { "x5t#S256": certificate.thumbprint() },
+        "extensions": { "ihe_iua": {
+            "subject_name": "Synthetic Doctor",
+            "subject_organization_id": "urn:oid:1.2.3.4",
+            "subject_role": [{ "system": "urn:oid:2.16.840.1.113883.2.9.6.2.7", "code": "221" }],
+            "purpose_of_use": [{
+                "system": PURPOSE_OF_USE_SYSTEM,
+                "code": "TREATMENT"
+            }],
+            "home_community_id": "urn:oid:1.2.3",
+            "person_id": "synthetic-patient^^^&1.2.3&ISO"
+        } },
         "ehdsi": {
             "professional": {
                 "hp_identifier": "CN=Synthetic Doctor,O=Hospital,C=BE",
-                "name": "Synthetic Doctor",
-                "hp_professional_role": [{ "system": "2.16.840.1.113883.2.9.6.2.7", "code": "221" }],
                 "authentication_method": ferrohealth_smart::federation::contact::AUTHENTICATION_CLASSES[4]
             },
-            "provider": {
-                "healthcare_provider_identifier": "urn:oid:1.2.3.4",
-                "facility_type": "Hospital",
-                "home_community_id": "urn:oid:1.2.3"
-            },
+            "provider": { "facility_type": "Hospital" },
             "point_of_care": "Synthetic Hospital",
-            "purpose_of_use": "TREATMENT",
             "assertion": {
                 "issuer": "https://ncp-b.example",
                 "id": "urn:uuid:ida-1",
@@ -832,8 +840,7 @@ fn contact_point_token(certificate: &ClientCertificate) -> String {
                 "not_before": now - 60,
                 "not_on_or_after": now + 3600
             },
-            "trc": { "id": "urn:uuid:trc-1", "not_before": now - 60, "not_on_or_after": now + 3600 },
-            "patient": { "id": "synthetic-patient^^^&1.2.3&ISO" }
+            "trc": { "id": "urn:uuid:trc-1", "not_before": now - 60, "not_on_or_after": now + 3600 }
         }
     }))
 }

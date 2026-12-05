@@ -61,7 +61,8 @@ profile = "sandbox"
 # The path every route is served under: empty, or starting with `/` and not
 # ending with one. Optional (infrastructure).
 #? base_path = ""
-# How long one request may take before the server answers `408`. Optional
+# How long one request may take before the server answers `503`, or `408` when
+# the request body is still arriving (RFC 9110 §15.6.4 and §15.5.9). Optional
 # (infrastructure).
 #? request_timeout = "30s"
 # How long a client may take to send its first byte once it connected, and each
@@ -282,9 +283,11 @@ profile = "sandbox"
 # algorithms = ["RS256", "RS384", "PS256", "PS384", "ES256", "ES384"]
 # The clock skew, at most `300s`. Optional (trust).
 # clock_skew = "1min"
-# How long a held key set is used. Optional (trust).
+# How long a held key set is used when the issuer's response gives no
+# freshness, and the longest it is used whatever it gives. Optional (trust).
 # jwks_max_age = "10min"
-# The shortest time between two reads of the key set. Optional (trust).
+# The shortest time between two reads of the key set, and the shortest a
+# fetched set is used. Optional (trust).
 # jwks_refresh_interval = "1min"
 # A key set file handed over out of band, in place of the issuer's `jwks_uri`;
 # empty for none. Optional (trust).
