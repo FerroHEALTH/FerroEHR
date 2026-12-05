@@ -22,8 +22,11 @@
 //! (`held`, `held_binding`), and its answer leaves only once those cover
 //! the revisions a statement read (`observe`), or, when none read them, one
 //! indexed read finds. A run the store overtook leaves nothing: what it would
-//! have counted waits in [`defer`] and goes with it. No openEHR spec governs
-//! the copies: our own design.
+//! have counted waits in [`defer`] and goes with it. A commit rides too
+//! (#6838): its gate read selects the revisions and the snapshot its fences
+//! are checked against, and [`write_held`] judges the copies before its
+//! guarded statement, so a run that wrote is always the answer. No openEHR
+//! spec governs the copies: our own design.
 
 use std::cell::{Cell, RefCell};
 use std::future::Future;
@@ -75,6 +78,13 @@ struct Ride {
     copy: Option<Arc<LiveBindings>>,
     op: Cell<Option<&'static str>>,
     deferred: RefCell<Vec<Deferred>>,
+    /// Whether the run may commit, so its decision notes the parties it read
+    /// and is judged before the commit's guarded statement.
+    writes: bool,
+    /// Whether [`write_held`] judged the copies held before a commit.
+    checked: Cell<bool>,
+    /// Whether [`write_held`] found the copies behind, so the run is dropped.
+    overtaken: Cell<bool>,
 }
 
 /// The least revisions the copies a ride decided on held; `None` where it
@@ -179,6 +189,8 @@ pub struct Ridden {
     reference: Option<Revisions>,
     op: Option<&'static str>,
     deferred: Vec<Deferred>,
+    checked: bool,
+    overtaken: bool,
 }
 
 impl std::fmt::Debug for Ridden {
@@ -190,6 +202,8 @@ impl std::fmt::Debug for Ridden {
             .field("reference", &self.reference)
             .field("op", &self.op)
             .field("deferred", &self.deferred.len())
+            .field("checked", &self.checked)
+            .field("overtaken", &self.overtaken)
             .finish()
     }
 }
@@ -197,40 +211,24 @@ impl std::fmt::Debug for Ridden {
 impl Ridden {
     /// Whether the run may be answered: the copies it decided on held the
     /// revisions its statements read, or, when none read them, the revisions
-    /// one indexed read on a connection of `pool` finds now. An answered run
+    /// one indexed read on a connection of `pool` finds now. A run whose
+    /// commit [`write_held`] judged is answered as judged. An answered run
     /// counts what it held back.
     ///
     /// # Errors
     /// [`StorageError`] when the party store does not answer that read.
     pub async fn held(mut self, pool: &PgPool) -> Result<bool, StorageError> {
-        if !self.held.any() {
-            self.count();
-            return Ok(true);
+        if self.overtaken {
+            return Ok(false);
         }
-        let store = if let Some(mut store) = self.reference.take() {
-            // NOTE: our own design (#6875), a read made before the ride without the lookup copy
-            // carries the newest stamp, judged against the copy the ride began with.
-            if let BindingsRead::Unread { newest_stamp } = store.bindings {
-                store.bindings = stamps_read(self.bindings.as_deref(), newest_stamp);
-            }
-            store
-        } else {
-            let mut conn = acquire(pool).await?;
-            store::read::revisions(
-                &mut conn,
-                self.held.facts.as_ref(),
-                self.bindings.as_deref(),
-                false,
-            )
-            .await?
-        };
-        let held = self.held.covers(&store)
-            || settled(
-                self.copy.as_ref(),
-                self.bindings.as_ref(),
+        // NOTE: our own design (#6838), a run whose copies were judged before its commit is the
+        // answer, so a commit that may have written never runs again.
+        let held = self.checked
+            || judge(
                 &self.held,
+                self.reference.take(),
+                (self.bindings.as_ref(), self.copy.as_ref()),
                 pool,
-                &store,
             )
             .await?;
         if held {
@@ -251,6 +249,75 @@ impl Ridden {
             deferred();
         }
     }
+}
+
+/// `store`, a read of the store's revisions, with a newest binding stamp read
+/// without the lookup copy judged against the copy `at` the ride began with.
+fn referenced(mut store: Revisions, at: Option<&HeldBindings>) -> Revisions {
+    // NOTE: our own design (#6875), a read made before the ride without the lookup copy
+    // carries the newest stamp, judged against the copy the ride began with.
+    if let BindingsRead::Unread { newest_stamp } = store.bindings {
+        store.bindings = stamps_read(at, newest_stamp);
+    }
+    store
+}
+
+/// Whether the copies a run decided on, `held`, held the revisions
+/// `reference` its statements read, or, when none read them, the revisions
+/// one indexed read on a connection of `pool` finds now, the binding stamps
+/// judged against the lookup copy `copy` confirmed at `at`.
+async fn judge(
+    held: &Held,
+    reference: Option<Revisions>,
+    (at, copy): (Option<&Arc<HeldBindings>>, Option<&Arc<LiveBindings>>),
+    pool: &PgPool,
+) -> Result<bool, StorageError> {
+    if !held.any() {
+        return Ok(true);
+    }
+    let store = if let Some(store) = reference {
+        referenced(store, at.map(Arc::as_ref))
+    } else {
+        let mut conn = acquire(pool).await?;
+        store::read::revisions(&mut conn, held.facts.as_ref(), at.map(Arc::as_ref), false).await?
+    };
+    Ok(held.covers(&store) || settled(copy, at, held, pool, &store).await?)
+}
+
+/// Whether the running ride's commit may write (#6838).
+///
+/// It may when the copies its decision rests on held the revisions a
+/// statement of the run read, its gate read's among them. It reads nothing
+/// itself, since the commit holds its clinical connection: a run whose copies
+/// no read proved held is dropped and runs again from the binding on, nothing
+/// written, and the next run reads the party store first. Outside a ride that
+/// may commit, it may.
+///
+/// The verdict stands for the run: a run judged held is the answer whatever
+/// it reads after, so a commit that may have written never runs again.
+#[must_use]
+pub fn write_held() -> bool {
+    RIDE.try_with(|ride| {
+        if !ride.writes {
+            return true;
+        }
+        let held = ride.held.borrow();
+        let reference = ride
+            .observed
+            .borrow()
+            .clone()
+            .or_else(|| ride.read.borrow().clone());
+        let verdict = !held.any()
+            || reference
+                .is_some_and(|store| held.covers(&referenced(store, ride.bindings.as_deref())));
+        if verdict {
+            ride.checked.set(true);
+        } else {
+            ride.overtaken.set(true);
+        }
+        verdict
+    })
+    .unwrap_or(true)
 }
 
 /// Whether the grant and binding stamps leave the run's decision standing
@@ -317,10 +384,12 @@ async fn settled(
 /// The store's revisions are taken from the statements that read them, the
 /// caller facts judged against `door`, the snapshot the facts copy holds as
 /// it begins, and the binding stamps against the snapshot the lookup copy
-/// `copy` is confirmed at as it begins. Inside a [`scope`] only.
+/// `copy` is confirmed at as it begins. A ride that `writes` may commit, once
+/// [`write_held`] judged its copies. Inside a [`scope`] only.
 pub async fn ride<F: Future>(
     door: Option<HeldSnapshot>,
     copy: Option<Arc<LiveBindings>>,
+    writes: bool,
     fut: F,
 ) -> (F::Output, Ridden) {
     // NOTE: our own design (#6320), revisions the request read before its ride (the token's
@@ -330,6 +399,7 @@ pub async fn ride<F: Future>(
         door,
         bindings: copy.as_ref().map(|copy| copy.confirmed_at()),
         copy,
+        writes,
         ..Ride::default()
     };
     RIDE.scope(ride, async move {
@@ -343,6 +413,8 @@ pub async fn ride<F: Future>(
                 reference: observed.or_else(|| ride.read.take()),
                 op: ride.op.get(),
                 deferred: ride.deferred.take(),
+                checked: ride.checked.get(),
+                overtaken: ride.overtaken.get(),
             }
         });
         (output, ridden)
@@ -363,6 +435,15 @@ pub fn riding() -> bool {
 #[must_use]
 pub fn reads_door() -> bool {
     RIDE.try_with(|ride| ride.read.borrow().is_none())
+        .unwrap_or(false)
+}
+
+/// Whether the running request's commit gate read selects the party store's
+/// revisions and its snapshot (#6838): it rides, may commit, and no statement
+/// read the revisions before.
+#[must_use]
+pub fn gate_reads_door() -> bool {
+    RIDE.try_with(|ride| ride.writes && ride.read.borrow().is_none())
         .unwrap_or(false)
 }
 
@@ -502,9 +583,9 @@ pub(crate) fn confirmed(fence: &Arc<Snapshot>) {
 
 /// Notes that the running request read a party copy by `party`, so its
 /// writes check that party's fence; a request that may not write, and a
-/// ride, which never writes, note nothing.
+/// ride that never commits, note nothing.
 pub(crate) fn consulted(party: uuid::Uuid) {
-    if !writing() || riding() {
+    if !writing() || RIDE.try_with(|ride| !ride.writes).unwrap_or(false) {
         return;
     }
     // NOTE: tokio LocalKey::try_with, outside a request no write re-checks a decision.

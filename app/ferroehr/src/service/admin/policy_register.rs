@@ -169,11 +169,17 @@ impl FerroEhrService {
     /// behind the revisions its own gate read found (#6256), before anything
     /// is written: the request runs once more behind [`Self::confirm_policy`].
     /// Outside a request that confirms after it ran, the copies were
-    /// confirmed up front and nothing is judged here.
+    /// confirmed up front and nothing is judged here. A commit that rides is
+    /// refused the same way when its party copies are behind
+    /// ([`crate::party_binding::request::write_held`], #6838), and runs once
+    /// more from the binding on.
     ///
     /// # Errors
     /// `access-refreshing` (`503`) when a copy is behind.
     pub(crate) async fn ensure_gate_policy_held(&self) -> Result<(), ServiceError> {
+        if !crate::party_binding::request::write_held() {
+            return Err(ServiceError::access_refreshing());
+        }
         let Some(observed) = crate::policy_register::observed::current() else {
             return Ok(());
         };
