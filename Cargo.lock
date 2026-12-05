@@ -2106,14 +2106,14 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrobridge-term"
-version = "0.32.0"
+version = "0.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfa63c75c918ca16716035be0319793ff24e6dcbab298787477119b62e0a28ac"
+checksum = "226306cc137996c085bdc202ef67e53f9066a637746ad05898e8f0d3bad42c7a"
 dependencies = [
  "async-trait",
  "backon",
  "ferrohealth-smart",
- "fhir-types 0.8.2",
+ "fhir-types",
  "http",
  "jiff 1.0.3",
  "reqwest",
@@ -2147,7 +2147,7 @@ dependencies = [
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "ferrohealth-usage-report",
- "fhir-types 0.9.0",
+ "fhir-types",
  "futures",
  "hmac 0.13.0",
  "http",
@@ -2252,7 +2252,7 @@ dependencies = [
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "fhir-search",
- "fhir-types 0.9.0",
+ "fhir-types",
  "futures",
  "http",
  "http-body-util",
@@ -2346,7 +2346,7 @@ dependencies = [
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "ferrohealth-ui",
- "fhir-types 0.9.0",
+ "fhir-types",
  "fluent-templates",
  "futures",
  "http",
@@ -2622,18 +2622,6 @@ dependencies = [
  "jiff 1.0.3",
  "thiserror",
  "unicode-normalization",
-]
-
-[[package]]
-name = "fhir-types"
-version = "0.8.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13bb70099f8f582b50dfbe5c9392588df2989d729aac3c60c7157aca7631dc86"
-dependencies = [
- "quick-xml 0.42.0",
- "regex",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -3517,7 +3505,7 @@ dependencies = [
  "crc32fast",
  "ferrohealth-secret",
  "fhir-search",
- "fhir-types 0.9.0",
+ "fhir-types",
  "http",
  "jiff 1.0.3",
  "percent-encoding",
@@ -3540,7 +3528,7 @@ checksum = "83994a7873ed55c795953ef94e94fc53a62beaddaaa5b1f19b69ff06bb614b97"
 dependencies = [
  "ferrohealth-smart",
  "fhir-search",
- "fhir-types 0.9.0",
+ "fhir-types",
  "http",
  "ihe-atna",
  "reqwest",
