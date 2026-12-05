@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `PARTY_RELATED` invariants (`org.openehr.rm.common.party_related.adoc`):
 //! the inherited ones as `party_identified_impl`, and `Relationship_valid` in
-//! [`crate::v1_1::validate::terminology`].
+//! `crate::v1_1::validate::terminology`.
 
 use crate::v1_1::common::generic::party_related::PartyRelated;
 use openehr_base::validate::{InvariantViolation, Validate};

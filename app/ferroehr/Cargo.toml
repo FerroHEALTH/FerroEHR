@@ -151,7 +151,7 @@ ihe-iti = { workspace = true, features = ["pixm", "pmir"] }
 
 openehr-base = { path = "../../crates/openehr-base" }
 openehr-term = { path = "../../crates/openehr-term" }
-openehr-rm = { path = "../../crates/openehr-rm", features = ["draft"] }
+openehr-rm = { path = "../../crates/openehr-rm", features = ["draft", "terminology"] }
 openehr-its = { path = "../../crates/openehr-its", features = ["tracing"] }
 openehr-sdt = { path = "../../crates/openehr-sdt", features = ["draft"] }
 openehr-am = { path = "../../crates/openehr-am" }

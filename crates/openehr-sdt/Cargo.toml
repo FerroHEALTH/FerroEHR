@@ -51,6 +51,7 @@ flat = [
     "openehr-its/opt14",
     "dep:openehr-base",
     "dep:openehr-rm",
+    "openehr-rm/terminology",
     "dep:openehr-am",
     "dep:openehr-lang",
     "dep:openehr-term",

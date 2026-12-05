@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `AUDIT_DETAILS` invariants (`org.openehr.rm.common.audit_details.adoc`):
 //! `System_id_valid` here, `Change_type_valid` in
-//! [`crate::v1_1::validate::terminology`].
+//! `crate::v1_1::validate::terminology`.
 
 use crate::v1_1::common::generic::audit_details::AuditDetailsData;
 use openehr_base::validate::{InvariantViolation, Validate};
