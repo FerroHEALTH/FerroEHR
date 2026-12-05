@@ -18,9 +18,12 @@
 #   viewer     true when ferroehr-viewer's code is reached
 #   server     true when the code of a package other than the viewer is reached
 #   cargo_args the package arguments of the server lanes, from `runs` (viewer excluded):
-#              `--workspace --exclude ferroehr-viewer`, or `-p a -p b ...`
+#              `--workspace --exclude ferroehr-viewer`, or `-p a@1.0 -p b@1.0 ...`
 #   all_args   the package arguments of the whole-workspace lanes (clippy,
-#              rustdoc): `--workspace`, or `-p a -p b ...`
+#              rustdoc): `--workspace`, or `-p a@1.0 -p b@1.0 ...`
+# Each package is named by its package ID spec `<name>@<version>` (`cargo help
+# pkgid`), so a member whose name a registry package in the lockfile shares
+# stays unambiguous (#7089).
 #
 # A changed path seeds packages three ways:
 #   * under a member's directory: that member, and every member whose Rust
@@ -48,14 +51,14 @@ has() {
   case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac
 }
 
-# {members: [{name, dir}], lib: [[from, to]], dev: [[from, to]]}: `to`
+# {members: [{name, version, dir}], lib: [[from, to]], dev: [[from, to]]}: `to`
 # depends on `from` as a normal or build dependency, or as a dev-dependency.
 graph() {
   local metadata
   metadata="$(cargo metadata --no-deps --format-version 1 --locked)" || die "cargo metadata failed"
   jq -c '
     .workspace_root as $root
-    | [.packages[] | {name, dir: (.manifest_path | ltrimstr($root + "/") | rtrimstr("/Cargo.toml"))}] as $members
+    | [.packages[] | {name, version, dir: (.manifest_path | ltrimstr($root + "/") | rtrimstr("/Cargo.toml"))}] as $members
     | [.packages[] as $p | $p.dependencies[] | select(.path != null)
         | (.path | ltrimstr($root + "/")) as $dir
         | ($members[] | select(.dir == $dir) | .name) as $from
@@ -211,15 +214,20 @@ emit() {
     every="--workspace"
   else
     for p in $packages; do
-      every+="${every:+ }-p $p"
+      every+="${every:+ }-p $(spec_of "$p")"
     done
     for p in $runs; do
-      [[ "$p" = "$VIEWER" ]] || args+="${args:+ }-p $p"
+      [[ "$p" = "$VIEWER" ]] || args+="${args:+ }-p $(spec_of "$p")"
     done
   fi
   if [[ -n "$args" ]]; then echo "server=true"; else echo "server=false"; fi
   echo "cargo_args=$args"
   echo "all_args=$every"
+}
+
+# The package ID spec of member $1: `<name>@<version>`.
+spec_of() {
+  jq -r --arg name "$1" '.members[] | select(.name == $name) | "\(.name)@\(.version)"' <<<"$graph"
 }
 
 everything() {
@@ -276,6 +284,15 @@ source = ${q}registry+https://github.com/rust-lang/crates.io-index${q}"
   check "a member's lock move reaches that member" "Cargo.lock" "+openehr-rm -openehr-base"
   lock_new="${lock_old/8.8.8/8.8.9}"
   check "a third-party lock move reaches everything" "Cargo.lock" "ALL"
+  # Every member's argument names it alone in the lockfile, a member that
+  # shares its name with a registry package included (#7089).
+  local spec
+  while IFS= read -r spec; do
+    if [[ "$spec" != *@* ]] || ! cargo pkgid --locked "$spec" >/dev/null 2>&1; then
+      echo "self-test: the argument $spec does not name one package" >&2
+      failures=$((failures + 1))
+    fi
+  done < <(emit false "$(jq -r '[.members[].name] | join(" ")' <<<"$graph")" | sed -n 's/^all_args=//p' | tr ' ' '\n' | grep -v '^-p$')
   # Every member is reachable from its own directory, so none is unmapped.
   local name dir
   while IFS=$'\t' read -r name dir; do
