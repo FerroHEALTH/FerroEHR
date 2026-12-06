@@ -19,8 +19,8 @@ use ferroehr::telemetry::stage::{self, Stage};
 use ferrohealth_smart::resource::Access;
 
 use super::{
-    AuthLayer, Authenticated, REQUEST_PRINCIPAL, gates, grants, portal, purpose, record, refusal,
-    trc,
+    AuthLayer, Authenticated, Principal, REQUEST_PRINCIPAL, gates, grants, portal, purpose, record,
+    refusal, trc,
 };
 use gates::patient_data_refusal;
 
@@ -131,7 +131,7 @@ async fn served(layer: AuthLayer, req: Request, mut next: Next) -> Response {
     // no second copy of any.
     let run = {
         let (parts, body) = req.into_parts();
-        let access = match auth.verify(&parts).await {
+        let access = match stage::instrument(Stage::Verify, auth.verify(&parts)).await {
             Ok(access) => access,
             Err(e) => return refusal::refusal_of(auth, &parts.headers, &e),
         };
@@ -189,7 +189,7 @@ async fn riding(
     // frame that waits beside a run holds only what the rerun needs.
     let auth = &layer.authenticator;
     let (parts, body) = req.into_parts();
-    let access = match Box::pin(auth.verify(&parts)).await {
+    let access = match Box::pin(stage::instrument(Stage::Verify, auth.verify(&parts))).await {
         Ok(access) => access,
         Err(e) => return refusal::refusal_of(auth, &parts.headers, &e),
     };
@@ -259,77 +259,58 @@ async fn riding(
 /// everything of it that rests on the party copies.
 async fn decided(layer: &AuthLayer, access: Access, mut req: Request, next: &mut Next) -> Response {
     let (auth, live) = (&layer.authenticator, layer.service.grants());
-    match auth.bind(access).await {
+    match stage::instrument(Stage::Bind, auth.bind(access)).await {
         Ok(Authenticated { principal, fresh }) => {
-            let granted = match grants::resolve(live, &principal, Some(&auth.deployment)).await {
+            let resolved = grants::resolve(live, &principal, Some(&auth.deployment));
+            let granted = match stage::instrument(Stage::Bind, resolved).await {
                 Ok(granted) => granted,
                 Err(e) => return refusal::response(auth, req.headers(), &e),
             };
-            let mut principal = match grants::bound(layer, principal, &granted, req.headers()) {
+            let bound = {
+                let _bind = stage::enter(Stage::Bind);
+                grants::bound(layer, principal, &granted, req.headers())
+            };
+            let mut principal = match bound {
                 Ok(principal) => principal,
                 Err(refusal) => return *refusal,
             };
-            if let Some(refusal) = purpose::mismatch(layer, &principal, &req) {
-                return refusal;
-            }
-            if let Some(refusal) = trc::patient_context(layer, &mut principal, &req).await {
-                return refusal;
-            }
-            // NOTE: RFC 9110 §15.5.6; whether a method is served is the
-            // resource's property, so no grant changes the `405`.
-            if let Some(mut refusal) = layer.served.refusal(
-                req.method(),
-                req.extensions()
-                    .get::<MatchedPath>()
-                    .map(MatchedPath::as_str),
-            ) {
-                refusal.extensions_mut().insert(Arc::new(principal));
-                return refusal;
-            }
-            // NOTE: our own design (#5754), the gates above add grants and extensions to
-            // the caller and never change its issuer, client or party, so `granted` holds.
-            // NOTE: master08 §Resource Scopes, a `system/aql-*` grant reaches every
-            // query, so it counts only for a client the CDR grants `query_system_wide`.
-            principal.honoured.backend = grants::client_holds(&granted, Operation::QuerySystemWide);
-            // How the person authenticated is judged before what they may do:
-            // a step-up refusal is an authentication outcome (RFC 9470 §3).
-            let actor = match layer.patient_data.as_deref() {
-                None => ActorAuthentication::default(),
-                Some(gate) => {
-                    let matched = req
-                        .extensions()
-                        .get::<MatchedPath>()
-                        .map(MatchedPath::as_str);
-                    match gate.judge(&principal, matched) {
-                        Ok(actor) => actor,
-                        Err((refusal, actor)) => {
-                            return patient_data_refusal(gate, &principal, refusal, actor);
-                        }
-                    }
-                }
+            let mismatch = {
+                let _gates = stage::enter(Stage::Gates);
+                purpose::mismatch(layer, &principal, &req)
             };
-            if let Some(mut refusal) = gates::rbac_refusal(layer, &req, &principal) {
-                refusal.extensions_mut().insert(actor);
+            if let Some(refusal) = mismatch {
                 return refusal;
             }
-            if let Some(mut refusal) = gates::smart_refusal(layer, &req, &principal, &granted) {
-                refusal.extensions_mut().insert(actor);
+            let context = trc::patient_context(layer, &mut principal, &req);
+            if let Some(refusal) = stage::instrument(Stage::Gates, context).await {
                 return refusal;
             }
-            crate::system_log::written::learn_actor(&actor);
-            let patient = gates::patient_person(layer, &req, &principal).await;
+            let (principal, actor) = {
+                let _gates = stage::enter(Stage::Gates);
+                let (principal, actor) = match judged(layer, &req, principal, &granted) {
+                    Ok(judged) => judged,
+                    Err(refusal) => return *refusal,
+                };
+                crate::system_log::written::learn_actor(&actor);
+                (principal, actor)
+            };
+            let patient = gates::patient_person(layer, &req, &principal);
+            let patient = stage::instrument(Stage::Gates, patient).await;
             let principal = Arc::new(principal);
             req.extensions_mut().insert(Arc::clone(&principal));
-            let (committer, patient) =
-                match portal::committer(auth, &principal, &granted, patient).await {
-                    Ok(committer) => committer,
-                    Err(e) => return refusal::response(auth, req.headers(), &e),
-                };
+            let committer = portal::committer(auth, &principal, &granted, patient);
+            let (committer, patient) = match stage::instrument(Stage::Committer, committer).await {
+                Ok(committer) => committer,
+                Err(e) => return refusal::response(auth, req.headers(), &e),
+            };
             // The roles ride beside the committer identity for the request
             // scope, so a record the service layer emits by itself carries
             // them too (#3239).
             let roles = principal.roles.clone();
-            let binding = record::of_request(&principal, &committer, &granted, Some(auth));
+            let binding = {
+                let _committer = stage::enter(Stage::Committer);
+                record::of_request(&principal, &committer, &granted, Some(auth))
+            };
             let mut resp = REQUEST_PRINCIPAL
                 .scope(
                     Some(Arc::clone(&principal)),
@@ -352,11 +333,69 @@ async fn decided(layer: &AuthLayer, access: Access, mut req: Request, next: &mut
             // mutations, so the principal is republished onto the response.
             resp.extensions_mut().insert(principal);
             resp.extensions_mut().insert(actor);
-            gates::finish(auth, &mut resp, fresh);
+            {
+                let _finish = stage::enter(Stage::Finish);
+                gates::finish(auth, &mut resp, fresh);
+            }
             resp
         }
         Err(e) => refusal::refusal_of(auth, req.headers(), &e),
     }
+}
+
+/// The gates `principal`, holding `granted`, passes for `req` after its
+/// binding: the served methods, the patient-data gate, RBAC and SMART scopes,
+/// with how the person authenticated; the refusal of the first gate it fails.
+fn judged(
+    layer: &AuthLayer,
+    req: &Request,
+    mut principal: Principal,
+    granted: &ferroehr::party_binding::grants::capabilities::Capabilities,
+) -> Result<(Principal, ActorAuthentication), Box<Response>> {
+    // NOTE: RFC 9110 §15.5.6; whether a method is served is the
+    // resource's property, so no grant changes the `405`.
+    if let Some(mut refusal) = layer.served.refusal(
+        req.method(),
+        req.extensions()
+            .get::<MatchedPath>()
+            .map(MatchedPath::as_str),
+    ) {
+        refusal.extensions_mut().insert(Arc::new(principal));
+        return Err(Box::new(refusal));
+    }
+    // NOTE: our own design (#5754), the gates above add grants and extensions to
+    // the caller and never change its issuer, client or party, so `granted` holds.
+    // NOTE: master08 §Resource Scopes, a `system/aql-*` grant reaches every
+    // query, so it counts only for a client the CDR grants `query_system_wide`.
+    principal.honoured.backend = grants::client_holds(granted, Operation::QuerySystemWide);
+    // How the person authenticated is judged before what they may do:
+    // a step-up refusal is an authentication outcome (RFC 9470 §3).
+    let actor = match layer.patient_data.as_deref() {
+        None => ActorAuthentication::default(),
+        Some(gate) => {
+            let matched = req
+                .extensions()
+                .get::<MatchedPath>()
+                .map(MatchedPath::as_str);
+            match gate.judge(&principal, matched) {
+                Ok(actor) => actor,
+                Err((refusal, actor)) => {
+                    return Err(Box::new(patient_data_refusal(
+                        gate, &principal, refusal, actor,
+                    )));
+                }
+            }
+        }
+    };
+    if let Some(mut refusal) = gates::rbac_refusal(layer, req, &principal) {
+        refusal.extensions_mut().insert(actor);
+        return Err(Box::new(refusal));
+    }
+    if let Some(mut refusal) = gates::smart_refusal(layer, req, &principal, granted) {
+        refusal.extensions_mut().insert(actor);
+        return Err(Box::new(refusal));
+    }
+    Ok((principal, actor))
 }
 
 /// The rest of the stack run on `req`, through `next` without spending it,
