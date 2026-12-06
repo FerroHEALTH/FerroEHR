@@ -36,6 +36,12 @@ pub enum Stage {
     Committer,
     /// Finishing the answer: the fresh-login marks the gates add.
     Finish,
+    /// The copies a ride keeps to run again: the buffered body and the
+    /// request's parts.
+    Copies,
+    /// The task-local scopes the authentication layer runs the rest of the
+    /// request in, and the ride around it, the stages inside them left out.
+    Scopes,
     /// A ride's checks of the party copies: the door and the bindings
     /// confirmed before it, and whether they held once it answered.
     Ride,
@@ -69,7 +75,7 @@ pub enum Stage {
 
 impl Stage {
     /// Every stage, in the order a request meets them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Authentication,
         Self::Verify,
         Self::Bind,
@@ -77,6 +83,8 @@ impl Stage {
         Self::Gates,
         Self::Committer,
         Self::Finish,
+        Self::Copies,
+        Self::Scopes,
         Self::Ride,
         Self::Below,
         Self::Access,
@@ -102,6 +110,8 @@ impl Stage {
             Self::Gates => "gates",
             Self::Committer => "committer",
             Self::Finish => "finish",
+            Self::Copies => "copies",
+            Self::Scopes => "scopes",
             Self::Ride => "ride",
             Self::Below => "below",
             Self::Access => "access",
@@ -134,6 +144,8 @@ impl Stage {
             Self::Gates => tracing::trace_span!(target: TARGET, "gates"),
             Self::Committer => tracing::trace_span!(target: TARGET, "committer"),
             Self::Finish => tracing::trace_span!(target: TARGET, "finish"),
+            Self::Copies => tracing::trace_span!(target: TARGET, "copies"),
+            Self::Scopes => tracing::trace_span!(target: TARGET, "scopes"),
             Self::Ride => tracing::trace_span!(target: TARGET, "ride"),
             Self::Below => tracing::trace_span!(target: TARGET, "below"),
             Self::Access => tracing::trace_span!(target: TARGET, "access"),

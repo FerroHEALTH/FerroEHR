@@ -145,11 +145,14 @@ async fn served(layer: AuthLayer, req: Request, mut next: Next) -> Response {
 /// buffered it into, which the rerun reads again.
 async fn riding_body(layer: AuthLayer, req: Request, writes: bool, next: Next) -> Response {
     let (parts, body) = req.into_parts();
-    let bytes = match buffered(body).await {
+    let bytes = match stage::instrument(Stage::Copies, buffered(body)).await {
         Ok(bytes) => bytes,
         Err(refusal) => return *refusal,
     };
-    let again = bytes.clone();
+    let again = {
+        let _copies = stage::enter(Stage::Copies);
+        bytes.clone()
+    };
     riding(
         layer,
         Request::from_parts(parts, Body::from(bytes)),
@@ -214,11 +217,14 @@ async fn riding(
 
     // The rerun keeps the request's extensions (its matched route and request id) and an AQL
     // POST's body, the same bytes.
-    let again = parts.clone();
+    let again = {
+        let _copies = stage::enter(Stage::Copies);
+        parts.clone()
+    };
     let door = Some(layer.service.grants().held_snapshot());
     let bindings = Some(Arc::clone(layer.service.bindings()));
     // NOTE: our own design (#7012), the ride's access records wait until it is the answer.
-    let ((resp, records), ridden) = ferroehr::party_binding::request::ride(
+    let ridden = ferroehr::party_binding::request::ride(
         door,
         bindings,
         writes,
@@ -228,8 +234,8 @@ async fn riding(
             Request::from_parts(parts, body),
             &mut next,
         ))),
-    )
-    .await;
+    );
+    let ((resp, records), ridden) = stage::instrument(Stage::Scopes, ridden).await;
     let op = ridden.op().unwrap_or("unnamed");
     let held = stage::instrument(Stage::Ride, Box::pin(layer.service.ride_held(ridden)));
     if matches!(held.await, Ok(true)) {
@@ -311,24 +317,23 @@ async fn decided(layer: &AuthLayer, access: Access, mut req: Request, next: &mut
                 let _committer = stage::enter(Stage::Committer);
                 record::of_request(&principal, &committer, &granted, Some(auth))
             };
-            let mut resp = REQUEST_PRINCIPAL
-                .scope(
-                    Some(Arc::clone(&principal)),
-                    ferroehr::system_log::access_context::with_roles(
-                        roles,
-                        record::recorded(
-                            binding,
-                            ferroehr::versioning::committer::with_committer(
-                                Some(committer),
-                                Box::pin(portal::as_patient(
-                                    patient,
-                                    grants::scoped(live, granted, onward(next, req)),
-                                )),
-                            ),
+            let scoped = REQUEST_PRINCIPAL.scope(
+                Some(Arc::clone(&principal)),
+                ferroehr::system_log::access_context::with_roles(
+                    roles,
+                    record::recorded(
+                        binding,
+                        ferroehr::versioning::committer::with_committer(
+                            Some(committer),
+                            Box::pin(portal::as_patient(
+                                patient,
+                                grants::scoped(live, granted, onward(next, req)),
+                            )),
                         ),
                     ),
-                )
-                .await;
+                ),
+            );
+            let mut resp = stage::instrument(Stage::Scopes, scoped).await;
             // The outer ATNA audit layer cannot observe request-extension
             // mutations, so the principal is republished onto the response.
             resp.extensions_mut().insert(principal);
