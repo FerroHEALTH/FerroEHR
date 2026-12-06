@@ -373,24 +373,25 @@ boot_one() {
     base="$(basename "$p")"
     [[ -e "${secdir}/${base}" ]] && continue
     case "$base" in
-      db.url) printf 'postgres://ferroehr_clinical:pw@postgres:5432/ferroehr' > "${secdir}/${base}" ;;
+      db.url) printf 'postgres://ferroehr_clinical:pw@postgres:5432/ferroehr?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt' > "${secdir}/${base}" ;;
+      # Every stand-in verifies the server, as a production DSN must (#7115).
       # A storage domain's own DSN (#3343). Without a stand-in here, no ci
       # overlay could set database.<domain>.existingSecret without failing this
       # check, so the branch that gives each domain its own credential would
       # stay unexercised by construction.
       storage.clinical.url|storage.party.url|storage.audit.url)
-        printf 'postgres://ferroehr_%s:pw@postgres:5432/ferroehr' \
+        printf 'postgres://ferroehr_%s:pw@postgres:5432/ferroehr?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt' \
           "$(printf '%s' "$base" | cut -d. -f2)" > "${secdir}/${base}" ;;
       # The credential that prepares the schema (#3224), for the same reason:
       # an overlay setting database.migrateExistingSecret would otherwise fail
       # this check, leaving the branch that separates preparation from the
       # runtime credentials unexercised.
       db.migrate_url)
-        printf 'postgres://ferroehr_migrator:pw@postgres:5432/ferroehr' > "${secdir}/${base}" ;;
+        printf 'postgres://ferroehr_migrator:pw@postgres:5432/ferroehr?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt' > "${secdir}/${base}" ;;
       # The migrator of a domain on a cluster of its own (#3762), which
       # database.<domain>.migrateExistingSecret supplies.
       storage.migrate.clinical.url|storage.migrate.party.url|storage.migrate.audit.url)
-        printf 'postgres://ferroehr_migrator:pw@postgres-%s:5432/ferroehr' \
+        printf 'postgres://ferroehr_migrator:pw@postgres-%s:5432/ferroehr?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt' \
           "$(printf '%s' "$base" | cut -d. -f3)" > "${secdir}/${base}" ;;
       *)
         red "  ${p} is referenced but no rendered Secret key supplies it"

@@ -177,6 +177,7 @@ mod tests {
             profile: DeploymentProfile::Sandbox,
             gaps: vec![DeploymentGap::SharedCredential],
             accepted: Vec::new(),
+            unverified_databases: Vec::new(),
         }
     }
 
@@ -241,6 +242,7 @@ mod tests {
             profile: DeploymentProfile::Production,
             gaps: Vec::new(),
             accepted: Vec::new(),
+            unverified_databases: Vec::new(),
         };
         let quiet = rendered("1.0.0", development, &production, true);
         assert!(

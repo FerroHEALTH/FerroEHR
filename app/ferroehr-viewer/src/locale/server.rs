@@ -14,6 +14,8 @@ crate::locale::messages! {
         NoTemplateIdDelete = "no-template-id-delete",
         /// `Row order`
         RowOrder = "row-order",
+        /// `a database server is reached without verifying its certificate`
+        DatabaseServerNotVerified = "database-server-not-verified",
         /// `multimedia files are stored over a connection without encryption`
         MultimediaFilesStoredOverConnectionWithout = "multimedia-files-stored-over-connection-without",
         /// `access records are sent to the audit repository without encryption`

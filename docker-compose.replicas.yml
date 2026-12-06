@@ -38,7 +38,7 @@ services:
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
       FERROEHR__SERVER__LISTEN: 0.0.0.0:8081
-      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}
+      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       # Each instance opens at most [database] connection_budget, 40 by
       # default, so two fit the quickstart PostgreSQL's default of 100 (the
       # connection budget on the page above).
@@ -59,6 +59,8 @@ services:
     configs:
       - source: ferroehr-config${FERROEHR_EHR_INDEX:+-${FERROEHR_EHR_INDEX}}
         target: /etc/ferroehr/ferroehr.toml
+    volumes:
+      - db-ca:/etc/ferroehr-db-ca:ro
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

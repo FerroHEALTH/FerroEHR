@@ -28,6 +28,12 @@
 #   6. Published ports bind an explicit host address — a port published on
 #      0.0.0.0 is DNAT'd ahead of the host firewall's chains, so `ufw deny` does
 #      not stop it (docs.docker.com/engine/network/packet-filtering-firewalls).
+#   7. Every PostgreSQL connection verifies the server (#7115). No committed
+#      configuration, compose, values, script or book file outside the tests
+#      sets `unverified_transport = true`, or an `sslmode` other than
+#      `verify-full` for a host that is not loopback: only verify-full checks
+#      the chain and the host name (PostgreSQL 19 documentation, section
+#      32.19.1). This rule reads every such file, not only the compose ones.
 #
 # Usage: scripts/checks/compose-hardening.sh   (no arguments)
 set -euo pipefail
@@ -128,6 +134,22 @@ interface and bypasses the host firewall"
 no-new-privileges): $missing"
   fi
 done
+
+# (7) every PostgreSQL connection verifies the server, in every shipped file
+# outside the tests. A URL or conninfo string names a non-loopback host with
+# another sslmode, PGSSLMODE names one, or unverified_transport is switched on.
+loopback='(localhost|127\.0\.0\.1|\[::1\]|::1|/)'
+unverified_url="postgres(ql)?://(?![^@/\s]*@?${loopback})[^\s\"'\`]*[?&]sslmode=(?!verify-full)"
+unverified_conninfo="host=(?!${loopback})\S+[^\"\n]*\bsslmode=(?!verify-full)"
+unverified_env="PGSSLMODE[\"']?\s*[=:]\s*[\"']?(disable|allow|prefer|require|verify-ca)\b"
+unverified_switch='unverified_transport\s*[=:]\s*"?true'
+while IFS= read -r hit; do
+  [[ -n "$hit" ]] || continue
+  report "$hit: a PostgreSQL connection that does not verify the server (sslmode=verify-full with sslrootcert)"
+done < <(git grep -n -P "${unverified_url}|${unverified_conninfo}|${unverified_env}|${unverified_switch}" -- \
+  '*.yml' '*.yaml' '*.toml' '*.sh' '*.md' '*.env' '*.example' '*.tpl' '*.json' \
+  ':!CHANGELOG.md' ':!changelog.d/**' ':!docs/specs/**' ':!corpus/**' ':!**/tests/**' \
+  ':!**/testdata/**' ':!**/fixtures/**' ':!scripts/checks/compose-hardening.sh' 2>/dev/null | cut -d: -f1,2 || true)
 
 if [[ "$failures" -gt 0 ]]; then
   echo "compose-hardening: $failures violation(s) — see above." >&2

@@ -243,7 +243,7 @@ ferrohealth-secret = "=0.2.2"
 # (`Loader::defaults`), with the `units` and `removed` types the tree uses.
 # 0.4.5 makes `Provenance::default()` equal a load that read nothing.
 # Verified on crates.io 2026-11-17.
-ferrohealth-config = "=0.5.0"
+ferrohealth-config = "=0.5.1"
 # The family's health document, indicator registry and process lifecycle
 # (FerroSYS): `/health/readiness` and `/management/health` serve its
 # `Readiness`, and the viewer reads the same document. The default build is the
@@ -410,7 +410,7 @@ serde_json_canonicalizer = "0.4.1"
 ryu-js = { version = "1.0.3", default-features = false }
 
 # ── Parsing (native ADL / cADL / ODIN / AQL) ─────────────────────────────────
-logos = "0.16.1"                      # DFA lexer
+logos = "0.16.2"                      # DFA lexer; 0.16.2 floor: logos 0.16.1 admits logos-derive 0.16.2, which needs the 0.16.2 runtime (#7125)
 chumsky = "0.14.1"                    # 0.10 usable stable (1.0 still alpha; repo now on Codeberg)
 regex = "1"
 fancy-regex = "0.20.0"               # backreferences for cADL where needed (verify)

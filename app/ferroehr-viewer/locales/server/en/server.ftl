@@ -11,6 +11,7 @@ stored-query-delete-needs-both-qualified = a stored-query delete needs both a qu
 no-template-id-delete = no template id to delete
 row-order = Row order
 access-recorded-without-category-data = every access is recorded without the category of the data it reached
+database-server-not-verified = a database server is reached without verifying its certificate
 multimedia-files-stored-over-connection-without = multimedia files are stored over a connection without encryption
 access-records-sent-audit-repository-without = access records are sent to the audit repository without encryption
 listener-serves-plain-http-address-reachable = a listener serves plain HTTP on an address reachable from the network

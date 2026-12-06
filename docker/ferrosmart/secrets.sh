@@ -48,7 +48,7 @@ openssl_ml_dsa() {
 }
 
 keep postgres_password || openssl rand -hex 24 | tr -d '\n' > "$dir/postgres_password"
-keep database_url || printf 'postgresql://ferrosmart:%s@ferrosmart-postgres:5432/ferrosmart?sslmode=disable' \
+keep database_url || printf 'postgresql://ferrosmart:%s@ferrosmart-postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/ferrosmart-db-ca/ca.crt' \
   "$(cat "$dir/postgres_password")" > "$dir/database_url"
 for key in signing_key upstream_assertion_key; do
   keep "$key.pem" || openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \

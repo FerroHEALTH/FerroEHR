@@ -7,6 +7,11 @@
 use super::*;
 use ferrohealth_secret::secret_url::SecretUrl;
 
+/// A production deployment's URLs verify the server they reach (#7115).
+const VERIFIED_MIGRATOR: &str = "postgres://m@h/x?sslmode=verify-full&sslrootcert=/ca.crt";
+const VERIFIED_CLINICAL: &str = "postgres://c@h/x?sslmode=verify-full&sslrootcert=/ca.crt";
+const VERIFIED_PARTY: &str = "postgres://d@h/x?sslmode=verify-full&sslrootcert=/ca.crt";
+
 fn separated() -> FerroEhrConfig {
     {
         let mut c = FerroEhrConfig {
@@ -35,13 +40,13 @@ fn separated() -> FerroEhrConfig {
             ..FerroEhrConfig::default()
         };
         c.database = crate::db::DbConfig {
-            migrate_url: Some(SecretUrl::new("postgres://m@h/x")),
+            migrate_url: Some(SecretUrl::new(VERIFIED_MIGRATOR)),
             clinical: crate::db::domain::DomainDsn {
-                url: Some(SecretUrl::new("postgres://c@h/x")),
+                url: Some(SecretUrl::new(VERIFIED_CLINICAL)),
                 ..Default::default()
             },
             party: crate::db::domain::DomainDsn {
-                url: Some(SecretUrl::new("postgres://d@h/x")),
+                url: Some(SecretUrl::new(VERIFIED_PARTY)),
                 ..Default::default()
             },
             ..crate::db::DbConfig::default()
@@ -217,6 +222,7 @@ fn tokens_round_trip() {
         DeploymentGap::PlaintextListener,
         DeploymentGap::PlaintextAuditFeed,
         DeploymentGap::PlaintextObjectStore,
+        DeploymentGap::UnverifiedDatabase,
     ] {
         assert_eq!(
             serde_json::to_string(&gap).ok(),
@@ -243,6 +249,7 @@ fn every_gap_token_is_the_shared_vocabulary() {
         DeploymentGap::PlaintextListener => 9,
         DeploymentGap::PlaintextAuditFeed => 10,
         DeploymentGap::PlaintextObjectStore => 11,
+        DeploymentGap::UnverifiedDatabase => 12,
     };
     for (i, token) in DEPLOYMENT_GAPS.iter().enumerate() {
         let gap: DeploymentGap =
@@ -587,4 +594,109 @@ fn production_requires_a_category_map_unless_accepted() {
             .contains(&DeploymentGap::NoCategoryMap),
         "the configuration holds no category map, so boot never finds the gap"
     );
+}
+
+/// A production database URL to a host on the network that does not verify
+/// the server is an open gap naming its key and its mode: `require` encrypts
+/// to whoever answers, so it is refused like `disable` (PostgreSQL 19
+/// documentation, section 32.19.1). `verify-full`, a loopback host and a Unix
+/// socket pass, and the gap is accepted only by name (#7115).
+#[test]
+fn production_refuses_a_database_url_that_does_not_verify_the_server() {
+    let with_party = |url: &str| {
+        let mut config = production(separated());
+        config.database.party.url = Some(SecretUrl::new(url));
+        config
+    };
+    let refused = DeploymentPosture::evaluate(
+        &with_party("postgres://d@db.internal/x?sslmode=require"),
+        &distinct_clusters(),
+    );
+    assert_eq!(refused.gaps, [DeploymentGap::UnverifiedDatabase]);
+    assert_eq!(
+        refused.unverified_databases,
+        [transport::UnverifiedDatabase {
+            key: "database.party.url",
+            mode: "require",
+        }]
+    );
+    assert!(!refused.permits_boot());
+    let message = refused.refusal_message();
+    assert!(message.contains("unverified_database"), "{message}");
+    assert!(
+        message.contains("database.party.url names sslmode=require"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("postgres://"),
+        "the refusal names the key, never the URL: {message}"
+    );
+
+    for mode in ["disable", "allow", "prefer", "verify-ca"] {
+        let posture = DeploymentPosture::evaluate(
+            &with_party(&format!("postgres://d@db.internal/x?sslmode={mode}")),
+            &distinct_clusters(),
+        );
+        assert_eq!(
+            posture.unverified_databases,
+            [transport::UnverifiedDatabase {
+                key: "database.party.url",
+                mode: match mode {
+                    "disable" => "disable",
+                    "allow" => "allow",
+                    "prefer" => "prefer",
+                    _ => "verify-ca",
+                },
+            }],
+            "sslmode={mode}"
+        );
+    }
+
+    for passes in [
+        "postgres://d@db.internal/x?sslmode=verify-full&sslrootcert=/ca.crt",
+        "postgres://d@localhost/x?sslmode=disable",
+        "postgres://d@127.0.0.1/x?sslmode=require",
+        "postgres://d@[::1]/x",
+        "postgres://d@db.internal/x?host=%2Fvar%2Frun%2Fpostgresql",
+    ] {
+        let posture = DeploymentPosture::evaluate(&with_party(passes), &distinct_clusters());
+        assert!(posture.gaps.is_empty(), "{passes}: {posture:?}");
+    }
+
+    let accepted = accepting(
+        with_party("postgres://d@db.internal/x?sslmode=require"),
+        vec![DeploymentGap::UnverifiedDatabase],
+    );
+    let posture = DeploymentPosture::evaluate(&accepted, &distinct_clusters());
+    assert!(posture.permits_boot());
+    assert_eq!(posture.accepted, [DeploymentGap::UnverifiedDatabase]);
+}
+
+/// Every URL the server connects on is judged: the shared and migrator URLs,
+/// the listener URL and each domain's three; a sandbox names the gap and
+/// still starts.
+#[test]
+fn every_database_url_is_judged_and_a_sandbox_still_starts() {
+    let mut config = separated();
+    config.database.url = SecretUrl::new("postgres://a@db.internal/x");
+    config.database.listen_url = Some(SecretUrl::new("postgres://l@db.internal/x"));
+    config.database.audit.migrate_url = Some(SecretUrl::new(
+        "postgres://am@db.internal/x?sslmode=require",
+    ));
+    let posture = DeploymentPosture::evaluate(&config, &distinct_clusters());
+    let keys: Vec<&str> = posture
+        .unverified_databases
+        .iter()
+        .map(|finding| finding.key)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "database.url",
+            "database.listen_url",
+            "database.audit.migrate_url"
+        ]
+    );
+    assert_eq!(posture.gaps, [DeploymentGap::UnverifiedDatabase]);
+    assert!(posture.permits_boot(), "a sandbox names the gap and starts");
 }

@@ -91,6 +91,17 @@ pub enum AccessLogError {
     /// The clock gave a time a checkpoint cannot name to the microsecond.
     #[error("the time of the access-log checkpoint is out of range")]
     Clock(#[source] jiff::Error),
+    /// A text an entry's shared-part key holds does not read back as the
+    /// draft value it was written from.
+    #[error("a text of the access-log entry's shared-part key does not read back")]
+    KeyText(#[source] Box<openehr_its::json::JsonParseError>),
+    /// A term an entry's shared-part key holds is outside its group.
+    #[error("a term of the access-log entry's shared-part key is outside its group")]
+    KeyTerm(#[source] Box<openehr_rm::draft::access_control::terminology::OutsideGroup>),
+    /// A confidentiality code an entry's shared-part key holds names no
+    /// level.
+    #[error("{0:?} is no confidentiality level")]
+    KeyLevel(&'static str),
     /// A window holds more entries than a seal can count.
     #[error("the access-log window holds more entries than a seal counts")]
     Exhausted,
