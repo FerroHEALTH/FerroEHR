@@ -1662,3 +1662,31 @@ facts added since, checked in every text in scope:
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.
 
+## The review of 2026-12-06, for 6.0.0-rc4
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc4,
+after `main` at `9e0662544`. The facts added since 6.0.0-rc3, checked in
+every text in scope:
+
+- **The access log's witness:** `[audit.access_log.witness]` deposits each checkpoint with an external append-only witness (#7059).
+- **Retired signing certificates** are ML-DSA-65+Ed25519 only, and a signature a classical key made no longer verifies (#7087).
+- **ML-DSA TLS certificates** are held by tests on the listener and the outbound clients (#7085).
+- **Per-party access fences** refuse a write decided under a withdrawn grant in both database layouts (#6851, #6854).
+- **The chart** deploys FerroBRIDGE with its state store, keys, identity source and custodian (#6935).
+- **The family pins:** FerroTERM 0.5.0, FerroBRIDGE 0.0.34, FerroPIX 0.0.59 and FerroSMART 0.11.1, and the FerroPIX configurations whose PostgreSQL serves no TLS set `[db] unverified_transport = true` (#7114).
+- **Chart 43.2.1-rc4** carries `appVersion` 6.0.0-rc4.
+
+### Changed on 2026-12-06, for 6.0.0-rc4
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 43.2.1-rc4 and image 6.0.0-rc4.
+- **The FerroSMART links:** [behind FerroSMART](../behind-ferrosmart.md), [identity providers](../identity-providers.md) and [SMART App Launch](../smart-app-launch.md) cite FerroSMART's architecture and examples at `ferrosmart-v0.11.1`, the release the overlay runs.
+
+### Read and kept on 2026-12-06, for 6.0.0-rc4
+
+- **[Signing](../signing/pgp.md)** and the signing keys of the [authentication configuration](../installation/config-auth.md) already state that a classical retired certificate stops the start and its signatures do not verify.
+- **[The audit configuration](../installation/config-audit.md)** already describes the witness; every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-06, for 6.0.0-rc4
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.
