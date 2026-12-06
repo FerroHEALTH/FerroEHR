@@ -59,9 +59,6 @@ task_local! {
     static REKEY: Rekey;
     /// The `binding_issuer` of the SCIM client the running request is of.
     static PROVISIONER: String;
-    /// The `PERSON` the running request's patient is: the subject of the EHR
-    /// of its launch context.
-    static PATIENT: Uuid;
 }
 
 /// One key change an administrator re-key makes: on the `PERSON` `party`,
@@ -94,13 +91,14 @@ pub fn provisioning<F: Future>(binding_issuer: String, fut: F) -> impl Future<Ou
 /// commit inside it may write a standalone representation of that `PERSON`,
 /// the authorisation of a proxy, and no other relationship.
 pub fn patient<F: Future>(subject: Uuid, fut: F) -> impl Future<Output = F::Output> {
-    PATIENT.scope(subject, fut)
+    crate::request_scope::overriding(move |scope| scope.patient = Some(subject), fut)
 }
 
-/// The `PERSON` the running request's patient is ([`patient`]), `None`
-/// outside such a request.
-pub(crate) fn patient_person() -> Option<Uuid> {
-    PATIENT.try_with(|subject| *subject).ok()
+/// The `PERSON` the running request's patient is: the subject of the EHR of
+/// its launch context ([`patient`]); `None` outside such a request.
+#[must_use]
+pub fn patient_person() -> Option<Uuid> {
+    crate::request_scope::read(|scope| scope.patient).flatten()
 }
 
 /// One selector identifier of a body: which selector, its issuer and type,

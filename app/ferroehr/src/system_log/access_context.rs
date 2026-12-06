@@ -27,10 +27,7 @@ task_local! {
     static DECLARED_PURPOSE: Option<String>;
     static DECLARED_PERMIT: Option<String>;
     static DECLARED_REASON: Option<crate::access_eval::justification::Reason>;
-    static REQUEST_ROLES: Vec<String>;
     static ACCESS_DELAY: AccessDelay;
-    static COMMITTED_FACILITIES: FacilitySink;
-    static REQUEST_BINDING: Option<crate::system_log::binding::BindingRecord>;
 }
 
 /// Where the facilities the compositions of one request name are gathered,
@@ -39,11 +36,8 @@ pub type FacilitySink =
     std::sync::Arc<std::sync::Mutex<Vec<crate::system_log::binding::Identified>>>;
 
 /// Run `fut` gathering into `sink` the facilities its commits name.
-pub async fn with_facilities<F>(sink: FacilitySink, fut: F) -> F::Output
-where
-    F: Future,
-{
-    COMMITTED_FACILITIES.scope(sink, fut).await
+pub fn with_facilities<F: Future>(sink: FacilitySink, fut: F) -> impl Future<Output = F::Output> {
+    crate::request_scope::overriding(move |scope| scope.facilities = Some(sink), fut)
 }
 
 /// Record that the current request committed a composition at the facility
@@ -51,7 +45,10 @@ where
 pub fn record_facility(issuer: &str, id: &str) {
     // NOTE: no specification governs this: our own design; outside a request no record is
     // being gathered, so the facility has nowhere to go.
-    let _outside = COMMITTED_FACILITIES.try_with(|sink| {
+    let _outside = crate::request_scope::read(|scope| {
+        let Some(sink) = &scope.facilities else {
+            return;
+        };
         sink.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(crate::system_log::binding::Identified {
@@ -91,13 +88,15 @@ where
 /// outside a request.
 #[must_use]
 pub fn current_facilities() -> Vec<crate::system_log::binding::Identified> {
-    COMMITTED_FACILITIES
-        .try_with(|sink| {
+    crate::request_scope::read(|scope| {
+        scope.facilities.as_ref().map(|sink| {
             sink.lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone()
         })
-        .unwrap_or_default()
+    })
+    .flatten()
+    .unwrap_or_default()
 }
 
 /// How the authenticated caller of the current request was bound.
@@ -107,18 +106,15 @@ pub fn current_facilities() -> Vec<crate::system_log::binding::Identified> {
 /// scope or for a caller no binding names.
 #[must_use]
 pub fn current_binding() -> Option<crate::system_log::binding::BindingRecord> {
-    REQUEST_BINDING.try_with(Clone::clone).ok().flatten()
+    crate::request_scope::read(|scope| scope.binding.clone()).flatten()
 }
 
 /// Run `fut` with `binding` published as the request's caller binding.
-pub async fn with_binding<F>(
+pub fn with_binding<F: Future>(
     binding: Option<crate::system_log::binding::BindingRecord>,
     fut: F,
-) -> F::Output
-where
-    F: Future,
-{
-    REQUEST_BINDING.scope(binding, fut).await
+) -> impl Future<Output = F::Output> {
+    crate::request_scope::overriding(move |scope| scope.binding = binding, fut)
 }
 
 /// The roles the authenticated caller holds for the current request (#3239).
@@ -128,15 +124,12 @@ where
 /// says so rather than guessing.
 #[must_use]
 pub fn current_roles() -> Vec<String> {
-    REQUEST_ROLES.try_with(Clone::clone).unwrap_or_default()
+    crate::request_scope::read(|scope| scope.roles.clone()).unwrap_or_default()
 }
 
 /// Run `fut` with `roles` published as the request's caller roles.
-pub async fn with_roles<F>(roles: Vec<String>, fut: F) -> F::Output
-where
-    F: Future,
-{
-    REQUEST_ROLES.scope(roles, fut).await
+pub fn with_roles<F: Future>(roles: Vec<String>, fut: F) -> impl Future<Output = F::Output> {
+    crate::request_scope::overriding(move |scope| scope.roles = roles, fut)
 }
 
 /// The purpose of use declared for the current request, if any.

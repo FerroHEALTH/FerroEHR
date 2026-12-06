@@ -328,14 +328,10 @@ async fn admit(State(gate): State<Gate>, request: Request, next: Next) -> Respon
         .insert(ScimCaller(Arc::new(client)));
     let principal = Arc::new(principal);
     request.extensions_mut().insert(Arc::clone(&principal));
-    Box::pin(authn::grants::scoped(
-        grants,
-        capabilities,
-        Box::pin(
-            gate.authenticator
-                .run_admitted(principal, next.run(request)),
-        ),
-    ))
+    Box::pin(
+        gate.authenticator
+            .run_admitted(grants, capabilities, principal, next.run(request)),
+    )
     .await
 }
 

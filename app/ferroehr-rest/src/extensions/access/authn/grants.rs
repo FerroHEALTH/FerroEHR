@@ -29,9 +29,10 @@ use std::future::Future;
 use std::sync::Arc;
 
 use axum::response::Response;
-use ferroehr::party_binding::grants::capabilities::{Actor, Capabilities, with_capabilities};
+use ferroehr::party_binding::grants::capabilities::{Actor, Capabilities};
 use ferroehr::party_binding::grants::live::{LiveGrants, tracking};
 use ferroehr::party_binding::grants::operation::Operation;
+use ferroehr::request_scope::RequestScope;
 use ferrohealth_smart::kind::CallerKind;
 use ferrohealth_smart::party::Outcome;
 use ferrohealth_smart::resource::{Access, Via};
@@ -146,15 +147,17 @@ pub(super) fn client_holds(granted: &Capabilities, operation: Operation) -> bool
     granted.client().is_some() && granted.holds(operation)
 }
 
-/// Runs `request` inside the caller's capabilities `granted`, reads the grant
-/// rows again when its own commit changed one, and carries `granted` on the
-/// response.
-pub(crate) async fn scoped<F: Future<Output = Response>>(
+/// Runs `request` in the request scope `scope` holding the caller's
+/// capabilities `granted`, reads the grant rows again when its own commit
+/// changed one, and carries `granted` on the response.
+pub(super) async fn scoped<F: Future<Output = Response>>(
     grants: &LiveGrants,
     granted: Arc<Capabilities>,
+    scope: RequestScope,
     request: F,
 ) -> Response {
-    let (mut resp, changed) = tracking(with_capabilities(Arc::clone(&granted), request)).await;
+    let scope = scope.with_capabilities(Arc::clone(&granted));
+    let (mut resp, changed) = tracking(ferroehr::request_scope::run(scope, request)).await;
     if changed && let Err(error) = grants.refresh().await {
         // NOTE: no specification governs this: our own design; the commit
         // notified every replica, and a copy that could not be read is read

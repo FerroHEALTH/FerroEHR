@@ -25,7 +25,7 @@ use openehr_base::prelude::ObjectId;
 use openehr_rm::prelude::{PartyIdentified, PartyIdentifiedData, PartyProxy};
 use sqlx::PgConnection;
 
-use super::{CommitterIdentity, REQUEST_COMMITTER, bound};
+use super::{CommitterIdentity, bound};
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::party_binding::grants::capabilities::Capabilities;
@@ -68,14 +68,13 @@ pub(crate) fn settle(kind: Kind, body: &mut Body) -> Result<Settled, ServiceErro
         return Ok(Settled::Done);
     }
     // NOTE: outside a request scope there is no caller to hold the composer to.
-    REQUEST_COMMITTER
-        .try_with(
-            |identity| match identity.as_ref().filter(|i| professional(i)) {
-                Some(identity) => settle_for(identity, body),
-                None => Ok(Settled::Done),
-            },
-        )
-        .unwrap_or(Ok(Settled::Done))
+    crate::request_scope::read(
+        |scope| match scope.committer.as_ref().filter(|i| professional(i)) {
+            Some(identity) => settle_for(identity, body),
+            None => Ok(Settled::Done),
+        },
+    )
+    .unwrap_or(Ok(Settled::Done))
 }
 
 /// Admits the composer `stated` of a modify of `vo_id` when it equals the
