@@ -279,5 +279,81 @@ pub fn shared_part(key: &SharedKey) -> Result<Option<String>, AccessLogError> {
     Ok(shared)
 }
 
+/// How many shared parts [`SharedParts`] keeps: far more than the callers,
+/// templates and query shapes of a deployment's busy hour.
+// NOTE: no specification governs this: our own design, a fixed bound, since a new configuration
+// key must be infrastructure or trust (.claude/rules/configuration.md).
+const CAPACITY: u64 = 4096;
+
+/// A shared part as the writer stores it: its canonical text and its
+/// SHA-256, in bytes and in hexadecimal.
+#[derive(Debug)]
+pub struct SharedText {
+    /// The canonical text.
+    pub text: String,
+    /// Its SHA-256.
+    pub digest: [u8; 32],
+    /// Its SHA-256 in hexadecimal.
+    pub hex: String,
+}
+
+/// The shared parts written so far, by key: at most 4,096 of them by default,
+/// the least likely to be asked again evicted first (`moka`'s `TinyLFU`).
+///
+/// A key it does not hold is written by [`shared_part`] from the key alone
+/// and kept, so every entry of one key gets the same shared part whether it
+/// was kept or not.
+#[derive(Debug, Clone)]
+pub struct SharedParts {
+    kept: moka::sync::Cache<SharedKey, Option<std::sync::Arc<SharedText>>>,
+}
+
+impl Default for SharedParts {
+    fn default() -> Self {
+        Self::with_capacity(CAPACITY)
+    }
+}
+
+impl SharedParts {
+    /// A store of at most `capacity` shared parts.
+    #[must_use]
+    pub fn with_capacity(capacity: u64) -> Self {
+        Self {
+            kept: moka::sync::Cache::new(capacity),
+        }
+    }
+
+    /// The shared part of every entry whose key is `key`: the one kept, or
+    /// the one [`shared_part`] writes, which is then kept.
+    ///
+    /// # Errors
+    /// As [`shared_part`].
+    pub fn of(
+        &self,
+        key: &SharedKey,
+    ) -> Result<Option<std::sync::Arc<SharedText>>, AccessLogError> {
+        if let Some(kept) = self.kept.get(key) {
+            return Ok(kept);
+        }
+        let written = shared_part(key)?.map(|text| {
+            let digest = crate::digest::sha256(&text);
+            std::sync::Arc::new(SharedText {
+                hex: crate::digest::hex(&digest),
+                text,
+                digest,
+            })
+        });
+        self.kept.insert(key.clone(), written.clone());
+        Ok(written)
+    }
+
+    /// How many shared parts are kept, once pending evictions are applied.
+    #[cfg(test)]
+    pub(crate) fn kept(&self) -> u64 {
+        self.kept.run_pending_tasks();
+        self.kept.entry_count()
+    }
+}
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

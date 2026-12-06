@@ -26,6 +26,7 @@ use openehr_rm::draft::access_log::invariants::check_entry;
 use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::canonical_object_without;
 use sqlx::PgConnection;
 
+use crate::access_log::shared_key::{SharedKey, SharedParts};
 use crate::access_log::store::AccessLogError;
 use crate::access_log::stored_form;
 use crate::access_log::stored_form::parts::Derived;
@@ -85,29 +86,62 @@ impl IntakeEntry {
         Self::stored(entry, index)
     }
 
+    /// `entry` as the intake keeps it, with `index` when it is indexed, its
+    /// shared part the one `parts` holds for `key`, the key of the event the
+    /// entry records, and its row written from its typed members (#7103).
+    ///
+    /// The entry is checked against the draft's invariants, as [`Self::of`]
+    /// checks it.
+    ///
+    /// # Errors
+    /// As [`Self::of`], and the errors of [`SharedParts::of`].
+    pub fn keyed(
+        entry: &mut AccessLogEntry,
+        index: Option<IndexRow>,
+        key: &SharedKey,
+        parts: &SharedParts,
+    ) -> Result<Self, AccessLogError> {
+        check_entry(entry)?;
+        let (row, shared, derived) = {
+            let _form = stage::enter(Stage::Form);
+            let shared = parts.of(key)?;
+            let row = stored_form::parts::row::row_part(entry, &index_columns(index.as_ref()))
+                .map_err(AccessLogError::Canonical)?;
+            (row, shared, Derived::of_entry(entry))
+        };
+        let shared_digest = shared.as_ref().map(|shared| shared.digest);
+        let shared = shared.map(|shared| (shared.hex.clone(), shared.text.clone()));
+        Self::digested(row, shared, shared_digest, derived, index)
+    }
+
     /// The stored parts of `entry`, written straight from it (#5849).
     fn stored(entry: &AccessLogEntry, index: Option<IndexRow>) -> Result<Self, AccessLogError> {
         let (row, shared, derived) = {
             let _form = stage::enter(Stage::Form);
             let whole = canonical_object_without(entry, &[]).map_err(AccessLogError::Canonical)?;
             let cut = stored_form::parts::Cut::of(&whole).map_err(AccessLogError::Canonical)?;
-            let columns = stored_form::parts::index::IndexColumns {
-                request_id: index.as_ref().and_then(|index| index.request_id.as_deref()),
-                resource_id: index
-                    .as_ref()
-                    .and_then(|index| index.resource_id.as_deref()),
-            };
             let (row, shared) = cut
-                .parts(Some(&columns))
+                .parts(Some(&index_columns(index.as_ref())))
                 .map_err(AccessLogError::Canonical)?;
-            let derived = Derived::of_entry(entry);
-            (row, shared, derived)
+            (row, shared, Derived::of_entry(entry))
         };
-        let _digest = stage::enter(Stage::Digest);
         let shared_digest = shared.as_deref().map(sha256);
         let shared = shared
             .zip(shared_digest)
             .map(|(text, digest)| (hex(&digest), text));
+        Self::digested(row, shared, shared_digest, derived, index)
+    }
+
+    /// The entry of `row`, `shared` with its digest `shared_digest`, the
+    /// columns `derived` and `index`, with the digest of its stored facts.
+    fn digested(
+        row: String,
+        shared: Option<(String, String)>,
+        shared_digest: Option<[u8; 32]>,
+        derived: Derived,
+        index: Option<IndexRow>,
+    ) -> Result<Self, AccessLogError> {
+        let _digest = stage::enter(Stage::Digest);
         let columns = row_columns(&derived, index.as_ref())?;
         let digest = stored_form::parts::facts::facts_digest(
             stored_form::parts::facts::FORM,
@@ -124,6 +158,15 @@ impl IntakeEntry {
             derived,
             index,
         })
+    }
+}
+
+/// The index columns of the index row `index` that give back a member of an
+/// entry's row part.
+fn index_columns(index: Option<&IndexRow>) -> stored_form::parts::index::IndexColumns<'_> {
+    stored_form::parts::index::IndexColumns {
+        request_id: index.and_then(|index| index.request_id.as_deref()),
+        resource_id: index.and_then(|index| index.resource_id.as_deref()),
     }
 }
 

@@ -295,3 +295,123 @@ proptest::proptest! {
         proptest::prop_assert_eq!(written.content_digest, digest);
     }
 }
+
+/// What an intake form stores: its row, its shared part with its digest, its
+/// derived columns and its facts digest; `None` when the entry is refused.
+type Stored = Option<(String, Option<(String, String)>, Derived, [u8; 32])>;
+
+/// What `written` stores.
+fn stored_of(written: Result<IntakeEntry, super::AccessLogError>) -> Stored {
+    written
+        .ok()
+        .map(|entry| (entry.row, entry.shared, entry.derived, entry.content_digest))
+}
+
+/// The entry `event` writes, with its shared-part key; `None` when it writes
+/// none.
+fn keyed_entry(
+    event: &AuditEvent,
+    subject: Option<&str>,
+) -> Option<(AccessLogEntry, crate::access_log::shared_key::SharedKey)> {
+    let retention = stated(
+        Some(jiff::civil::date(2031, 11, 8)),
+        &LogRetention::default(),
+    );
+    let entry = entry_of(event, subject, "cdr.example.org", retention)?;
+    let key =
+        crate::access_log::shared_key::SharedKey::of(event, &entry.system_id, &entry.retention)
+            .expect("the key");
+    Some((entry, key))
+}
+
+/// What the entry `event` writes stores through `parts` and as a fresh
+/// rendering of its whole form; `None` when it writes no entry.
+fn kept_and_fresh(
+    event: &AuditEvent,
+    subject: Option<&str>,
+    parts: &crate::access_log::shared_key::SharedParts,
+) -> Option<(Stored, Stored)> {
+    let (entry, key) = keyed_entry(event, subject)?;
+    let index = Some(index_of(event));
+    let kept = stored_of(IntakeEntry::keyed(
+        &mut entry.clone(),
+        index.clone(),
+        &key,
+        parts,
+    ));
+    let fresh = stored_of(IntakeEntry::of(&mut entry.clone(), index));
+    Some((kept, fresh))
+}
+
+/// Through a miss, a hit, a hit from another access of the same key and a
+/// fresh rendering, every record shape stores the same bytes and digests; a
+/// change of any key fact takes a new shared part, and a change of any other
+/// fact reuses the one kept (#7103).
+#[test]
+fn a_kept_shared_part_stores_what_a_fresh_rendering_stores() {
+    use crate::access_log::shared_key::tests::{KEY_CHANGES, ROW_CHANGES};
+    let policy = crate::access_log::projection::tests::policy();
+    for (name, event, subject) in crate::access_log::projection::tests::events(&policy) {
+        let parts = crate::access_log::shared_key::SharedParts::default();
+        for round in ["miss", "hit"] {
+            let (kept, fresh) = kept_and_fresh(&event, subject, &parts).expect("an entry");
+            assert_eq!(kept, fresh, "{name}: {round}");
+        }
+        assert_eq!(parts.kept(), 1, "{name}");
+        for (fact, change) in ROW_CHANGES {
+            let mut changed = event.clone();
+            change(&mut changed);
+            let (kept, fresh) = kept_and_fresh(&changed, subject, &parts).expect("an entry");
+            assert_eq!(kept, fresh, "{name}: {fact}");
+            assert_eq!(parts.kept(), 1, "{name}: {fact} shares the kept part");
+        }
+        let mut distinct = 1;
+        for (fact, change) in KEY_CHANGES {
+            let mut changed = event.clone();
+            change(&mut changed);
+            if let Some((kept, fresh)) = kept_and_fresh(&changed, subject, &parts) {
+                assert_eq!(kept, fresh, "{name}: {fact}");
+                distinct += 1;
+                assert_eq!(parts.kept(), distinct, "{name}: {fact} takes its own part");
+            }
+        }
+    }
+}
+
+/// A store of two shared parts, filled far past them twice over, still
+/// stores for every access what a fresh rendering stores (#7103).
+#[test]
+fn a_full_shared_part_store_still_stores_what_a_fresh_rendering_stores() {
+    use crate::access_log::shared_key::tests::KEY_CHANGES;
+    let policy = crate::access_log::projection::tests::policy();
+    let parts = crate::access_log::shared_key::SharedParts::with_capacity(2);
+    let base = crate::access_log::projection::tests::classified_read(&policy);
+    for round in 0..2 {
+        for (fact, change) in KEY_CHANGES {
+            let mut changed = base.clone();
+            change(&mut changed);
+            if let Some((kept, fresh)) = kept_and_fresh(&changed, Some("subject-1"), &parts) {
+                assert_eq!(kept, fresh, "round {round}: {fact}");
+            }
+        }
+        assert!(parts.kept() <= 2, "round {round}: the store stays bounded");
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(2048))]
+
+    /// Over generated audit events, a miss, a hit and a fresh rendering store
+    /// the same bytes and digests (#7103).
+    #[test]
+    fn a_generated_kept_shared_part_stores_what_a_fresh_rendering_stores(
+        event in crate::access_log::stored_form::parts::tests::event(),
+    ) {
+        let parts = crate::access_log::shared_key::SharedParts::default();
+        if let Some((miss, fresh)) = kept_and_fresh(&event, None, &parts) {
+            proptest::prop_assert_eq!(&miss, &fresh);
+            let (hit, fresh) = kept_and_fresh(&event, None, &parts).expect("an entry");
+            proptest::prop_assert_eq!(hit, fresh);
+        }
+    }
+}

@@ -75,10 +75,10 @@ fn decided(event: &mut AuditEvent) -> &mut Decision {
 }
 
 /// A change of one fact of an event.
-type Change = (&'static str, fn(&mut AuditEvent));
+pub(crate) type Change = (&'static str, fn(&mut AuditEvent));
 
 /// One change of each fact the key holds.
-const KEY_CHANGES: [Change; 34] = [
+pub(crate) const KEY_CHANGES: [Change; 34] = [
     ("action", |e| {
         e.action = if e.action == EventActionCode::Read {
             EventActionCode::Update
@@ -267,7 +267,7 @@ const KEY_CHANGES: [Change; 34] = [
 ];
 
 /// One change of each fact of an event the key leaves out.
-const ROW_CHANGES: [Change; 13] = [
+pub(crate) const ROW_CHANGES: [Change; 13] = [
     ("timestamp", |e| {
         e.timestamp = e
             .timestamp
