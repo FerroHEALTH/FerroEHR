@@ -102,8 +102,13 @@ where the repository or the store is reached on a trusted segment.
 `unverified_database` opens when a database URL to a host on the network
 names an `sslmode` short of `verify-full`, `require` included, since it
 encrypts to whoever answers. End every such URL in
-`sslmode=verify-full&sslrootcert=<your CA>`; the refusal names each key and
-its mode.
+`sslmode=verify-full&sslrootcert=<your CA>`. The refusal lists each URL
+under the gap by its key and its mode, as the family's shared transport rule
+in `ferrohealth-config` words it:
+
+```text
+database.party.url names sslmode=require, which does not verify the server's certificate and host name; a host on the network asks for sslmode=verify-full (PostgreSQL 19 documentation, section 32.19, Table 32.1)
+```
 
 A gap you have decided to run with goes in `deployment.accepts` by name. It is
 then stated on every boot and on `GET /management/status`, so it is run

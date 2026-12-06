@@ -241,9 +241,11 @@ ferrohealth-secret = "=0.2.2"
 # environment, the fallbacks and `--set`, strict with did-you-mean, and the
 # `config check` rendering, and the built-in defaults under the file
 # (`Loader::defaults`), with the `units` and `removed` types the tree uses.
-# 0.4.5 makes `Provenance::default()` equal a load that read nothing.
-# Verified on crates.io 2026-11-17.
-ferrohealth-config = "=0.5.1"
+# 0.4.5 makes `Provenance::default()` equal a load that read nothing;
+# 0.5.2 leaves the profile and the escape hatch out of its transport
+# refusal, so the product adds them around it. Verified on crates.io
+# 2026-12-06.
+ferrohealth-config = "=0.5.2"
 # The family's health document, indicator registry and process lifecycle
 # (FerroSYS): `/health/readiness` and `/management/health` serve its
 # `Readiness`, and the viewer reads the same document. The default build is the

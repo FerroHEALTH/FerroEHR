@@ -5,7 +5,9 @@
 //! acceptance by name.
 
 use super::*;
+use ferrohealth_config::libpq::{SslMode, TransportError};
 use ferrohealth_secret::secret_url::SecretUrl;
+use std::error::Error as _;
 
 /// A production deployment's URLs verify the server they reach (#7115).
 const VERIFIED_MIGRATOR: &str = "postgres://m@h/x?sslmode=verify-full&sslrootcert=/ca.crt";
@@ -596,6 +598,42 @@ fn production_requires_a_category_map_unless_accepted() {
     );
 }
 
+/// Asserts that `finding` is FerroEHR's refusal of `database.party.url` with
+/// `mode`: the shared rule's refusal as its source, and only the profile and
+/// how the gap is accepted in its own message.
+fn assert_unverified(finding: &transport::UnverifiedDatabase, mode: Option<SslMode>) {
+    let shared = TransportError::Unverified {
+        key: String::from("database.party.url"),
+        mode,
+    };
+    assert_eq!(finding.refusal(), &shared, "{mode:?}");
+    assert_eq!(finding.key(), "database.party.url");
+    assert_eq!(finding.mode(), mode);
+    let source = finding.source().expect("the shared refusal is the source");
+    assert_eq!(source.to_string(), shared.to_string());
+    let message = finding.to_string();
+    assert!(
+        message.starts_with("deployment.profile = \"production\" refuses the database transport"),
+        "{message}"
+    );
+    assert!(
+        message.contains("unverified_database") && message.contains("deployment_accepts"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("sslmode") && !message.contains("database.party.url"),
+        "the key, the mode and the rule are the source's: {message}"
+    );
+    let rendered = serde_json::to_value(finding).expect("the finding serializes");
+    assert_eq!(
+        rendered,
+        serde_json::json!({
+            "key": "database.party.url",
+            "mode": mode.map(SslMode::as_str),
+        })
+    );
+}
+
 /// A production database URL to a host on the network that does not verify
 /// the server is an open gap naming its key and its mode: `require` encrypts
 /// to whoever answers, so it is refused like `disable` (PostgreSQL 19
@@ -613,43 +651,37 @@ fn production_refuses_a_database_url_that_does_not_verify_the_server() {
         &distinct_clusters(),
     );
     assert_eq!(refused.gaps, [DeploymentGap::UnverifiedDatabase]);
-    assert_eq!(
-        refused.unverified_databases,
-        [transport::UnverifiedDatabase {
-            key: "database.party.url",
-            mode: "require",
-        }]
-    );
+    let [finding] = refused.unverified_databases.as_slice() else {
+        panic!("one finding: {refused:?}");
+    };
+    assert_unverified(finding, Some(SslMode::Require));
     assert!(!refused.permits_boot());
     let message = refused.refusal_message();
     assert!(message.contains("unverified_database"), "{message}");
     assert!(
-        message.contains("database.party.url names sslmode=require"),
-        "{message}"
+        message.contains(&format!("\n    - {}", finding.refusal())),
+        "the refusal lists the shared rule's refusal of each URL: {message}"
     );
     assert!(
         !message.contains("postgres://"),
         "the refusal names the key, never the URL: {message}"
     );
 
-    for mode in ["disable", "allow", "prefer", "verify-ca"] {
+    for (query, mode) in [
+        ("?sslmode=disable", Some(SslMode::Disable)),
+        ("?sslmode=allow", Some(SslMode::Allow)),
+        ("?sslmode=prefer", Some(SslMode::Prefer)),
+        ("?sslmode=verify-ca", Some(SslMode::VerifyCa)),
+        ("", None),
+    ] {
         let posture = DeploymentPosture::evaluate(
-            &with_party(&format!("postgres://d@db.internal/x?sslmode={mode}")),
+            &with_party(&format!("postgres://d@db.internal/x{query}")),
             &distinct_clusters(),
         );
-        assert_eq!(
-            posture.unverified_databases,
-            [transport::UnverifiedDatabase {
-                key: "database.party.url",
-                mode: match mode {
-                    "disable" => "disable",
-                    "allow" => "allow",
-                    "prefer" => "prefer",
-                    _ => "verify-ca",
-                },
-            }],
-            "sslmode={mode}"
-        );
+        let [finding] = posture.unverified_databases.as_slice() else {
+            panic!("{query}: {posture:?}");
+        };
+        assert_unverified(finding, mode);
     }
 
     for passes in [
@@ -687,7 +719,7 @@ fn every_database_url_is_judged_and_a_sandbox_still_starts() {
     let keys: Vec<&str> = posture
         .unverified_databases
         .iter()
-        .map(|finding| finding.key)
+        .map(transport::UnverifiedDatabase::key)
         .collect();
     assert_eq!(
         keys,
