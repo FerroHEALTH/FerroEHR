@@ -19,8 +19,15 @@ pub const TARGET: &str = "ferroehr::stage";
 /// A stage of a request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stage {
-    /// Authenticating the caller and reading its binding and grants.
+    /// Authenticating the caller and reading its binding and grants, the
+    /// stages below left out.
     Authentication,
+    /// A ride's checks of the party copies: the door and the bindings
+    /// confirmed before it, and whether they held once it answered.
+    Ride,
+    /// The stack below the authentication layer outside every other stage:
+    /// routing, extractors and the handler's set-up.
+    Below,
     /// The access decision: RBAC, SMART scopes, ABAC, care relationships and
     /// caseload.
     Access,
@@ -48,8 +55,10 @@ pub enum Stage {
 
 impl Stage {
     /// Every stage, in the order a request meets them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Authentication,
+        Self::Ride,
+        Self::Below,
         Self::Access,
         Self::Decode,
         Self::Handler,
@@ -67,6 +76,8 @@ impl Stage {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Authentication => "authentication",
+            Self::Ride => "ride",
+            Self::Below => "below",
             Self::Access => "access",
             Self::Decode => "decode",
             Self::Handler => "handler",
@@ -91,6 +102,8 @@ impl Stage {
     fn span(self) -> tracing::Span {
         match self {
             Self::Authentication => tracing::trace_span!(target: TARGET, "authentication"),
+            Self::Ride => tracing::trace_span!(target: TARGET, "ride"),
+            Self::Below => tracing::trace_span!(target: TARGET, "below"),
             Self::Access => tracing::trace_span!(target: TARGET, "access"),
             Self::Decode => tracing::trace_span!(target: TARGET, "decode"),
             Self::Handler => tracing::trace_span!(target: TARGET, "handler"),
