@@ -2427,9 +2427,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.16.1"
+version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38967e3fd647f73e877905c0436e45328b45da22c2be48b2c9f1867507a17527"
+checksum = "8bea8f3a4e55dddbe0114e54669134da4ff29ccb4f132af277ad303fd8704593"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -2573,10 +2573,12 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-usage-report"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9212933253cab6cf1a47ef393352bd21ec6469d5cec0eb839c36cf0b9006c571"
+checksum = "70a93417f3f6ce781d881bb2cc22daadb3149b227160229650cc37c1f0c68e27"
 dependencies = [
+ "ferrohealth-config",
+ "ferrohealth-server",
  "ferrohealth-telemetry",
  "http",
  "jiff 1.0.3",
