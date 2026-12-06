@@ -55,6 +55,7 @@ mod scope;
 pub(crate) mod trc;
 pub(crate) mod verdicts;
 
+use ferroehr::telemetry::stage::{self, Stage};
 use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
@@ -506,7 +507,10 @@ impl Authenticator {
     /// Binds and admits the caller of the verified `access`.
     async fn admitted(&self, access: Access) -> Result<Authenticated, AuthError> {
         let access = match &self.party {
-            Some(binding) => party::bind(binding, access, &self.role_issuers).await?,
+            Some(binding) => {
+                let lookup = party::bind(binding, access, &self.role_issuers);
+                stage::instrument(Stage::Lookup, lookup).await?
+            }
             None => access,
         };
         // NOTE: no openEHR spec governs resolving a login to a party, our own design: with

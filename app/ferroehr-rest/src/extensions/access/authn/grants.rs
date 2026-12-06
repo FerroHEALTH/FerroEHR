@@ -54,11 +54,6 @@ pub(crate) async fn resolve(
     let Some(caller) = principal.access.caller() else {
         return Ok(Arc::default());
     };
-    // NOTE: our own design (#6851), a writing request confirms the copies its decision may read
-    // whatever its caller holds, so its writes rest on a snapshot of the store.
-    if ferroehr::party_binding::request::writing() {
-        confirmed(grants).await?;
-    }
     // NOTE: the local party source names each party by its container's UUID,
     // so another id names no party of this store and no grant.
     let bound = caller
@@ -75,7 +70,14 @@ pub(crate) async fn resolve(
             _,
         ) => Actor::Client { issuer, client_id },
         (_, _, _, Some(party)) => Actor::Party(party),
-        _ => return Ok(Arc::default()),
+        _ => {
+            // NOTE: our own design (#6851), a writing request confirms the copies its decision may
+            // read whatever its caller holds, so its writes rest on a snapshot of the store.
+            if ferroehr::party_binding::request::writing() {
+                confirmed(grants).await?;
+            }
+            return Ok(Arc::default());
+        }
     };
     confirmed(grants).await?;
     let provider = deployment.and_then(super::party::Deployment::provider_named);

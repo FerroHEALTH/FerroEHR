@@ -23,8 +23,11 @@ pub enum Stage {
     Authentication,
     /// Verifying the credential the request presents.
     Verify,
-    /// Binding the caller to its party and resolving its grants.
+    /// Binding the caller to its party and resolving its grants, the
+    /// lookup below left out.
     Bind,
+    /// The login binding's lookup of the caller's party.
+    Lookup,
     /// The gates: the declared purpose, the launch context, the served
     /// methods, the patient-data gate, RBAC, SMART scopes and the patient's
     /// `PERSON`.
@@ -66,10 +69,11 @@ pub enum Stage {
 
 impl Stage {
     /// Every stage, in the order a request meets them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Authentication,
         Self::Verify,
         Self::Bind,
+        Self::Lookup,
         Self::Gates,
         Self::Committer,
         Self::Finish,
@@ -94,6 +98,7 @@ impl Stage {
             Self::Authentication => "authentication",
             Self::Verify => "verify",
             Self::Bind => "bind",
+            Self::Lookup => "lookup",
             Self::Gates => "gates",
             Self::Committer => "committer",
             Self::Finish => "finish",
@@ -125,6 +130,7 @@ impl Stage {
             Self::Authentication => tracing::trace_span!(target: TARGET, "authentication"),
             Self::Verify => tracing::trace_span!(target: TARGET, "verify"),
             Self::Bind => tracing::trace_span!(target: TARGET, "bind"),
+            Self::Lookup => tracing::trace_span!(target: TARGET, "lookup"),
             Self::Gates => tracing::trace_span!(target: TARGET, "gates"),
             Self::Committer => tracing::trace_span!(target: TARGET, "committer"),
             Self::Finish => tracing::trace_span!(target: TARGET, "finish"),
