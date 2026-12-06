@@ -1,0 +1,1 @@
+- The published `openehr-lang` and `openehr-query` crates require logos 0.16.2. Under the 0.16.1 floor, Cargo could pair logos 0.16.1 with logos-derive 0.16.2, whose generated lexers call a method only the 0.16.2 runtime has, and the crates failed to build.
