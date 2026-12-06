@@ -42,6 +42,7 @@ use ferroehr::system_log::event::{
     EventOutcome, EventType, ObjectClass, QueryNaming,
 };
 use ferroehr::system_log::recorder::WriteRecorder;
+use ferroehr::telemetry::stage::{self, Stage};
 
 use crate::extensions::access::authn::{FreshAuthentication, Principal};
 use crate::overview::error::RestError;
@@ -485,6 +486,7 @@ fn categorise(event: &mut AuditEvent, state: &AppState, op: &str, object: Option
     if event.outcome != EventOutcome::Success {
         return;
     }
+    let _classify = stage::enter(Stage::Classify);
     let content = object.and_then(|o| o.content.clone());
     if let Some(accessed) = accessed_content(op, event.object, content) {
         event.category = state.backend().audit_classify(&accessed, event.action);

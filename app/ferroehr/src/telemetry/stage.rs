@@ -31,21 +31,34 @@ pub enum Stage {
     /// Encoding the answer.
     Encode,
     /// Building, encoding and digesting the access record and its
-    /// access-log entry.
+    /// access-log entry, the four stages below left out.
     Entry,
+    /// Classifying the accessed content by the category map.
+    Classify,
+    /// Building the access record's access-log entry in the draft's types.
+    Draft,
+    /// Writing the entry's canonical form and cutting it into its stored
+    /// parts and columns.
+    Form,
+    /// Digesting the entry's shared part and its stored facts.
+    Digest,
     /// Encoding and sending the gathered access-log intake statement.
     Gather,
 }
 
 impl Stage {
     /// Every stage, in the order a request meets them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Authentication,
         Self::Access,
         Self::Decode,
         Self::Handler,
         Self::Encode,
         Self::Entry,
+        Self::Classify,
+        Self::Draft,
+        Self::Form,
+        Self::Digest,
         Self::Gather,
     ];
 
@@ -59,6 +72,10 @@ impl Stage {
             Self::Handler => "handler",
             Self::Encode => "encode",
             Self::Entry => "entry",
+            Self::Classify => "classify",
+            Self::Draft => "draft",
+            Self::Form => "form",
+            Self::Digest => "digest",
             Self::Gather => "gather",
         }
     }
@@ -79,6 +96,10 @@ impl Stage {
             Self::Handler => tracing::trace_span!(target: TARGET, "handler"),
             Self::Encode => tracing::trace_span!(target: TARGET, "encode"),
             Self::Entry => tracing::trace_span!(target: TARGET, "entry"),
+            Self::Classify => tracing::trace_span!(target: TARGET, "classify"),
+            Self::Draft => tracing::trace_span!(target: TARGET, "draft"),
+            Self::Form => tracing::trace_span!(target: TARGET, "form"),
+            Self::Digest => tracing::trace_span!(target: TARGET, "digest"),
             Self::Gather => tracing::trace_span!(target: TARGET, "gather"),
         }
     }
