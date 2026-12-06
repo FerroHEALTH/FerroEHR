@@ -169,6 +169,7 @@ services:
         source: ${FERROSMART_CLIENTS_DIR:-./docker/ferrosmart/clients}
         target: /etc/ferrosmart/clients
         read_only: true
+      - db-ca:/etc/ferrosmart-db-ca:ro
     read_only: true
     cap_drop: [ALL]
     security_opt:
