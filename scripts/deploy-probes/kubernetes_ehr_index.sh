@@ -54,7 +54,7 @@ CREATE DATABASE ferropix OWNER ferropix;
 SQL
   kc delete secret "$K8S_PIX_DB_SECRET" "$K8S_PIX_KEY_SECRET" --ignore-not-found >/dev/null 2>&1
   kc create secret generic "$K8S_PIX_DB_SECRET" \
-    --from-literal=url="postgresql://ferropix:ferropix@${K8S_DB_HOST}:${K8S_DB_PORT}/ferropix" \
+    --from-literal=url="postgresql://ferropix:ferropix@${K8S_DB_HOST}:${K8S_DB_PORT}/ferropix?sslmode=verify-full&sslrootcert=/etc/ferropix-db-ca/ca.crt" \
     >/dev/null 2>&1 || return 1
   kc create secret generic "$K8S_PIX_KEY_SECRET" \
     --from-literal=data-key="$(openssl rand -base64 32)" >/dev/null 2>&1
@@ -71,6 +71,10 @@ k8s_pix_values() {
   cat <<YAML
 database:
   existingSecret: $K8S_PIX_DB_SECRET
+  # The host database's CA, which the chart mounts where the URL's
+  # sslrootcert names it.
+  caConfigMap: $K8S_DB_CA_CONFIGMAP
+  caConfigMapKey: ca.crt
 dataKey:
   existingSecret: $K8S_PIX_KEY_SECRET
 usageReport:

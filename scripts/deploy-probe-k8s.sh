@@ -172,65 +172,32 @@ k8s_prod_dsn() {
     "${PG_INIT_DB:-ferroehr}" "$K8S_PROD_TLS_QUERY"
 }
 
-# k8s_prod_pg <cluster> <command...>: run a command in a cluster's container as
-# the postgres user, so the files it writes in the data directory are the
-# server's own.
-k8s_prod_pg() {
-  local cluster="$1"
-  shift
-  docker compose -p "$(k8s_prod_project "$cluster")" exec -T -u postgres ferroehr-postgres "$@"
-}
-
-# TLS on every cluster: one probe CA, made in the clinical container, and per
-# cluster a server certificate for the address pods reach it at, signed by it.
-# Each cluster then refuses a connection without encryption (`hostnossl ...
-# reject`, PostgreSQL 18 docs, "The pg_hba.conf File"), so a boot over these
-# DSNs is a boot over TLS, and `sslmode=verify-full` makes the server check the
-# chain and the host name (PostgreSQL 18 docs, "SSL Support" § Certificate
-# Verification).
+# TLS on every cluster: each cluster's db-tls service certifies it for the
+# address pods reach it at, and the pods trust the three CAs as one bundle.
+# Each cluster refuses a connection without encryption from the network
+# (`hostnossl ... reject`, PostgreSQL 19 documentation, section 20.1), so a
+# boot over these DSNs is a boot over TLS, and `sslmode=verify-full` makes the
+# client check the chain and the host name (section 32.19.1).
 k8s_prod_tls() {
-  local ca=/tmp/probe-ca san domain dir
-  case "$K8S_DB_HOST" in
-    *[!0-9.]*) san="DNS:${K8S_DB_HOST}" ;;
-    *) san="IP:${K8S_DB_HOST}" ;;
-  esac
-  k8s_prod_pg clinical sh -ec "mkdir -p $ca
-    openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
-      -subj '/CN=FerroEHR probe database CA' \
-      -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
-      -keyout $ca/ca.key -out $ca/ca.crt
-    printf 'subjectAltName=%s\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' '$san' > $ca/server.ext" \
-    >/dev/null 2>&1 || return 1
-  k8s_prod_pg clinical cat "$ca/ca.crt" > "$K8S_PROD_CA" || return 1
+  local domain one="$PROBE_TMP/probe-db-ca.one"
+  : > "$K8S_PROD_CA"
   for domain in "${K8S_PROD_DOMAINS[@]}"; do
-    dir="$(k8s_prod_psql "$domain" "SHOW data_directory")" || return 1
-    k8s_prod_pg "$domain" openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
-        -subj "/CN=${K8S_DB_HOST}" -keyout "$dir/probe-server.key" 2>/dev/null \
-      | k8s_prod_pg clinical openssl x509 -req -CA "$ca/ca.crt" -CAkey "$ca/ca.key" -CAcreateserial \
-        -days 2 -extfile "$ca/server.ext" 2>/dev/null \
-      | k8s_prod_pg "$domain" sh -ec "cat > '$dir/probe-server.crt'; chmod 0600 '$dir/probe-server.key'
-          sed -i '1i hostnossl all all all reject' '$dir/pg_hba.conf'" || return 1
-    k8s_prod_psql "$domain" "ALTER SYSTEM SET ssl_cert_file = 'probe-server.crt'" >/dev/null || return 1
-    k8s_prod_psql "$domain" "ALTER SYSTEM SET ssl_key_file = 'probe-server.key'" >/dev/null || return 1
-    k8s_prod_psql "$domain" "ALTER SYSTEM SET ssl = on" >/dev/null || return 1
-    k8s_prod_psql "$domain" "SELECT pg_reload_conf()" >/dev/null || return 1
+    k8s_db_certify "$(k8s_prod_project "$domain")" "$one" || return 1
+    cat "$one" >> "$K8S_PROD_CA"
   done
-  local _i
-  for _i in $(seq 1 15); do
-    for domain in "${K8S_PROD_DOMAINS[@]}"; do
-      [[ "$(k8s_prod_psql "$domain" "SHOW ssl")" == on ]] || continue 2
-    done
-    return 0
+  for domain in "${K8S_PROD_DOMAINS[@]}"; do
+    [[ "$(k8s_prod_psql "$domain" "SHOW ssl")" == on ]] || return 1
   done
-  return 1
 }
 
 # k8s_prod_plaintext_refused <cluster>: a TCP connection without encryption,
-# on a valid login, is refused by the cluster itself.
+# on a valid login, is refused by the cluster itself. The client dials the
+# published port on its own loopback, so the server sees a peer on its network
+# (loopback inside the container stays trusted for the image's own tools).
 k8s_prod_plaintext_refused() {
   local cluster="$1" out
-  out="$(docker compose -p "$(k8s_prod_project "$cluster")" exec -T ferroehr-postgres \
-    psql "host=127.0.0.1 sslmode=disable user=$(k8s_prod_login "$cluster") password=${K8S_PROD_PASSWORD} dbname=${PG_INIT_DB:-ferroehr}" \
+  out="$(docker run --rm --network host "${FERROEHR_POSTGRES_IMAGE:-ghcr.io/ferrohealth/ferroehr-postgres:main}" \
+    psql "host=127.0.0.1 port=$(k8s_prod_port "$cluster") sslmode=disable user=$(k8s_prod_login "$cluster") password=${K8S_PROD_PASSWORD} dbname=${PG_INIT_DB:-ferroehr}" \
     -tAc 'SELECT 1' 2>&1)" && return 1
   case "$out" in *"no encryption"*) return 0 ;; *) return 1 ;; esac
 }
@@ -408,7 +375,7 @@ probes_k8s_production() {
   fi
   if ! k8s_prod_tls; then
     uncovered "P-K8S-PROD-TLS, P-K8S-PROD-BOOT and P-K8S-PROD-SHARED" \
-      "the harness could not give the three clusters a certificate from one probe CA, a harness problem rather than a finding"
+      "the harness could not certify the three clusters for the address pods reach them at, a harness problem rather than a finding"
     return 0
   fi
   kubectl create namespace "$K8S_PROD_NS" >/dev/null 2>&1 || true
@@ -673,6 +640,7 @@ if [[ "$PRODUCTION_ONLY" -eq 1 ]]; then
   exit $?
 fi
 
+k8s_db_tls || { red "FATAL: the host database could not be certified for $K8S_DB_HOST"; exit 1; }
 k8s_namespace
 if [[ "$BRIDGE_ONLY" -eq 1 ]]; then
   if probes_k8s_boot; then

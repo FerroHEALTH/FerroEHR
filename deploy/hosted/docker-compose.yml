@@ -67,6 +67,9 @@ services:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in /opt/ferroehr-sandbox/.env}
     volumes:
       - ./ferroehr.sandbox.toml:/etc/ferroehr/ferroehr.toml:ro
+      # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
+      # "Database TLS").
+      - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
     # The sandbox's own signing key and its passphrase ([record.signing]),
     # mounted at /run/secrets/<name> from the files `.env` names (the
     # `secrets` block at the end says why a deploy refuses without them).
@@ -174,6 +177,9 @@ services:
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     volumes:
       - ./ferroehr.sandbox.toml:/etc/ferroehr/ferroehr.toml:ro
+      # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
+      # "Database TLS").
+      - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
     # The loader reads the passphrase file of every configuration it loads.
     secrets:
       - ferroehr-signing-passphrase
@@ -217,6 +223,9 @@ services:
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     volumes:
       - ./ferroehr.sandbox.toml:/etc/ferroehr/ferroehr.toml:ro
+      # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
+      # "Database TLS").
+      - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
     # The loader reads the passphrase file of every configuration it loads.
     secrets:
       - ferroehr-signing-passphrase
@@ -257,6 +266,9 @@ services:
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     volumes:
       - ./ferroehr.sandbox.toml:/etc/ferroehr/ferroehr.toml:ro
+      # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
+      # "Database TLS").
+      - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
     # The loader reads the passphrase file of every configuration it loads.
     secrets:
       - ferroehr-signing-passphrase
@@ -337,7 +349,7 @@ services:
   # below its only callers. Its database is on the DB box; the URL and the
   # sealing key are compose secrets read from `.env`.
   ferropix:
-    image: ${FERROPIX_IMAGE:-ghcr.io/ferrohealth/ferropix:0.0.55@sha256:25d2e3968401c212c58431c5938ea2d3e021dd85443e045ac8d2e2a6d94ef141}
+    image: ${FERROPIX_IMAGE:-ghcr.io/ferrohealth/ferropix:0.0.60@sha256:0642a01b028bdeaf2ed1d53b4a3c28af610204c946a07497162a1965b8e99d74}
     container_name: ferroehr-sandbox-ferropix
     restart: unless-stopped
     network_mode: service:identity-issuer
@@ -371,6 +383,8 @@ services:
         target: /etc/ferropix/data-key
     volumes:
       - ./ferropix.sandbox.toml:/etc/ferropix/ferropix.toml:ro
+      # The DB box's CA, which FERROPIX_DATABASE_URL's sslrootcert names.
+      - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
       # The audit spool and the usage report's instance id.
       - ferropix_state:/var/lib/ferropix
     # NOT `read_only: true`: Compose copies a secret read from the environment

@@ -887,7 +887,12 @@ probes_backup_restore() {
     probe_done
     return
   fi
-  restored_dsn="${restored_dsn%/*}/$restored"
+  # Only the path's database name changes; the query keeps the TLS mode and
+  # the CA file the stack verifies the server with.
+  local query=""
+  if [[ "$restored_dsn" == *\?* ]]; then query="?${restored_dsn#*\?}"; fi
+  restored_dsn="${restored_dsn%%\?*}"
+  restored_dsn="${restored_dsn%/*}/$restored$query"
   # The restore runs the way an operator's would: a client container on the
   # stack's network with the dump directory mounted, addressed by DSN. It is
   # the same `docker run` shape the table-of-contents read above uses, because
@@ -909,7 +914,14 @@ probes_backup_restore() {
   network="$(docker inspect \
     --format '{{range $net, $_ := .NetworkSettings.Networks}}{{$net}}{{end}}' \
     "$(dc ps -q ferroehr-postgres)" 2>/dev/null)"
+  # The client checks the server against the stack's database CA, mounted
+  # where the DSN's sslrootcert names it.
+  local ca_volume
+  ca_volume="$(docker inspect \
+    --format '{{range .Mounts}}{{if eq .Destination "/etc/ferroehr-db-ca"}}{{.Name}}{{end}}{{end}}' \
+    "$(dc ps -q ferroehr)" 2>/dev/null)"
   restore_log="$(docker run --rm --network "$network" -v "$dumps:/dumps:ro" \
+    -v "$ca_volume:/etc/ferroehr-db-ca:ro" \
     "${FERROEHR_POSTGRES_IMAGE:-ghcr.io/ferrohealth/ferroehr-postgres:4.1.1}" \
     sh -c "$restore_script" 2>&1)"
   if verify_out="$(dc exec -T -e FERROEHR__DATABASE__URL="$restored_dsn" -e FERROEHR__DATABASE__MIGRATIONS=verify \

@@ -341,6 +341,7 @@ impl FerroEhrService {
                 profile: crate::config::deployment::DeploymentProfile::Sandbox,
                 gaps: Vec::new(),
                 accepted: Vec::new(),
+                unverified_databases: Vec::new(),
             },
             stamp: crate::licence::stamp::StampKey::fail_safe(),
             audit: None,

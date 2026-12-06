@@ -119,6 +119,12 @@ K8S_BRIDGE_TEMPLATE="corpus/templates/blood_pressure.opt"
 # would refuse; the stack is thrown away at the end of the run.
 K8S_DB_PORT="${PROBE_DB_PORT:-15432}"
 K8S_DB_HOST=""
+# Every pod verifies that database (#7115): its certificate names the address
+# pods reach it at, under the CA this ConfigMap carries, which the chart mounts
+# where each DSN's sslrootcert names it.
+K8S_DB_CA="$PROBE_TMP/db-ca.crt"
+K8S_DB_CA_CONFIGMAP="probe-host-db-ca"
+K8S_DB_TLS_QUERY="sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt"
 
 kc() { kubectl -n "$K8S_NS" "$@"; }
 
@@ -216,6 +222,32 @@ k8s_db_up() {
   k8s_pg_ready "$COMPOSE_PROJECT"
 }
 
+# k8s_db_certify <project> <ca-out>: certifies one compose project's database
+# for $K8S_DB_HOST as well as its service name, by recreating the
+# quickstart's db-tls service with that name, has the server load the new
+# certificate, and writes the CA's certificate to <ca-out>. A pod connecting
+# with `verify-full` then checks the chain and the address (PostgreSQL 19
+# documentation, section 32.19.1).
+k8s_db_certify() {
+  local project="$1" out="$2" san
+  case "$K8S_DB_HOST" in
+    *[!0-9.]*) san="DNS:${K8S_DB_HOST}" ;;
+    *) san="IP:${K8S_DB_HOST}" ;;
+  esac
+  # The service's own container is recreated with the name, so a later
+  # `start ferroehr-postgres`, which runs it again, keeps this certificate.
+  FERROEHR_DB_TLS_SANS="$san" docker compose -p "$project" \
+    -f docker-compose.yml -f docker-compose.db-publish.yml \
+    up --no-deps --force-recreate --exit-code-from db-tls db-tls >/dev/null 2>&1 || return 1
+  docker compose -p "$project" exec -T -u postgres ferroehr-postgres \
+    psql -tAc 'SELECT pg_reload_conf()' >/dev/null 2>&1 || return 1
+  docker compose -p "$project" exec -T ferroehr-postgres \
+    cat /etc/postgresql/tls/ca.crt > "$out" 2>/dev/null || return 1
+  [[ -s "$out" ]]
+}
+
+k8s_db_tls() { k8s_db_certify "$COMPOSE_PROJECT" "$K8S_DB_CA"; }
+
 k8s_db_stop()  { docker compose -p "$COMPOSE_PROJECT" stop ferroehr-postgres >/dev/null 2>&1; }
 k8s_db_start() { docker compose -p "$COMPOSE_PROJECT" start ferroehr-postgres >/dev/null 2>&1; }
 
@@ -223,8 +255,10 @@ k8s_namespace() {
   kubectl create namespace "$K8S_NS" >/dev/null 2>&1 || true
   kc delete secret ferroehr-db >/dev/null 2>&1 || true
   kc create secret generic ferroehr-db \
-    --from-literal=FERROEHR__DATABASE__URL="postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@${K8S_DB_HOST}:${K8S_DB_PORT}/${PG_INIT_DB:-ferroehr}" \
+    --from-literal=FERROEHR__DATABASE__URL="postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@${K8S_DB_HOST}:${K8S_DB_PORT}/${PG_INIT_DB:-ferroehr}?${K8S_DB_TLS_QUERY}" \
     >/dev/null 2>&1
+  kc create configmap "$K8S_DB_CA_CONFIGMAP" --from-file=ca.crt="$K8S_DB_CA" \
+    --dry-run=client -o yaml | kc apply -f - >/dev/null 2>&1
 }
 
 # Install with the chart's OWN defaults plus the things no default can carry —
@@ -238,6 +272,8 @@ k8s_install() {
     --set usageReport.enabled=false \
     --set ferropix.usageReport.enabled=false \
     --set database.existingSecret=ferroehr-db \
+    --set database.caConfigMap="$K8S_DB_CA_CONFIGMAP" \
+    --set database.caConfigMapKey=ca.crt \
     --set image.repository="$PROBE_K8S_IMAGE_REPO" \
     --set image.tag="$PROBE_K8S_IMAGE_TAG" \
     --set image.pullPolicy=IfNotPresent \
@@ -884,6 +920,13 @@ k8s_term_install() {
 # first run also pulls the image.
 k8s_term_rollout() { kc rollout status "deploy/$K8S_TERM" --timeout="${1:-300s}" >/dev/null 2>&1; }
 
+# Each CDR pod with its phase, readiness and restart count, for a refusal
+# that has to say why the CDR did not answer.
+k8s_cdr_pod_states() {
+  kc get pod -l "app.kubernetes.io/name=ferroehr,app.kubernetes.io/instance=${K8S_RELEASE}" \
+    -o jsonpath='{range .items[*]}{.metadata.name} {.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}; {end}' 2>&1
+}
+
 k8s_term_pf_start() {
   k8s_term_pf_stop
   kc port-forward "svc/$K8S_TERM" "${K8S_TERM_PORT}:8080" >/dev/null 2>&1 &
@@ -979,16 +1022,34 @@ probes_k8s_terminology() {
   fi
   # The CDR rolls too: the injected [terminology.server] rewrites its
   # ConfigMap, whose checksum is a pod annotation. Its Service forward is
-  # therefore rebuilt before anything below asks the CDR a question.
-  k8s_rollout 180s
+  # therefore rebuilt before anything below asks the CDR a question, and a
+  # forward that does not come back fails here with the pods' state, where a
+  # later row would only read 000 (#7117).
+  local cdr_reached=1
+  if ! k8s_rollout 180s; then
+    cdr_reached=0
+    probe_fail "the CDR rolled out again with [terminology.server] injected" \
+      "$(k8s_cdr_pod_states)" \
+      "the CDR pods did not become ready within 180s of the terminology install"
+  fi
   k8s_pf_stop
-  k8s_pf_start || true
+  if [[ "$cdr_reached" -eq 1 ]] && ! k8s_pf_start; then
+    cdr_reached=0
+    probe_fail "the CDR's Service forwarded again after the terminology rollout" \
+      "$(k8s_cdr_pod_states)" \
+      "the port-forward to the CDR never answered /health/liveness"
+  fi
   probe_done
 
   probes_k8s_term_runtime
   probes_k8s_term_seed
-  probes_k8s_term_netpol
-  probes_k8s_term_resolve
+  if [[ "$cdr_reached" -eq 1 ]]; then
+    probes_k8s_term_netpol
+    probes_k8s_term_resolve
+  else
+    uncovered "P-K8S-TERM-NETPOL and P-K8S-TERM-RESOLVE" \
+      "both ask the CDR through its Service forward, which P-K8S-TERM-BOOT found dead"
+  fi
   probes_k8s_term_index
 
   uncovered "a licensed terminology edition served by this workload" \

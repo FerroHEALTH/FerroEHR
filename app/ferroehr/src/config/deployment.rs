@@ -189,6 +189,12 @@ pub enum DeploymentGap {
     /// (an `http://` `[record.multimedia.s3] url`), so the externalised blobs cross the
     /// network unencrypted (`docs/law/eu/cra/text.html Annex I Part I(2)(e)`).
     PlaintextObjectStore,
+    /// A database URL to a host on the network names an `sslmode` short of
+    /// `verify-full`, so the server it reaches is not verified and the clinical
+    /// data it carries goes to whoever answers
+    /// ([`transport::UnverifiedDatabase`], `docs/law/eu/cra/text.html Annex I
+    /// Part I(2)(e)`).
+    UnverifiedDatabase,
 }
 
 impl DeploymentGap {
@@ -208,6 +214,7 @@ impl DeploymentGap {
             Self::PlaintextListener => "plaintext_listener",
             Self::PlaintextAuditFeed => "plaintext_audit_feed",
             Self::PlaintextObjectStore => "plaintext_object_store",
+            Self::UnverifiedDatabase => "unverified_database",
         }
     }
 
@@ -280,6 +287,12 @@ impl DeploymentGap {
                  unencrypted; use an https:// url, or accept plaintext_object_store by name \
                  where the store is reached on a trusted segment"
             }
+            Self::UnverifiedDatabase => {
+                "a database URL to a host on the network names an sslmode short of verify-full, so \
+                 the database server is not verified and the clinical data goes to whoever \
+                 answers; name sslmode=verify-full with sslrootcert in every database URL, connect \
+                 over loopback or a Unix socket, or accept unverified_database by name"
+            }
         }
     }
 }
@@ -346,6 +359,10 @@ pub struct DeploymentPosture {
     pub gaps: Vec<DeploymentGap>,
     /// The open gaps `deployment_accepts` named, so the server runs with them.
     pub accepted: Vec<DeploymentGap>,
+    /// Each database URL behind [`DeploymentGap::UnverifiedDatabase`], with its
+    /// key and its `sslmode`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unverified_databases: Vec<transport::UnverifiedDatabase>,
 }
 
 impl DeploymentPosture {
@@ -402,6 +419,10 @@ impl DeploymentPosture {
         if config.record.multimedia.enabled && config.record.multimedia.allows_http() {
             gaps.push(DeploymentGap::PlaintextObjectStore);
         }
+        let unverified_databases = transport::unverified_databases(&config.database);
+        if !unverified_databases.is_empty() {
+            gaps.push(DeploymentGap::UnverifiedDatabase);
+        }
         let accepted = gaps
             .iter()
             .copied()
@@ -411,6 +432,7 @@ impl DeploymentPosture {
             profile: config.deployment.profile,
             gaps,
             accepted,
+            unverified_databases,
         }
     }
 
@@ -457,6 +479,12 @@ impl DeploymentPosture {
             out.push_str(gap.as_str());
             out.push_str(": ");
             out.push_str(gap.describe());
+            if gap == DeploymentGap::UnverifiedDatabase {
+                for finding in &self.unverified_databases {
+                    out.push_str("\n    - ");
+                    out.push_str(&finding.to_string());
+                }
+            }
         }
         out
     }
@@ -468,6 +496,8 @@ fn is_plaintext_http(url: &str) -> bool {
     url.split_once("://")
         .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("http"))
 }
+
+pub mod transport;
 
 #[cfg(test)]
 mod tests;

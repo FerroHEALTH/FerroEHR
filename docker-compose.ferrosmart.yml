@@ -51,6 +51,13 @@ services:
       # namespace below.
       - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROEHR_VIEWER_PORT:-3000}:3000"
 
+  # The quickstart's database CA certifies FerroSMART's store too.
+  db-tls:
+    environment:
+      DB_TLS_SERVERS: ferroehr-postgres ferropix-postgres ferrosmart-postgres
+    volumes:
+      - ferrosmart-db-tls:/tls/ferrosmart-postgres
+
   # FerroSMART's own store: every client, grant, launch and token record.
   ferrosmart-postgres:
     image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
@@ -60,8 +67,26 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/ferrosmart_postgres_password
     secrets:
       - ferrosmart_postgres_password
+    # TLS 1.3 alone under the db-tls service's certificate, with its own
+    # pg_hba.conf (docker-compose.yml, the db-tls-sh config).
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - hba_file=/etc/postgresql/tls/pg_hba.conf
+    depends_on:
+      db-tls:
+        condition: service_completed_successfully
     volumes:
       - ferrosmart-pgdata:/var/lib/postgresql
+      - ferrosmart-db-tls:/etc/postgresql/tls:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "ferrosmart", "-d", "ferrosmart"]
       interval: 5s
@@ -98,6 +123,8 @@ services:
         source: ${FERROSMART_CONFIG_FILE:-./docker/ferrosmart/ferrosmart.toml}
         target: /etc/ferrosmart/ferrosmart.toml
         read_only: true
+      # The CA the database URL's sslrootcert names (docker/ferrosmart/secrets.sh).
+      - db-ca:/etc/ferrosmart-db-ca:ro
     # Every piece of state lives in PostgreSQL and every secret is read once
     # at boot.
     read_only: true
@@ -142,6 +169,7 @@ services:
         source: ${FERROSMART_CLIENTS_DIR:-./docker/ferrosmart/clients}
         target: /etc/ferrosmart/clients
         read_only: true
+      - db-ca:/etc/ferrosmart-db-ca:ro
     read_only: true
     cap_drop: [ALL]
     security_opt:
@@ -211,3 +239,4 @@ secrets:
 
 volumes:
   ferrosmart-pgdata:
+  ferrosmart-db-tls:

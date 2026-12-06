@@ -175,6 +175,7 @@ pub fn gap_text(code: &str) -> String {
         "plaintext_listener" => tr(ServerMsg::ListenerServesPlainHttpAddressReachable),
         "plaintext_audit_feed" => tr(ServerMsg::AccessRecordsSentAuditRepositoryWithout),
         "plaintext_object_store" => tr(ServerMsg::MultimediaFilesStoredOverConnectionWithout),
+        "unverified_database" => tr(ServerMsg::DatabaseServerNotVerified),
         other => return other.to_owned(),
     }
     .clone()

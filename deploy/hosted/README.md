@@ -46,6 +46,46 @@ physical hosts, so one host failure never takes both):
   else. `postgres.ferroehr.eu` names the PUBLIC address for SSH and
   operations — its 5432 never answers, by design.
 
+### Database TLS
+
+The database box serves TLS 1.3 alone, and both clients verify it (#7115):
+every URL ends in `?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt`,
+and `pg_hba.conf` admits the private network with `hostssl` and refuses
+every other connection with `hostnossl all all all reject`.
+
+- **The certificate.** A sandbox CA made on the box, whose key is deleted
+  once it has signed, and a server certificate for `IP:10.0.0.2`, valid for
+  397 days. They live in `/opt/ferroehr-postgres/tls/`: `ca.crt` and
+  `server.crt` at 0644, and `server.key` at 0600, owned by 999:999, the
+  image's postgres user. Make them in a one-shot container of the database
+  image with no network:
+
+  ```sh
+  cd /opt/ferroehr-postgres && mkdir tls
+  docker run --rm --network none --user 0:0 -v "$PWD/tls:/tls" --entrypoint sh \
+    "$(docker inspect --format '{{.Config.Image}}' ferroehr-sandbox-postgres)" -ec '
+    w=$(mktemp -d)
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+      -subj "/CN=FerroEHR sandbox database CA" -addext basicConstraints=critical,CA:TRUE \
+      -addext keyUsage=critical,keyCertSign,cRLSign -keyout $w/ca.key -out /tls/ca.crt
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+      -subj /CN=10.0.0.2 -keyout /tls/server.key -out $w/s.csr
+    printf "subjectAltName=IP:10.0.0.2\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n" > $w/s.ext
+    openssl x509 -req -in $w/s.csr -CA /tls/ca.crt -CAkey $w/ca.key \
+      -set_serial 0x$(openssl rand -hex 8) -days 397 -extfile $w/s.ext -out /tls/server.crt
+    chown 999:999 /tls/server.key /tls/server.crt
+    chmod 0600 /tls/server.key; chmod 0644 /tls/server.crt /tls/ca.crt'
+  ```
+
+  The container's `/tmp`, which holds the CA's key, goes with the container.
+- **The app box** keeps `tls/ca.crt` as `/opt/ferroehr-sandbox/db-ca.crt`,
+  which the compose file mounts into the CDR, its one-shot jobs and FerroPIX,
+  and which the deploy script's `wipe` verb mounts into its `psql`.
+- **Renewal, every 397 days.** The server certificate of 2026-12-06 expires
+  on 2028-01-07. Make a new set with the command above, copy the new
+  `ca.crt` to the app box, recreate the database container (`docker compose
+  up -d`), then recreate the CDR and FerroPIX on the app box.
+
 The connection strings (`DATABASE_URL` for the CDR, `FERROPIX_DATABASE_URL`
 for FerroPIX) and FerroPIX's sealing key (`FERROPIX_DATA_KEY`) live in the
 app box's `.env` and nowhere else; CI never holds them. The release deploy

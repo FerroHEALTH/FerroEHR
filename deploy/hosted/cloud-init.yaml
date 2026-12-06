@@ -179,6 +179,7 @@ write_files:
         # a box seeded before the storage rewrite still carries them, and the
         # server refuses such a database at boot.
         docker run --rm --entrypoint psql \
+          -v "$PWD/db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro" \
           "$psql_image" "$dsn" \
           -v ON_ERROR_STOP=1 \
           -c 'DROP SCHEMA IF EXISTS clinical CASCADE' \
