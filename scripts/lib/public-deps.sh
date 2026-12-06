@@ -54,6 +54,7 @@ compat_line() {
 # from the `[workspace.dependencies]` table of the root manifest $1. An entry
 # without a version (path-only) is left out.
 manifest_requirements() {
+  local workspace_manifest="$1" manifest="$2"
   awk '
     function requirement(line, s) {
       if (match(line, /version[[:space:]]*=[[:space:]]*"[^"]*"/) ||
@@ -79,7 +80,7 @@ manifest_requirements() {
       }
     }
     END { for (n in used) if (used[n] != "") print n, used[n] }
-  ' "$1" "$2"
+  ' "$workspace_manifest" "$manifest"
 }
 
 # The sorted `name line` pairs of the public dependencies among the
@@ -97,6 +98,7 @@ public_lines() {
 # added or removed is left out: an added one breaks nothing, and a removed
 # one leaves items cargo-semver-checks sees go.
 moved_lines() {
-  LC_ALL=C join <(printf '%s\n' "$1") <(printf '%s\n' "$2") |
+  local before="$1" after="$2"
+  LC_ALL=C join <(printf '%s\n' "$before") <(printf '%s\n' "$after") |
     awk '$2 != $3 { printf "%s%s %s->%s", sep, $1, $2, $3; sep = ", " }'
 }

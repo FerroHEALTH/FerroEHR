@@ -127,9 +127,10 @@ trap 'rm -rf "$WORK"' EXIT
 # the run (#6951); the pinned commit in the URL and --check's byte comparison
 # are what hold the content.
 fetch() {
+  local url="$1" out="$2"
   curl -fsSL --proto '=https' --proto-redir '=https' \
     --retry 5 --retry-all-errors --retry-max-time 300 --max-time 300 \
-    -o "$2" "$1"
+    -o "$out" "$url"
 }
 
 # One tarball per (repo, commit), fetched once and whole before it is

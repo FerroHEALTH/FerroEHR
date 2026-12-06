@@ -75,30 +75,34 @@ ground_of() {
 
 # Writes the endpoint document $1: label $2, message $3, colour $4, logo $5.
 badge() {
-  jq -cn --arg label "$2" --arg message "$3" --arg color "$4" --argjson logo "$(badge_logo_fields "$5")" \
-    '{schemaVersion: 1, label: $label, message: $message, color: $color} + $logo' > "$1"
+  local out="$1" label="$2" message="$3" color="$4" logo="$5"
+  jq -cn --arg label "$label" --arg message "$message" --arg color "$color" --argjson logo "$(badge_logo_fields "$logo")" \
+    '{schemaVersion: 1, label: $label, message: $message, color: $color} + $logo' > "$out"
 }
 
 # Prints "passed failed warning errored skipped" of the Summary row $2 of the
 # record summary $1.
 summary_row() {
-  awk -F'|' -v part="$2" '
+  local summary="$1" part="$2"
+  awk -F'|' -v part="$part" '
     { cell = $2; gsub(/^[ \t]+|[ \t]+$/, "", cell) }
     cell == part { gsub(/[ \t]/, ""); split($0, c, "|"); print c[3], c[4], c[5], c[6], c[7]; found = 1; exit }
     END { if (!found) exit 1 }
-  ' "$1"
+  ' "$summary"
 }
 
 # Prints the instrument the record summary $1 names, its name and version.
 instrument_of() {
+  local summary="$1"
   awk -F'|' '$2 ~ /\*\*Instrument\*\*/ { cell = $3; sub(/,.*/, "", cell); gsub(/^ +| +$/, "", cell); print cell; found = 1; exit }
-    END { if (!found) exit 1 }' "$1"
+    END { if (!found) exit 1 }' "$summary"
 }
 
 # Prints the case of each red row the summary $1 details under its heading
 # `## $2`, one per line.
 red_cases() {
-  awk -v part="## $2" '
+  local summary="$1" part="$2"
+  awk -v part="## $part" '
     /^## / { inside = ($0 == part); next }
     inside && /<summary><b>(Failed|Errored|Inconclusive)<\/b>: <code>/ {
       line = $0
@@ -106,7 +110,7 @@ red_cases() {
       sub(/<\/code>.*/, "", line)
       print line
     }
-  ' "$1"
+  ' "$summary"
 }
 
 # Writes the openEHR badge $1 of the Summary row $2 of summary $3, with the

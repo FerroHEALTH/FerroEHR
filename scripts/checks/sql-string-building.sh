@@ -315,6 +315,7 @@ exempted() {
 # read to its balancing parenthesis, skipping string, raw-string and char
 # literals and line comments, so an invocation split across lines is one call.
 macro_literals() {
+  local file="$1"
   perl -0777 -ne '
     my $src = $_;
     my $n = length $src;
@@ -367,17 +368,18 @@ macro_literals() {
         print "$line\t$call\t$flat\n";
       }
     }
-  ' "$1"
+  ' "$file"
 }
 
 # replace_calls <file>: the line of each `.replace(` or `.replacen(` call whose
 # pattern is a string literal or a `format!`, read across lines.
 replace_calls() {
+  local file="$1"
   perl -0777 -ne '
     while (/\.replacen?\s*\(\s*(?:b?r#*"|"|&\s*format!)/g) {
       print 1 + (substr($_, 0, $-[0]) =~ tr/\n//), "\n";
     }
-  ' "$1"
+  ' "$file"
 }
 
 # The double-quoted substrings of a line, one per output line. Rust string

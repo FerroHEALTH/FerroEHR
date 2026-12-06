@@ -51,6 +51,7 @@ FORBIDDEN='certif|complian|conforman'
 # `path.rs` (`fn`, ...) or a bare `fn` beside $3, exists in that file. The
 # tree is read from the current directory.
 count_rows() {
+  local file="$1" code="$2" default="${3-}"
   perl -e '
     my ($file, $want, $default) = @ARGV;
     open my $fh, "<", $file or die "$file: $!\n";
@@ -78,15 +79,16 @@ count_rows() {
       $counted++ if $ok;
     }
     print "$total $counted\n";
-  ' "$1" "$2" "${3:-}"
+  ' "$file" "$code" "${default:-}"
 }
 
 # Writes the endpoint document $1 with label $2 and message $3, coloured by
 # the count $4 of $5 (owner decision, 2026-11-25).
 badge() {
-  jq -n --arg label "$2" --arg message "$3" --arg color "$(badge_count_color "$4" "$5")" \
+  local out="$1" label="$2" message="$3" passed="$4" total="$5"
+  jq -n --arg label "$label" --arg message "$message" --arg color "$(badge_count_color "$passed" "$total")" \
     --argjson logo "$(badge_logo_fields eu)" \
-    '{schemaVersion: 1, label: $label, message: $message, color: $color} + $logo' > "$1"
+    '{schemaVersion: 1, label: $label, message: $message, color: $color} + $logo' > "$out"
 }
 
 # Writes the three documents into the directory $1 from the tree in the
@@ -107,8 +109,9 @@ render() {
 # Prints each badge label or message under $1, and each README badge of the
 # EHDS group, that uses a forbidden word.
 forbidden_words() {
+  local badges="$1"
   local readme="$2"
-  jq -r '.label, .message' "$1"/*.json | grep -iE "$FORBIDDEN" || true
+  jq -r '.label, .message' "$badges"/*.json | grep -iE "$FORBIDDEN" || true
   grep -E '^\[!\[[^]]*(EHDS|EEHRxF|xShare)' "$readme" | grep -ioE '^\[!\[[^]]*\]' \
     | grep -iE "$FORBIDDEN" || true
 }

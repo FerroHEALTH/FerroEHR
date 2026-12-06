@@ -119,8 +119,9 @@ summary() {
 # arm's median p99 and spread. A difference is called only when the two
 # spreads do not overlap and both arms ran at least three times.
 compare() {
+  local first_arm="$1" second_arm="$2"
   [[ -f "$CAP_OUT_ABS/steps.jsonl" ]] || cap_die "no step has run"
-  jq -rs --arg a "$1" --arg b "$2" "$REPORT_JQ"'
+  jq -rs --arg a "$first_arm" --arg b "$second_arm" "$REPORT_JQ"'
     def last($arm): map(select(.arm == $arm)) | group_by([.what, .rate]) | map(.[-1]);
     def spread: (.p99_spread // [.p99, .p99]);
     def call($x; $y): if ($x.runs // 1) < 3 or ($y.runs // 1) < 3 then "fewer than 3 runs: no call"

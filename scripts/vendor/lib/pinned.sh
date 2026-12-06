@@ -25,7 +25,7 @@ pinned_require() {
   done
 }
 
-pinned_sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+pinned_sha256() { local file="$1"; shasum -a 256 "$file" | cut -d' ' -f1; }
 
 # Downloads URL $1 to $2 and refuses the run unless it hashes to $3. curl
 # retries a transient answer itself, as `retry_read` in scripts/gh/retry-net.sh

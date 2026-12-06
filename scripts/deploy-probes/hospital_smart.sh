@@ -49,12 +49,13 @@ hs_b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 # of the provider's issuer, a zero octet and `sub` (FerroSMART
 # `app/ferrosmart/src/upstream.rs`, `pairwise`).
 hs_pairwise() {
+  local sub="$1"
   local issuer
   case "$HS_UPSTREAM" in
     zitadel) issuer="$HS_ZITADEL" ;;
     *) issuer="$HS_KC_ISSUER" ;;
   esac
-  printf '%s\0%s' "$issuer" "$1" | openssl dgst -sha256 -binary | hs_b64url
+  printf '%s\0%s' "$issuer" "$sub" | openssl dgst -sha256 -binary | hs_b64url
 }
 
 # The password of the provider's user `user`, which ZITADEL's policy holds to
@@ -217,8 +218,9 @@ hs_kc_admin() {
 
 # Calls ZITADEL's v2 API method `$1` with the JSON body `$2` as its administrator.
 hs_zitadel() {
+  local method="$1" body="$2"
   curl -s -X POST -H "Authorization: Bearer $(cat "$(hs_dir)/zitadel/admin.pat")" \
-    -H 'Content-Type: application/json' "$HS_ZITADEL/$1" -d "$2"
+    -H 'Content-Type: application/json' "$HS_ZITADEL/$method" -d "$body"
 }
 
 # Creates the provider's role `role`; one that exists is kept.
@@ -327,8 +329,9 @@ hs_system_token() {
 # The value of the attribute `$3` in the first tag of `$1` that `$2` matches,
 # with the HTML entities of a URL decoded.
 hs_attribute() {
-  grep -oE "$2" <<<"$1" | sed -n 1p | grep -oE "$3=\"[^\"]*\"" | sed -n 1p |
-    sed -E "s/^$3=\"//; s/\"$//; s/&amp;/\\&/g; s/&#x2F;/\\//g; s/&#47;/\\//g; s/&#61;/=/g"
+  local html="$1" tag="$2" attribute="$3"
+  grep -oE "$tag" <<<"$html" | sed -n 1p | grep -oE "$attribute=\"[^\"]*\"" | sed -n 1p |
+    sed -E "s/^$attribute=\"//; s/\"$//; s/&amp;/\\&/g; s/&#x2F;/\\//g; s/&#47;/\\//g; s/&#61;/=/g"
 }
 
 # The query parameter `$1` of the URL `$2`, decoded.
@@ -479,11 +482,12 @@ hs_patient_token() {
 }
 
 # Notes that the EHR `ehr` names `subject` as its subject, for the picker.
-hs_subject() { printf '%s' "$2" > "$(hs_dir)/subject-$1"; }
+hs_subject() { local ehr="$1" subject="$2"; printf '%s' "$subject" > "$(hs_dir)/subject-$ehr"; }
 
 # A login identifier element of FerroSMART's subject `sub`, for a PERSON's details.
 j_login() {
-  jq -nc --arg i "$HS_LOGIN_ISSUER" --arg s "$1" '{details:{_type:"ITEM_TREE",archetype_node_id:"at0010",
+  local sub="$1"
+  jq -nc --arg i "$HS_LOGIN_ISSUER" --arg s "$sub" '{details:{_type:"ITEM_TREE",archetype_node_id:"at0010",
     name:{_type:"DV_TEXT",value:"details"},items:[{_type:"ELEMENT",archetype_node_id:"at0011",
     name:{_type:"DV_TEXT",value:"login"},value:{_type:"DV_IDENTIFIER",issuer:$i,id:$s,type:"login"}}]}}'
 }

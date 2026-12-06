@@ -46,13 +46,15 @@ YAML
 
 # The state of the indicator `name` on the readiness document of `base`.
 indicator_state() {
-  curl -s "$1/health/readiness" | jq -r --arg name "$2" \
+  local base="$1" name="$2"
+  curl -s "$base/health/readiness" | jq -r --arg name "$name" \
     '.indicators[]? | select(.name == $name) | .state' 2>/dev/null
 }
 
 # The id of an EHR created through the API at `api`.
 replica_ehr() {
-  curl -s -u "$BASIC" -X POST -D - -o /dev/null "$1/ehr" \
+  local api="$1"
+  curl -s -u "$BASIC" -X POST -D - -o /dev/null "$api/ehr" \
     | grep -i '^location' | tr -d '\r' | awk -F/ '{print $NF}'
 }
 
@@ -171,11 +173,12 @@ $(replica_findings "$out")"
 # The findings a verification printed: how many, the first and the last, and
 # its closing line.
 replica_findings() {
+  local output="$1"
   local findings
-  findings="$(grep -c '^finding' <<<"$1" || true)"
+  findings="$(grep -c '^finding' <<<"$output" || true)"
   printf '%s finding(s); first: %s; last: %s; end: %s' "$findings" \
-    "$(grep -m1 '^finding' <<<"$1")" "$(grep '^finding' <<<"$1" | tail -1)" \
-    "$(tail -1 <<<"$1")"
+    "$(grep -m1 '^finding' <<<"$output")" "$(grep '^finding' <<<"$output" | tail -1)" \
+    "$(tail -1 <<<"$output")"
 }
 
 # What a failed boot leaves to read: each container's state and the last

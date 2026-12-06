@@ -83,35 +83,39 @@ shape_of() {
 
 # The markdown table inventory $1 implies.
 table_of() {
+  local inventory="$1"
   echo '| Use | Algorithm | Safe | Post-quantum standard | Location |'
   echo '|---|---|---|---|---|'
-  awk -F'\t' '/^#/ { next } seen++ { printf "| %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5 }' "$1"
+  awk -F'\t' '/^#/ { next } seen++ { printf "| %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5 }' "$inventory"
 }
 
 # The table of page $1: the lines from its header row to the first line that
 # is no table row.
 page_table() {
-  awk '/^\| Use \| Algorithm \|/ { inside = 1 } inside && !/^\|/ { exit } inside { print }' "$1"
+  local page="$1"
+  awk '/^\| Use \| Algorithm \|/ { inside = 1 } inside && !/^\|/ { exit } inside { print }' "$page"
 }
 
 # Page $1 with its table replaced by the one inventory $2 implies.
 page_with_table() {
+  local page="$1" inventory="$2"
   local rendered
   rendered="$(mktemp)"
-  table_of "$2" > "$rendered"
+  table_of "$inventory" > "$rendered"
   awk -v table="$rendered" '
     /^\| Use \| Algorithm \|/ && !done { while ((getline line < table) > 0) print line; skipping = 1; done = 1; next }
     skipping && /^\|/ { next }
     { skipping = 0; print }
-  ' "$1"
+  ' "$page"
   rm -f "$rendered"
 }
 
 # Prints the badge label of document $1 and the post-quantum badge alt text
 # of README $2 when either uses a forbidden word.
 forbidden_words() {
-  jq -r '.label, .message' "$1" | grep -iE "$FORBIDDEN" || true
-  grep -oE '^\[!\[[^]]*[Pp]ost-quantum[^]]*\]' "$2" | grep -iE "$FORBIDDEN" || true
+  local document="$1" readme="$2"
+  jq -r '.label, .message' "$document" | grep -iE "$FORBIDDEN" || true
+  grep -oE '^\[!\[[^]]*[Pp]ost-quantum[^]]*\]' "$readme" | grep -iE "$FORBIDDEN" || true
 }
 
 # Checks inventory $1 under tree $2 against page $3, badge $4 and README $5;

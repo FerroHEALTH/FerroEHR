@@ -57,9 +57,10 @@ declared() {
 # Sets `normalized` to `path` with every `.` and `name/..` segment folded
 # away.
 normal() {
+  local path="$1"
   local part
   local -a out=() parts=()
-  IFS='/' read -r -a parts <<<"$1"
+  IFS='/' read -r -a parts <<<"$path"
   for part in "${parts[@]}"; do
     case "$part" in
       . | '') ;;
@@ -68,7 +69,7 @@ normal() {
     esac
   done
   local IFS='/'
-  normalized="${1%%[^/]*}${out[*]}"
+  normalized="${path%%[^/]*}${out[*]}"
 }
 
 # The files under `it` that `it/main.rs` does not reach, one per line.

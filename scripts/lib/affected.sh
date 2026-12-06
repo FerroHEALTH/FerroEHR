@@ -48,7 +48,8 @@ die() {
 }
 
 has() {
-  case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac
+  local list="$1" word="$2"
+  case " $list " in *" $word "*) return 0 ;; *) return 1 ;; esac
 }
 
 # {members: [{name, version, dir}], lib: [[from, to]], dev: [[from, to]]}: `to`
@@ -85,7 +86,8 @@ readers() {
 
 # The member owning a path, or nothing.
 owner() {
-  jq -rn --argjson g "$graph" --arg path "$1" \
+  local path="$1"
+  jq -rn --argjson g "$graph" --arg path "$path" \
     '[$g.members[] | select(.dir as $d | $path | startswith($d + "/")) | .name][0] // ""'
 }
 
@@ -96,7 +98,7 @@ lock_entries() {
        END { if (n != "") print n, v, s }' | sort
 }
 manifest_diff() { git diff -U0 "$base" "$head" -- Cargo.toml; }
-lock_at() { if [[ "$1" = old ]]; then git show "$base:Cargo.lock"; else git show "$head:Cargo.lock"; fi; }
+lock_at() { local side="$1"; if [[ "$side" = old ]]; then git show "$base:Cargo.lock"; else git show "$head:Cargo.lock"; fi; }
 
 # The members a root-manifest change reaches, or ALL: a changed line that is a
 # member's own `[workspace.dependencies]` path entry reaches that member, any
@@ -185,7 +187,8 @@ seeds_of() {
 
 # The members the seeds reach, in workspace order.
 reach() {
-  jq -rn --argjson g "$graph" --arg seeds "$1" '
+  local seeds="$1"
+  jq -rn --argjson g "$graph" --arg seeds "$seeds" '
     def hop($edges; $set): [$edges[] | select(.[0] as $f | $set | any(. == $f)) | .[1]];
     ($seeds | split(" ") | map(select(length > 0)) | unique) as $start
     | {set: $start, grew: true}
@@ -227,7 +230,8 @@ emit() {
 
 # The package ID spec of member $1: `<name>@<version>`.
 spec_of() {
-  jq -r --arg name "$1" '.members[] | select(.name == $name) | "\(.name)@\(.version)"' <<<"$graph"
+  local member="$1"
+  jq -r --arg name "$member" '.members[] | select(.name == $name) | "\(.name)@\(.version)"' <<<"$graph"
 }
 
 everything() {
@@ -254,7 +258,7 @@ self_test() {
   }
   local diff_text="" lock_old="" lock_new="" q='"'
   manifest_diff() { printf '%s\n' "$diff_text"; }
-  lock_at() { if [[ "$1" = old ]]; then printf '%s\n' "$lock_old"; else printf '%s\n' "$lock_new"; fi; }
+  lock_at() { local side="$1"; if [[ "$side" = old ]]; then printf '%s\n' "$lock_old"; else printf '%s\n' "$lock_new"; fi; }
   check "a generated crate reaches the server and its dependants" "crates/openehr-rm/src/lib.rs" \
     "+openehr-rm +ferroehr +ferroehr-rest +ferroehr-server -openehr-base"
   check "the viewer reaches the viewer alone of the apps" "app/ferroehr-viewer/src/lib.rs" \

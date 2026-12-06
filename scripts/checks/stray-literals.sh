@@ -248,9 +248,10 @@ fi
 # Sets `normalized` to `path` with every `.` and `name/..` segment folded
 # away.
 normal() {
+  local path="$1"
   local part
   local -a out=() parts=()
-  IFS='/' read -r -a parts <<<"$1"
+  IFS='/' read -r -a parts <<<"$path"
   for part in "${parts[@]}"; do
     case "$part" in
       . | '') ;;
@@ -259,14 +260,15 @@ normal() {
     esac
   done
   local IFS='/'
-  normalized="${1%%[^/]*}${out[*]}"
+  normalized="${path%%[^/]*}${out[*]}"
 }
 
 # Prints the directory of the crate that holds `file`: its nearest ancestor
 # with a Cargo.toml, else the repository root.
 crate_of() {
-  local dir="${1%/*}"
-  [[ "$dir" == "$1" ]] && dir="."
+  local file="$1"
+  local dir="${file%/*}"
+  [[ "$dir" == "$file" ]] && dir="."
   while [[ "$dir" != "." && "$dir" != "/" && ! -f "$dir/Cargo.toml" ]]; do
     case "$dir" in
       */*) dir="${dir%/*}" ;;

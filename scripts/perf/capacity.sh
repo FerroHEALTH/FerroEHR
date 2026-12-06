@@ -255,24 +255,27 @@ cap_usage() {
 }
 
 state_get() { # <key>
-  [[ -f "$STATE/$1" ]] || cap_die "no $1 recorded: run \`capacity.sh up\` and \`capacity.sh seed\` first"
-  cat "$STATE/$1"
+  local key="$1"
+  [[ -f "$STATE/$key" ]] || cap_die "no $key recorded: run \`capacity.sh up\` and \`capacity.sh seed\` first"
+  cat "$STATE/$key"
 }
 
 state_put() { # <key> <value>
+  local key="$1" value="$2"
   mkdir -p "$STATE"
-  printf '%s\n' "$2" >"$STATE/$1"
+  printf '%s\n' "$value" >"$STATE/$key"
 }
 
 # The configuration every instance runs: the gate's, with each path the
 # topology mounts and the management surface the instruments read.
 instance_config() { # <dir> <jwks> <scim-jwks> <key> <passphrase>
-  sed -e "s#/opt/sandbox-posture/basic-users-jwks.json#$2#" \
-    -e "s#/etc/ferroehr/scim-jwks.json#$3#" \
-    -e "s#/etc/ferroehr/signing.asc#$4#" \
-    -e "s#/etc/ferroehr/signing-passphrase#$5#" \
-    "$CAPACITY_ROOT/perf/ferroehr.toml" >"$1/ferroehr.toml"
-  cat >>"$1/ferroehr.toml" <<'EOF'
+  local dir="$1" jwks="$2" scim_jwks="$3" key="$4" passphrase="$5"
+  sed -e "s#/opt/sandbox-posture/basic-users-jwks.json#$jwks#" \
+    -e "s#/etc/ferroehr/scim-jwks.json#$scim_jwks#" \
+    -e "s#/etc/ferroehr/signing.asc#$key#" \
+    -e "s#/etc/ferroehr/signing-passphrase#$passphrase#" \
+    "$CAPACITY_ROOT/perf/ferroehr.toml" >"$dir/ferroehr.toml"
+  cat >>"$dir/ferroehr.toml" <<'EOF'
 
 [management]
 enabled = true
@@ -517,11 +520,12 @@ down() {
 # cap_admin_sql <statement>: one statement as the superuser in the database
 # postgres, for the statements that copy or drop the store.
 cap_admin_sql() {
+  local statement="$1"
   local line
   line=$(state_get psql)
   local -a psql
   read -r -a psql <<<"${line%ferroehr}postgres"
-  "${psql[@]}" -Atq -c "$1"
+  "${psql[@]}" -Atq -c "$statement"
 }
 
 # snapshot: the seeded store kept as a template database, the servers
@@ -590,20 +594,23 @@ prime() {
 
 # prime_get <url> <auth>: one primed read.
 prime_get() {
-  curl -fsS -o /dev/null -H "authorization: $2" -H "accept: application/json" "$1"
+  local url="$1" auth="$2"
+  curl -fsS -o /dev/null -H "authorization: $auth" -H "accept: application/json" "$url"
 }
 
 # prime_post <url> <auth> <body-file>: one primed POST of a JSON body.
 prime_post() {
-  curl -fsS -o /dev/null -H "authorization: $2" -H "accept: application/json" \
-    -H "content-type: application/json" -H "prefer: return=minimal" --data-binary "@$3" "$1"
+  local url="$1" auth="$2" body_file="$3"
+  curl -fsS -o /dev/null -H "authorization: $auth" -H "accept: application/json" \
+    -H "content-type: application/json" -H "prefer: return=minimal" --data-binary "@$body_file" "$url"
 }
 
 # cap_sql <statement>: one statement as the superuser, unaligned.
 cap_sql() {
+  local statement="$1"
   local -a psql
   read -r -a psql <<<"$(state_get psql)"
-  "${psql[@]}" -Atq -c "$1"
+  "${psql[@]}" -Atq -c "$statement"
 }
 
 # cpu_table <spec>: "<id> <CPU seconds>" for a process, each of a process
@@ -642,7 +649,8 @@ cpu_table() {
 # was taken; a process that started since counts whole, one that ended is
 # lost (the sampler's own short-lived backends).
 cpu_delta() {
-  cpu_table "$1" | awk -v f="$2" 'BEGIN { while ((getline l < f) > 0) { split(l, a, " "); b[a[1]] = a[2] } }
+  local spec="$1" before="$2"
+  cpu_table "$spec" | awk -v f="$before" 'BEGIN { while ((getline l < f) > 0) { split(l, a, " "); b[a[1]] = a[2] } }
     { d = $2 - ($1 in b ? b[$1] : 0); if (d > 0) t += d } END { printf "%.3f\n", t }'
 }
 
@@ -735,7 +743,8 @@ fill() {
 }
 
 seed_value() { # <name>
-  awk -F= -v n="$1" '$1 == n { sub(/^[^=]*=/, ""); print; exit }' "$STATE/seed.env"
+  local name="$1"
+  awk -F= -v n="$name" '$1 == n { sub(/^[^=]*=/, ""); print; exit }' "$STATE/seed.env"
 }
 
 # plan_request <group> <method> <path> <status> <auth> [<body-file> <type>]:
@@ -869,7 +878,8 @@ group_requests() {
 }
 
 group_weight() { # <group>
-  awk -v g="$1" '$1 == g { print $2 }' <<<"$GROUPS_TABLE"
+  local group="$1"
+  awk -v g="$group" '$1 == g { print $2 }' <<<"$GROUPS_TABLE"
 }
 
 # group_slo <group>: its p99 SLO in milliseconds.
@@ -936,7 +946,8 @@ perf_bin() {
 
 # scrape <url> <out>: an instance's Prometheus surface.
 scrape() {
-  curl -fsS -H "authorization: $AUTH" "$1/management/prometheus" >"$2" 2>/dev/null || : >"$2"
+  local url="$1" out="$2"
+  curl -fsS -H "authorization: $AUTH" "$url/management/prometheus" >"$out" 2>/dev/null || : >"$out"
 }
 
 # sample_activity <out> <stop>: the database's backends by state and wait,
@@ -1170,19 +1181,21 @@ step() {
 # activity_json <samples>: per state and wait, the mean backends over the
 # samples, and the peak of active ones.
 activity_json() {
+  local samples="$1"
   awk '
     $0 == "--" { samples++; if (act > peak) peak = act; act = 0; next }
     { split($0, a, "|"); key[$0]++; if (a[1] == "active") act++ }
     END { printf "{\"samples\":%d,\"peak_active\":%d,\"mean\":{", samples, peak; sep = ""
       for (k in key) { printf "%s\"%s\":%.2f", sep, k, (samples ? key[k] / samples : 0); sep = "," }
-      print "}}" }' "$1"
+      print "}}" }' "$samples"
 }
 
 
 # busy_host <group|mix> <rate>: whether the host's load average exceeded
 # its cores at the end of that step.
 busy_host() {
-  jq -e '.host_load_1m > .host_cores' "$(step_dir "$1" "$2")/step.json" >/dev/null 2>&1
+  local what="$1" rate="$2"
+  jq -e '.host_load_1m > .host_cores' "$(step_dir "$what" "$rate")/step.json" >/dev/null 2>&1
 }
 
 # sweep <group|mix> [<rate>...]: each rate in turn, every step in a process

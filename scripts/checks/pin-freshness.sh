@@ -81,7 +81,8 @@ family_pins() {
 # family_newest PREFIX: the highest stable version among the release tags on
 # stdin that read PREFIX followed by a dotted version, without the prefix.
 family_newest() {
-  awk -v prefix="$1" '
+  local prefix="$1"
+  awk -v prefix="$prefix" '
     index($0, prefix) == 1 {
       version = substr($0, length(prefix) + 1)
       if (version ~ /^[0-9]+(\.[0-9]+)*$/) print version
@@ -248,7 +249,8 @@ image_tags() {
 
 # The newest release tag of the GitHub repository $1.
 newest_release() {
-  gh api "repos/$1/releases/latest" --jq '.tag_name'
+  local repo="$1"
+  gh api "repos/$repo/releases/latest" --jq '.tag_name'
 }
 
 # Reads every CI tool pin: a tool taiki-e/install-action installs against the
@@ -301,8 +303,9 @@ tools_check() {
 tools_self_test() {
   local failures=0 scratch got
   check() {
-    if [[ "$2" != "$1" ]]; then
-      printf 'pin-freshness: self-test: %s gave "%s", wanted "%s"\n' "$3" "$2" "$1" >&2
+    local want="$1" got="$2" case_name="$3"
+    if [[ "$got" != "$want" ]]; then
+      printf 'pin-freshness: self-test: %s gave "%s", wanted "%s"\n' "$case_name" "$got" "$want" >&2
       failures=$((failures + 1))
     fi
   }

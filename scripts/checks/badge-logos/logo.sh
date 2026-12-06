@@ -111,20 +111,22 @@ badge_logo_check() {
 }
 
 badge_logo_readme() {
+  local readme="$1"
   local url failures=0
   while IFS= read -r url; do
     if [[ "$url" != *logo=* ]]; then
-      echo "badge logo: $1 has a badge without a logo: $url" >&2
+      echo "badge logo: $readme has a badge without a logo: $url" >&2
       failures=$((failures + 1))
     elif [[ "$url" == *logo=europeanunion* && "$url" != *labelColor=003399* ]]; then
-      echo "badge logo: $1 shows the EU emblem without the EU blue label: $url" >&2
+      echo "badge logo: $readme shows the EU emblem without the EU blue label: $url" >&2
       failures=$((failures + 1))
     fi
-  done < <(grep -oE 'https://img\.shields\.io/[^)" ]+' "$1" | grep -v '^https://img\.shields\.io/endpoint?' || true)
+  done < <(grep -oE 'https://img\.shields\.io/[^)" ]+' "$readme" | grep -v '^https://img\.shields\.io/endpoint?' || true)
   [[ "$failures" -eq 0 ]]
 }
 
 badge_caption_check() {
+  local readme="$1"
   if ! awk -v caption="$badge_caption" '
     { line[NR] = $0 }
     $0 == caption || $0 == caption "<br>" { n++; at = NR }
@@ -133,20 +135,21 @@ badge_caption_check() {
       heading = "^\\*\\*[^*]+\\*\\*(<br>)?$"
       exit !(line[at - 1] ~ heading || line[at + 1] ~ heading)
     }
-  ' "$1"; then
-    echo "badge logo: $1 does not hold the line $badge_caption once, beside a bold badge heading" >&2
+  ' "$readme"; then
+    echo "badge logo: $readme does not hold the line $badge_caption once, beside a bold badge heading" >&2
     return 1
   fi
 }
 
 # NOTE: owner decisions 2026-11-25 and 2026-11-27; green only when all pass, yellowgreen when every missing one is held upstream.
 badge_count_color() {
+  local passed="$1" total="$2"
   local held="${3:-0}"
-  if [[ "$1" -eq "$2" && "$2" -gt 0 ]]; then
+  if [[ "$passed" -eq "$total" && "$total" -gt 0 ]]; then
     echo brightgreen
-  elif [[ "$held" -gt 0 && $(($1 + held)) -eq "$2" ]]; then
+  elif [[ "$held" -gt 0 && $((passed + held)) -eq "$total" ]]; then
     echo yellowgreen
-  elif [[ "$1" -eq 0 ]]; then
+  elif [[ "$passed" -eq 0 ]]; then
     echo red
   else
     echo yellow
@@ -236,6 +239,7 @@ badge_block_max_prose=1
 # badge, a bold group heading, a break, a blank line, an HTML comment or an
 # HTML tag alone.
 badge_block_prose() {
+  local readme="$1"
   awk -v caption="$badge_caption" '
     !started && (/\[!\[/ || $0 == caption || $0 == caption "<br>") { started = 1 }
     !started { next }
@@ -245,7 +249,7 @@ badge_block_prose() {
     /^\*\*[^*]+\*\*(<br>)?$/ { next }
     /^(<br>|<br\/>|<\/?div[^>]*>|<\/?p[^>]*>|<\/?details>|<summary>.*<\/summary>|<!--.*-->)$/ { next }
     { print }
-  ' "$1"
+  ' "$readme"
 }
 
 badge_block_check() {
@@ -264,6 +268,7 @@ badge_block_check() {
 # block-level tag opens anywhere and a line holding one other tag alone opens
 # outside a paragraph, running to the next blank line; or inside a comment.
 badge_render_raw() {
+  local readme="$1"
   awk '
     BEGIN {
       block = "address|article|aside|blockquote|body|center|details|dialog|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|html|li|main|nav|ol|p|section|summary|table|tbody|td|tfoot|th|thead|tr|ul"
@@ -275,7 +280,7 @@ badge_render_raw() {
     $0 ~ "^ {0,3}</?(" block ")([[:space:]/>]|$)" { html = 1; next }
     !para && /^ {0,3}(<[A-Za-z][A-Za-z0-9-]*([[:space:]]+[^<>]*)?\/?>|<\/[A-Za-z][A-Za-z0-9-]*[[:space:]]*>)[[:space:]]*$/ { html = 1; next }
     { para = 1 }
-  ' "$1"
+  ' "$readme"
 }
 
 badge_render_check() {
@@ -292,6 +297,7 @@ badge_render_check() {
 # /badge/LABEL-MESSAGE-COLOR path form, with -- for a dash, __ for an
 # underscore, _ for a space and percent-encoding (https://shields.io/badges/static-badge).
 badge_static_texts() {
+  local readme="$1"
   local url path part label message
   while IFS= read -r url; do
     path="${url#https://img.shields.io/badge/}"
@@ -314,21 +320,22 @@ badge_static_texts() {
       printf -v "$part" '%b' "${value//%/\\x}"
     done
     printf '%s\t%s\n' "$label" "$message"
-  done < <(grep -oE 'https://img\.shields\.io/badge/[^)" ]+' "$1" || true)
+  done < <(grep -oE 'https://img\.shields\.io/badge/[^)" ]+' "$readme" || true)
 }
 
 badge_length_readme() {
+  local readme="$1"
   local label message failures=0
   while IFS=$'\t' read -r label message; do
     if [[ "$(jq -rn --arg s "$label" '$s | length')" -gt "$badge_label_max" ]]; then
-      echo "badge length: $1 has a static badge whose label runs past $badge_label_max characters: $label" >&2
+      echo "badge length: $readme has a static badge whose label runs past $badge_label_max characters: $label" >&2
       failures=$((failures + 1))
     fi
     if [[ "$(jq -rn --arg s "$message" '$s | length')" -gt "$badge_message_max" ]]; then
-      echo "badge length: $1 has a static badge whose message runs past $badge_message_max characters: $message" >&2
+      echo "badge length: $readme has a static badge whose message runs past $badge_message_max characters: $message" >&2
       failures=$((failures + 1))
     fi
-  done < <(badge_static_texts "$1")
+  done < <(badge_static_texts "$readme")
   [[ "$failures" -eq 0 ]]
 }
 
@@ -336,13 +343,14 @@ badge_length_self_test() {
   local work
   work="$(mktemp -d)"
   badge_length_case() {
-    jq -cn --arg label "$1" --arg message "$2" '{schemaVersion: 1, label: $label, message: $message, color: "blue"}' > "$work/b.json"
+    local label="$1" message="$2" want="$3"
+    jq -cn --arg label "$label" --arg message "$message" '{schemaVersion: 1, label: $label, message: $message, color: "blue"}' > "$work/b.json"
     if badge_length_check "$work/b.json" 2> /dev/null; then
-      [[ "$3" == pass ]] && return 0
+      [[ "$want" == pass ]] && return 0
     else
-      [[ "$3" == fail ]] && return 0
+      [[ "$want" == fail ]] && return 0
     fi
-    echo "badge length: self-test FAILED: label '$1' and message '$2' should $3" >&2
+    echo "badge length: self-test FAILED: label '$label' and message '$message' should $want" >&2
     rm -f "$work/b.json"
     rmdir "$work"
     return 1
@@ -419,6 +427,7 @@ badge_post_quantum_header=$'use\talgorithm\tsafe\tpq_standard\tlocation'
 # Prints "<safe> <with a standard> <total>" of the post-quantum inventory
 # $1, or fails naming the first malformed row.
 badge_post_quantum_count() {
+  local inventory="$1"
   awk -F'\t' -v header="$badge_post_quantum_header" '
     /^(#|$)/ { next }
     !seen { seen = 1; if ($0 != header) { print "post-quantum: the header is not " header > "/dev/stderr"; bad = 1; exit } next }
@@ -430,7 +439,7 @@ badge_post_quantum_count() {
       if (!seen) { print "post-quantum: the inventory is empty" > "/dev/stderr"; exit 1 }
       print safe + 0, standard + 0, total + 0
     }
-  ' "$1"
+  ' "$inventory"
 }
 
 badge_post_quantum() {
@@ -444,10 +453,11 @@ badge_post_quantum() {
 }
 
 badge_post_quantum_check() {
+  local inventory="$1" document="$2"
   local fresh
-  fresh="$(badge_post_quantum "$1")" || return 1
-  if [[ "$(jq -c . "$2")" != "$fresh" ]]; then
-    echo "post-quantum: $2 is $(jq -c '{message, color}' "$2"), and $1 counts $(jq -c '{message, color}' <<< "$fresh")" >&2
+  fresh="$(badge_post_quantum "$inventory")" || return 1
+  if [[ "$(jq -c . "$document")" != "$fresh" ]]; then
+    echo "post-quantum: $document is $(jq -c '{message, color}' "$document"), and $inventory counts $(jq -c '{message, color}' <<< "$fresh")" >&2
     return 1
   fi
 }
@@ -458,11 +468,12 @@ badge_post_quantum_self_test() {
   header="$badge_post_quantum_header"
   badge_pq_row() { printf '%s\t%s\t%s\t%s\t%s\n' "$@"; }
   badge_pq_expect() {
+    local want_message="$1" want_color="$2" case_name="$3"
     local message color
     message="$(badge_post_quantum "$work/pq.tsv" | jq -r .message)"
     color="$(badge_post_quantum "$work/pq.tsv" | jq -r .color)"
-    if [[ "$message $color" != "$1 $2" ]]; then
-      echo "post-quantum: self-test FAILED: $3 reads $message $color, not $1 $2" >&2
+    if [[ "$message $color" != "$want_message $want_color" ]]; then
+      echo "post-quantum: self-test FAILED: $case_name reads $message $color, not $want_message $want_color" >&2
       rm -f "$work/pq.tsv" "$work/pq.json"
       rmdir "$work"
       return 1

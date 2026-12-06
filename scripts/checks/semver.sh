@@ -146,8 +146,9 @@ read_api_diff() {
 # The level a read diff needs: a removed or changed item is a break, an added
 # one an addition.
 api_level() {
+  local diff_counts="$1"
   local removed changed added
-  read -r _ removed _ changed _ added <<<"$1"
+  read -r _ removed _ changed _ added <<<"$diff_counts"
   if [[ "$removed" -gt 0 || "$changed" -gt 0 ]]; then
     echo major
   elif [[ "$added" -gt 0 ]]; then
@@ -173,8 +174,9 @@ require_tool() {
 
 # The crates.io API document at path $1 under /api/v1/crates/.
 crates_io() {
+  local api_path="$1"
   curl --proto '=https' --tlsv1.2 -sSL --fail --retry 4 --retry-connrefused \
-    -H "$AGENT" "https://crates.io/api/v1/crates/$1"
+    -H "$AGENT" "https://crates.io/api/v1/crates/$api_path"
 }
 
 # The newest stable release of crate $1 on crates.io; fatal when unknown,
@@ -212,17 +214,19 @@ step_level() {
 }
 
 rank() {
-  case "$1" in
+  local level="$1"
+  case "$level" in
   none | patch) echo 0 ;;
   minor) echo 1 ;;
   major) echo 2 ;;
-  *) echo "semver: unknown level '$1'" >&2; exit 2 ;;
+  *) echo "semver: unknown level '$level'" >&2; exit 2 ;;
   esac
 }
 
 # The higher of two judged levels.
 max_level() {
-  if [[ "$(rank "$1")" -ge "$(rank "$2")" ]]; then echo "$1"; else echo "$2"; fi
+  local first="$1" second="$2"
+  if [[ "$(rank "$first")" -ge "$(rank "$second")" ]]; then echo "$first"; else echo "$second"; fi
 }
 
 # The version after $1 for the judged level $2 (none, minor or major).
@@ -265,7 +269,8 @@ read_summaries() {
 
 # The public dependency lines of crate $1 in the tree, and of release $2 of it.
 tree_lines() {
-  manifest_requirements Cargo.toml "crates/$1/Cargo.toml" | public_lines
+  local crate="$1"
+  manifest_requirements Cargo.toml "crates/$crate/Cargo.toml" | public_lines
 }
 release_lines() {
   local body
@@ -415,8 +420,9 @@ do_check() {
 self_test() {
   local fails=0
   expect() {
-    if [[ "$2" != "$3" ]]; then
-      echo "self-test: $1: got '$2', want '$3'" >&2
+    local case_name="$1" got="$2" want="$3"
+    if [[ "$got" != "$want" ]]; then
+      echo "self-test: $case_name: got '$got', want '$want'" >&2
       fails=$((fails + 1))
     fi
   }

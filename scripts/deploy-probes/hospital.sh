@@ -178,7 +178,7 @@ hospital_down() {
 # ── Calling the instances ─────────────────────────────────────────────────────
 
 # The base URL of instance `n` (1 or 2).
-h_base() { if [[ "$1" = 2 ]]; then printf '%s' "$H2"; else printf '%s' "$H1"; fi; }
+h_base() { local n="$1"; if [[ "$n" = 2 ]]; then printf '%s' "$H2"; else printf '%s' "$H1"; fi; }
 
 # The Authorization header value of the caller `who`: `admin` (the Basic
 # first administrator), `p:<user>` (a professional through the hospital's
@@ -250,26 +250,29 @@ h_binding_refusal() {
 
 # A DV_CODED_TEXT of `terminology` and `code`.
 j_coded() {
-  jq -nc --arg t "$1" --arg c "$2" '{_type:"DV_CODED_TEXT",value:$c,
+  local terminology="$1" code="$2"
+  jq -nc --arg t "$terminology" --arg c "$code" '{_type:"DV_CODED_TEXT",value:$c,
     defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:$t},code_string:$c}}'
 }
 
 # A term of the draft openehr_access groups.
-j_term() { j_coded "$H_TERM" "$1"; }
+j_term() { local code="$1"; j_coded "$H_TERM" "$code"; }
 
 # An access effect: a code of HL7 FHIR HL7_ConsentProvisionType.
-j_effect() { j_coded HL7_ConsentProvisionType "$1"; }
+j_effect() { local code="$1"; j_coded HL7_ConsentProvisionType "$code"; }
 
 # A PARTY_REF to the party `id` of RM type `type`.
 j_party() {
-  jq -nc --arg t "$1" --arg i "$2" \
+  local type="$1" id="$2"
+  jq -nc --arg t "$type" --arg i "$id" \
     '{_type:"PARTY_REF",namespace:"demographic",type:$t,id:{_type:"HIER_OBJECT_ID",value:$i}}'
 }
 
 # A DV_INTERVAL<DV_DATE> from `lower` to `upper`, unbounded above when
 # `upper` is empty.
 j_dates() {
-  jq -nc --arg l "$1" --arg u "${2:-}" '{_type:"DV_INTERVAL",
+  local lower="$1" upper="${2-}"
+  jq -nc --arg l "$lower" --arg u "${upper:-}" '{_type:"DV_INTERVAL",
     lower:{_type:"DV_DATE",value:$l},lower_unbounded:false,lower_included:true}
     + (if $u == "" then {upper_unbounded:true,upper_included:false}
        else {upper:{_type:"DV_DATE",value:$u},upper_unbounded:false,upper_included:true} end)'
@@ -364,13 +367,15 @@ j_represents() {
 
 # A credentials element named by the code `name` holding `value`.
 j_qualifier() {
-  jq -nc --argjson n "$(j_term "$1")" --argjson v "$2" \
+  local name="$1" value="$2"
+  jq -nc --argjson n "$(j_term "$name")" --argjson v "$value" \
     '{_type:"ELEMENT",archetype_node_id:"at0040",name:$n,value:$v}'
 }
 
 # The operation element of a capability granting `operation`.
 j_operation() {
-  jq -nc --argjson v "$(j_term "$1")" \
+  local operation="$1"
+  jq -nc --argjson v "$(j_term "$operation")" \
     '{_type:"ELEMENT",archetype_node_id:"at0022",name:{_type:"DV_TEXT",value:"operation"},value:$v}'
 }
 
@@ -399,14 +404,15 @@ j_role() {
 # The ids the setup records, by name: realm subjects, PERSONs, parties, EHRs
 # and compositions. Bash 3 has no associative arrays, so each is a variable
 # `HV_<name>`.
-hv() { eval "printf '%s' \"\${HV_$1:-}\""; }
-hv_set() { eval "HV_$1=\"\$2\""; }
+hv() { local name="$1"; eval "printf '%s' \"\${HV_$name:-}\""; }
+hv_set() { local name="$1" value="$2"; eval "HV_$name=\"\$value\""; }
 
 # Fails the running probe with what the last call answered, and the lines
 # both instances logged for its request id: a `401` names no reason in its
 # body, and the instance's log line is where the reason is (#5673).
 h_fail_call() {
-  probe_fail "$1" "$H_CODE ${H_BODY:0:400}" "${2:-request id $H_RID}"
+  local probe_id="$1" detail="${2-}"
+  probe_fail "$probe_id" "$H_CODE ${H_BODY:0:400}" "${detail:-request id $H_RID}"
   h_request_log "$H_RID"
 }
 
@@ -605,8 +611,9 @@ h_ehr() {
 
 # The example composition of the template `template`, as the server makes it.
 h_example() {
+  local template="$1"
   curl -s -u "$BASIC" -H 'Accept: application/json' \
-    "$H1$HB/definition/template/adl1.4/$(jq -rn --arg t "$1" '$t|@uri')/example"
+    "$H1$HB/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')/example"
 }
 
 # The placeholder composer naming the professional `who` (`p:<user>`) by the
@@ -839,15 +846,16 @@ hospital_setup() {
 # ── The controller's policy and Eva's directives ──────────────────────────────
 
 # A sensitivity of the HL7 v3 Confidentiality codes.
-j_sensitivity() { j_coded HL7_Confidentiality "$1"; }
+j_sensitivity() { local code="$1"; j_coded HL7_Confidentiality "$code"; }
 # A role of the hospital's role code system.
-j_role_code() { j_coded "$H_ROLES" "$1"; }
+j_role_code() { local code="$1"; j_coded "$H_ROLES" "$code"; }
 
 # A controller rule (`ACCESS_POLICY.rules`, #5621) named `name`, of `effect`
 # (HL7_ConsentProvisionType), with the directive members `members`.
 j_rule() {
-  jq -nc --arg n "$1" --argjson k "$(j_term controller_rule)" --argjson e "$(j_effect "$2")" \
-    --argjson m "$3" '{_type:"ACCESS_DIRECTIVE",name:{_type:"DV_TEXT",value:$n},
+  local name="$1" effect="$2" members="$3"
+  jq -nc --arg n "$name" --argjson k "$(j_term controller_rule)" --argjson e "$(j_effect "$effect")" \
+    --argjson m "$members" '{_type:"ACCESS_DIRECTIVE",name:{_type:"DV_TEXT",value:$n},
     archetype_node_id:"at0004",kind:$k,effect:$e,emergency_override:false} + $m'
 }
 
@@ -947,7 +955,7 @@ j_directive() {
 }
 
 # An actor scope naming the party `id` of RM type `type`.
-j_naming() { jq -nc --argjson p "$(j_party "$1" "$2")" '[{party:$p}]'; }
+j_naming() { local type="$1" id="$2"; jq -nc --argjson p "$(j_party "$type" "$id")" '[{party:$p}]'; }
 
 # Eva's directives: Gina restricted, mental health denied except to Dr. Smit,
 # the regional consent for treatment from `consent_from` to `consent_to`,
@@ -1323,7 +1331,8 @@ hospital_care_and_consent() {
 
 # A SCIM PATCH of the User `id` through instance `n` with `operations`.
 scim_patch() {
-  h_call "$1" scim PATCH "/scim/v2/Users/$2" "$(jq -nc --argjson o "$3" \
+  local n="$1" id="$2" operations="$3"
+  h_call "$n" scim PATCH "/scim/v2/Users/$id" "$(jq -nc --argjson o "$operations" \
     '{schemas:["urn:ietf:params:scim:api:messages:2.0:PatchOp"],Operations:$o}')" "" application/scim+json
 }
 

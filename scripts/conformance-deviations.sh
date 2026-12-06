@@ -31,6 +31,7 @@ usage() {
 
 # check_list <deviations.json>: every entry names one case and its grounds.
 check_list() {
+  local deviations="$1"
   jq -e '
     (.deviations | type == "array" and length > 0)
     and ([.deviations[].case] | length == (unique | length))
@@ -42,7 +43,7 @@ check_list() {
       and (.deviation | type == "string" and length > 0)
       and (.decision | type == "string" and test("^https://github.com/FerroHEALTH/FerroEHR/issues/[0-9]+$"))
       and (.upstream_report | type == "string" and test("^https://github.com/FerroHEALTH/FerroEHR/issues/[0-9]+$")))
-  ' "$1" >/dev/null
+  ' "$deviations" >/dev/null
 }
 
 # judge <results.json> <deviations.json> [<summary.md>]
@@ -103,11 +104,12 @@ self_test() {
     deviation: "d", decision: "https://github.com/FerroHEALTH/FerroEHR/issues/1",
     upstream_report: "https://github.com/FerroHEALTH/FerroEHR/issues/2"}]}' >"$list"
   expect() { # <name> <want exit> <rows json>
-    jq -n --argjson rows "$3" '{rows: $rows}' >"$dir/results.json"
+    local case_name="$1" want_exit="$2" rows="$3"
+    jq -n --argjson rows "$rows" '{rows: $rows}' >"$dir/results.json"
     status=0
     judge "$dir/results.json" "$list" >"$dir/out" 2>&1 || status=$?
-    if [[ "$status" != "$2" ]]; then
-      echo "conformance-deviations: self-test '$1' exited $status, want $2:" >&2
+    if [[ "$status" != "$want_exit" ]]; then
+      echo "conformance-deviations: self-test '$case_name' exited $status, want $want_exit:" >&2
       cat "$dir/out" >&2
       exit 1
     fi
