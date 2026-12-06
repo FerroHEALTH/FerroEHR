@@ -38,6 +38,7 @@ use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
 mod care;
 mod catch_up;
+mod commits;
 mod cpu;
 mod entry;
 mod hold;

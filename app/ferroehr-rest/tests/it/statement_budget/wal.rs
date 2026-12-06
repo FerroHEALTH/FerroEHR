@@ -20,7 +20,7 @@ use super::{BASE, EHRS, drained, entries, population, single};
 use crate::access_evaluator_http::{ehr_with_composition, send};
 
 /// The requests of each kind measured.
-const REQUESTS: u64 = 20;
+pub(super) const REQUESTS: u64 = 20;
 
 /// The most WAL bytes one access-log entry writes, by kind of request (#6322).
 const CEILINGS: [(Kind, u64); 4] = [
@@ -32,7 +32,7 @@ const CEILINGS: [(Kind, u64); 4] = [
 
 /// A kind of request, and how to send one.
 #[derive(Clone, Copy)]
-enum Kind {
+pub(super) enum Kind {
     /// A composition read as the nurse.
     Read,
     /// A single-EHR AQL query.
@@ -44,7 +44,7 @@ enum Kind {
 }
 
 impl Kind {
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Read => "composition read",
             Self::Single => "single-EHR AQL",
@@ -53,7 +53,7 @@ impl Kind {
         }
     }
 
-    async fn send(self, app: &Router, ehr: &str, vo: &str) {
+    pub(super) async fn send(self, app: &Router, ehr: &str, vo: &str) {
         let (status, body) = match self {
             Self::Read => {
                 send(
@@ -102,6 +102,58 @@ impl Kind {
             "{}: {status} {body}",
             self.name()
         );
+    }
+}
+
+/// A window of [`REQUESTS`] requests of one kind: the WAL positions before
+/// and after them, flushed, with the temporary slot that keeps its segments
+/// until [`Window::close`].
+pub(super) struct Window {
+    pub(super) from: String,
+    pub(super) to: String,
+    keeper: ferroehr::db::acquire::Checkout,
+}
+
+impl Window {
+    /// Sends [`REQUESTS`] requests of `kind` over `made`, the access log
+    /// drained after them.
+    pub(super) async fn sent(
+        pool: &PgPool,
+        app: &Router,
+        kind: Kind,
+        made: &[(String, String)],
+    ) -> Self {
+        // The shared server's other tests write WAL fast enough that a checkpoint may recycle
+        // the window's segments before they are read; a temporary slot keeps them.
+        let mut keeper = ferroehr::db::acquire::acquire(pool)
+            .await
+            .expect("a connection for the slot");
+        sqlx::query(
+            "SELECT /* statement_budget_own */ pg_create_physical_replication_slot( \
+             'statement_budget_wal_' || pg_backend_pid(), true, true)",
+        )
+        .execute(&mut *keeper)
+        .await
+        .expect("a temporary slot keeps the window's WAL");
+        let from = insert_lsn(pool).await;
+        for (_, (ehr, vo)) in (0..REQUESTS).zip(made.iter().cycle()) {
+            kind.send(app, ehr, vo).await;
+        }
+        drained(pool).await;
+        let to = insert_lsn(pool).await;
+        flushed(pool, &to).await;
+        Self { from, to, keeper }
+    }
+
+    /// Drops the slot.
+    pub(super) async fn close(mut self) {
+        sqlx::query(
+            "SELECT /* statement_budget_own */ pg_drop_replication_slot( \
+             'statement_budget_wal_' || pg_backend_pid())",
+        )
+        .execute(&mut *self.keeper)
+        .await
+        .expect("the slot drops");
     }
 }
 
@@ -271,36 +323,11 @@ async fn an_access_log_entry_stays_within_its_wal_ceiling() {
         }
         drained(&pool).await;
         let before = entries(&pool).await;
-        // The shared server's other tests write WAL fast enough that a checkpoint may recycle
-        // the window's segments before they are read; a temporary slot keeps them.
-        let mut keeper = ferroehr::db::acquire::acquire(&pool)
-            .await
-            .expect("a connection for the slot");
-        sqlx::query(
-            "SELECT /* statement_budget_own */ pg_create_physical_replication_slot( \
-             'statement_budget_wal_' || pg_backend_pid(), true, true)",
-        )
-        .execute(&mut *keeper)
-        .await
-        .expect("a temporary slot keeps the window's WAL");
-        let from = insert_lsn(&pool).await;
-        for (_, (ehr, vo)) in (0..REQUESTS).zip(made.iter().cycle()) {
-            kind.send(&app, ehr, vo).await;
-        }
-        drained(&pool).await;
-        let to = insert_lsn(&pool).await;
-        flushed(&pool, &to).await;
+        let window = Window::sent(&pool, &app, kind, &made).await;
         let written = entries(&pool).await - before;
         assert!(written > 0, "{}: the requests write entries", kind.name());
-        let relations = by_relation(&pool, &from, &to).await;
-        sqlx::query(
-            "SELECT /* statement_budget_own */ pg_drop_replication_slot( \
-             'statement_budget_wal_' || pg_backend_pid())",
-        )
-        .execute(&mut *keeper)
-        .await
-        .expect("the slot drops");
-        drop(keeper);
+        let relations = by_relation(&pool, &window.from, &window.to).await;
+        window.close().await;
         let bytes_of = |of: fn(&str) -> bool| -> u64 {
             relations
                 .iter()
