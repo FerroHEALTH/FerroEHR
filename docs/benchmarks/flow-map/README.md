@@ -9,7 +9,10 @@ or **our own design**, with the decision taken on it: delete, merge or keep.
 It was measured at main `d20b9af8aa` (2026-12-02) on PostgreSQL 19.0, after
 #6835, #6836, #6837, #6839 and #6840 merged the steps the first map marked
 merge (§Decisions). The figures change with the code, so re-measure before
-relying on one.
+relying on one. The round trips and nested statements of the commits are
+the harness's ceilings after #6838 merged; their WAL and wire bytes are
+still the figures of `d20b9af8aa`, which carried a party read of 47 bytes
+sent and 74 received that a commit no longer sends.
 
 **A benchmark record, not a conformance record.** No openEHR specification
 governs how a request is executed inside the CDR: the steps marked our own
@@ -75,16 +78,16 @@ which #6834 settles before it joins.
 | read from the version copy | 0 | 1 | 1 | 775 | 1,014 / 214 |
 | EHR read | 1 | 1 | 1 | 575 | 813 / 286 |
 | `EHR_STATUS` read | 0 | 1 | 1 | 703 | 950 / 1,354 |
-| commit JSON | 5 | 4 | 0 | 176,585 | 200,397 / 412 |
-| commit XML | 5 | 4 | 0 | 176,601 | 200,397 / 412 |
-| commit FLAT | 5 | 4 | 0 | 176,484 | 200,393 / 412 |
-| update JSON | 5 | 4 | 0 | 176,412 | 200,467 / 692 |
-| delete | 2 | 4 | 0 | 3,597 | 2,632 / 718 |
-| `CONTRIBUTION` commit | 6 | 4 | 0 | 176,976 | 200,595 / 412 |
-| `EHR_STATUS` commit | 4 | 4 | 0 | 4,170 | 3,164 / 613 |
-| directory create | 5 | 4 | 1 | 5,197 | 3,526 / 534 |
-| directory update | 4 | 4 | 1 | 4,139 | 3,225 / 649 |
-| directory delete | 2 | 4 | 1 | 3,569 | 2,610 / 621 |
+| commit JSON | 5 | 3 | 1 | 176,585 | 200,397 / 412 |
+| commit XML | 5 | 3 | 1 | 176,601 | 200,397 / 412 |
+| commit FLAT | 5 | 3 | 1 | 176,484 | 200,393 / 412 |
+| update JSON | 5 | 3 | 1 | 176,412 | 200,467 / 692 |
+| delete | 2 | 3 | 1 | 3,597 | 2,632 / 718 |
+| `CONTRIBUTION` commit | 6 | 3 | 1 | 176,976 | 200,595 / 412 |
+| `EHR_STATUS` commit | 4 | 3 | 1 | 4,170 | 3,164 / 613 |
+| directory create | 5 | 3 | 2 | 5,197 | 3,526 / 534 |
+| directory update | 4 | 3 | 2 | 4,139 | 3,225 / 649 |
+| directory delete | 2 | 3 | 2 | 3,569 | 2,610 / 621 |
 | EHR create | 11 | 4 | 0 | 8,058 | 5,256 / 408 |
 | template read | 0 | 3 | 2 | 1,035 | 2,811 / 159 |
 | template example | 1 | 3 | 2 | 1,043 | 2,860 / 164 |
@@ -152,13 +155,11 @@ A read writes no clinical row. The EHR read (575 B) and the `EHR_STATUS` read
 sequenceDiagram
     participant C as Client
     participant S as FerroEHR
-    participant P as Party store
     participant D as Clinical store
     participant A as Audit store
     C->>S: POST .../composition (JSON, XML, FLAT or STRUCTURED)
     S->>S: authenticate, parse, validate against the template
-    S->>P: binding and grant revision
-    S->>D: gate read: writability, tip, policy revisions
+    S->>D: gate read: writability, tip, policy revisions, party revisions through party_door
     S->>S: decompose into nodes, build version and audit
     S->>A: access-log entry held under reservation R
     S->>D: one guarded statement: contribution, audit, version, nodes, reservation R
@@ -169,15 +170,14 @@ sequenceDiagram
 
 | Step | Round trips | Rows | WAL B (IPS) | Wire B | Verdict |
 |---|---:|---:|---:|---|---|
-| binding and grant revision, with the fence snapshot (party store) | 1 | 0 | 0 | 47 / 74 | required: the exact-reads rule (#5891); merging it into the gate read through `party_door` adds a nested statement, which waits for the owner (#6838) |
-| gate read: writability, restriction, tip, access and policy revisions | 1 | 0 | 0 | 111 / 114 | required: ITS-REST `ehr.md` (412 on a stale `If-Match`, 409 on an EHR that is not modifiable); keep |
+| gate read: writability, restriction, tip, access and policy revisions, and the binding and grant revision through `party_door` (one nested statement) | 1 | 0 | 0 | 111 / 114 before #6838 | required: ITS-REST `ehr.md` (412 on a stale `If-Match`, 409 on an EHR that is not modifiable) and the exact-reads rule (#5891); done (#6838: the party read rides on the gate read, every commit 4 to 3 round trips); keep |
 | parse and validate the body | 0 | 0 | 0 | 0 | required: RM `COMPOSITION` invariants and the template (ITS-REST 400 and 422); keep |
 | the access-log entry, held under the write's reservation | 1 (audit) | 1 entry, 1 hold | 575, plus 141 for the hold and 136 for its two indexes | 893 / 32 | required: audit before domain (#5747, #5986); keep |
 | one guarded statement: contribution, `commit_audit_facts`, version, `vo_head`, node rows, event outbox row, reservation | 1 | 2 contribution, 1 audit, 1 version, 1 head, 402 nodes, 1 outbox, 1 reservation | 176,585 in all: nodes 86,115, `node_hot_pkey` 32,000, the seven secondary node indexes 41,024, body TOAST 13,456, the version and its 11 indexes 1,191 | 199,263 / 143 | contribution, audit, version identity and signature are required (RM common §Committal and Audits, §Digital Signature); the node rows and their indexes are our own design, kept by measurement (#6210, #6229, #6393); the outbox row is written only while a reader is granted; keep |
 | render the committer and description of `AUDIT_DETAILS` for `commit_audit_facts` (two `to_canonical_json`) | 0 | 0 | 0 | 0 | our own design: kept, a few microseconds each |
 | release of the hold, `audit.audit_intake_release` once the guarded statement committed | 1 (audit) | the hold row deleted | counted in the release | 83 / 49 | our own design under the reservation rule (#5762): an entry stays unread and unsealed until its write commits; the chainer round releases what a request did not; keep |
 
-A `CONTRIBUTION` of the IPS composition has the same four statements; the
+A `CONTRIBUTION` of the IPS composition has the same three statements; the
 guarded statement writes every version of the contribution. A delete reads
 what it deletes on the gate read and writes 3,597 B. An update writes a new
 version as a create does.
@@ -187,11 +187,9 @@ version as a create does.
 ```mermaid
 sequenceDiagram
     participant S as FerroEHR
-    participant P as Party store
     participant D as Clinical store
     participant A as Audit store
-    S->>P: binding and grant revision
-    S->>D: gate read
+    S->>D: gate read, party revisions through party_door
     S->>A: access-log entry held under R
     S->>D: guarded statement: version, head, subject columns, reservation R
     Note over S,D: EHR_STATUS notifies replicas only when its subject moved (#6298)
@@ -199,7 +197,7 @@ sequenceDiagram
 
 | Step | Round trips | WAL B | Verdict |
 |---|---:|---:|---|
-| the four statements of a commit | 4 | `EHR_STATUS` 4,170; directory create 5,197, update 4,139, delete 3,569 | as for commits; keep |
+| the three statements of a commit | 3 | `EHR_STATUS` 4,170; directory create 5,197, update 4,139, delete 3,569 | as for commits; keep |
 | `EHR_STATUS`: the promoted subject columns and the access copy dropped, only when the subject moved | 0 (on the guarded statement) | | our own design (#5513, #6298); keep |
 | directory: `directory_slot_held`, one nested call | 0 | | our own design for the one directory an EHR holds (ITS-REST `ehr.md` DIRECTORY); keep |
 
@@ -319,7 +317,7 @@ under #6239, and where they stand at `d20b9af8aa`:
 | #6835 | the stored query store's `DELETE` and `INSERT` | stored query store | 7 to 6 | done |
 | #6836 | the EHR create's transaction | EHR create | 12 to 4 | done |
 | #6837 | the confirm reads on the first statement of each pool | template example, stored query read and list | 4 to 3, 3 to 2, 3 to 2 | done; the party read stays its own on these paths |
-| #6838 | the party revisions on the commit's gate read | every commit | 4 to 3, with one nested statement more | waits for the owner's ruling on the nested statement |
+| #6838 | the party revisions on the commit's gate read | every commit | 4 to 3, with one nested statement more | done |
 | #6839 | `read_served` in the query's statement | single-EHR AQL, stored query run | 2 to 1, 4 to 3 | done |
 | #6840 | the template text's copies | template read | 4 to 3, served from the cache | done |
 | #6834 | the administrative EHR delete's plans, and its budget | EHR delete | 8 | done; budgeted in the harness |
