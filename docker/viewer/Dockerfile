@@ -68,11 +68,11 @@ RUN --mount=type=cache,target=/app/target,sharing=locked \
     && cp /app/target/release/ferroehr-viewer /out/
 
 # ── runtime-base: the SHARED final base (digest-pinned distroless, non-root) ───
-# gcr.io/distroless/cc-debian13:nonroot, digest-pinned, resolved 2026-11-26 —
+# gcr.io/distroless/cc-debian13:nonroot, digest-pinned, resolved 2026-12-06 —
 # same base + `cc`-not-base-nossl rationale (libgcc_s.so.1) as docker/Dockerfile.
 # The HEALTHCHECK the previous split baked ONLY into the CI image (F8) is baked
 # here once, so both targets carry it identically.
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2 AS runtime-base
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea AS runtime-base
 # The `:nonroot` tag already runs as uid 65532, but a scanner reading the
 # Dockerfile cannot see a base image.s user — and neither can a reader. Stating
 # it makes the posture a property of this file rather than of a tag someone
