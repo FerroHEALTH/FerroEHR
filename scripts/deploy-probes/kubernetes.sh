@@ -222,26 +222,31 @@ k8s_db_up() {
   k8s_pg_ready "$COMPOSE_PROJECT"
 }
 
-# k8s_db_tls: certifies the host database for $K8S_DB_HOST as well as its
-# service name, by running the quickstart's db-tls service again with that
-# name, has the server load the new certificate, and keeps the CA's
-# certificate for the pods. A pod connecting with `verify-full` then checks
-# the chain and the address (PostgreSQL 19 documentation, section 32.19.1).
-k8s_db_tls() {
-  local san
+# k8s_db_certify <project> <ca-out>: certifies one compose project's database
+# for $K8S_DB_HOST as well as its service name, by recreating the
+# quickstart's db-tls service with that name, has the server load the new
+# certificate, and writes the CA's certificate to <ca-out>. A pod connecting
+# with `verify-full` then checks the chain and the address (PostgreSQL 19
+# documentation, section 32.19.1).
+k8s_db_certify() {
+  local project="$1" out="$2" san
   case "$K8S_DB_HOST" in
     *[!0-9.]*) san="DNS:${K8S_DB_HOST}" ;;
     *) san="IP:${K8S_DB_HOST}" ;;
   esac
-  FERROEHR_DB_TLS_SANS="$san" docker compose -p "$COMPOSE_PROJECT" \
+  # The service's own container is recreated with the name, so a later
+  # `start ferroehr-postgres`, which runs it again, keeps this certificate.
+  FERROEHR_DB_TLS_SANS="$san" docker compose -p "$project" \
     -f docker-compose.yml -f docker-compose.db-publish.yml \
-    run --rm --no-deps db-tls >/dev/null 2>&1 || return 1
-  docker compose -p "$COMPOSE_PROJECT" exec -T -u postgres ferroehr-postgres \
+    up --no-deps --force-recreate --exit-code-from db-tls db-tls >/dev/null 2>&1 || return 1
+  docker compose -p "$project" exec -T -u postgres ferroehr-postgres \
     psql -tAc 'SELECT pg_reload_conf()' >/dev/null 2>&1 || return 1
-  docker compose -p "$COMPOSE_PROJECT" exec -T ferroehr-postgres \
-    cat /etc/postgresql/tls/ca.crt > "$K8S_DB_CA" 2>/dev/null || return 1
-  [[ -s "$K8S_DB_CA" ]]
+  docker compose -p "$project" exec -T ferroehr-postgres \
+    cat /etc/postgresql/tls/ca.crt > "$out" 2>/dev/null || return 1
+  [[ -s "$out" ]]
 }
+
+k8s_db_tls() { k8s_db_certify "$COMPOSE_PROJECT" "$K8S_DB_CA"; }
 
 k8s_db_stop()  { docker compose -p "$COMPOSE_PROJECT" stop ferroehr-postgres >/dev/null 2>&1; }
 k8s_db_start() { docker compose -p "$COMPOSE_PROJECT" start ferroehr-postgres >/dev/null 2>&1; }
