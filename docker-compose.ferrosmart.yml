@@ -101,7 +101,7 @@ services:
     restart: unless-stopped
 
   ferrosmart:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.11.0@sha256:014b9dca6658b20d01e84962869ae80d79694fd83c052ad9d81dfd7e9d99e509}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.11.1@sha256:8d7baf13e09bf72ae7eb127ef66d93dc26ce5c93adaec6669d2a88714dcdf433}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart-postgres:
@@ -146,7 +146,7 @@ services:
   # the viewer's, which carries its generated key (`ferrosmart client apply`,
   # FerroSMART docs/architecture.md §13.27). A client that exists is replaced.
   ferrosmart-clients:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.11.0@sha256:014b9dca6658b20d01e84962869ae80d79694fd83c052ad9d81dfd7e9d99e509}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.11.1@sha256:8d7baf13e09bf72ae7eb127ef66d93dc26ce5c93adaec6669d2a88714dcdf433}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart:

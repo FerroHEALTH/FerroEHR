@@ -1,6 +1,6 @@
 [package]
 name = "openehr-adl"
-version = "0.8.0"
+version = "0.8.1"
 description = "openEHR ADL 2.4.0: hand-written ADL2/cADL/ODIN parser, AOM2 validation catalogue, specialisation flattener, OPT2 generator, and ADL 1.4→2 conversion over the generated openehr_am::v2_4::aom2 model"
 edition.workspace = true
 rust-version.workspace = true
@@ -16,12 +16,12 @@ include = ["src/**", "README.md", "LICENSE"]
 thiserror.workspace = true   # typed SyntaxError
 regex.workspace = true       # compile-check cADL C_STRING / slot archetype-id regexes (SCSRE; master04.5)
 serde_json.workspace = true  # default_value payloads (C_DEFINED_OBJECT.default_value: serde_json::Value)
-openehr-base = { path = "../openehr-base", version = "0.8.0" }   # VersionStatus for the parsed HRID
-openehr-am = { path = "../openehr-am", version = "0.8.0" }       # v2_4 ArchetypeHrid (the identification target type)
-openehr-rm = { path = "../openehr-rm", version = "0.8.0" }       # openehr_rm::model — the generated RM attribute/type oracle (ProductionRmModel)
-openehr-lang = { path = "../openehr-lang", version = "0.8.0" }   # openehr_lang::odin — the ODIN section parser
-openehr-term = { path = "../openehr-term", version = "0.8.0" }   # the languages code set for the RM resource-meta rows
-openehr-its = { path = "../openehr-its", version = "0.8.0", default-features = false, features = ["opt14"] }   # the OPT 1.4 model `adl14::opt` converts from, and the canonical-JSON default values it carries
+openehr-base = { path = "../openehr-base", version = "0.8.1" }   # VersionStatus for the parsed HRID
+openehr-am = { path = "../openehr-am", version = "0.8.1" }       # v2_4 ArchetypeHrid (the identification target type)
+openehr-rm = { path = "../openehr-rm", version = "0.8.1" }       # openehr_rm::model — the generated RM attribute/type oracle (ProductionRmModel)
+openehr-lang = { path = "../openehr-lang", version = "0.8.1" }   # openehr_lang::odin — the ODIN section parser
+openehr-term = { path = "../openehr-term", version = "0.8.1" }   # the languages code set for the RM resource-meta rows
+openehr-its = { path = "../openehr-its", version = "0.8.1", default-features = false, features = ["opt14"] }   # the OPT 1.4 model `adl14::opt` converts from, and the canonical-JSON default values it carries
 uuid.workspace = true        # meta uid/build_uid (AUTHORED_ARCHETYPE.uid: Uuid)
 jiff.workspace = true        # the ISO 8601 `time` of a 1.4→2 conversion record (AOM2 master01-preface)
 indexmap.workspace = true    # OdinValue::Object body (insertion-ordered map)
