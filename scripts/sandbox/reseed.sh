@@ -205,7 +205,8 @@ etag_uid() { header_value etag | sed -e 's|^W/||' -e 's|"||g'; }
 TOKENS="$WORK/tokens.json"
 echo '{}' > "$TOKENS"
 token() {
-  jq --arg k "$1" --arg v "$2" '.[$k] = $v' "$TOKENS" > "$TOKENS.next"
+  local key="$1" value="$2"
+  jq --arg k "$key" --arg v "$value" '.[$k] = $v' "$TOKENS" > "$TOKENS.next"
   mv "$TOKENS.next" "$TOKENS"
 }
 # Midnight UTC of the day the seed runs, from which `__DATE:<days>__` counts.
@@ -887,7 +888,7 @@ admin_post() {
   code=$(request "$label" POST "$EXT/admin/$path" -H "$CT_JSON" -d "$body")
   expect "$label" "$code" "$@"
 }
-mark_vo() { composition_of "${ehrs[$(jq -r ".$1.ehr" "$marks")]}" "$(jq -r ".$1.composition" "$marks")"; }
+mark_vo() { local mark="$1"; composition_of "${ehrs[$(jq -r ".$mark.ehr" "$marks")]}" "$(jq -r ".$mark.composition" "$marks")"; }
 restricted_slot=$(jq -r '.restriction.ehr' "$marks")
 admin_post "restriction" restriction "$(jq -c --arg e "${ehrs[$restricted_slot]}" \
   --arg v "$(composition_of "$restricted_slot" "$(jq -r '.restriction.composition' "$marks")")" \

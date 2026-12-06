@@ -24,7 +24,8 @@ readonly BUILDER=ui-e2e-binary
 # lanes <condition>: the change lanes a condition reads, one per line, without
 # queue_verified and cache_refresh, which gate every lane alike.
 lanes() {
-  grep -oE 'needs\.changes\.outputs\.[a-z_]+' <<<"$1" | sed 's/^needs\.changes\.outputs\.//' \
+  local condition="$1"
+  grep -oE 'needs\.changes\.outputs\.[a-z_]+' <<<"$condition" | sed 's/^needs\.changes\.outputs\.//' \
     | grep -vxE 'queue_verified|cache_refresh' | sort -u || true
 }
 

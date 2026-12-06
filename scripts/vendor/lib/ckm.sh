@@ -48,6 +48,7 @@ ckm_list_archetypes() {
 
 # The states the list asked for, one per line, from the contract ckm_list_archetypes read.
 ckm_listed_states() {
+  local list="$1"
   jq -r '.paths["/archetypes"].get.parameters[]
-         | select(.name == "resource-state") | .schema.items.enum[]' "$1.openapi.json"
+         | select(.name == "resource-state") | .schema.items.enum[]' "$list.openapi.json"
 }

@@ -91,10 +91,11 @@ group_runs_since() {
 
 # commit_of SHA: prints `<tree> <first parent>` of a commit GitHub holds.
 commit_of() {
+  local sha="$1"
   if [[ -n "${CI_RUNS_STUB:-}" ]]; then
-    awk -v sha="$1" '$1 == sha { print $2, $3; found = 1 } END { exit !found }' "$CI_RUNS_STUB/commits"
+    awk -v sha="$sha" '$1 == sha { print $2, $3; found = 1 } END { exit !found }' "$CI_RUNS_STUB/commits"
   else
-    gh_retry gh api "repos/$REPO/commits/$1" --jq '"\(.commit.tree.sha) \(.parents[0].sha // "")"'
+    gh_retry gh api "repos/$REPO/commits/$sha" --jq '"\(.commit.tree.sha) \(.parents[0].sha // "")"'
   fi
 }
 

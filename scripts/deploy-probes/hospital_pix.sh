@@ -177,8 +177,9 @@ hospital_pix_down() {
 # A client credentials token of the quickstart issuer for `client` with
 # `scope`.
 hp_token() {
-  curl -s -H 'Host: localhost:8180' -d grant_type=client_credentials -d "client_id=$1" \
-    -d client_secret=quickstart -d "scope=$2" "$H_ISSUER_HTTP/quickstart/token" \
+  local client="$1" scope="$2"
+  curl -s -H 'Host: localhost:8180' -d grant_type=client_credentials -d "client_id=$client" \
+    -d client_secret=quickstart -d "scope=$scope" "$H_ISSUER_HTTP/quickstart/token" \
     | jq -r '.access_token // empty'
 }
 
@@ -196,16 +197,18 @@ hp_feed() {
 
 # FerroPIX's person id of the source record `mrn`, read over PDQm (ITI-78).
 hp_person() {
+  local mrn="$1"
   curl -s -H 'Host: localhost:8090' -H "Authorization: Bearer $(hp_token ferroehr system/Patient.rs)" \
     -H 'Accept: application/fhir+json' \
-    "$HP_PIX/fhir/Patient?identifier=$HP_SOURCE%7C$1" | jq -r '.entry[0].resource.id // empty'
+    "$HP_PIX/fhir/Patient?identifier=$HP_SOURCE%7C$mrn" | jq -r '.entry[0].resource.id // empty'
 }
 
 # The pseudonym FerroPIX holds for `mrn` in the clinical domain (ITI-83).
 hp_pseudonym() {
+  local mrn="$1"
   curl -s -H 'Host: localhost:8090' -H "Authorization: Bearer $(hp_token ferroehr system/Patient.rs)" \
     -H 'Accept: application/fhir+json' \
-    "$HP_PIX/fhir/Patient/\$ihe-pix?sourceIdentifier=$HP_SOURCE%7C$1&targetSystem=$HP_CLINICAL" \
+    "$HP_PIX/fhir/Patient/\$ihe-pix?sourceIdentifier=$HP_SOURCE%7C$mrn&targetSystem=$HP_CLINICAL" \
     | jq -r --arg d "$HP_CLINICAL" '[.. | objects | select(.system? == $d) | .value] | first // empty'
 }
 

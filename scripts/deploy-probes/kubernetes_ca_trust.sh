@@ -97,8 +97,9 @@ k8s_ca_sign_in() {
 # Installs the TLS release with the viewer and the given caRevocation, and
 # waits for both workloads.
 k8s_ca_install() {
+  local revocation="$1"
   k8s_ui_install -f "$PROBE_TMP/ca-trust/values.yaml" \
-    --set "service.tls.caRevocation=$1" && k8s_rollout 240s && k8s_ui_rollout
+    --set "service.tls.caRevocation=$revocation" && k8s_rollout 240s && k8s_ui_rollout
 }
 
 probes_k8s_ui_ca_trust() {

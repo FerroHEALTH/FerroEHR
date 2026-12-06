@@ -67,7 +67,9 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 readonly target=/etc/ferroehr/ferroehr.toml
-readonly dsn="postgres://ferroehr:config-check@ferroehr-postgres:5432/ferroehr"
+# A password made for this run: the check resolves configuration and never connects.
+dsn="postgres://ferroehr:$(openssl rand -hex 16)@ferroehr-postgres:5432/ferroehr"
+readonly dsn
 fail=0
 
 # A throwaway CA certificate for a trust-roots file a volume would hold.

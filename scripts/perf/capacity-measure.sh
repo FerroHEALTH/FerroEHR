@@ -15,10 +15,11 @@
 # kernel_sh <script>: <script> run by the kernel the containers run on: this
 # host on Linux, the Podman machine on macOS. Fails when neither is reachable.
 kernel_sh() {
+  local script="$1"
   if [[ "$(uname -s)" == Linux ]]; then
-    bash -c "$1"
+    bash -c "$script"
   elif command -v podman >/dev/null; then
-    podman machine ssh -- "$1"
+    podman machine ssh -- "$script"
   else
     return 1
   fi
@@ -42,6 +43,7 @@ load_averages() {
 # kernel is reachable, its load, cores and clock source and every
 # container's CPU microseconds, one fact per line.
 host_snapshot() {
+  local out="$1"
   {
     echo "host_load $(load_averages)"
     echo "host_cores $(getconf _NPROCESSORS_ONLN)"
@@ -55,16 +57,17 @@ host_snapshot() {
         id=${d##*/}; id=${id#libpod-}; id=${id#docker-}; id=${id%.scope}
         awk -v id="$id" '\''$1 == "usage_usec" { print "cpu", id, $2 }'\'' "$d/cpu.stat"
       done' 2>/dev/null || true
-  } >"$1"
+  } >"$out"
 }
 
 # host_json <start> <end> <seconds>: the host record of a step from the
 # snapshots taken before and after it: the loads at both ends, the clock
 # source, and each container outside this harness with the cores it used.
 host_json() {
+  local start="$1" end="$2" seconds="$3"
   # The first line holds the file's place when docker answers nothing.
-  { echo "- - -"; docker ps -a --no-trunc --format '{{.ID}} {{.Names}} {{.Image}}' 2>/dev/null || true; } >"$1.names"
-  awk -v secs="$3" -v ours="$CAP_SERVER" '
+  { echo "- - -"; docker ps -a --no-trunc --format '{{.ID}} {{.Names}} {{.Image}}' 2>/dev/null || true; } >"$start.names"
+  awk -v secs="$seconds" -v ours="$CAP_SERVER" '
     function arr(a, n, i, s) { s = "["; for (i = 2; i <= n; i++) s = s (i > 2 ? "," : "") a[i]; return s "]" }
     FNR == 1 { file++ }
     file == 1 { name[$1] = $2; image[$1] = $3; next }
@@ -85,7 +88,7 @@ host_json() {
         sep = ","
       }
       printf "],\"other_cores\":%.3f}\n", (secs > 0 ? total / secs : 0)
-    }' "$1.names" "$1" "$2" | jq -S .
+    }' "$start.names" "$start" "$end" | jq -S .
 }
 
 # memory_json <server-spec>... -- <pg-spec>: the peak memory of each instance
@@ -112,6 +115,7 @@ memory_json() {
       fi
       ;;
     children:*) lines+="$role $n null null null null"$'\n' ;;
+    *) cap_die "memory_json: unknown process spec '$spec'" ;;
     esac
   done
   [[ "$script" == "$KERNEL_MEM" ]] || lines+="$(kernel_sh "$script" 2>/dev/null || true)"
@@ -145,7 +149,8 @@ storage_json() {
 # storage_step_json <before> <after>: the store at the end of a step, the
 # bytes per entry it holds, and what the step added.
 storage_step_json() {
-  jq -n --slurpfile b "$1" --slurpfile a "$2" '
+  local before="$1" after="$2"
+  jq -n --slurpfile b "$before" --slurpfile a "$after" '
     def per($bytes; $n): if $n > 0 then ($bytes / $n | round) else null end;
     $b[0] as $b | $a[0] as $a
     | $a + {
@@ -172,6 +177,7 @@ request_log() {
     case "$spec" in
     container:*) docker logs --since "$since" "${spec#container:}" 2>&1 || true ;;
     pid:*) cat "$CAP_OUT_ABS/server-$i.log" 2>/dev/null || true ;;
+    *) cap_die "request_log: a server is a container: or pid: spec, got '$spec'" ;;
     esac
     i=$((i + 1))
   done
@@ -261,7 +267,8 @@ soak_sample() {
 # fails when that slope exceeds <max-mib-per-hour> and its last sample is
 # above its first in the window, so a resident set that keeps rising shows.
 soak_json() {
-  awk -F'\t' -v from="$2" -v max="$3" '
+  local samples="$1" from="$2" max_mib_per_hour="$3"
+  awk -F'\t' -v from="$from" -v max="$max_mib_per_hour" '
     $3 == "" { next }
     { i = $2; inst[i] = 1; n_all[i]++; if (!(i in first_all)) first_all[i] = $3; last_all[i] = $3
       if ($3 > peak[i]) peak[i] = $3; cb[i] = $4; ce[i] = $5
@@ -279,6 +286,6 @@ soak_json() {
           sep, i, n_all[i], n[i] + 0, span[i] + 0, first_all[i], last_all[i], peak[i], slope, cb[i] + 0, ce[i] + 0,
           (slope == "null" ? "null" : (rising ? "false" : "true"))
         sep = "," }
-      print "]" }' "$1" | jq --argjson max "$3" '{max_mib_per_hour: $max, instances: (sort_by(.instance)),
+      print "]" }' "$samples" | jq --argjson max "$max_mib_per_hour" '{max_mib_per_hour: $max, instances: (sort_by(.instance)),
         passed: (if any(.[]; .passed == null) then null else all(.[]; .passed) end)}'
 }

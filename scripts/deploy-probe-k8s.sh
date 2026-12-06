@@ -97,6 +97,8 @@ done
 
 PROBE_TMP="$(mktemp -d)"
 export PROBE_TMP
+# The probe family the report names.
+readonly PROBE_FAMILY=kubernetes
 PROBE_OUT="${PROBE_OUT:-docs/conformance/deployment/kubernetes.json}"
 # shellcheck disable=SC2034  # read by the sourced kubernetes.sh helpers
 COMPOSE_PROJECT="ferroehr-probe-k8s"
@@ -636,7 +638,7 @@ echo "  pods reach the database at $K8S_DB_HOST:$K8S_DB_PORT"
 
 if [[ "$PRODUCTION_ONLY" -eq 1 ]]; then
   probes_k8s_production
-  probe_report "$PROBE_OUT" "kubernetes"
+  probe_report "$PROBE_OUT" "$PROBE_FAMILY"
   exit $?
 fi
 
@@ -648,7 +650,7 @@ if [[ "$BRIDGE_ONLY" -eq 1 ]]; then
   else
     uncovered "every bridge probe" "the release did not come up, so the bridge had no CDR to reach"
   fi
-  probe_report "$PROBE_OUT" "kubernetes"
+  probe_report "$PROBE_OUT" "$PROBE_FAMILY"
   exit $?
 fi
 if [[ "$LIFECYCLE_ONLY" -eq 1 ]]; then
@@ -657,7 +659,7 @@ if [[ "$LIFECYCLE_ONLY" -eq 1 ]]; then
   else
     uncovered "every lifecycle probe" "the release did not come up, so there was nothing to restart or upgrade"
   fi
-  probe_report "$PROBE_OUT" "kubernetes"
+  probe_report "$PROBE_OUT" "$PROBE_FAMILY"
   exit $?
 fi
 if [[ "$EHR_INDEX_ONLY" -eq 1 ]]; then
@@ -666,7 +668,7 @@ if [[ "$EHR_INDEX_ONLY" -eq 1 ]]; then
   else
     uncovered "every EHR-index probe" "the release did not come up, so no mode could be installed over it"
   fi
-  probe_report "$PROBE_OUT" "kubernetes"
+  probe_report "$PROBE_OUT" "$PROBE_FAMILY"
   exit $?
 fi
 if [[ "$POSTURE_ONLY" -eq 1 ]]; then
@@ -683,7 +685,7 @@ if [[ "$POSTURE_ONLY" -eq 1 ]]; then
   else
     uncovered "every posture probe" "the release did not come up, so no posture could be observed"
   fi
-  probe_report "$PROBE_OUT" "kubernetes"
+  probe_report "$PROBE_OUT" "$PROBE_FAMILY"
   exit $?
 fi
 if probes_k8s_boot; then
@@ -722,4 +724,4 @@ uncovered "horizontal autoscaling" \
 uncovered "Ingress and TLS termination, for the API and for the viewer" \
   "no controller is installed by this harness; both Ingress objects the chart renders are never reached"
 
-probe_report "$PROBE_OUT" "kubernetes"
+probe_report "$PROBE_OUT" "$PROBE_FAMILY"

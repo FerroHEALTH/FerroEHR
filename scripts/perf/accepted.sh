@@ -62,6 +62,7 @@ usage() {
 # breaches <summary.md>: the breached metrics, one per line: every FAIL row of
 # the Breaches table, and each WAL breach line of the gate's WAL judge.
 breaches() {
+  local summary="$1"
   awk '
     /^### / { table = ($0 == "### Breaches") }
     table && /^\| / && $NF == "|" {
@@ -72,12 +73,13 @@ breaches() {
     }
     /^- WAL flushes per request:/ { print "wal.flushes_per_request" }
     /^- WAL bytes per request:/ { print "wal.bytes_per_request" }
-  ' "$1" | sort -u
+  ' "$summary" | sort -u
 }
 
 # claims <body>: "<issue> <metric>" per metric a Perf-accepted line names.
 claims() {
-  tr -d '\r' <<<"$1" | awk '
+  local body="$1"
+  tr -d '\r' <<<"$body" | awk '
     /^Perf-accepted: #[0-9]+ [^ ]/ {
       issue = $2; sub(/^#/, "", issue)
       line = $0; sub(/^Perf-accepted: #[0-9]+ +/, "", line)
@@ -153,10 +155,11 @@ cover() {
 # gate_status <gate-status>: 0 for a pass, 1 for a breach to judge, and the
 # status itself for a run that could not be judged.
 gate_status() {
-  case "$1" in
+  local gate_status="$1"
+  case "$gate_status" in
     0) echo "perf gate: the head passed against the base" >&2; return 0 ;;
     1) return 1 ;;
-    *) echo "perf gate: the run could not be judged (exit $1), which no acceptance covers" >&2; return "$1" ;;
+    *) echo "perf gate: the run could not be judged (exit $gate_status), which no acceptance covers" >&2; return "$gate_status" ;;
   esac
 }
 
@@ -196,7 +199,8 @@ decide_release() {
 # owner_of <codeowners>: the login on the first `*` line of a CODEOWNERS text.
 # awk reads its whole input, so no writer before it meets a closed pipe.
 owner_of() {
-  awk '$1 == "*" && !found { sub(/^@/, "", $2); print $2; found = 1 }' <<<"$1"
+  local codeowners="$1"
+  awk '$1 == "*" && !found { sub(/^@/, "", $2); print $2; found = 1 }' <<<"$codeowners"
 }
 
 # owner <base-ref>: the login on the `*` line of the base branch's CODEOWNERS.
@@ -387,8 +391,9 @@ release_self_test() {
     jq -r "$filter" "$fixtures/$file"
   }
   ecase() { # <label> <want-exit> <want-in-output> <summary.md>
+    local summary="$4"
     local label="$1" want="$2" needle="$3"
-    cp "$4" "$dir/e2e.md"
+    cp "$summary" "$dir/e2e.md"
     got=0
     out=$(GH_REPO=o/r BASE_REF=main MILESTONE=v6.0.0 release 1 "$dir/e2e.md" 2>&1) || got=$?
     if [[ "$got" != "$want" || "$out" != *"$needle"* ]]; then

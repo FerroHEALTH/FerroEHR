@@ -174,7 +174,8 @@ support_statement() {
 # lower case, every character but a letter, a digit, a space, `-` and `_`
 # dropped, and each space a `-`.
 changelog_anchor() {
-  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9 _-' | tr ' ' '-'
+  local heading="$1"
+  printf '%s' "$heading" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9 _-' | tr ' ' '-'
 }
 
 # summarise_section SECTION TAG VERSION: SECTION rewritten in place, when it

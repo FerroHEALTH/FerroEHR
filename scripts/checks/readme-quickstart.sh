@@ -21,16 +21,18 @@ set -euo pipefail
 
 # anchor_body SCRIPT NAME: the lines between `# ANCHOR: NAME` and its end.
 anchor_body() {
-  awk -v name="$2" '$0 == "# ANCHOR_END: " name { p = 0 } p { print } $0 == "# ANCHOR: " name { p = 1 }' "$1"
+  local script="$1" name="$2"
+  awk -v name="$name" '$0 == "# ANCHOR_END: " name { p = 0 } p { print } $0 == "# ANCHOR: " name { p = 1 }' "$script"
 }
 
 # readme_body README NAME: the fenced block under `<!-- smoke:NAME -->`.
 readme_body() {
-  awk -v name="$2" '
+  local readme="$1" name="$2"
+  awk -v name="$name" '
     $0 == "<!-- smoke:" name " -->" { want = 1; next }
     want && $0 ~ /^```/ { want = 0; p = 1; next }
     p && $0 == "```" { exit }
-    p { print }' "$1"
+    p { print }' "$readme"
 }
 
 # check SCRIPT README: every anchor of SCRIPT shown verbatim in README.

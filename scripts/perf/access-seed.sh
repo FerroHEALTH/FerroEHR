@@ -65,19 +65,22 @@ ACCESS_IDS=""
 
 # access_arm <tree>: whether the arm's tree runs the clinician.
 access_arm() {
-  grep -q '^user = "clinician"$' "$1/perf/ferroehr.toml"
+  local tree="$1"
+  grep -q '^user = "clinician"$' "$tree/perf/ferroehr.toml"
 }
 
 # A DV_CODED_TEXT of terminology $1 and code $2.
 coded_json() {
-  jq -cn --arg t "$1" --arg c "$2" \
+  local terminology="$1" code="$2"
+  jq -cn --arg t "$terminology" --arg c "$code" \
     '{_type: "DV_CODED_TEXT", value: $c, defining_code: {_type: "CODE_PHRASE",
       terminology_id: {_type: "TERMINOLOGY_ID", value: $t}, code_string: $c}}'
 }
 
 # party_json <rm> <archetype> <name> [<relationships-json>]: a party body.
 party_json() {
-  jq -cn --arg rm "$1" --arg a "$2" --arg n "$3" --argjson rel "${4:-[]}" '
+  local rm="$1" archetype="$2" name="$3" relationships_json="${4-}"
+  jq -cn --arg rm "$rm" --arg a "$archetype" --arg n "$name" --argjson rel "${relationships_json:-[]}" '
     def text($v): {_type: "DV_TEXT", value: $v};
     {_type: $rm, archetype_node_id: $a,
      archetype_details: {_type: "ARCHETYPED", rm_version: "1.1.0",
@@ -94,13 +97,14 @@ party_json() {
 # relationship from the first of January this year, unbounded, coded
 # under_care_of of openehr_access or the tree's membership code.
 care_json() {
-  local from t="$ACCESS_TERMINOLOGY" coded="$1"
+  local kind="$1" source_person="$2" team="$3"
+  local from t="$ACCESS_TERMINOLOGY" coded="$kind"
   from="$(date -u +%Y)-01-01"
-  if [[ "$1" == member_of ]]; then
+  if [[ "$kind" == member_of ]]; then
     t="$MEMBER_TERMINOLOGY"
     coded="$MEMBER_CODE"
   fi
-  jq -cn --arg code "$1" --arg coded "$coded" --arg source "$2" --arg team "$3" \
+  jq -cn --arg code "$kind" --arg coded "$coded" --arg source "$source_person" --arg team "$team" \
     --arg from "$from" --arg t "$t" '
     def text($v): {_type: "DV_TEXT", value: $v};
     def ref($type; $id): {_type: "PARTY_REF", namespace: "demographic", type: $type,
@@ -122,7 +126,8 @@ care_json() {
 # coded with the tree's membership code, of <source> in <target>, open from
 # the first of January this year.
 member_json() {
-  jq -cn --arg st "$1" --arg s "$2" --arg tt "$3" --arg t "$4" --arg c "$MEMBER_TERMINOLOGY" \
+  local source_type="$1" source="$2" target_type="$3" target="$4"
+  jq -cn --arg st "$source_type" --arg s "$source" --arg tt "$target_type" --arg t "$target" --arg c "$MEMBER_TERMINOLOGY" \
     --arg m "$MEMBER_CODE" --arg from "$(date -u +%Y)-01-01" '
     def text($v): {_type: "DV_TEXT", value: $v};
     def ref($type; $id): {_type: "PARTY_REF", namespace: "demographic", type: $type,
@@ -144,11 +149,12 @@ member_json() {
 # CARE_PROVIDER (draft access control package, Care Relationships; decision
 # procedure, Writing Relationships).
 care_of_json() {
+  local patient="$1" team="$2"
   local from until issuer id
   from="$(date -u +%Y)-01-01"
   until="$(($(date -u +%Y) + 1))-12-31"
   read -r issuer id <<<"$CARE_PROVIDER"
-  jq -cn --arg source "$1" --arg team "$2" --arg from "$from" --arg until "$until" \
+  jq -cn --arg source "$patient" --arg team "$team" --arg from "$from" --arg until "$until" \
     --arg t "$ACCESS_TERMINOLOGY" \
     --arg roles "$PARTICIPATION_TERMINOLOGY" --arg issuer "$issuer" --arg id "$id" '
     def text($v): {_type: "DV_TEXT", value: $v};
@@ -174,7 +180,8 @@ care_of_json() {
 
 # The clinician's ROLE, named by the role's code, granting access_demographic.
 clinician_role_json() {
-  jq -cn --arg performer "$1" --argjson name "$(coded_json "$ROLE_SYSTEM" "$ROLE_CODE")" \
+  local performer="$1"
+  jq -cn --arg performer "$performer" --argjson name "$(coded_json "$ROLE_SYSTEM" "$ROLE_CODE")" \
     --argjson op "$(coded_json "$ACCESS_TERMINOLOGY" access_demographic)" '
     def text($v): {_type: "DV_TEXT", value: $v};
     {_type: "ROLE", archetype_node_id: "openEHR-DEMOGRAPHIC-ROLE.grant.v1",
@@ -198,7 +205,8 @@ clinician_role_json() {
 # classified as HIV results, and a controller rule letting the clinician's
 # role read HIV data.
 policy_json() {
-  jq -cn --arg controller "$1" --argjson hiv "$(coded_json "$ACT_CODE" HIV)" \
+  local controller="$1"
+  jq -cn --arg controller "$controller" --argjson hiv "$(coded_json "$ACT_CODE" HIV)" \
     --argjson role "$(coded_json "$ROLE_SYSTEM" "$ROLE_CODE")" \
     --argjson rule "$(coded_json "$ACCESS_TERMINOLOGY" controller_rule)" \
     --argjson permit "$(coded_json "$PROVISION_TERMINOLOGY" permit)" '
@@ -262,7 +270,8 @@ settings_json() {
 # CDR's own demographic namespace, whose references name a PERSON by its
 # container ([authz.party_binding] namespace, by default `demographic`).
 subject_status_json() {
-  jq -cn --arg id "$1" '
+  local person="$1"
+  jq -cn --arg id "$person" '
     {_type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1",
      archetype_details: {_type: "ARCHETYPED", rm_version: "1.1.0",
        archetype_id: {_type: "ARCHETYPE_ID", value: "openEHR-EHR-EHR_STATUS.generic.v1"}},
@@ -274,22 +283,24 @@ subject_status_json() {
 
 # post_json <path> <json>: the response body of a POST of <json>, wanting 201.
 post_json() {
+  local path="$1" json="$2"
   local body="$OUT/access-seed.$BASHPID.json"
-  printf '%s' "$2" >"$body"
-  call POST "$1" application/json "$body" 201
+  printf '%s' "$json" >"$body"
+  call POST "$path" application/json "$body" 201
   rm -f "$body"
 }
 
 # put_json <path> <preceding-version> <json>: a PUT of <json> over
 # <preceding-version>, wanting 200.
 put_json() {
+  local path="$1" preceding_version="$2" json="$3"
   local body="$OUT/access-seed.$BASHPID.json" answer="$OUT/access-seed.$BASHPID.answer" status
-  printf '%s' "$3" >"$body"
+  printf '%s' "$json" >"$body"
   status=$(curl -sS -o "$answer" -w '%{http_code}' -X PUT -H "authorization: $AUTH" \
-    -H "accept: application/json" -H "prefer: return=minimal" -H "if-match: $2" \
-    -H "content-type: application/json" --data-binary "@$body" "$SERVER_URL$BASE$1")
+    -H "accept: application/json" -H "prefer: return=minimal" -H "if-match: $preceding_version" \
+    -H "content-type: application/json" --data-binary "@$body" "$SERVER_URL$BASE$path")
   [[ "$status" == 200 || "$status" == 204 ]] \
-    || die "seed: PUT $1 answered $status, want 200: $(head -c 400 "$answer")"
+    || die "seed: PUT $path answered $status, want 200: $(head -c 400 "$answer")"
   rm -f "$body" "$answer"
 }
 
@@ -312,14 +323,15 @@ related() {
 # access_patient_ehr <team>: one patient under the care of <team> and their
 # EHR with the directives; the EHR id on stdout.
 access_patient_ehr() {
+  local team="$1"
   local patient ehr
   if [[ -n "$CARE_PROVIDER" ]]; then
     patient=$(post_json /demographic/person \
       "$(party_json PERSON openEHR-DEMOGRAPHIC-PERSON.person.v1 Patient)" \
       | jq -er '.uid.value | split("::")[0]')
-    post_json "$EXT/demographic/party_relationship" "$(care_of_json "$patient" "$1")" >/dev/null
+    post_json "$EXT/demographic/party_relationship" "$(care_of_json "$patient" "$team")" >/dev/null
   else
-    patient=$(related person openEHR-DEMOGRAPHIC-PERSON.person.v1 Patient under_care_of "$1")
+    patient=$(related person openEHR-DEMOGRAPHIC-PERSON.person.v1 Patient under_care_of "$team")
   fi
   ehr=$(post_json /ehr "$(subject_status_json "$patient")" | jq -er '.ehr_id.value')
   access_directives "$ehr"
@@ -328,9 +340,10 @@ access_patient_ehr() {
 
 # access_directives <ehr>: the settings committed on <ehr>.
 access_directives() {
+  local ehr="$1"
   local version body="$OUT/access-settings.$BASHPID.json"
-  version=$(call GET "$EXT/admin/ehr-access?ehr_id=$1" "" - 200 | jq -r '.versions[0].version_uid // empty')
-  jq -cn --arg ehr "$1" --arg v "$version" --argjson s "$(settings_json)" \
+  version=$(call GET "$EXT/admin/ehr-access?ehr_id=$ehr" "" - 200 | jq -r '.versions[0].version_uid // empty')
+  jq -cn --arg ehr "$ehr" --arg v "$version" --argjson s "$(settings_json)" \
     '{ehr_id: $ehr, preceding_version_uid: (if $v == "" then null else $v end), settings: $s}' \
     >"$body"
   call POST "$EXT/admin/ehr-access" application/json "$body" 200 >/dev/null
@@ -356,7 +369,8 @@ access_population() {
 # openehr-rm names them: `MemberOf => "<code>"` is a code of openehr_access,
 # `MemberOf => "<code>" of <CONSTANT>, ...` one of the terminology <CONSTANT> names.
 access_vocabulary() {
-  local terms="$1/crates/openehr-rm/src/draft/access_control/terminology.rs" constant
+  local tree="$1"
+  local terms="$tree/crates/openehr-rm/src/draft/access_control/terminology.rs" constant
   PROVISION_TERMINOLOGY=$(sed -nE 's/^pub const TERMINOLOGY_ID_CONSENT_PROVISION_TYPE: &str = "([^"]+)";$/\1/p' "$terms")
   MEMBER_CODE=$(sed -nE 's/^ *MemberOf => "([^"]+)".*$/\1/p' "$terms")
   constant=$(sed -nE 's/^ *MemberOf => "[^"]+" of ([A-Z_]+),.*$/\1/p' "$terms")
@@ -371,14 +385,14 @@ access_vocabulary() {
   PARTICIPATION_TERMINOLOGY=""
   CARE_PROVIDER=""
   CARE_WRITER_SCOPED=""
-  if [[ -f "$1/app/ferroehr/src/party_binding/grants/caller/writer.rs" ]]; then
+  if [[ -f "$tree/app/ferroehr/src/party_binding/grants/caller/writer.rs" ]]; then
     CARE_WRITER_SCOPED=1
   fi
-  if [[ -f "$1/app/ferroehr/src/party_binding/grants/caller/care_of.rs" ]]; then
+  if [[ -f "$tree/app/ferroehr/src/party_binding/grants/caller/care_of.rs" ]]; then
     PARTICIPATION_TERMINOLOGY=$(sed -nE 's/^pub const TERMINOLOGY_ID_PARTICIPATION_TYPE: &str = "([^"]+)";$/\1/p' "$terms")
-    CARE_PROVIDER=$(sed -nE 's/^provider = \{ issuer = "([^"]+)", id = "([^"]+)" \}$/\1 \2/p' "$1/perf/ferroehr.toml")
+    CARE_PROVIDER=$(sed -nE 's/^provider = \{ issuer = "([^"]+)", id = "([^"]+)" \}$/\1 \2/p' "$tree/perf/ferroehr.toml")
     if [[ -z "$PARTICIPATION_TERMINOLOGY" || -z "$CARE_PROVIDER" ]]; then
-      echo "access seed: $1 names no care_role terminology or no provider in perf/ferroehr.toml" >&2
+      echo "access seed: $tree names no care_role terminology or no provider in perf/ferroehr.toml" >&2
       return 1
     fi
   fi

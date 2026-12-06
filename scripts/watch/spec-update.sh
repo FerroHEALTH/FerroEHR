@@ -623,8 +623,9 @@ done < "$tmp/rows"
 
 # The pin kind of a watched component, empty when it has none.
 kind_of() {
-  if [[ -f "$tmp/delta/$1.kind" ]]; then
-    cat "$tmp/delta/$1.kind"
+  local component="$1"
+  if [[ -f "$tmp/delta/$component.kind" ]]; then
+    cat "$tmp/delta/$component.kind"
   fi
 }
 

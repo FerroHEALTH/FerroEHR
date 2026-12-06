@@ -980,7 +980,7 @@ rendered_toml() {
 }
 config_keys_gate() {
   bold "── declared posture + audit policy outside the chart ────"
-  local toml missing=0 want
+  local toml missing=0
   toml="$(rendered_toml "${CI_DIR}/default-values.yaml")"
   grep -qE '^ *profile = "sandbox"$' <<<"$toml" \
     || { red "  the default render does not declare [deployment] profile = \"sandbox\""; missing=1; }

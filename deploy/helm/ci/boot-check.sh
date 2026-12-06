@@ -181,9 +181,10 @@ replay_env() {
 # `profile = "production"` under `[deployment]`, the key #5259 moved
 # `deployment_profile` to; the rendered TOML indents a table's keys.
 selects_production() {
+  local config="$1"
   awk '/^[[:space:]]*\[/ { gsub(/[[:space:]]/, ""); table = $0; next }
        table == "[deployment]" && /^[[:space:]]*profile[[:space:]]*=[[:space:]]*"production"[[:space:]]*$/ { found = 1 }
-       END { exit !found }' "$1"
+       END { exit !found }' "$config"
 }
 
 # ── The posture selection's own proof, run before any overlay ────────────────

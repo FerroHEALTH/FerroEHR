@@ -45,16 +45,19 @@ K8S_INDEX_EHR=""
 # FerroPIX's database on the probe's PostgreSQL, created afresh because each run
 # writes a new sealing key, and its two Secrets.
 k8s_pix_inputs() {
+  local pix_password
+  pix_password="$(openssl rand -hex 16)" || return 1
   docker compose -p "$COMPOSE_PROJECT" exec -T ferroehr-postgres \
-    psql -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null 2>&1 <<'SQL' || return 1
-SELECT 'CREATE ROLE ferropix LOGIN PASSWORD ''ferropix'''
+    psql -v ON_ERROR_STOP=1 -v pix_password="$pix_password" -U postgres -d postgres >/dev/null 2>&1 <<'SQL' || return 1
+SELECT 'CREATE ROLE ferropix LOGIN'
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferropix') \gexec
+ALTER ROLE ferropix PASSWORD :'pix_password';
 DROP DATABASE IF EXISTS ferropix WITH (FORCE);
 CREATE DATABASE ferropix OWNER ferropix;
 SQL
   kc delete secret "$K8S_PIX_DB_SECRET" "$K8S_PIX_KEY_SECRET" --ignore-not-found >/dev/null 2>&1
   kc create secret generic "$K8S_PIX_DB_SECRET" \
-    --from-literal=url="postgresql://ferropix:ferropix@${K8S_DB_HOST}:${K8S_DB_PORT}/ferropix?sslmode=verify-full&sslrootcert=/etc/ferropix-db-ca/ca.crt" \
+    --from-literal=url="postgresql://ferropix:${pix_password}@${K8S_DB_HOST}:${K8S_DB_PORT}/ferropix?sslmode=verify-full&sslrootcert=/etc/ferropix-db-ca/ca.crt" \
     >/dev/null 2>&1 || return 1
   kc create secret generic "$K8S_PIX_KEY_SECRET" \
     --from-literal=data-key="$(openssl rand -base64 32)" >/dev/null 2>&1
@@ -128,6 +131,7 @@ YAML
 # the PIX Manager with. $1 is the PIX Manager's URL, empty for the FerroPIX the
 # chart runs beside it.
 k8s_pix_cdr_values() {
+  local pixm_url="${1-}"
   cat <<YAML
 secrets:
   ehrIndexClientSecret: probe-not-a-secret
@@ -139,12 +143,12 @@ config:
     cohort:
       subjects: true
       small_cell_threshold: 0
-${1:+  record:
+${pixm_url:+  record:
     subject_index: pixm
 }  pixm:
     assigning_authority: "$K8S_PIX_CLINICAL"
     endpoint:
-${1:+      url: "$1"
+${pixm_url:+      url: "$pixm_url"
 }      credentials:
         oauth:
           token_endpoint: "http://$K8S_PIX_ISSUER_SVC:8180/machines/token"
@@ -210,8 +214,9 @@ k8s_pix_pf_stop() {
 
 # A client credentials token from the issuer beside FerroPIX.
 k8s_pix_token() { # <client-id> <scope>
-  curl -s -m 30 -d grant_type=client_credentials -d "client_id=$1" -d client_secret=probe \
-    --data-urlencode "scope=$2" "http://127.0.0.1:${K8S_PIX_ISSUER_PORT}/machines/token" \
+  local client_id="$1" scope="$2"
+  curl -s -m 30 -d grant_type=client_credentials -d "client_id=$client_id" -d client_secret=probe \
+    --data-urlencode "scope=$scope" "http://127.0.0.1:${K8S_PIX_ISSUER_PORT}/machines/token" \
     | jq -r '.access_token // empty'
 }
 
@@ -223,7 +228,8 @@ k8s_index_word() { # <prefix>
 
 # The EHR_STATUS that names <id> in <namespace>.
 k8s_index_status() { # <namespace> <id>
-  jq -cn --arg ns "$1" --arg id "$2" '{_type: "EHR_STATUS",
+  local namespace="$1" id="$2"
+  jq -cn --arg ns "$namespace" --arg id "$id" '{_type: "EHR_STATUS",
     archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1",
     archetype_details: {_type: "ARCHETYPED", rm_version: "1.1.0",
       archetype_id: {_type: "ARCHETYPE_ID", value: "openEHR-EHR-EHR_STATUS.generic.v1"}},
@@ -236,10 +242,11 @@ k8s_index_status() { # <namespace> <id>
 # Creates an EHR whose subject is <id> in <namespace>, its id in $K8S_INDEX_EHR;
 # a refusal fails the probe and leaves it empty.
 k8s_index_create() { # <namespace> <id>
+  local namespace="$1" id="$2"
   local code
   code="$(curl -s -u "$K8S_BASIC" -X POST -D "$PROBE_TMP/index-create.headers" \
     -o "$PROBE_TMP/index-create" -w "$K8S_HTTP_CODE" -H 'Content-Type: application/json' \
-    --data "$(k8s_index_status "$1" "$2")" "$K8S_API/ehr")"
+    --data "$(k8s_index_status "$namespace" "$id")" "$K8S_API/ehr")"
   K8S_INDEX_EHR="$(grep -i '^location' "$PROBE_TMP/index-create.headers" | tr -d '\r' | awk -F/ '{print $NF}')"
   [[ -n "$K8S_INDEX_EHR" ]] && return 0
   local log
@@ -270,11 +277,12 @@ k8s_index_local_roundtrip() {
 # ask of the PIX Manager (POST /query/cohort with `subjects`; GET /ehr reads
 # the EHR_STATUS columns and translates nothing).
 k8s_index_cohort_roundtrip() { # <pseudonym> <source-id>
+  local pseudonym="$1" source_id="$2"
   local code found
-  k8s_index_create "$K8S_PIX_CLINICAL" "$1" || return 0
+  k8s_index_create "$K8S_PIX_CLINICAL" "$pseudonym" || return 0
   code="$(curl -s -u "$K8S_BASIC" -X POST -H 'Content-Type: application/json' \
     -o "$PROBE_TMP/index-lookup" -w "$K8S_HTTP_CODE" \
-    --data "$(jq -cn --arg id "$2" --arg ns "$K8S_PIX_SOURCE_SYSTEM" \
+    --data "$(jq -cn --arg id "$source_id" --arg ns "$K8S_PIX_SOURCE_SYSTEM" \
       '{q: "SELECT e/ehr_id/value FROM EHR e", subjects: [{id: $id, namespace: $ns}]}')" \
     "${K8S_CDR}/ferroehr/rest/extensions/v1/query/cohort")"
   found="$(jq -r '[.rows[]?[0]] | join(",")' "$PROBE_TMP/index-lookup" 2>/dev/null)"

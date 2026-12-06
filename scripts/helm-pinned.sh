@@ -57,8 +57,8 @@ install() {
   mkdir -p "$target"
   archive="$target/helm.tar.gz"
   url="https://get.helm.sh/helm-v${version}-$(platform).tar.gz"
-  curl -sSfL -o "$archive" "$url" || die "cannot fetch $url"
-  expected="$(curl -sSfL "$url.sha256sum" | awk '{ print $1 }')" || die "cannot fetch $url.sha256sum"
+  curl --proto '=https' --proto-redir '=https' -sSfL -o "$archive" "$url" || die "cannot fetch $url"
+  expected="$(curl --proto '=https' --proto-redir '=https' -sSfL "$url.sha256sum" | awk '{ print $1 }')" || die "cannot fetch $url.sha256sum"
   actual="$(shasum -a 256 "$archive" | awk '{ print $1 }')"
   if [[ -z "$expected" || "$expected" != "$actual" ]]; then
     rm -f "$archive"

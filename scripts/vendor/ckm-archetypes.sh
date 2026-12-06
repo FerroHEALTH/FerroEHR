@@ -144,8 +144,9 @@ XML_EXPORTS=$(grep -cE '^(OK|BAD|FAIL) ' "$WORK/xml.log" || true)
 # The pin: CKM serves the current export and takes no version, so every file's
 # sha256 sits beside it and a re-run that changes one shows in the diff.
 pin_tree() {
-  (cd "$1" && find . -name "*.$2" -print0 | sort -z | xargs -0 shasum -a 256 | sed 's#  \./#  #') \
-    > "$1/SHA256SUMS"
+  local dir="$1" extension="$2"
+  (cd "$dir" && find . -name "*.$extension" -print0 | sort -z | xargs -0 shasum -a 256 | sed 's#  \./#  #') \
+    > "$dir/SHA256SUMS"
 }
 pin_tree "$ADL_DIR" adl
 if [[ $WITH_XML == 1 ]]; then pin_tree "$XML_DIR" xml; fi

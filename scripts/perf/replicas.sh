@@ -47,7 +47,8 @@ replicas_teardown() {
 
 # reload_sql <statement>: one statement as the superuser, unaligned.
 reload_sql() {
-  docker exec "$RELOAD_PG" psql -U postgres -d ferroehr -Atq -c "$1"
+  local statement="$1"
+  docker exec "$RELOAD_PG" psql -U postgres -d ferroehr -Atq -c "$statement"
 }
 
 # reload_up <image> <pg-image> <instances>: the database and the instances,
@@ -107,7 +108,8 @@ reload_statements() {
 # reload_refreshes <instance>: the sum in seconds and the count of the grants
 # refreshes instance <instance> made, of the kinds that read rows.
 reload_refreshes() {
-  curl -fsS -H "authorization: $AUTH" "${RELOAD_URLS[$1]}/management/prometheus" \
+  local instance="$1"
+  curl -fsS -H "authorization: $AUTH" "${RELOAD_URLS[$instance]}/management/prometheus" \
     | awk '/^grants_refresh_duration_seconds_(sum|count)\{/ && /kind="(grants|facts)"/ {
         if ($1 ~ /_sum\{/) sum += $2; else count += $2 }
         END { printf "%.6f %d\n", sum, count }'
@@ -132,6 +134,7 @@ reload_change() {
       "$SERVER_URL$EXT/admin/access_policy" || die "replicas: the policy change was refused"
     ;;
   settings) access_directives "$RELOAD_EHR" ;;
+  *) die "replicas: unknown change kind '$1'" ;;
   esac
 }
 
