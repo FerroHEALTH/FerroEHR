@@ -20,9 +20,7 @@ use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId
 use openehr_rm::draft::access_control::terminology::{Confidentiality, Refusal, Term as _};
 use openehr_rm::draft::access_log::access_log::access_authorisation::AccessAuthorisation;
 use openehr_rm::draft::access_log::access_log::access_retention::AccessRetention;
-use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::{
-    canonical_object_without, canonical_to_string,
-};
+use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::canonical_object_without;
 
 use crate::access_eval::justification::Justification;
 use crate::access_eval::record::{Decision, Refused, Step};
@@ -47,7 +45,7 @@ const SOME_EHR: &str = "00000000-0000-4000-8000-000000000000";
 /// field, and its hash reads a subset of them, which keeps it consistent with
 /// that equality.
 // NOTE: .claude/rules/codegen.md (no shadow model), the key holds the event's own values and the
-// generated draft values it carries only as their RFC 8785 text, never a copy of a draft type.
+// generated draft values it carries only as their JSON text, never a copy of a draft type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SharedKey {
     system_id: String,
@@ -78,7 +76,7 @@ pub struct SharedKey {
     /// an accessed item to hold its categories.
     names_ehr: bool,
     decided: Option<Decided>,
-    /// The RFC 8785 text of the retention the entry is kept under.
+    /// The JSON text of the retention the entry is kept under.
     retention: String,
 }
 
@@ -86,7 +84,7 @@ pub struct SharedKey {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Decided {
     refused: Option<RefusedKey>,
-    /// The RFC 8785 text of the decision's grounds.
+    /// The JSON text of the decision's grounds.
     grounds: String,
     policies: Vec<String>,
     /// The code of the record's confidentiality level.
@@ -120,67 +118,111 @@ impl Hash for SharedKey {
 
 impl SharedKey {
     /// The key of the entry `event` writes as recorded by `system_id` and
-    /// kept under `retention`.
+    /// kept under `retention`, taking the facts it holds out of `event`.
     ///
     /// # Errors
     /// [`AccessLogError::Canonical`] when the decision's grounds or the
-    /// retention have no RFC 8785 form.
+    /// retention do not serialize.
     pub fn of(
-        event: &AuditEvent,
+        event: AuditEvent,
         system_id: &str,
         retention: &AccessRetention,
     ) -> Result<Self, AccessLogError> {
-        let decided = event
-            .decided
-            .as_deref()
+        // NOTE: our own design, every fact of the event is named, so one the event gains is placed
+        // in the key or left to the row before it compiles.
+        let AuditEvent {
+            action,
+            object,
+            event_type,
+            outcome,
+            user_id,
+            issuer,
+            client_id,
+            user_is_requestor,
+            roles,
+            client_ip: _,
+            ehr_id,
+            subject_namespace: _,
+            judged_subject: _,
+            subject_lookup_failed: _,
+            object_id: _,
+            token_id,
+            domain,
+            purpose,
+            permit,
+            justification,
+            review: _,
+            legal_basis,
+            result_count: _,
+            origins: _,
+            origin_count: _,
+            category,
+            category_map_digest,
+            actor,
+            request_id: _,
+            binding,
+            summary: _,
+            token,
+            decision,
+            entry,
+            query,
+            decided,
+            timestamp: _,
+        } = event;
+        let decided = decided
             .map(|decided| {
+                let Decision {
+                    refused,
+                    grounds,
+                    policies,
+                    confidentiality,
+                    justification,
+                } = *decided;
                 Ok::<_, AccessLogError>(Decided {
-                    refused: decided.refused.as_ref().map(|refused| RefusedKey {
+                    refused: refused.map(|refused| RefusedKey {
                         code: refused.code.phrase(),
                         step: refused.step,
-                        by: refused.by.clone(),
+                        by: refused.by,
                     }),
-                    grounds: canonical_to_string(&decided.grounds)
-                        .map_err(AccessLogError::Canonical)?,
-                    policies: decided.policies.clone(),
-                    confidentiality: decided.confidentiality.map(Confidentiality::code),
-                    justification: decided.justification.as_deref().cloned(),
+                    grounds: text_of(&grounds, 1024)?,
+                    policies,
+                    confidentiality: confidentiality.map(Confidentiality::code),
+                    justification: justification.map(|justification| *justification),
                 })
             })
             .transpose()?;
         Ok(Self {
             system_id: system_id.to_owned(),
-            action: event.action,
-            object: event.object,
-            event_type: event.event_type.clone(),
-            outcome: event.outcome,
-            decision: event.decision,
-            entry: event.entry,
-            domain: event.domain,
-            user_id: event.user_id.clone(),
-            issuer: event.issuer.clone(),
-            client_id: event.client_id.clone(),
-            user_is_requestor: event.user_is_requestor,
-            roles: event.roles.clone(),
-            token_id: event.token_id.clone(),
-            purpose: event.purpose.clone(),
-            permit: event.permit.clone(),
-            justification: event.justification.as_deref().cloned(),
-            legal_basis: event.legal_basis,
-            category: event.category.clone(),
-            category_map_digest: event.category_map_digest,
-            actor: event.actor.clone(),
-            binding: event.binding.clone(),
-            token: event.token.clone(),
-            query: event.query.clone(),
+            action,
+            object,
+            event_type,
+            outcome,
+            decision,
+            entry,
+            domain,
+            user_id,
+            issuer,
+            client_id,
+            user_is_requestor,
+            roles,
+            token_id,
+            purpose,
+            permit,
+            justification: justification.map(|justification| *justification),
+            legal_basis,
+            category,
+            category_map_digest,
+            actor,
+            binding,
+            token,
+            query,
             // NOTE: BASE `HIER_OBJECT_ID`, an EHR segment outside its form names no EHR, which is
             // legitimately absent, as `crate::access_log::entry` reads it.
-            names_ehr: event
-                .ehr_id
+            names_ehr: ehr_id
                 .as_deref()
                 .is_some_and(|id| HierObjectId::new(id).is_ok()),
             decided,
-            retention: canonical_to_string(retention).map_err(AccessLogError::Canonical)?,
+            retention: text_of(retention, 512)?,
         })
     }
 
@@ -216,6 +258,21 @@ impl SharedKey {
             .transpose()?;
         Ok(event)
     }
+}
+
+/// The JSON text of the draft value `value`, written into one buffer of
+/// `capacity` bytes, which it grows only past them.
+///
+/// # Errors
+/// [`AccessLogError::Canonical`] when `value` does not serialize.
+fn text_of<T: serde::Serialize + ?Sized>(
+    value: &T,
+    capacity: usize,
+) -> Result<String, AccessLogError> {
+    let mut out = Vec::with_capacity(capacity);
+    serde_json::to_writer(&mut out, value).map_err(AccessLogError::Canonical)?;
+    String::from_utf8(out)
+        .map_err(|error| AccessLogError::Canonical(serde::ser::Error::custom(error)))
 }
 
 impl Decided {

@@ -126,12 +126,12 @@ impl AuditStore {
                 continue;
             };
             let digest = Self::registered_digest(&writing.of(&record.event))?;
+            let index = index_row(&record.event, record.subject, digest);
             let key = crate::access_log::shared_key::SharedKey::of(
-                &record.event,
+                record.event,
                 &entry.system_id,
                 &entry.retention,
             )?;
-            let index = index_row(&record.event, record.subject, digest);
             uids.push(uuid::Uuid::parse_str(entry.uid.value()).map_err(AuditError::EntryUid)?);
             intake.push(IntakeEntry::keyed(
                 &mut entry,

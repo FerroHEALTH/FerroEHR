@@ -325,9 +325,12 @@ fn keyed_entry(
         &LogRetention::default(),
     );
     let entry = entry_of(event, subject, "cdr.example.org", retention)?;
-    let key =
-        crate::access_log::shared_key::SharedKey::of(event, &entry.system_id, &entry.retention)
-            .expect("the key");
+    let key = crate::access_log::shared_key::SharedKey::of(
+        event.clone(),
+        &entry.system_id,
+        &entry.retention,
+    )
+    .expect("the key");
     Some((entry, key))
 }
 

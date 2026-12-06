@@ -53,7 +53,7 @@ fn rendered(event: &AuditEvent, subject: Option<&str>, kept: &AccessRetention) -
 
 /// The key of `event`'s entry.
 fn key(event: &AuditEvent, kept: &AccessRetention) -> SharedKey {
-    SharedKey::of(event, SYSTEM, kept).expect("the key")
+    SharedKey::of(event.clone(), SYSTEM, kept).expect("the key")
 }
 
 /// The shared part written from `event`'s key.
@@ -372,7 +372,7 @@ fn the_key_holds_every_fact_of_the_shared_part_and_no_other() {
             rendered(&event, subject, &later),
             "{name}: retention"
         );
-        let elsewhere = SharedKey::of(&event, "other.example.org", &kept).expect("the key");
+        let elsewhere = SharedKey::of(event.clone(), "other.example.org", &kept).expect("the key");
         assert_ne!(elsewhere, before, "{name}: system_id");
     }
 }
