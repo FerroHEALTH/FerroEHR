@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-05T00:00:00Z",
-  "version": 20,
+  "timestamp": "2026-12-06T00:00:00Z",
+  "version": 21,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -2163,6 +2163,24 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-119591: SQLite before 3.54.0 has a stack exhaustion in countOfViewOptimization() through count(*) over a large multi-row VALUES clause, in SQL or a crafted view (trixie 3.46.1-7+deb13u2: unfixed). In this image SQLite is linked only by liblastlog2, and liblastlog2 only by lslogins (readelf -d over every ELF file of the published 5.7.0 image and of the image built from main on 2026-11-30, both architectures). Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. No SQLite database, WAL file, changeset or SQL text is ever opened or parsed by SQLite, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-145577"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-145577: SQLite before 3.54.0 has an authorizer bypass in xferOptimization(): an attacker submitting untrusted SQL runs INSERT INTO dst SELECT * FROM src into a schema-compatible table and reads rows the authorizer denies (trixie 3.46.1-7+deb13u2: unfixed). In the image built from main (sha256:d48816455dd385b582553183f17702afe7bfd562d5368a2b8b951bf1228d0f08, both architectures) the only file naming libsqlite3.so.0 is liblastlog2, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never parses SQL text in this image, so the defective code never runs."
     },
     {
       "vulnerability": {
