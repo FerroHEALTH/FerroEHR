@@ -53,7 +53,7 @@ fn rendered(event: &AuditEvent, subject: Option<&str>, kept: &AccessRetention) -
 
 /// The key of `event`'s entry.
 fn key(event: &AuditEvent, kept: &AccessRetention) -> SharedKey {
-    SharedKey::of(event, SYSTEM, kept).expect("the key")
+    SharedKey::of(event.clone(), SYSTEM, kept).expect("the key")
 }
 
 /// The shared part written from `event`'s key.
@@ -75,10 +75,10 @@ fn decided(event: &mut AuditEvent) -> &mut Decision {
 }
 
 /// A change of one fact of an event.
-type Change = (&'static str, fn(&mut AuditEvent));
+pub(crate) type Change = (&'static str, fn(&mut AuditEvent));
 
 /// One change of each fact the key holds.
-const KEY_CHANGES: [Change; 34] = [
+pub(crate) const KEY_CHANGES: [Change; 34] = [
     ("action", |e| {
         e.action = if e.action == EventActionCode::Read {
             EventActionCode::Update
@@ -267,7 +267,7 @@ const KEY_CHANGES: [Change; 34] = [
 ];
 
 /// One change of each fact of an event the key leaves out.
-const ROW_CHANGES: [Change; 13] = [
+pub(crate) const ROW_CHANGES: [Change; 13] = [
     ("timestamp", |e| {
         e.timestamp = e
             .timestamp
@@ -372,7 +372,7 @@ fn the_key_holds_every_fact_of_the_shared_part_and_no_other() {
             rendered(&event, subject, &later),
             "{name}: retention"
         );
-        let elsewhere = SharedKey::of(&event, "other.example.org", &kept).expect("the key");
+        let elsewhere = SharedKey::of(event.clone(), "other.example.org", &kept).expect("the key");
         assert_ne!(elsewhere, before, "{name}: system_id");
     }
 }

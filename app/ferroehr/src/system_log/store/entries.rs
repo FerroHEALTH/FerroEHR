@@ -79,7 +79,7 @@ impl AuditStore {
         records: Vec<AuditRecord>,
         reserved_by: Option<uuid::Uuid>,
     ) -> Result<Vec<uuid::Uuid>, AuditError> {
-        let (uids, intake) = Self::entry_rows(writing, records)?;
+        let (uids, intake) = self.entry_rows(writing, records)?;
         crate::access_log::intake::take_in(conn, &intake, reserved_by, &BTreeSet::new()).await?;
         Ok(uids)
     }
@@ -100,7 +100,7 @@ impl AuditStore {
         reservation: uuid::Uuid,
     ) -> Result<(), AuditError> {
         let entered = self.with_entries(writing, records).await?;
-        let (_, intake) = Self::entry_rows(writing, entered)?;
+        let (_, intake) = self.entry_rows(writing, entered)?;
         self.group()
             .write_on(conn, &intake, Some(reservation))
             .await?;
@@ -115,6 +115,7 @@ impl AuditStore {
     /// # Errors
     /// As [`Self::intake_entries`], less the store's.
     pub(super) fn entry_rows(
+        &self,
         writing: &Pinned,
         records: Vec<AuditRecord>,
     ) -> Result<EntryRows, AuditError> {
@@ -126,8 +127,18 @@ impl AuditStore {
             };
             let digest = Self::registered_digest(&writing.of(&record.event))?;
             let index = index_row(&record.event, record.subject, digest);
+            let key = crate::access_log::shared_key::SharedKey::of(
+                record.event,
+                &entry.system_id,
+                &entry.retention,
+            )?;
             uids.push(uuid::Uuid::parse_str(entry.uid.value()).map_err(AuditError::EntryUid)?);
-            intake.push(IntakeEntry::of(&mut entry, Some(index))?);
+            intake.push(IntakeEntry::keyed(
+                &mut entry,
+                Some(index),
+                &key,
+                &self.shared_parts,
+            )?);
         }
         Ok((uids, intake))
     }
