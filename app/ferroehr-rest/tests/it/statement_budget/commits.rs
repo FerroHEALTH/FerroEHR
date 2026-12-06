@@ -3,29 +3,50 @@
 
 //! The transactions a read commits (#7105): each `COMMIT` record the WAL holds
 //! between a window's two positions, attributed by its transaction id to the
-//! relations of the test's database its records touch, read with
-//! `pg_walinspect`. A read writes its access-log entry and nothing else, so
-//! each of its commits is an entry's or a background round's, and none
-//! commits clinical rows or commits without a row. No openEHR spec governs
-//! how a read is executed: our own design.
+//! tables of the test's database its records touch (an index or TOAST record
+//! counts for its table), read with `pg_walinspect`. A read writes its access
+//! record and nothing else, so each of its commits writes an access record
+//! table; the audit schema's other tables are its background rounds', the
+//! system catalogs the server's own (autovacuum's statistics), and every
+//! other schema's a read writing data. A commit that wrote no row names no
+//! database in the WAL, so it is bounded, not attributed. No openEHR spec
+//! governs how a read is executed: our own design.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use sqlx::PgPool;
 
-use super::wal::{Kind, REQUESTS, Window, kept, pass_relation};
+use super::wal::{Kind, REQUESTS, Window, kept};
 use super::{EHRS, drained, entries};
 use crate::access_evaluator_http::ehr_with_composition;
 
 /// The reads measured.
 const READS: [Kind; 3] = [Kind::Read, Kind::Single, Kind::Population];
 
+/// The tables of the audit schema an access record is written to: an
+/// access-log entry with its shared part and the sequence of its key, and a
+/// system record.
+const RECORD_TABLES: [&str; 5] = [
+    "access_log_entry",
+    "access_log_entry_id_seq",
+    "access_log_shared",
+    "audit_event",
+    "audit_event_id_seq",
+];
+
+/// The schema an access record is written to.
+const AUDIT: &str = "audit";
+
+/// The schemas of the server's own catalogs.
+const CATALOGS: [&str; 3] = ["pg_catalog", "pg_toast", "information_schema"];
+
 /// What one committed transaction wrote.
 #[derive(Default)]
 struct Committed {
-    /// The relations of the test's database its records touch.
-    relations: Vec<String>,
+    /// The tables of the test's database its records touch, each with its
+    /// schema.
+    tables: Vec<(String, String)>,
     /// Whether a record of it touches a relation of another database.
     elsewhere: bool,
 }
@@ -33,15 +54,19 @@ struct Committed {
 /// Where a committed transaction belongs.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Owner {
-    /// It wrote access-log entries: the request's own record.
+    /// It wrote an access record: the request's own.
     Entry,
-    /// It wrote only a background round's rows (the sealer's, the
-    /// frontier's) or the release of a hold.
+    /// It wrote only the audit schema's other tables: a background round
+    /// (the frontier's search copy, a seal, the release of a hold).
     Background,
-    /// It wrote a relation of the test's database outside the access log: a
-    /// read writing data.
+    /// It wrote only the system catalogs: the server's own work, such as
+    /// autovacuum's statistics.
+    Server,
+    /// It wrote a table outside the audit schema and the catalogs: a read
+    /// writing data.
     Clinical,
-    /// It wrote no row anywhere: a transaction id taken for nothing.
+    /// It wrote no row anywhere: a transaction id taken for nothing, by a
+    /// read or by another database's session.
     Empty,
     /// It wrote only another database's rows: another test's.
     Elsewhere,
@@ -49,16 +74,21 @@ enum Owner {
 
 impl Committed {
     fn owner(&self) -> Owner {
-        if self.relations.iter().any(|r| entry_row(r)) {
-            Owner::Entry
-        } else if self
-            .relations
+        let audit = |(schema, _): &&(String, String)| schema == AUDIT;
+        let catalog = |(schema, _): &&(String, String)| CATALOGS.contains(&schema.as_str());
+        if self
+            .tables
             .iter()
-            .any(|r| !pass_relation(r) && !hold_row(r))
+            .filter(audit)
+            .any(|(_, table)| RECORD_TABLES.contains(&table.as_str()))
         {
+            Owner::Entry
+        } else if self.tables.iter().any(|t| !audit(&t) && !catalog(&t)) {
             Owner::Clinical
-        } else if !self.relations.is_empty() {
+        } else if self.tables.iter().any(|t| audit(&t)) {
             Owner::Background
+        } else if !self.tables.is_empty() {
+            Owner::Server
         } else if self.elsewhere {
             Owner::Elsewhere
         } else {
@@ -67,50 +97,27 @@ impl Committed {
     }
 }
 
-/// Whether `relation` is an access record's own table, index or shared
-/// part: an access-log entry's, or a system record's.
-fn entry_row(relation: &str) -> bool {
-    !pass_relation(relation)
-        && !hold_row(relation)
-        && [
-            "access_log_",
-            "ix_access_log_",
-            "pk_access_log_",
-            "uq_access_log_",
-            "audit_event",
-            "ix_audit_event",
-            "pk_audit_event",
-            "uq_audit_event",
-        ]
-        .iter()
-        .any(|prefix| relation.starts_with(prefix))
-}
-
-/// Whether `relation` holds the reservations of a write's entry, which the
-/// chainer round releases.
-fn hold_row(relation: &str) -> bool {
-    ["access_log_hold", "audit_event_hold", "audit_reservation"]
-        .iter()
-        .any(|hold| relation.contains(hold))
-}
-
 /// Each transaction id committed between `from` and `to`, with what it
 /// wrote.
 async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committed> {
-    let rows: Vec<(i64, Option<String>, bool)> = sqlx::query_as(
-        "WITH c AS (SELECT DISTINCT xid FROM pg_get_wal_records_info($1::pg_lsn, $2::pg_lsn) \
+    let rows: Vec<(i64, Option<String>, Option<String>, bool)> = sqlx::query_as(
+        "/* statement_budget_own */ WITH me AS (SELECT oid FROM pg_database WHERE datname = current_database()), \
+              c AS (SELECT DISTINCT xid FROM pg_get_wal_records_info($1::pg_lsn, $2::pg_lsn) \
                      WHERE resource_manager = 'Transaction' AND record_type LIKE 'COMMIT%' \
                        AND xid::text <> '0'), \
               b AS (SELECT DISTINCT xid, reldatabase, relfilenode \
                       FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn)) \
-         SELECT /* statement_budget_own */ c.xid::text::bigint, cl.relname, \
-                coalesce(b.reldatabase <> (SELECT oid FROM pg_database \
-                                            WHERE datname = current_database()), false) \
+         SELECT c.xid::text::bigint, \
+                coalesce(toasted.relnamespace, base.relnamespace)::regnamespace::text, \
+                coalesce(toasted.relname, base.relname), \
+                coalesce(b.reldatabase NOT IN (SELECT oid FROM me), false) \
            FROM c \
            LEFT JOIN b ON b.xid = c.xid \
-           LEFT JOIN pg_class cl ON b.reldatabase = (SELECT oid FROM pg_database \
-                                                      WHERE datname = current_database()) \
-                                AND pg_relation_filenode(cl.oid) = b.relfilenode",
+           LEFT JOIN pg_class cl ON b.reldatabase IN (SELECT oid FROM me) \
+                                AND pg_relation_filenode(cl.oid) = b.relfilenode \
+           LEFT JOIN pg_index i ON i.indexrelid = cl.oid \
+           LEFT JOIN pg_class base ON base.oid = coalesce(i.indrelid, cl.oid) \
+           LEFT JOIN pg_class toasted ON toasted.reltoastrelid = base.oid",
     )
     .bind(from)
     .bind(to)
@@ -118,23 +125,24 @@ async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committ
     .await
     .expect("pg_walinspect reads");
     let mut by_xid: BTreeMap<i64, Committed> = BTreeMap::new();
-    for (xid, relation, elsewhere) in rows {
+    for (xid, schema, table, elsewhere) in rows {
         let committed = by_xid.entry(xid).or_default();
         committed.elsewhere |= elsewhere;
-        if let Some(relation) = relation
-            && !committed.relations.contains(&relation)
-        {
-            committed.relations.push(relation);
+        if let (Some(schema), Some(table)) = (schema, table) {
+            let table = (schema, table);
+            if !committed.tables.contains(&table) {
+                committed.tables.push(table);
+            }
         }
     }
     by_xid
 }
 
-/// A read commits only its access-log entries: no transaction of a read
-/// window writes a relation outside the access log, and the windows hold
-/// fewer transactions that wrote no row at all than half their requests, so
-/// no read takes a transaction id for nothing (another test's on the shared
-/// server may fall in a window).
+/// A read commits only its access records: no transaction of a read window
+/// writes a table outside the audit schema and the system catalogs, and the
+/// windows hold fewer transactions that wrote no row at all than half their
+/// requests, so no read takes a transaction id for nothing (another
+/// database's session on the shared server may take one in a window).
 #[tokio::test]
 async fn a_read_commits_only_its_access_log_entries() {
     ferroehr::aql::sql::without_reference_cells();
@@ -168,10 +176,11 @@ async fn a_read_commits_only_its_access_log_entries() {
         writeln!(
             report,
             "{}: {REQUESTS} requests, {written} entries, commits: {} entry, {} background, \
-             {} clinical, {} empty, {} another database's",
+             {} server, {} clinical, {} empty, {} another database's",
             kind.name(),
             count(Owner::Entry),
             count(Owner::Background),
+            count(Owner::Server),
             count(Owner::Clinical),
             count(Owner::Empty),
             count(Owner::Elsewhere),
@@ -180,12 +189,13 @@ async fn a_read_commits_only_its_access_log_entries() {
         for (xid, committed) in &by_xid {
             let owner = committed.owner();
             if owner != Owner::Elsewhere {
-                writeln!(
-                    report,
-                    "  xid {xid} {owner:?}: {}",
-                    committed.relations.join(", ")
-                )
-                .expect("a String takes the line");
+                let tables: Vec<String> = committed
+                    .tables
+                    .iter()
+                    .map(|(schema, table)| format!("{schema}.{table}"))
+                    .collect();
+                writeln!(report, "  xid {xid} {owner:?}: {}", tables.join(", "))
+                    .expect("a String takes the line");
             }
         }
         if count(Owner::Clinical) > 0 || count(Owner::Empty) * 2 >= REQUESTS {
