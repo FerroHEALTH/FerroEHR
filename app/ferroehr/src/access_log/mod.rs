@@ -38,6 +38,7 @@ pub mod recorded;
 pub mod retention;
 pub mod seal;
 pub mod search;
+pub mod shared_key;
 pub mod store;
 pub mod stored_form;
 pub mod transfer;
