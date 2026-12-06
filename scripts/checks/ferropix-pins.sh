@@ -152,7 +152,7 @@ docker pull --quiet "$image" > /dev/null || { echo "::error::$image cannot be pu
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 head -c 32 /dev/urandom | base64 > "$work/data-key"
-echo "postgres://ferropix:ci@db.invalid:5432/ferropix" > "$work/db-url"
+echo "postgres://ferropix:ci@db.invalid:5432/ferropix?sslmode=verify-full&sslrootcert=/etc/ferropix-db-ca/ca.crt" > "$work/db-url"
 
 # Runs the pinned image's `config check` over the configuration file $3, read
 # from the committed file $1 ($2 says where in it), with dummy secrets at the
