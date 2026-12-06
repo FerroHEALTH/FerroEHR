@@ -263,8 +263,10 @@ ferrohealth-health = { version = "=0.1.1", default-features = false }
 # tries the admission slot before the request id and the request log, so a
 # refusal leaves no request line and its `WARN` is at most one a second;
 # 0.12.4 prefers the hybrid key exchange X25519MLKEM768 (RFC 10024) on the
-# listener and every client it configures. Verified on crates.io 2026-11-25.
-ferrohealth-server = { version = "=0.16.1", default-features = false }
+# listener and every client it configures; 0.16.3 asks revocation sources over
+# that TLS, TLS 1.3 alone unless `min_version` is lowered, and gives the
+# healthcheck its listener's versions. Verified on crates.io 2026-12-06.
+ferrohealth-server = { version = "=0.16.3", default-features = false }
 # The family's telemetry (FerroSYS): the `[telemetry]` section, the console,
 # the one OpenTelemetry provider read by Prometheus and pushed over OTLP, the
 # request log with its `http.server.request.duration` histogram, and the panic
