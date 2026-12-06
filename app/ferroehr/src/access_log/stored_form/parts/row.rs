@@ -9,21 +9,21 @@
 //! the whole form: the shared members left out, the delivered count and the
 //! row count of the outcome and the query, the access details whose id-codes
 //! the shared part does not keep, and an only item without its categories.
-//! The members then pass the column step of `index::without_columns` in the
-//! order RFC 8785 §3.2.3 sorts them, so the row is the one the cut of the
-//! whole form gives. How an entry is stored is our own design; no openEHR
+//! The members are written into one canonical object, which sorts them as
+//! RFC 8785 §3.2.3 does, and the object then passes the column step of
+//! `index::without_columns`, so the row is the one the cut of the whole form
+//! gives. How an entry is stored is our own design; no openEHR
 //! spec governs it.
 
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
-use openehr_rm::draft::access_log::access_log::accessed_item::AccessedItem;
 use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::{
-    canonical_object_without, canonical_to_string,
+    CanonicalObject, canonical_object_without, canonical_to_string,
 };
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
 
-use super::index::{IndexColumns, keep};
-use super::{EMPTY_TREE, ITEM_SHARED, Object, SHARED_DETAILS};
+use super::index::{IndexColumns, without_columns};
+use super::{EMPTY_TREE, ITEM_SHARED, SHARED_DETAILS};
 
 /// The row part of `entry` as the writer stores it under the index columns
 /// `index`: the row [`super::Cut::parts`] cuts from its whole form.
@@ -55,84 +55,109 @@ pub fn row_part(
         retention: _,
         other_details,
     } = entry;
-    let mut members: Vec<(&'static str, String)> = Vec::with_capacity(10);
-    members.push(("uid", canonical_to_string(uid)?));
-    members.push(("system_id", canonical_to_string(system_id)?));
-    members.push(("time_recorded", canonical_to_string(time_recorded)?));
+    let mut row = CanonicalObject::default();
+    row.member("uid", uid)?;
+    row.member("system_id", system_id)?;
+    row.member("time_recorded", time_recorded)?;
     if let Some(occurred) = occurred {
-        members.push(("occurred", canonical_to_string(occurred)?));
+        row.member("occurred", occurred)?;
     }
     if let Some(delivered) = outcome.delivered {
-        members.push(("outcome", own_count("delivered", delivered)?));
+        row.member_written("outcome", |out| own_count(out, "delivered", delivered))?;
     }
     if let Some(ehr_id) = ehr_id {
-        members.push(("ehr_id", canonical_to_string(ehr_id)?));
+        row.member("ehr_id", ehr_id)?;
     }
     if let Some(items) = items.as_deref().filter(|items| !items.is_empty()) {
-        members.push(("items", row_items(items)?));
+        match items {
+            [item] if item.categories.as_ref().is_some_and(|c| !c.is_empty()) => {
+                let own = canonical_object_without(item, &[ITEM_SHARED])?;
+                row.member_written("items", |out| {
+                    out.push('[');
+                    out.push_str(&own);
+                    out.push(']');
+                    Ok::<(), serde_json::Error>(())
+                })?;
+            }
+            _ => row.member("items", items)?,
+        }
     }
     if let Some(rows) = query.as_ref().and_then(|query| query.rows) {
-        members.push(("query", own_count("rows", rows)?));
+        row.member_written("query", |out| own_count(out, "rows", rows))?;
     }
     if let Some(channel) = channel {
-        members.push(("channel", canonical_to_string(channel)?));
+        row.member("channel", channel)?;
     }
-    if let Some(details) = other_details
-        && let Some(kept) = row_details(details)?
+    match other_details
+        .as_ref()
+        .map(row_details)
+        .transpose()?
+        .flatten()
     {
-        members.push(("other_details", kept));
+        Some(RowDetails::Tree(own)) => row.member("other_details", &own)?,
+        Some(RowDetails::Cut(kept)) => row.member_canonical("other_details", &kept),
+        None => {}
     }
-    members.sort_unstable_by_key(|(name, _)| *name);
-    let mut row = Object::with_capacity(members.iter().map(|(_, text)| text.len() + 16).sum());
-    for (name, value) in &members {
-        keep(&mut row, &format!("\"{name}\""), value, index);
-    }
-    Ok(row.finish())
+    without_columns(&row.finish()?, index)
 }
 
-/// The object holding the one count `name`, as the row keeps the member of
-/// a split object it counts.
-fn own_count(name: &str, count: i32) -> Result<String, serde_json::Error> {
-    Ok(format!("{{\"{name}\":{}}}", canonical_to_string(&count)?))
+/// Writes to `out` the object holding the one count `name`, as the row keeps
+/// the member of a split object it counts.
+fn own_count(out: &mut String, name: &str, count: i32) -> Result<(), serde_json::Error> {
+    use std::fmt::Write as _;
+    write!(out, "{{\"{name}\":{count}}}").map_err(serde::ser::Error::custom)
 }
 
-/// The accessed items as the row keeps them: an only item that holds
-/// categories without them, any other items whole.
-fn row_items(items: &[AccessedItem]) -> Result<String, serde_json::Error> {
-    match items {
-        [item] if item.categories.as_ref().is_some_and(|c| !c.is_empty()) => Ok(format!(
-            "[{}]",
-            canonical_object_without(item, &[ITEM_SHARED])?
-        )),
-        _ => canonical_to_string(items),
+/// The access details the row keeps, when it keeps any.
+enum RowDetails<'e> {
+    /// The tree of the elements of an `ITEM_TREE` whose id-codes the shared
+    /// part does not keep, written in the row's own canonical object.
+    Tree(OwnItems<'e>),
+    /// The kept tree of a details structure of another class, cut from its
+    /// canonical form.
+    Cut(String),
+}
+
+/// The items of an `ITEM_TREE` the row keeps, serialized as the tree
+/// `{"items": [...]}` with no copy of them.
+struct OwnItems<'e>(&'e [Item]);
+
+/// Whether the details element `item` is one the shared part keeps.
+fn is_shared(item: &Item) -> bool {
+    let node = match item {
+        Item::Element(element) => &element.archetype_node_id,
+        Item::Cluster(cluster) => &cluster.archetype_node_id,
+    };
+    SHARED_DETAILS.contains(&node.as_str())
+}
+
+impl serde::Serialize for OwnItems<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct as _;
+        /// The items as one array, the shared ones left out.
+        struct Own<'e>(&'e [Item]);
+        impl serde::Serialize for Own<'_> {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.collect_seq(self.0.iter().filter(|item| !is_shared(item)))
+            }
+        }
+        let mut tree = serializer.serialize_struct("ITEM_TREE", 1)?;
+        tree.serialize_field(super::ITEMS, &Own(self.0))?;
+        tree.end()
     }
 }
 
 /// The access details the row keeps: the tree of the elements whose
 /// id-codes the shared part does not keep; `None` when it keeps none.
-fn row_details(details: &ItemStructure) -> Result<Option<String>, serde_json::Error> {
+fn row_details(details: &ItemStructure) -> Result<Option<RowDetails<'_>>, serde_json::Error> {
     let ItemStructure::ItemTree(tree) = details else {
-        return row_details_of_text(&canonical_to_string(details)?);
+        return Ok(row_details_of_text(&canonical_to_string(details)?)?.map(RowDetails::Cut));
     };
-    let mut own = String::from("[");
-    for item in tree.items.as_deref().unwrap_or_default() {
-        let node = match item {
-            Item::Element(element) => &element.archetype_node_id,
-            Item::Cluster(cluster) => &cluster.archetype_node_id,
-        };
-        if SHARED_DETAILS.contains(&node.as_str()) {
-            continue;
-        }
-        if own.len() > 1 {
-            own.push(',');
-        }
-        own.push_str(&canonical_to_string(item)?);
-    }
-    own.push(']');
-    let mut kept = Object::with_capacity(own.len() + 12);
-    kept.push_named(super::ITEMS, &own);
-    let kept = kept.finish();
-    Ok((kept != EMPTY_TREE).then_some(kept))
+    let items = tree.items.as_deref().unwrap_or_default();
+    Ok(items
+        .iter()
+        .any(|item| !is_shared(item))
+        .then_some(RowDetails::Tree(OwnItems(items))))
 }
 
 /// [`row_details`] of a details structure of another class, cut from its

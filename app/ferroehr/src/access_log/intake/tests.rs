@@ -226,7 +226,10 @@ proptest::proptest! {
             let intake = IntakeEntry::of(&mut linked, None).expect("the intake form");
             proptest::prop_assert_eq!(crate::digest::hex(&intake.content_digest), digest);
             proptest::prop_assert_eq!(intake.row, row);
-            proptest::prop_assert_eq!(intake.shared, shared);
+            proptest::prop_assert_eq!(
+                intake.shared.as_ref().map(|part| (part.hex.clone(), part.text.clone())),
+                shared
+            );
             proptest::prop_assert_eq!(intake.derived, derived);
         }
     }
@@ -288,7 +291,7 @@ proptest::proptest! {
         let written = IntakeEntry::stored(&entry, index.clone()).expect("the intake form");
         proptest::prop_assert_eq!(&written.row, &row);
         proptest::prop_assert_eq!(
-            written.shared.as_ref().map(|(hex, text)| (hex.as_str(), text.as_str())),
+            written.shared.as_ref().map(|part| (part.hex.as_str(), part.text.as_str())),
             shared_hex.as_deref().zip(shared.as_deref())
         );
         proptest::prop_assert_eq!(&written.derived, &derived);
@@ -302,9 +305,13 @@ type Stored = Option<(String, Option<(String, String)>, Derived, [u8; 32])>;
 
 /// What `written` stores.
 fn stored_of(written: Result<IntakeEntry, super::AccessLogError>) -> Stored {
-    written
-        .ok()
-        .map(|entry| (entry.row, entry.shared, entry.derived, entry.content_digest))
+    written.ok().map(|entry| {
+        let shared = entry
+            .shared
+            .as_ref()
+            .map(|part| (part.hex.clone(), part.text.clone()));
+        (entry.row, shared, entry.derived, entry.content_digest)
+    })
 }
 
 /// The entry `event` writes, with its shared-part key; `None` when it writes

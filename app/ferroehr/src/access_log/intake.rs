@@ -20,13 +20,14 @@
 //! openEHR spec governs audit storage: our own design.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 use openehr_rm::draft::access_log::invariants::check_entry;
 use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::canonical_object_without;
 use sqlx::PgConnection;
 
-use crate::access_log::shared_key::{SharedKey, SharedParts};
+use crate::access_log::shared_key::{SharedKey, SharedParts, SharedText};
 use crate::access_log::store::AccessLogError;
 use crate::access_log::stored_form;
 use crate::access_log::stored_form::parts::Derived;
@@ -61,11 +62,10 @@ pub struct IndexRow {
 #[derive(Debug)]
 pub struct IntakeEntry {
     row: String,
-    /// The shared part's digest in hexadecimal, which the facts digest and
-    /// the writer's cache of stored parts name it by, and its text.
-    shared: Option<(String, String)>,
-    /// The shared part's digest, as the statement binds it.
-    shared_digest: Option<[u8; 32]>,
+    /// The shared part: its text, its digest as the statement binds it, and
+    /// its digest in hexadecimal, which the facts digest and the writer's
+    /// cache of stored parts name it by.
+    shared: Option<Arc<SharedText>>,
     /// The SHA-256 of the entry's stored facts, as the statement binds it.
     content_digest: [u8; 32],
     derived: Derived,
@@ -109,9 +109,7 @@ impl IntakeEntry {
                 .map_err(AccessLogError::Canonical)?;
             (row, shared, Derived::of_entry(entry))
         };
-        let shared_digest = shared.as_ref().map(|shared| shared.digest);
-        let shared = shared.map(|shared| (shared.hex.clone(), shared.text.clone()));
-        Self::digested(row, shared, shared_digest, derived, index)
+        Self::digested(row, shared, derived, index)
     }
 
     /// The stored parts of `entry`, written straight from it (#5849).
@@ -125,19 +123,22 @@ impl IntakeEntry {
                 .map_err(AccessLogError::Canonical)?;
             (row, shared, Derived::of_entry(entry))
         };
-        let shared_digest = shared.as_deref().map(sha256);
-        let shared = shared
-            .zip(shared_digest)
-            .map(|(text, digest)| (hex(&digest), text));
-        Self::digested(row, shared, shared_digest, derived, index)
+        let shared = shared.map(|text| {
+            let digest = sha256(&text);
+            Arc::new(SharedText {
+                hex: hex(&digest),
+                text,
+                digest,
+            })
+        });
+        Self::digested(row, shared, derived, index)
     }
 
-    /// The entry of `row`, `shared` with its digest `shared_digest`, the
-    /// columns `derived` and `index`, with the digest of its stored facts.
+    /// The entry of `row`, `shared`, the columns `derived` and `index`, with
+    /// the digest of its stored facts.
     fn digested(
         row: String,
-        shared: Option<(String, String)>,
-        shared_digest: Option<[u8; 32]>,
+        shared: Option<Arc<SharedText>>,
         derived: Derived,
         index: Option<IndexRow>,
     ) -> Result<Self, AccessLogError> {
@@ -146,7 +147,7 @@ impl IntakeEntry {
         let digest = stored_form::parts::facts::facts_digest(
             stored_form::parts::facts::FORM,
             &row,
-            shared.as_ref().map(|(digest, _)| digest.as_str()),
+            shared.as_ref().map(|shared| shared.hex.as_str()),
             &columns,
         )
         .map_err(AccessLogError::Canonical)?;
@@ -154,7 +155,6 @@ impl IntakeEntry {
             content_digest: digest,
             row,
             shared,
-            shared_digest,
             derived,
             index,
         })
@@ -211,7 +211,7 @@ impl IntakeEntry {
     ) -> Result<String, AccessLogError> {
         let stored = Self::stored(entry, Some(index))?;
         let columns = row_columns(&stored.derived, stored.index.as_ref())?;
-        let shared = stored.shared.as_ref().map(|(_, text)| text.as_str());
+        let shared = stored.shared.as_ref().map(|shared| shared.text.as_str());
         stored_form::parts::assemble::whole(&stored.row, shared, &columns)
             .map_err(AccessLogError::Canonical)
     }
@@ -272,7 +272,7 @@ impl<'e> Columns<'e> {
         self.outcomes.push(index.map(|index| index.outcome));
         self.bytes.extend([
             index.map(|index| index.render_policy.as_slice()),
-            entry.shared_digest.as_ref().map(<[u8; 32]>::as_slice),
+            entry.shared.as_ref().map(|shared| shared.digest.as_slice()),
             Some(entry.content_digest.as_slice()),
         ]);
     }
@@ -382,10 +382,10 @@ pub async fn take_in(
     let mut shared = BTreeMap::new();
     let mut columns = Columns::default();
     for entry in entries {
-        if let (Some((digest, content)), Some(bytes)) = (&entry.shared, &entry.shared_digest)
-            && !stored.contains(digest.as_str())
+        if let Some(part) = &entry.shared
+            && !stored.contains(part.hex.as_str())
         {
-            shared.insert(bytes.as_slice(), content.as_str());
+            shared.insert(part.digest.as_slice(), part.text.as_str());
         }
         columns.push(entry);
     }
@@ -415,7 +415,7 @@ pub const GATHER_WINDOW_MAX: std::time::Duration = std::time::Duration::from_mil
 #[derive(Debug, Clone)]
 pub struct GroupWriter {
     jobs: tokio::sync::mpsc::Sender<Job>,
-    known: std::sync::Arc<Known>,
+    known: Arc<Known>,
 }
 
 impl GroupWriter {
@@ -432,13 +432,13 @@ impl GroupWriter {
     pub fn spawn_gathering(pool: &sqlx::PgPool, window: std::time::Duration) -> Self {
         let window = window.min(GATHER_WINDOW_MAX);
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
-        let queue = std::sync::Arc::new(tokio::sync::Mutex::new(queue));
-        let known = std::sync::Arc::new(Known::default());
+        let queue = Arc::new(tokio::sync::Mutex::new(queue));
+        let known = Arc::new(Known::default());
         for _ in 0..WRITERS {
             tokio::spawn(gather(
                 pool.clone(),
-                std::sync::Arc::clone(&queue),
-                std::sync::Arc::clone(&known),
+                Arc::clone(&queue),
+                Arc::clone(&known),
                 window,
             ));
         }
