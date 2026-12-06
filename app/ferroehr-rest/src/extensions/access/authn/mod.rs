@@ -582,7 +582,7 @@ fn upper_cased(roles: &[String]) -> Vec<String> {
 }
 
 /// Returns the authenticated principal for the current request, if any: the
-/// caller [`scope::run`] publishes in the request's scope.
+/// caller the authentication layer publishes in the request's scope.
 #[must_use]
 pub fn current_principal() -> Option<Arc<Principal>> {
     ferroehr::request_scope::caller().and_then(|caller| caller.downcast::<Principal>().ok())
