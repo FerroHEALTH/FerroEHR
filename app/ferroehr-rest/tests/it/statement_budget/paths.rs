@@ -301,6 +301,8 @@ struct Budget {
 // 15 bytes above their measured figures, the margin of the approval above.
 // NOTE: owner approval of 2026-12-02 (#6838), a riding commit's gate read calls the party door,
 // one nested statement more, and sends no party read of its own.
+// NOTE: owner-delegated approval of 2026-12-06 (#7104), an EHR create and a stored query store
+// ride as #6838's commits do: one nested statement more and one party read fewer.
 const BUDGETS: [Budget; 39] = [
     Budget {
         path: Path::CommitJson,
@@ -688,8 +690,8 @@ const BUDGETS: [Budget; 39] = [
         least: 1559,
         allocations: 1599,
         peak_bytes: 126_000,
-        round_trips: 4,
-        nested: 0,
+        round_trips: 3,
+        nested: 1,
         notifies: 0,
         wal: 8074,
         wire: 5616,
@@ -736,8 +738,8 @@ const BUDGETS: [Budget; 39] = [
         least: 1504,
         allocations: 1549,
         peak_bytes: 110_000,
-        round_trips: 6,
-        nested: 0,
+        round_trips: 5,
+        nested: 1,
         notifies: 0,
         wal: 1322,
         wire: 1640,

@@ -76,7 +76,6 @@ impl FerroEhrService {
                     namespace: new_ehr.columns.subject_namespace.clone(),
                 }),
         );
-        let fence = self.fence_to_check().await?.map(Box::new);
         let signing_ctx = self.signing_ctx();
         for _ in 0..ATTEMPTS {
             let mut conn = self.recorded_conn(&self.pool).await?;
@@ -90,6 +89,9 @@ impl FerroEhrService {
             };
             let gate = gate::read(&mut conn, ask).await?;
             self.ensure_gate_policy_held().await?;
+            // NOTE: our own design (#6838, #7104), a create that rides confirms the snapshot its
+            // decision rests on in its gate read, so the fences are taken after it.
+            let fence = self.fence_to_check().await?.map(Box::new);
             if gate.is_modifiable.is_some() {
                 return Err(id_taken(ehr_id));
             }

@@ -76,21 +76,66 @@ pub async fn replace(
     query_text: &str,
 ) -> Result<(), StorageError> {
     let (reverse_domain_name, semantic_id) = key(name);
-    sqlx::query(
-        "INSERT INTO stored_query \
-         (reverse_domain_name, semantic_id, semver, query_type, query_text) \
-         VALUES ($1, $2, $3, 'AQL', $4) \
-         ON CONFLICT (lower(reverse_domain_name), lower(semantic_id), semver) DO UPDATE \
-         SET reverse_domain_name = EXCLUDED.reverse_domain_name, \
-             semantic_id = EXCLUDED.semantic_id, query_type = EXCLUDED.query_type, \
-             query_text = EXCLUDED.query_text, created_at = EXCLUDED.created_at",
-    )
-    .bind(reverse_domain_name)
-    .bind(semantic_id)
-    .bind(version.to_string())
-    .bind(query_text)
-    .execute(&mut *tx)
-    .await?;
+    let door = crate::party_binding::request::gate_reads_door();
+    let query = sqlx::query(if door { REPLACE_DOOR } else { REPLACE })
+        .bind(reverse_domain_name)
+        .bind(semantic_id)
+        .bind(version.to_string())
+        .bind(query_text);
+    if door {
+        let row = query
+            .bind(crate::party_binding::request::door().as_deref())
+            .fetch_one(&mut *tx)
+            .await?;
+        door_read(&row)?;
+    } else {
+        query.execute(&mut *tx).await?;
+    }
+    Ok(())
+}
+
+/// The upsert of [`replace`].
+const REPLACE: &str = concat!(
+    "INSERT INTO stored_query ",
+    "(reverse_domain_name, semantic_id, semver, query_type, query_text) ",
+    "VALUES ($1, $2, $3, 'AQL', $4) ",
+    "ON CONFLICT (lower(reverse_domain_name), lower(semantic_id), semver) DO UPDATE ",
+    "SET reverse_domain_name = EXCLUDED.reverse_domain_name, ",
+    "semantic_id = EXCLUDED.semantic_id, query_type = EXCLUDED.query_type, ",
+    "query_text = EXCLUDED.query_text, created_at = EXCLUDED.created_at"
+);
+
+/// [`REPLACE`] in a ride that may commit (#6838, #7104): the statement also
+/// selects the party store's revisions through the clinical door and the
+/// snapshot the store's write rests on, so the request sends no read of the
+/// party store of its own.
+const REPLACE_DOOR: &str = concat!(
+    "WITH written AS (",
+    "INSERT INTO stored_query ",
+    "(reverse_domain_name, semantic_id, semver, query_type, query_text) ",
+    "VALUES ($1, $2, $3, 'AQL', $4) ",
+    "ON CONFLICT (lower(reverse_domain_name), lower(semantic_id), semver) DO UPDATE ",
+    "SET reverse_domain_name = EXCLUDED.reverse_domain_name, ",
+    "semantic_id = EXCLUDED.semantic_id, query_type = EXCLUDED.query_type, ",
+    "query_text = EXCLUDED.query_text, created_at = EXCLUDED.created_at RETURNING 1) ",
+    "SELECT ",
+    party_revisions!("$5"),
+    "pg_current_snapshot()::text AS fence_snapshot, ",
+    "(SELECT count(*) FROM written) AS written"
+);
+
+/// Notes what a door statement of a ride read (#6838): the snapshot the
+/// write rests on, and the party store's revisions, which the ride's commit
+/// is judged by ([`crate::party_binding::request::write_held`]).
+///
+/// # Errors
+/// [`StorageError`] when a column does not read.
+fn door_read(row: &sqlx::postgres::PgRow) -> Result<(), StorageError> {
+    let fence: String = row.try_get("fence_snapshot")?;
+    crate::party_binding::request::confirmed(&std::sync::Arc::new(crate::db::snapshot::read(
+        fence,
+    )?));
+    crate::storage::access_projection::observe_revisions(row)?;
     Ok(())
 }
 
@@ -113,21 +158,44 @@ pub async fn insert(
     query_text: &str,
 ) -> Result<bool, StorageError> {
     let (reverse_domain_name, semantic_id) = key(name);
-    let inserted = sqlx::query(
-        "INSERT INTO stored_query \
-         (reverse_domain_name, semantic_id, semver, query_type, query_text) \
-         VALUES ($1, $2, $3, 'AQL', $4) \
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(reverse_domain_name)
-    .bind(semantic_id)
-    .bind(version.to_string())
-    .bind(query_text)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    Ok(inserted > 0)
+    let door = crate::party_binding::request::gate_reads_door();
+    let query = sqlx::query(if door { INSERT_DOOR } else { INSERT })
+        .bind(reverse_domain_name)
+        .bind(semantic_id)
+        .bind(version.to_string())
+        .bind(query_text);
+    if door {
+        let row = query
+            .bind(crate::party_binding::request::door().as_deref())
+            .fetch_one(&mut *tx)
+            .await?;
+        door_read(&row)?;
+        return Ok(row.try_get::<i64, _>("written")? > 0);
+    }
+    Ok(query.execute(&mut *tx).await?.rows_affected() > 0)
 }
+
+/// The insert of [`insert`].
+const INSERT: &str = concat!(
+    "INSERT INTO stored_query ",
+    "(reverse_domain_name, semantic_id, semver, query_type, query_text) ",
+    "VALUES ($1, $2, $3, 'AQL', $4) ",
+    "ON CONFLICT DO NOTHING"
+);
+
+/// [`INSERT`] in a ride that may commit, selecting what [`REPLACE_DOOR`]
+/// selects, with whether a row was written.
+const INSERT_DOOR: &str = concat!(
+    "WITH written AS (",
+    "INSERT INTO stored_query ",
+    "(reverse_domain_name, semantic_id, semver, query_type, query_text) ",
+    "VALUES ($1, $2, $3, 'AQL', $4) ",
+    "ON CONFLICT DO NOTHING RETURNING 1) ",
+    "SELECT ",
+    party_revisions!("$5"),
+    "pg_current_snapshot()::text AS fence_snapshot, ",
+    "(SELECT count(*) FROM written) AS written"
+);
 
 /// A `stored_query` read: its columns, with `$beside` the policy and
 /// definition revisions of `request_revisions` after them (#6837), and the
