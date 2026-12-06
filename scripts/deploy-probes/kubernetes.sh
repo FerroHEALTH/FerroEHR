@@ -915,6 +915,13 @@ k8s_term_install() {
 # first run also pulls the image.
 k8s_term_rollout() { kc rollout status "deploy/$K8S_TERM" --timeout="${1:-300s}" >/dev/null 2>&1; }
 
+# Each CDR pod with its phase, readiness and restart count, for a refusal
+# that has to say why the CDR did not answer.
+k8s_cdr_pod_states() {
+  kc get pod -l "app.kubernetes.io/name=ferroehr,app.kubernetes.io/instance=${K8S_RELEASE}" \
+    -o jsonpath='{range .items[*]}{.metadata.name} {.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}; {end}' 2>&1
+}
+
 k8s_term_pf_start() {
   k8s_term_pf_stop
   kc port-forward "svc/$K8S_TERM" "${K8S_TERM_PORT}:8080" >/dev/null 2>&1 &
@@ -1010,16 +1017,34 @@ probes_k8s_terminology() {
   fi
   # The CDR rolls too: the injected [terminology.server] rewrites its
   # ConfigMap, whose checksum is a pod annotation. Its Service forward is
-  # therefore rebuilt before anything below asks the CDR a question.
-  k8s_rollout 180s
+  # therefore rebuilt before anything below asks the CDR a question, and a
+  # forward that does not come back fails here with the pods' state, where a
+  # later row would only read 000 (#7117).
+  local cdr_reached=1
+  if ! k8s_rollout 180s; then
+    cdr_reached=0
+    probe_fail "the CDR rolled out again with [terminology.server] injected" \
+      "$(k8s_cdr_pod_states)" \
+      "the CDR pods did not become ready within 180s of the terminology install"
+  fi
   k8s_pf_stop
-  k8s_pf_start || true
+  if [[ "$cdr_reached" -eq 1 ]] && ! k8s_pf_start; then
+    cdr_reached=0
+    probe_fail "the CDR's Service forwarded again after the terminology rollout" \
+      "$(k8s_cdr_pod_states)" \
+      "the port-forward to the CDR never answered /health/liveness"
+  fi
   probe_done
 
   probes_k8s_term_runtime
   probes_k8s_term_seed
-  probes_k8s_term_netpol
-  probes_k8s_term_resolve
+  if [[ "$cdr_reached" -eq 1 ]]; then
+    probes_k8s_term_netpol
+    probes_k8s_term_resolve
+  else
+    uncovered "P-K8S-TERM-NETPOL and P-K8S-TERM-RESOLVE" \
+      "both ask the CDR through its Service forward, which P-K8S-TERM-BOOT found dead"
+  fi
   probes_k8s_term_index
 
   uncovered "a licensed terminology edition served by this workload" \
