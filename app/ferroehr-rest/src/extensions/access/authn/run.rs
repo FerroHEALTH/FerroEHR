@@ -64,9 +64,12 @@ const POST_RIDES: [&str; 3] = [
     "query_execute_stored_query_version_body",
 ];
 
-/// The clinical commits that may ride (#6838): each one's gate read selects
-/// the party store's revisions, judged before its guarded statement.
-const WRITE_RIDES: [&str; 8] = [
+/// The writes that may ride (#6838, #7104): each one's gate read, or the
+/// stored query's own statement, selects the party store's revisions, judged
+/// before its transaction commits.
+const WRITE_RIDES: [&str; 12] = [
+    "ehr_create",
+    "ehr_create_with_id",
     "composition_create",
     "composition_update",
     "composition_delete",
@@ -75,6 +78,8 @@ const WRITE_RIDES: [&str; 8] = [
     "directory_create",
     "directory_update",
     "directory_delete",
+    "definition_query_store.yaml",
+    "definition_query_version_store.yaml",
 ];
 
 /// The routes of [`POST_RIDES`] and [`WRITE_RIDES`] under a deployment's
@@ -96,6 +101,7 @@ impl Rides {
             .map(|route| (route, false));
         let writes = openehr_its::rest::generated::ehr::ROUTES
             .iter()
+            .chain(openehr_its::rest::generated::definition::ROUTES)
             .filter(|(_, _, op)| WRITE_RIDES.contains(op))
             .map(|route| (route, true));
         let routes = reads
@@ -413,8 +419,9 @@ mod tests {
 
     /// Of every `POST` route the API mounts, only the three AQL executions
     /// ride as reads, and of every `POST`, `PUT` and `DELETE` route only the
-    /// eight clinical commits ride as commits, so a route added later does
-    /// not (#6320, #6838).
+    /// writes of `WRITE_RIDES` (the clinical commits, the EHR creates and the
+    /// stored query stores) ride as commits, so a route added later does not
+    /// (#6320, #6838, #7104).
     #[test]
     fn only_the_aql_executions_and_the_clinical_commits_ride() {
         let namespaces = crate::api::Namespaces::of(&ferroehr::config::rest::ApiConfig::default());
@@ -435,7 +442,7 @@ mod tests {
                 routes += 1;
                 let op = operation.operation_id.as_deref().unwrap_or_default();
                 let commits = path.starts_with(&namespaces.openehr)
-                    && path.contains("/ehr/")
+                    && (path.contains("/ehr") || path.contains("/definition/query/"))
                     && WRITE_RIDES.contains(&op);
                 let expected = if method == http::Method::POST && POST_RIDES.contains(&op) {
                     Some(false)

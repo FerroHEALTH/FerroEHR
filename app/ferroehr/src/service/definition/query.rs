@@ -161,6 +161,7 @@ impl FerroEhrService {
             let mut tx = conn.begin().await?;
             stored_query_repo::replace(&mut tx, qualified_name, DEFAULT_QUERY_VERSION, &query_text)
                 .await?;
+            ride_held()?;
             self.commit_definition(tx).await?;
             return Ok(DEFAULT_QUERY_VERSION);
         };
@@ -189,6 +190,7 @@ impl FerroEhrService {
                 "a stored query '{qualified_name}' at version '{v}' already exists"
             )));
         }
+        ride_held()?;
         self.commit_definition(tx).await?;
         Ok(v)
     }
@@ -336,6 +338,21 @@ pub(super) fn is_aql_v1(a_type: &str) -> bool {
         .filter(|s| !s.is_empty())
         .unwrap_or("1");
     major == "1"
+}
+
+/// Refuses a stored query write that rode on party copies behind the
+/// revisions its own statement read (#6838, #7104), before its transaction
+/// commits: the request runs once more from the binding on, nothing
+/// committed.
+///
+/// # Errors
+/// `access-refreshing` (`503`) when a copy is behind.
+fn ride_held() -> Result<(), ServiceError> {
+    if crate::party_binding::request::write_held() {
+        Ok(())
+    } else {
+        Err(ServiceError::access_refreshing())
+    }
 }
 
 #[cfg(test)]
