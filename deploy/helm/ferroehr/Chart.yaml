@@ -22,7 +22,7 @@ type: application
 # A published OCI version is immutable by refusal rather than by the registry —
 # `helm push` over an existing tag replaces it silently — so a correction always
 # ships as a NEW version and the published one stands as it was.
-version: 43.2.1-rc4
+version: 43.2.2-rc4
 # The DEFAULT container image tag (overridable via image.tag). Equals the
 # workspace version in Cargo.toml, bumped in the release PR beside the
 # docker-compose.yml image tags — one version sweep, the compose treatment
@@ -41,7 +41,7 @@ version: 43.2.1-rc4
 # defaults: values track development between releases, so the publish lane
 # re-checks the pairing against an image, and the `chart-boot` CI job replays it
 # against the image built from the tree.
-appVersion: "6.0.0-rc3"
+appVersion: "6.0.0-rc4"
 
 # FerroPIX, the IHE patient identity source the CDR's EHR index asks over PIXm
 # (ITI-83), taken whole as a dependency rather than copied: its Deployment,
@@ -176,7 +176,7 @@ annotations:
   # leaving a false claim in place, so it is deliberately not used.
   artifacthub.io/images: |
     - name: ferroehr
-      image: ghcr.io/ferrohealth/ferroehr:6.0.0-rc3  # party: first
+      image: ghcr.io/ferrohealth/ferroehr:6.0.0-rc4  # party: first
       platforms:
         - linux/amd64
         - linux/arm64
@@ -186,7 +186,7 @@ annotations:
     # the entry describes a surface an operator opts into rather than one every
     # install carries, and it is listed so that surface is scanned.
     - name: ferroehr-viewer
-      image: ghcr.io/ferrohealth/ferroehr-viewer:6.0.0-rc3  # party: first
+      image: ghcr.io/ferrohealth/ferroehr-viewer:6.0.0-rc4  # party: first
       platforms:
         - linux/amd64
         - linux/arm64
@@ -194,7 +194,7 @@ annotations:
     # `backup.enabled` is set: it carries pg_dump. The chart still provisions no
     # database — this image runs as a client, on a schedule, and exits.
     - name: ferroehr-postgres
-      image: ghcr.io/ferrohealth/ferroehr-postgres:6.0.0-rc3  # party: first
+      image: ghcr.io/ferrohealth/ferroehr-postgres:6.0.0-rc4  # party: first
       platforms:
         - linux/amd64
         - linux/arm64
@@ -213,7 +213,7 @@ annotations:
     # the digest to `terminology.image.digest` in values.yaml. Bumping FerroTERM
     # is those two edits; this line is then checked, not maintained.
     - name: ferroterm
-      image: ghcr.io/ferrohealth/ferroterm:0.4.9@sha256:101080ef2c4378a9a55569726e058d76b8aa2541c58fca8b543601ff9d254065  # party: third
+      image: ghcr.io/ferrohealth/ferroterm:0.5.0@sha256:1ccf92801d0b2c9a6b92bb7493110d2f250c3121addd9af0e554975f11dc996d  # party: third
       platforms:
         - linux/amd64
         - linux/arm64
@@ -224,7 +224,7 @@ annotations:
     # to `ferroehr.bridgePinnedVersion` in _helpers.tpl and
     # `bridge.image.digest` in values.yaml.
     - name: ferrobridge
-      image: ghcr.io/ferrohealth/ferrobridge:0.0.32@sha256:f747a68c50559a5daa089a26d90a2422295e9054045ae195c5c362cae2b263a6  # party: third
+      image: ghcr.io/ferrohealth/ferrobridge:0.0.34@sha256:028f4c834f3c60f3ab9dd49ed6641e4bd966dbfaf581ea963601bee4b57f439f  # party: third
       platforms:
         - linux/amd64
         - linux/arm64
