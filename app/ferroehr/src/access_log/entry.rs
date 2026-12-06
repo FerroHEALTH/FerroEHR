@@ -62,9 +62,9 @@ use openehr_rm::draft::access_log::access_log::accessor::Accessor;
 
 /// The terminology of a code a caller declared with no system.
 const LOCAL: &str = "local";
-/// The class an entry that changes the access log names the entry it changed
-/// by.
-const LOG_ENTRY: &str = "ACCESS_LOG_ENTRY";
+/// The class of an access-log entry, which an entry that changes the access
+/// log names the entry it changed by.
+pub(crate) const LOG_ENTRY: &str = "ACCESS_LOG_ENTRY";
 /// The type an entry that reads an EHR's whole access log names the log by:
 /// our own design, since the draft names no class for the log itself.
 const LOG: &str = "ACCESS_LOG";

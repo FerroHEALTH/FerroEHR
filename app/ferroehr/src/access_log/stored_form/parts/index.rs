@@ -48,36 +48,43 @@ pub fn without_columns(row: &str, index: &IndexColumns<'_>) -> Result<String, se
     let mut members = Members::of(row).ok_or_else(|| serde::ser::Error::custom(NO_OBJECT))?;
     let mut kept = Object::with_capacity(row.len());
     for (name, value) in members.by_ref() {
-        if column_member(name, value) {
-            continue;
-        }
-        if is_name(name, CHANNEL) && Members::of(value).is_some() {
-            kept.open(name);
-            elided(
-                &mut kept.out,
-                value,
-                REQUEST_ID,
-                index.request_id,
-                string_is,
-            );
-        } else if is_name(name, ITEMS)
-            && let Some(item) = only_item(value)
-        {
-            let given = index
-                .resource_id
-                .filter(|_| member(item, "object").is_none());
-            kept.open(name);
-            kept.out.push('[');
-            elided(&mut kept.out, item, VERSION_ID, given, version_is);
-            kept.out.push(']');
-        } else {
-            kept.push(name, value);
-        }
+        keep(&mut kept, name, value, index);
     }
     if !members.complete {
         return Err(serde::ser::Error::custom(NO_OBJECT));
     }
     Ok(kept.finish())
+}
+
+/// Adds the row member `name` with the canonical value `value` to `kept` as
+/// [`without_columns`] keeps it: left out when a column gives it back, with
+/// the channel's request and an only item's version elided.
+pub(super) fn keep(kept: &mut Object, name: &str, value: &str, index: &IndexColumns<'_>) {
+    if column_member(name, value) {
+        return;
+    }
+    if is_name(name, CHANNEL) && Members::of(value).is_some() {
+        kept.open(name);
+        elided(
+            &mut kept.out,
+            value,
+            REQUEST_ID,
+            index.request_id,
+            string_is,
+        );
+    } else if is_name(name, ITEMS)
+        && let Some(item) = only_item(value)
+    {
+        let given = index
+            .resource_id
+            .filter(|_| member(item, "object").is_none());
+        kept.open(name);
+        kept.out.push('[');
+        elided(&mut kept.out, item, VERSION_ID, given, version_is);
+        kept.out.push(']');
+    } else {
+        kept.push(name, value);
+    }
 }
 
 /// The member of an entry naming the request it arrived in.

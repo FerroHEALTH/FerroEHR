@@ -231,3 +231,67 @@ proptest::proptest! {
         }
     }
 }
+
+/// The index row the writer keeps for `event`, naming its request and
+/// object.
+fn index_of(event: &AuditEvent) -> super::IndexRow {
+    super::IndexRow {
+        action: "R",
+        outcome: 0,
+        principal: Some(event.user_id.clone()),
+        patient_id: None,
+        resource_id: event.object_id.clone(),
+        request_id: event.request_id.clone(),
+        client_ip: None,
+        ehr_id: event.ehr_id.clone(),
+        render_policy: vec![7; 32],
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(2048))]
+
+    /// The intake form written in one pass holds the row, the shared part,
+    /// the derived columns and the facts digest the whole form, its cut, the
+    /// column step and the columns read from the text gave, byte for byte
+    /// (#7111).
+    #[test]
+    fn the_intake_form_is_the_one_its_text_gave(
+        event in crate::access_log::stored_form::parts::tests::event(),
+        indexed in proptest::prelude::any::<bool>(),
+    ) {
+        let retention = stated(Some(jiff::civil::date(2031, 11, 8)), &LogRetention::default());
+        let Some(entry) = entry_of(&event, None, "cdr.example.org", retention) else {
+            return Ok(());
+        };
+        let index = indexed.then(|| index_of(&event));
+        let whole = crate::access_log::store::canonical_form(&entry).expect("the canonical form");
+        let cut = crate::access_log::stored_form::parts::Cut::of(&whole).expect("the form reads");
+        let (row, shared) = cut.parts(None).expect("the parts cut");
+        let columns = crate::access_log::stored_form::parts::index::IndexColumns {
+            request_id: index.as_ref().and_then(|index| index.request_id.as_deref()),
+            resource_id: index.as_ref().and_then(|index| index.resource_id.as_deref()),
+        };
+        let row = crate::access_log::stored_form::parts::index::without_columns(&row, &columns)
+            .expect("the row reads");
+        let derived = Derived::of(&cut).expect("the columns read");
+        let shared_hex = shared
+            .as_deref()
+            .map(|text| crate::digest::hex(&crate::digest::sha256(text)));
+        let digest = crate::access_log::stored_form::parts::facts::facts_digest(
+            crate::access_log::stored_form::parts::facts::FORM,
+            &row,
+            shared_hex.as_deref(),
+            &super::row_columns(&derived, index.as_ref()).expect("the row columns"),
+        )
+        .expect("the facts digest");
+        let written = IntakeEntry::stored(&entry, index.clone()).expect("the intake form");
+        proptest::prop_assert_eq!(&written.row, &row);
+        proptest::prop_assert_eq!(
+            written.shared.as_ref().map(|(hex, text)| (hex.as_str(), text.as_str())),
+            shared_hex.as_deref().zip(shared.as_deref())
+        );
+        proptest::prop_assert_eq!(&written.derived, &derived);
+        proptest::prop_assert_eq!(written.content_digest, digest);
+    }
+}

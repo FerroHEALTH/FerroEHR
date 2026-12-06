@@ -16,7 +16,11 @@
 
 use std::cmp::Ordering;
 
+use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::canonical_object_without;
+use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
+use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
+use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use serde::Serialize;
 
 use super::{ACCESSED, DETAILS, ITEM_SHARED, ITEMS, NODE, SHARED, SHARED_DETAILS, SPLIT};
@@ -46,7 +50,7 @@ pub struct Parts {
 /// form or is no object.
 pub fn parts<T: Serialize + ?Sized>(record: &T, skip: &[&str]) -> Result<Parts, serde_json::Error> {
     let whole = canonical_object_without(record, skip)?;
-    let (row, shared) = Cut::of(&whole)?.parts()?;
+    let (row, shared) = Cut::of(&whole)?.parts(None)?;
     Ok(Parts { whole, row, shared })
 }
 
@@ -69,11 +73,21 @@ impl<'w> Cut<'w> {
         })
     }
 
-    /// The row part and the shared part, each in its canonical form.
+    /// The row part and the shared part, each in its canonical form, cut in
+    /// one pass; with `index`, the row part as the writer stores it, without
+    /// the members those index columns give back
+    /// ([`index::without_columns`]).
     ///
     /// # Errors
     /// A [`serde_json::Error`] when the access details do not read back.
-    pub fn parts(&self) -> Result<(String, Option<String>), serde_json::Error> {
+    pub fn parts(
+        &self,
+        index: Option<&index::IndexColumns<'_>>,
+    ) -> Result<(String, Option<String>), serde_json::Error> {
+        let keep = |row: &mut Object, name: &str, value: &str| match index {
+            Some(index) => index::keep(row, name, value, index),
+            None => row.push(name, value),
+        };
         let size: usize = self
             .top
             .iter()
@@ -97,7 +111,7 @@ impl<'w> Cut<'w> {
                     }
                 }
                 if !own.is_empty() {
-                    row.push(name, &own.finish());
+                    keep(&mut row, name, &own.finish());
                 }
                 shared.push(name, &common.finish());
             } else if is_name(name, DETAILS)
@@ -109,12 +123,14 @@ impl<'w> Cut<'w> {
                 // NOTE: our own design (#6322), a row with no access details of its own keeps no
                 // empty tree; the reader joins the shared envelope alone.
                 if kept != EMPTY_TREE {
-                    row.push(name, &kept);
+                    keep(&mut row, name, &kept);
                 }
-            } else if is_name(name, ACCESSED) && only_item_shares(value).is_some() {
-                cut_item(&mut row, &mut shared, name, value);
+            } else if is_name(name, ACCESSED)
+                && let Some(own) = cut_item(&mut shared, name, value)
+            {
+                keep(&mut row, name, &own);
             } else {
-                row.push(name, value);
+                keep(&mut row, name, value);
             }
         }
         let shared = (!shared.is_empty()).then(|| shared.finish());
@@ -359,14 +375,13 @@ fn only_item_shares(items: &str) -> Option<&str> {
         .then_some(item)
 }
 
-/// Writes the accessed items `items`, one item holding [`ITEM_SHARED`], as the
-/// member `name` of both parts: the row's item without it, the shared part's
-/// with it alone, straight into their text.
-fn cut_item(row: &mut Object, shared: &mut Object, name: &str, items: &str) {
-    let Some(item) = only_item_shares(items) else {
-        return;
-    };
-    row.open(name);
+/// Writes the accessed items `items`, when they are one item holding
+/// [`ITEM_SHARED`], as the member `name` of the shared part with that member
+/// alone, and returns the row's items, the item without it; `None` for any
+/// other items.
+fn cut_item(shared: &mut Object, name: &str, items: &str) -> Option<String> {
+    let item = only_item_shares(items)?;
+    let mut own = String::with_capacity(item.len() + 2);
     shared.open(name);
     let mut own_first = true;
     let mut common_first = true;
@@ -374,7 +389,7 @@ fn cut_item(row: &mut Object, shared: &mut Object, name: &str, items: &str) {
         let (out, first) = if is_name(member, ITEM_SHARED) {
             (&mut shared.out, &mut common_first)
         } else {
-            (&mut row.out, &mut own_first)
+            (&mut own, &mut own_first)
         };
         out.push_str(if *first { "[{" } else { "," });
         *first = false;
@@ -382,9 +397,10 @@ fn cut_item(row: &mut Object, shared: &mut Object, name: &str, items: &str) {
         out.push(':');
         out.push_str(value);
     }
-    for (out, first) in [(&mut row.out, own_first), (&mut shared.out, common_first)] {
+    for (out, first) in [(&mut own, own_first), (&mut shared.out, common_first)] {
         out.push_str(if first { "[{}]" } else { "}]" });
     }
+    Some(own)
 }
 
 /// Whether the canonical element `element` is a shared access detail: an
@@ -634,6 +650,50 @@ impl Derived {
             retain_until: cut.text_at(&["retention", "retain_until", "value"])?,
             time_removed: cut.text_at(&["time_removed", "value"])?,
         })
+    }
+}
+
+impl Derived {
+    /// The derived columns of `entry`, read from its typed members, as
+    /// [`Self::of`] reads them from its canonical form.
+    #[must_use]
+    pub fn of_entry(entry: &AccessLogEntry) -> Self {
+        let code = |text: &DvCodedText| {
+            (
+                Some(text.defining_code.terminology_id.value.clone()),
+                Some(text.defining_code.code_string.clone()),
+            )
+        };
+        let (action_terminology, action_code) = code(&entry.action);
+        let (result_terminology, result_code) = code(&entry.outcome.result);
+        let external_ref = match &entry.accessor.party {
+            PartyProxy::PartySelf(party) => party.external_ref.as_deref(),
+            PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => {
+                party.external_ref.as_deref()
+            }
+            PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => {
+                party.external_ref.as_deref()
+            }
+        };
+        Self {
+            record_type: Some(crate::access_log::entry::LOG_ENTRY.to_owned()),
+            uid: Some(entry.uid.value().to_owned()),
+            time_recorded: Some(entry.time_recorded.value.clone()),
+            ehr_id: entry.ehr_id.as_ref().map(|id| id.value().to_owned()),
+            action_terminology,
+            action_code,
+            result_terminology,
+            result_code,
+            party_id: external_ref
+                .map(|reference| crate::validation::versioned::object_id_value(&reference.id))
+                .map(str::to_owned),
+            retain_until: entry
+                .retention
+                .retain_until
+                .as_ref()
+                .map(|date| date.value.clone()),
+            time_removed: None,
+        }
     }
 }
 
