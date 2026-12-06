@@ -1,0 +1,1 @@
+- The hosted sandbox's database box serves TLS 1.3 alone and refuses a client on the network without TLS. The CDR, its jobs and FerroPIX on the app box connect with `sslmode=verify-full` against the box's CA, which the hosted compose file mounts from `db-ca.crt` beside it; the hosted README's "Database TLS" section makes the certificate.
