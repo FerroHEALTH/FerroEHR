@@ -499,3 +499,104 @@ fn a_record_that_is_no_object_is_refused() {
     assert!(parts(&Value::from(1), &[LINK]).is_err());
     assert!(parts(&Value::Array(Vec::new()), &[LINK]).is_err());
 }
+
+/// The row and shared parts the writer cuts in one pass, as
+/// [`super::Cut::parts`] makes them with `index`, and as the cut followed by
+/// [`super::index::without_columns`] made them, for the index columns
+/// `index` of the record whose canonical form is `whole`.
+fn both_cuts(
+    whole: &str,
+    index: &super::index::IndexColumns<'_>,
+) -> ((String, Option<String>), (String, Option<String>)) {
+    let cut = super::Cut::of(whole).expect("the whole form reads");
+    let one_pass = cut.parts(Some(index)).expect("the parts cut");
+    let (row, shared) = cut.parts(None).expect("the parts cut");
+    let row = super::index::without_columns(&row, index).expect("the row part reads");
+    (one_pass, (row, shared))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4096))]
+
+    /// Over generated entry-shaped records and any index columns, the one-pass
+    /// cut writes the row and shared parts byte for byte as the cut and the
+    /// column step did (#7111).
+    #[test]
+    fn the_one_pass_cut_of_a_generated_record_is_the_cut_without_columns(
+        record in record(),
+        request_id in proptest::option::of("[ -~é]{1,12}"),
+        resource_id in proptest::option::of("[ -~é]{1,12}"),
+    ) {
+        let written = parts(&record, &[LINK]).expect("the parts write");
+        let index = super::index::IndexColumns {
+            request_id: request_id.as_deref(),
+            resource_id: resource_id.as_deref(),
+        };
+        let (one_pass, reference) = both_cuts(&written.whole, &index);
+        prop_assert_eq!(one_pass, reference);
+    }
+
+    /// Over entries built from generated audit events, plain and with a bound
+    /// party, with no index columns and with the columns the writer keeps for
+    /// them, the one-pass cut writes the parts byte for byte as before, and
+    /// every derived column read from the typed entry is the one read from
+    /// its canonical form (#7111).
+    #[test]
+    fn the_one_pass_cut_and_the_typed_columns_of_an_entry_are_those_of_its_text(
+        event in event(),
+        party in "[a-z0-9-]{1,36}",
+    ) {
+        let mut bound = event.clone();
+        bound.binding = Some(crate::system_log::binding::BindingRecord::bound(
+            crate::system_log::binding::PartyTriple {
+                namespace: "demographic".to_owned(),
+                class: "PERSON".to_owned(),
+                id: party,
+            },
+            false,
+            Vec::new(),
+            None,
+        ));
+        for event in [event, bound] {
+            one_pass_holds(&event)?;
+        }
+    }
+}
+
+/// [`the_one_pass_cut_and_the_typed_columns_of_an_entry_are_those_of_its_text`]
+/// for the entry `event` writes, when it writes one.
+fn one_pass_holds(event: &AuditEvent) -> Result<(), TestCaseError> {
+    let retention = stated(
+        Some(jiff::civil::date(2031, 11, 8)),
+        &LogRetention::default(),
+    );
+    let Some(entry) = entry_of(event, None, "cdr.example.org", retention) else {
+        return Ok(());
+    };
+    let whole = crate::access_log::store::canonical_form(&entry).expect("the canonical form");
+    for index in [
+        super::index::IndexColumns::default(),
+        super::index::IndexColumns {
+            request_id: event.request_id.as_deref(),
+            resource_id: event.object_id.as_deref(),
+        },
+    ] {
+        let (one_pass, reference) = both_cuts(&whole, &index);
+        prop_assert_eq!(one_pass, reference);
+    }
+    let typed = super::Derived::of_entry(&entry);
+    let read = super::Derived::of(&super::Cut::of(&whole).expect("the whole form reads"))
+        .expect("the columns read");
+    prop_assert_eq!(&typed.record_type, &read.record_type);
+    prop_assert_eq!(&typed.uid, &read.uid);
+    prop_assert_eq!(&typed.time_recorded, &read.time_recorded);
+    prop_assert_eq!(&typed.ehr_id, &read.ehr_id);
+    prop_assert_eq!(&typed.action_terminology, &read.action_terminology);
+    prop_assert_eq!(&typed.action_code, &read.action_code);
+    prop_assert_eq!(&typed.result_terminology, &read.result_terminology);
+    prop_assert_eq!(&typed.result_code, &read.result_code);
+    prop_assert_eq!(&typed.party_id, &read.party_id);
+    prop_assert_eq!(&typed.retain_until, &read.retain_until);
+    prop_assert_eq!(&typed.time_removed, &read.time_removed);
+    Ok(())
+}

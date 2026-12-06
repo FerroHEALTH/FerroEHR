@@ -91,16 +91,16 @@ impl IntakeEntry {
             let _form = stage::enter(Stage::Form);
             let whole = canonical_object_without(entry, &[]).map_err(AccessLogError::Canonical)?;
             let cut = stored_form::parts::Cut::of(&whole).map_err(AccessLogError::Canonical)?;
-            let (row, shared) = cut.parts().map_err(AccessLogError::Canonical)?;
             let columns = stored_form::parts::index::IndexColumns {
                 request_id: index.as_ref().and_then(|index| index.request_id.as_deref()),
                 resource_id: index
                     .as_ref()
                     .and_then(|index| index.resource_id.as_deref()),
             };
-            let row = stored_form::parts::index::without_columns(&row, &columns)
+            let (row, shared) = cut
+                .parts(Some(&columns))
                 .map_err(AccessLogError::Canonical)?;
-            let derived = Derived::of(&cut).map_err(AccessLogError::Canonical)?;
+            let derived = Derived::of_entry(entry);
             (row, shared, derived)
         };
         let _digest = stage::enter(Stage::Digest);
