@@ -19,8 +19,8 @@ use ferroehr::telemetry::stage::{self, Stage};
 use ferrohealth_smart::resource::Access;
 
 use super::{
-    AuthLayer, Authenticated, Principal, REQUEST_PRINCIPAL, gates, grants, portal, purpose, record,
-    refusal, trc,
+    AuthLayer, Authenticated, Principal, gates, grants, portal, purpose, record, refusal, scope,
+    trc,
 };
 use gates::patient_data_refusal;
 
@@ -131,7 +131,8 @@ impl Rides {
 async fn served(layer: AuthLayer, req: Request, mut next: Next) -> Response {
     let auth = &layer.authenticator;
     if !auth.enabled() {
-        return REQUEST_PRINCIPAL.scope(None, next.run(req)).await;
+        let scope = ferroehr::request_scope::RequestScope::current().without_caller();
+        return ferroehr::request_scope::run(scope, next.run(req)).await;
     }
     // Each part of the request is moved into the run before it is awaited, so this future keeps
     // no second copy of any.
@@ -315,30 +316,20 @@ async fn decided(layer: &AuthLayer, access: Access, mut req: Request, next: &mut
                 Ok(committer) => committer,
                 Err(e) => return refusal::response(auth, req.headers(), &e),
             };
-            // The roles ride beside the committer identity for the request
-            // scope, so a record the service layer emits by itself carries
-            // them too (#3239).
-            let roles = principal.roles.clone();
             let binding = {
                 let _committer = stage::enter(Stage::Committer);
                 record::of_request(&principal, &committer, &granted, Some(auth))
             };
-            let scoped = REQUEST_PRINCIPAL.scope(
-                Some(Arc::clone(&principal)),
-                ferroehr::system_log::access_context::with_roles(
-                    roles,
-                    record::recorded(
-                        binding,
-                        ferroehr::versioning::committer::with_committer(
-                            Some(committer),
-                            Box::pin(portal::as_patient(
-                                patient,
-                                grants::scoped(live, granted, onward(next, req)),
-                            )),
-                        ),
-                    ),
-                ),
-            );
+            // NOTE: our own design (#3239, #7138), the roles ride beside the committer identity in
+            // the one request scope, so a record the service layer emits by itself carries them too.
+            let admitted = scope::Admitted {
+                principal: Arc::clone(&principal),
+                committer,
+                binding,
+                patient,
+                granted,
+            };
+            let scoped = Box::pin(scope::run(live, admitted, onward(next, req)));
             let mut resp = stage::instrument(Stage::Scopes, scoped).await;
             // The outer ATNA audit layer cannot observe request-extension
             // mutations, so the principal is republished onto the response.

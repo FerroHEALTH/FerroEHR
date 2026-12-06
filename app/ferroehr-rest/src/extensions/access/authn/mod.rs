@@ -581,15 +581,11 @@ fn upper_cased(roles: &[String]) -> Vec<String> {
     out
 }
 
-tokio::task_local! {
-    /// The authenticated principal for the request currently being handled.
-    static REQUEST_PRINCIPAL: Option<Arc<Principal>>;
-}
-
-/// Returns the authenticated principal for the current request, if any.
+/// Returns the authenticated principal for the current request, if any: the
+/// caller [`scope::run`] publishes in the request's scope.
 #[must_use]
 pub fn current_principal() -> Option<Arc<Principal>> {
-    REQUEST_PRINCIPAL.try_with(Clone::clone).ok().flatten()
+    ferroehr::request_scope::caller().and_then(|caller| caller.downcast::<Principal>().ok())
 }
 
 /// The client a request came through: the Basic user, or the token's client.

@@ -33,11 +33,6 @@ use crate::party_binding::grants::operation::{
 use crate::party_binding::grants::store::CapabilityRow;
 use crate::party_binding::policy_mark::coded;
 
-tokio::task_local! {
-    /// The capabilities of the caller of the running request.
-    static CURRENT: Arc<Capabilities>;
-}
-
 /// Who a capability lookup is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Actor<'a> {
@@ -399,7 +394,9 @@ impl Capabilities {
     /// for one nothing grants an operation.
     #[must_use]
     pub fn current() -> Arc<Self> {
-        CURRENT.try_with(Arc::clone).unwrap_or_default()
+        crate::request_scope::read(|scope| scope.capabilities.clone())
+            .flatten()
+            .unwrap_or_default()
     }
 
     /// The `ACTOR` the caller's client identifier names; `None` for a party,
@@ -481,7 +478,7 @@ pub fn with_capabilities<F: Future>(
     capabilities: Arc<Capabilities>,
     fut: F,
 ) -> impl Future<Output = F::Output> {
-    CURRENT.scope(capabilities, fut)
+    crate::request_scope::overriding(move |scope| scope.capabilities = Some(capabilities), fut)
 }
 
 #[cfg(test)]

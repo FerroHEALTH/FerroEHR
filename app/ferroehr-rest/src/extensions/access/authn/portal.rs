@@ -372,16 +372,6 @@ pub(super) async fn committer(
     Ok((committer, patient))
 }
 
-/// Runs `fut` as a request of the patient whose `PERSON` is `patient`, when
-/// one is, so the party protection admits the representation of that
-/// `PERSON` it writes.
-pub(super) async fn as_patient<F: Future>(patient: Option<uuid::Uuid>, fut: F) -> F::Output {
-    match patient {
-        Some(person) => ferroehr::party_binding::protect::patient(person, fut).await,
-        None => fut.await,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

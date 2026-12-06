@@ -14,7 +14,6 @@
 
 use openehr_base::prelude::ObjectId;
 use openehr_rm::prelude::{PartyIdentified, PartyProxy};
-use tokio::task_local;
 
 use crate::error::ServiceError;
 
@@ -96,24 +95,21 @@ pub enum ExternalCaller {
     Organisation,
 }
 
-task_local! {
-    static REQUEST_COMMITTER: Option<CommitterIdentity>;
-}
-
 /// The committer identity published for the current request, if any.
 ///
 /// Outside a request scope (background tasks, tests) this is `None` and the
 /// audit falls back to the system identity.
 #[must_use]
 pub fn current_committer() -> Option<CommitterIdentity> {
-    REQUEST_COMMITTER.try_with(Clone::clone).ok().flatten()
+    crate::request_scope::read(|scope| scope.committer.clone()).flatten()
 }
 
 /// Whether the current request's committer is a person writing in their own
 /// EHR ([`CommitterIdentity::person`]); `false` outside a request.
 #[must_use]
 pub fn person_commits() -> bool {
-    REQUEST_COMMITTER.try_with(|identity| identity.as_ref().is_some_and(|i| i.person)) == Ok(true)
+    crate::request_scope::read(|scope| scope.committer.as_ref().is_some_and(|i| i.person))
+        == Some(true)
 }
 
 /// Whether the current request's committer inserts for the record's person.
@@ -123,11 +119,12 @@ pub fn person_commits() -> bool {
 /// the same rules; `false` outside a request.
 #[must_use]
 pub fn inserts_for_the_person() -> bool {
-    REQUEST_COMMITTER.try_with(|identity| {
-        identity
+    crate::request_scope::read(|scope| {
+        scope
+            .committer
             .as_ref()
             .is_some_and(|i| i.person || i.representative)
-    }) == Ok(true)
+    }) == Some(true)
 }
 
 /// The committer a commit records for the committer the client `stated`.
@@ -254,11 +251,11 @@ fn logins(committer: &PartyProxy) -> impl Iterator<Item = (&str, &str)> {
 }
 
 /// Run `fut` with `identity` published as the request's committer.
-pub async fn with_committer<F>(identity: Option<CommitterIdentity>, fut: F) -> F::Output
-where
-    F: Future,
-{
-    REQUEST_COMMITTER.scope(identity, fut).await
+pub fn with_committer<F: Future>(
+    identity: Option<CommitterIdentity>,
+    fut: F,
+) -> impl Future<Output = F::Output> {
+    crate::request_scope::overriding(move |scope| scope.committer = identity, fut)
 }
 
 /// The committer a write records when the request supplied none, and the one

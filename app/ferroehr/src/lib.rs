@@ -75,6 +75,7 @@ pub mod party_binding;
 pub mod policy_register;
 pub mod privacy;
 pub mod report;
+pub mod request_scope;
 pub mod served_vocabulary;
 pub mod service;
 pub mod storage;
