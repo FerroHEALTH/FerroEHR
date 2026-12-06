@@ -1673,7 +1673,8 @@ every text in scope:
 - **ML-DSA TLS certificates** are held by tests on the listener and the outbound clients (#7085).
 - **Per-party access fences** refuse a write decided under a withdrawn grant in both database layouts (#6851, #6854).
 - **The chart** deploys FerroBRIDGE with its state store, keys, identity source and custodian (#6935).
-- **The family pins:** FerroTERM 0.5.0, FerroBRIDGE 0.0.34, FerroPIX 0.0.59 and FerroSMART 0.11.1, and the FerroPIX configurations whose PostgreSQL serves no TLS set `[db] unverified_transport = true` (#7114).
+- **The family pins:** FerroTERM 0.5.0, FerroBRIDGE 0.0.34, FerroPIX 0.0.59 and FerroSMART 0.11.1 (#7114).
+- **Verified database TLS:** every PostgreSQL connection the product ships is TLS 1.3 with the server verified, `production` names the `unverified_database` gap, and the hosted sandbox's database box serves TLS alone (#7115).
 - **Chart 43.2.1-rc4** carries `appVersion` 6.0.0-rc4.
 
 ### Changed on 2026-12-06, for 6.0.0-rc4

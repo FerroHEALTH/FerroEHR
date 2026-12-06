@@ -23,7 +23,7 @@ HP_CLINICAL="urn:oid:2.999.7.1"
 # The FerroPIX release of the PMIR leg, the quickstart's, pinned by digest: it
 # authenticates its ITI-93 sender (FerroPIX #655) and states every Patient's
 # `active` and links (FerroPIX #656).
-HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.59@sha256:bfc0f370b190982d6fc7e473ad24ebca036587ae96c022be3a60c74deaddbe8c"
+HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.55@sha256:25d2e3968401c212c58431c5938ea2d3e021dd85443e045ac8d2e2a6d94ef141"
 
 # Writes once per run, under `dir`, a test CA and the certificate both
 # instances serve their listener with (`localhost`, `127.0.0.1`): ITI-93 needs
@@ -98,9 +98,6 @@ configs:
 
       [db]
       url_file = "/etc/ferropix/db-url"
-      # The compose PostgreSQL serves no TLS, which the production profile
-      # refuses for a host on the network unless this is set.
-      unverified_transport = true
       data_key_file = "/var/lib/ferropix-key/data-key"
 
       [auth.issuer.quickstart]
