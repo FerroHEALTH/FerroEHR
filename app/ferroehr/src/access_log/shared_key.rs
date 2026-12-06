@@ -1,0 +1,283 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The inputs an access-log entry's shared part is written from, and the one
+//! function that writes the shared part from them alone (#7103).
+//!
+//! The shared part describes the caller once (`crate::access_log::stored_form`):
+//! who accessed, how they authenticated, what they acted under, the
+//! classification, the decision and the retention. [`SharedKey`] holds the
+//! facts of an [`AuditEvent`] the shared part is written from, and
+//! [`shared_part`] writes it from a key and nothing else, so two events with
+//! equal keys have the same shared part by construction. The facts of the
+//! access itself (its time, request, EHR, object, counts and origins) stay
+//! out of the key: they are written to the row. How an entry is stored is
+//! our own design; no openEHR spec governs it.
+
+use std::hash::{Hash, Hasher};
+
+use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_rm::draft::access_control::terminology::{Confidentiality, Refusal, Term as _};
+use openehr_rm::draft::access_log::access_log::access_authorisation::AccessAuthorisation;
+use openehr_rm::draft::access_log::access_log::access_retention::AccessRetention;
+use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::{
+    canonical_object_without, canonical_to_string,
+};
+
+use crate::access_eval::justification::Justification;
+use crate::access_eval::record::{Decision, Refused, Step};
+use crate::access_log::entry::entry_of;
+use crate::access_log::store::AccessLogError;
+use crate::access_log::stored_form::parts::Cut;
+use crate::system_log::binding::BindingRecord;
+use crate::system_log::categories::{CategoryRecord, MapDigest};
+use crate::system_log::event::{
+    AccessDecision, AccessDomain, ActorAuthentication, AuditEvent, EntryScope, EventActionCode,
+    EventOutcome, EventType, ObjectClass, QueryNaming, TokenAttributes,
+};
+
+/// The EHR a key's event names when the access named one: the shared part
+/// holds no EHR id, only whether the entry has an accessed item.
+const SOME_EHR: &str = "00000000-0000-4000-8000-000000000000";
+
+/// The facts of an access the shared part of its access-log entry is written
+/// from.
+///
+/// Two keys are equal when every fact is: the type derives `Eq` over every
+/// field, and its hash reads a subset of them, which keeps it consistent with
+/// that equality.
+// NOTE: .claude/rules/codegen.md (no shadow model), the key holds the event's own values and the
+// generated draft values it carries only as their RFC 8785 text, never a copy of a draft type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedKey {
+    system_id: String,
+    action: EventActionCode,
+    object: ObjectClass,
+    event_type: Option<EventType>,
+    outcome: EventOutcome,
+    decision: AccessDecision,
+    entry: EntryScope,
+    domain: AccessDomain,
+    user_id: String,
+    issuer: Option<String>,
+    client_id: Option<String>,
+    user_is_requestor: bool,
+    roles: Vec<String>,
+    token_id: Option<String>,
+    purpose: Option<String>,
+    permit: Option<String>,
+    justification: Option<Justification>,
+    legal_basis: Option<ehds_logging::regulatory::LegalBasis>,
+    category: Option<CategoryRecord>,
+    category_map_digest: Option<MapDigest>,
+    actor: ActorAuthentication,
+    binding: Option<BindingRecord>,
+    token: Option<TokenAttributes>,
+    query: Option<QueryNaming>,
+    /// Whether the access named an EHR, which decides whether the entry has
+    /// an accessed item to hold its categories.
+    names_ehr: bool,
+    decided: Option<Decided>,
+    /// The RFC 8785 text of the retention the entry is kept under.
+    retention: String,
+}
+
+/// What a key holds of the access decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Decided {
+    refused: Option<RefusedKey>,
+    /// The RFC 8785 text of the decision's grounds.
+    grounds: String,
+    policies: Vec<String>,
+    /// The code of the record's confidentiality level.
+    confidentiality: Option<&'static str>,
+    justification: Option<Justification>,
+}
+
+/// What a key holds of a refusal: its code's `(terminology, code)`, the step
+/// and what decided it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RefusedKey {
+    code: (&'static str, &'static str),
+    step: Step,
+    by: String,
+}
+
+impl Hash for SharedKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.system_id.hash(state);
+        self.user_id.hash(state);
+        self.roles.hash(state);
+        self.retention.hash(state);
+        std::mem::discriminant(&self.action).hash(state);
+        std::mem::discriminant(&self.object).hash(state);
+        std::mem::discriminant(&self.outcome).hash(state);
+        if let Some(decided) = &self.decided {
+            decided.grounds.hash(state);
+        }
+    }
+}
+
+impl SharedKey {
+    /// The key of the entry `event` writes as recorded by `system_id` and
+    /// kept under `retention`.
+    ///
+    /// # Errors
+    /// [`AccessLogError::Canonical`] when the decision's grounds or the
+    /// retention have no RFC 8785 form.
+    pub fn of(
+        event: &AuditEvent,
+        system_id: &str,
+        retention: &AccessRetention,
+    ) -> Result<Self, AccessLogError> {
+        let decided = event
+            .decided
+            .as_deref()
+            .map(|decided| {
+                Ok::<_, AccessLogError>(Decided {
+                    refused: decided.refused.as_ref().map(|refused| RefusedKey {
+                        code: refused.code.phrase(),
+                        step: refused.step,
+                        by: refused.by.clone(),
+                    }),
+                    grounds: canonical_to_string(&decided.grounds)
+                        .map_err(AccessLogError::Canonical)?,
+                    policies: decided.policies.clone(),
+                    confidentiality: decided.confidentiality.map(Confidentiality::code),
+                    justification: decided.justification.as_deref().cloned(),
+                })
+            })
+            .transpose()?;
+        Ok(Self {
+            system_id: system_id.to_owned(),
+            action: event.action,
+            object: event.object,
+            event_type: event.event_type.clone(),
+            outcome: event.outcome,
+            decision: event.decision,
+            entry: event.entry,
+            domain: event.domain,
+            user_id: event.user_id.clone(),
+            issuer: event.issuer.clone(),
+            client_id: event.client_id.clone(),
+            user_is_requestor: event.user_is_requestor,
+            roles: event.roles.clone(),
+            token_id: event.token_id.clone(),
+            purpose: event.purpose.clone(),
+            permit: event.permit.clone(),
+            justification: event.justification.as_deref().cloned(),
+            legal_basis: event.legal_basis,
+            category: event.category.clone(),
+            category_map_digest: event.category_map_digest,
+            actor: event.actor.clone(),
+            binding: event.binding.clone(),
+            token: event.token.clone(),
+            query: event.query.clone(),
+            // NOTE: BASE `HIER_OBJECT_ID`, an EHR segment outside its form names no EHR, which is
+            // legitimately absent, as `crate::access_log::entry` reads it.
+            names_ehr: event
+                .ehr_id
+                .as_deref()
+                .is_some_and(|id| HierObjectId::new(id).is_ok()),
+            decided,
+            retention: canonical_to_string(retention).map_err(AccessLogError::Canonical)?,
+        })
+    }
+
+    /// The event whose entry has this key's shared part: the key's facts,
+    /// and none of the access's own.
+    fn event(&self) -> Result<AuditEvent, AccessLogError> {
+        let mut event = AuditEvent::new(self.action, self.object, self.outcome);
+        event.event_type.clone_from(&self.event_type);
+        event.decision = self.decision;
+        event.entry = self.entry;
+        event.domain = self.domain;
+        event.user_id.clone_from(&self.user_id);
+        event.issuer.clone_from(&self.issuer);
+        event.client_id.clone_from(&self.client_id);
+        event.user_is_requestor = self.user_is_requestor;
+        event.roles.clone_from(&self.roles);
+        event.token_id.clone_from(&self.token_id);
+        event.purpose.clone_from(&self.purpose);
+        event.permit.clone_from(&self.permit);
+        event.justification = self.justification.clone().map(Box::new);
+        event.legal_basis = self.legal_basis;
+        event.category.clone_from(&self.category);
+        event.category_map_digest = self.category_map_digest;
+        event.actor.clone_from(&self.actor);
+        event.binding.clone_from(&self.binding);
+        event.token.clone_from(&self.token);
+        event.query.clone_from(&self.query);
+        event.ehr_id = self.names_ehr.then(|| SOME_EHR.to_owned());
+        event.decided = self
+            .decided
+            .as_ref()
+            .map(|decided| decided.decision().map(Box::new))
+            .transpose()?;
+        Ok(event)
+    }
+}
+
+impl Decided {
+    /// The decision this holds.
+    fn decision(&self) -> Result<Decision, AccessLogError> {
+        let grounds: Vec<AccessAuthorisation> =
+            openehr_its::json::from_canonical_json(&self.grounds)
+                .map_err(|error| AccessLogError::KeyText(Box::new(error)))?;
+        let confidentiality = self
+            .confidentiality
+            .map(|code| {
+                Confidentiality::ALL
+                    .into_iter()
+                    .find(|level| level.code() == code)
+                    .ok_or(AccessLogError::KeyLevel(code))
+            })
+            .transpose()?;
+        let refused = self
+            .refused
+            .as_ref()
+            .map(|refused| {
+                let (terminology, code) = refused.code;
+                Refusal::read(terminology, code).map(|code| Refused {
+                    code,
+                    step: refused.step,
+                    by: refused.by.clone(),
+                })
+            })
+            .transpose()
+            .map_err(|error| AccessLogError::KeyTerm(Box::new(error)))?;
+        Ok(Decision {
+            refused,
+            grounds,
+            policies: self.policies.clone(),
+            confidentiality,
+            justification: self.justification.clone().map(Box::new),
+        })
+    }
+}
+
+/// The shared part of every entry whose key is `key`, in its canonical form;
+/// `None` when such an entry keeps none or writes no entry.
+///
+/// It reads the key alone, so every event of that key has this shared part.
+///
+/// # Errors
+/// [`AccessLogError::KeyText`] or [`AccessLogError::KeyTerm`] when a text the
+/// key holds does not read back, and [`AccessLogError::Canonical`] when the
+/// entry has no canonical form.
+pub fn shared_part(key: &SharedKey) -> Result<Option<String>, AccessLogError> {
+    let retention: AccessRetention = openehr_its::json::from_canonical_json(&key.retention)
+        .map_err(|error| AccessLogError::KeyText(Box::new(error)))?;
+    let event = key.event()?;
+    let Some(entry) = entry_of(&event, None, &key.system_id, retention) else {
+        return Ok(None);
+    };
+    let whole = canonical_object_without(&entry, &[]).map_err(AccessLogError::Canonical)?;
+    let (_, shared) = Cut::of(&whole)
+        .and_then(|cut| cut.parts(None))
+        .map_err(AccessLogError::Canonical)?;
+    Ok(shared)
+}
+
+#[cfg(test)]
+mod tests;
