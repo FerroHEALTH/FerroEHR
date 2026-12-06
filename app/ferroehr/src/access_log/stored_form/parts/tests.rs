@@ -600,3 +600,53 @@ fn one_pass_holds(event: &AuditEvent) -> Result<(), TestCaseError> {
     prop_assert_eq!(&typed.time_removed, &read.time_removed);
     Ok(())
 }
+
+/// The row part written from the typed entry is the row the cut of its
+/// whole form gives, byte for byte, with and without the index columns
+/// (#7103).
+fn row_holds(event: &AuditEvent, subject: Option<&str>) -> Result<(), TestCaseError> {
+    let retention = stated(
+        Some(jiff::civil::date(2031, 11, 8)),
+        &LogRetention::default(),
+    );
+    let Some(entry) = entry_of(event, subject, "cdr.example.org", retention) else {
+        return Ok(());
+    };
+    let whole = crate::access_log::store::canonical_form(&entry).expect("the canonical form");
+    let cut = super::Cut::of(&whole).expect("the whole form reads");
+    for index in [
+        super::index::IndexColumns::default(),
+        super::index::IndexColumns {
+            request_id: event.request_id.as_deref(),
+            resource_id: event.object_id.as_deref(),
+        },
+    ] {
+        let written = super::row::row_part(&entry, &index).expect("the row writes");
+        let (row, _) = cut.parts(Some(&index)).expect("the parts cut");
+        prop_assert_eq!(written, row);
+    }
+    Ok(())
+}
+
+/// The typed row of every shape of record the log writes an entry for is
+/// the row its whole form's cut gives.
+#[test]
+fn the_typed_row_of_every_record_shape_is_its_cut_row() {
+    let policy = crate::access_log::projection::tests::policy();
+    for (name, event, subject) in crate::access_log::projection::tests::events(&policy) {
+        if let Err(failure) = row_holds(&event, subject) {
+            panic!("{name}: {failure}");
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4096))]
+
+    /// Over generated audit events, plain and with a bound party, the typed
+    /// row is the row the cut gives.
+    #[test]
+    fn the_typed_row_of_a_generated_entry_is_its_cut_row(event in event()) {
+        row_holds(&event, Some("patient-1"))?;
+    }
+}

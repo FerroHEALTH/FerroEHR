@@ -28,6 +28,7 @@ use super::{ACCESSED, DETAILS, ITEM_SHARED, ITEMS, NODE, SHARED, SHARED_DETAILS,
 pub mod assemble;
 pub mod facts;
 pub mod index;
+pub mod row;
 
 /// A record's canonical form and its stored parts, each in its canonical
 /// form.

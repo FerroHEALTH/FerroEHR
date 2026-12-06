@@ -145,9 +145,10 @@ impl Need {
 pub(super) fn needed(entries: &[IntakeEntry]) -> BTreeMap<&str, Need> {
     let mut needed: BTreeMap<&str, Need> = BTreeMap::new();
     for entry in entries {
-        let Some((digest, _)) = &entry.shared else {
+        let Some(part) = &entry.shared else {
             continue;
         };
+        let digest = &part.hex;
         // NOTE: our own design (#6005), an end that does not read here is never assumed.
         let need = match entry.derived.retain_until.as_deref() {
             None => Need::Forever,
