@@ -1,0 +1,525 @@
+{
+  "issue": 6815,
+  "date": "2026-12-06",
+  "note": "A benchmark record, not a conformance record. No openEHR specification governs how fast a CDR answers.",
+  "host": {
+    "cpu": "Apple M5 Pro",
+    "host_cores": 18,
+    "vm": "Podman machine (libkrun)",
+    "vm_vcpus": 8,
+    "vm_memory_gib": 16,
+    "generators": "on the host"
+  },
+  "quiet_gate": "each run started with the host at least 85% CPU idle over 2 s, no cargo or rustc process and no other container; every other worker paused",
+  "arms": {
+    "6.0.0-rc4": {
+      "image": "ghcr.io/ferrohealth/ferroehr@sha256:73d060cf2472df844ea5e8892fbe5af243919e77688bfbfaf72343b8c08de862",
+      "postgres": "PostgreSQL 19.0, docker/postgres of v6.0.0-rc4",
+      "database_tls": "TLS 1.3, sslmode=verify-full (the quickstart default)"
+    },
+    "5.7.0": {
+      "image": "ghcr.io/ferrohealth/ferroehr@sha256:44c9268cb8a154df118a10ffe84329633f22923ea2cc54261ff0cea57a2ee7e7",
+      "postgres": "PostgreSQL 18.6, docker/postgres of v5.7.0",
+      "database_tls": "none (the quickstart default)"
+    }
+  },
+  "cdr_benchmark": {
+    "tool": "cdr-benchmark v0.19.0 (7a3405d), default workload",
+    "method": "each run on a fresh store of the tag's quickstart docker-compose.yml with the local subject index, [server.caller_rate] removed, database.max_connections 20 and the request log at warn; an unmeasured warm-up (--ehrs 100 --seed 1), ANALYZE and CHECKPOINT, then the measured run (--ehrs 200 --seed 17112026, 150,636 requests)",
+    "differences": [
+      "6.0.0-rc4 runs with database.connection_budget 70 and [api] basic_issuer = \"ferroehr\", the issuer the benchmark's FerroEHR preset states in each contribution's committer; without it rc4 refuses those contributions 403",
+      "5.7.0 has neither key; it accepts the preset's committer as it is"
+    ],
+    "columns": "ops_per_s is the report's total 2xx op/s; latencies are the report's endpoint rows in ms; cores and memory are podman stats of each container sampled every 2 s (mean cores, peak memory in MB)",
+    "runs": {
+      "rc4": [
+        {
+          "run": "step.w16",
+          "workers": 16,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 2760,
+          "composition_get_p50_ms": 4.2,
+          "composition_get_p99_ms": 13.1,
+          "composition_post_p99_ms": 17.3,
+          "contribution_post_p99_ms": 18.9,
+          "server_cores": 1.09,
+          "postgres_cores": 1.87,
+          "server_memory_max_mb": 721,
+          "postgres_memory_max_mb": 2488,
+          "host_load_1m_at_start": 4.59
+        },
+        {
+          "run": "ref24.r1",
+          "workers": 24,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 3182,
+          "composition_get_p50_ms": 5.6,
+          "composition_get_p99_ms": 20.5,
+          "composition_post_p99_ms": 21.1,
+          "contribution_post_p99_ms": 23.5,
+          "server_cores": 1.12,
+          "postgres_cores": 1.95,
+          "server_memory_max_mb": 694,
+          "postgres_memory_max_mb": 2431,
+          "host_load_1m_at_start": 5.82
+        },
+        {
+          "run": "ref24.r2",
+          "workers": 24,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 3135,
+          "composition_get_p50_ms": 5.7,
+          "composition_get_p99_ms": 21.9,
+          "composition_post_p99_ms": 23.9,
+          "contribution_post_p99_ms": 23.8,
+          "server_cores": 1.1,
+          "postgres_cores": 1.93,
+          "server_memory_max_mb": 674,
+          "postgres_memory_max_mb": 2425,
+          "host_load_1m_at_start": 7.42
+        },
+        {
+          "run": "ref24.r3",
+          "workers": 24,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 3071,
+          "composition_get_p50_ms": 5.8,
+          "composition_get_p99_ms": 21.8,
+          "composition_post_p99_ms": 24.7,
+          "contribution_post_p99_ms": 22.7,
+          "server_cores": 1.1,
+          "postgres_cores": 1.93,
+          "server_memory_max_mb": 670,
+          "postgres_memory_max_mb": 2436,
+          "host_load_1m_at_start": 6.04
+        },
+        {
+          "run": "ref64.r1",
+          "workers": 64,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 3377,
+          "composition_get_p50_ms": 15.4,
+          "composition_get_p99_ms": 56.5,
+          "composition_post_p99_ms": 42.1,
+          "contribution_post_p99_ms": 49.9,
+          "server_cores": 1.15,
+          "postgres_cores": 1.97,
+          "server_memory_max_mb": 728,
+          "postgres_memory_max_mb": 2598,
+          "host_load_1m_at_start": 5.81
+        }
+      ],
+      "v570": [
+        {
+          "run": "step.w16",
+          "workers": 16,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 2864,
+          "composition_get_p50_ms": 3.7,
+          "composition_get_p99_ms": 7.9,
+          "composition_post_p99_ms": 16.5,
+          "contribution_post_p99_ms": 30.4,
+          "server_cores": 1.25,
+          "postgres_cores": 1.77,
+          "server_memory_max_mb": 533,
+          "postgres_memory_max_mb": 1596,
+          "host_load_1m_at_start": 4.71
+        },
+        {
+          "run": "ref24.r1",
+          "workers": 24,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 2964,
+          "composition_get_p50_ms": 5.6,
+          "composition_get_p99_ms": 11.3,
+          "composition_post_p99_ms": 23.5,
+          "contribution_post_p99_ms": 41.3,
+          "server_cores": 1.29,
+          "postgres_cores": 1.86,
+          "server_memory_max_mb": 654,
+          "postgres_memory_max_mb": 1653,
+          "host_load_1m_at_start": 6.08
+        },
+        {
+          "run": "ref24.r2",
+          "workers": 24,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 2968,
+          "composition_get_p50_ms": 5.6,
+          "composition_get_p99_ms": 11.4,
+          "composition_post_p99_ms": 24.2,
+          "contribution_post_p99_ms": 40.5,
+          "server_cores": 1.31,
+          "postgres_cores": 1.9,
+          "server_memory_max_mb": 768,
+          "postgres_memory_max_mb": 1661,
+          "host_load_1m_at_start": 7.59
+        },
+        {
+          "run": "ref24.r3",
+          "workers": 24,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 2882,
+          "composition_get_p50_ms": 5.8,
+          "composition_get_p99_ms": 11.5,
+          "composition_post_p99_ms": 23.7,
+          "contribution_post_p99_ms": 42.3,
+          "server_cores": 1.33,
+          "postgres_cores": 1.9,
+          "server_memory_max_mb": 760,
+          "postgres_memory_max_mb": 1662,
+          "host_load_1m_at_start": 6.45
+        },
+        {
+          "run": "ref64.r1",
+          "workers": 64,
+          "validity": "ok",
+          "jobs_failed": 0,
+          "ops_per_s": 2930,
+          "composition_get_p50_ms": 18.6,
+          "composition_get_p99_ms": 32.6,
+          "composition_post_p99_ms": 43.6,
+          "contribution_post_p99_ms": 65.0,
+          "server_cores": 1.35,
+          "postgres_cores": 1.9,
+          "server_memory_max_mb": 655,
+          "postgres_memory_max_mb": 1675,
+          "host_load_1m_at_start": 6.61
+        }
+      ]
+    }
+  },
+  "capacity": {
+    "tool": "scripts/perf/capacity.sh of ef9de89e6a with ferrohealth-perf 0.15.0, the harness of the 2026-11-26 record",
+    "method": "docker topology on the same VM, one instance, the default mix, 20,000 patients under care, open loop, 15 s warm-up and 60 s measured, two runs a step, each restored from the seeded snapshot",
+    "arm": "6.0.0-rc4",
+    "not_measured": "5.7.0: the harness's v6 configuration is refused by the 5.7.0 server ([auth.issuer] shape, [authz.grants]), and 5.7.0 ships no capacity harness of its own",
+    "previous_record": {
+      "revision": "ef9de89e6a",
+      "date": "2026-11-26",
+      "answered_rps": {
+        "1000": [
+          1000,
+          1000
+        ],
+        "2000": [
+          1998,
+          2000
+        ],
+        "3000": [
+          1819,
+          1944
+        ],
+        "4000": [
+          1901,
+          1781
+        ],
+        "5000": [
+          1719,
+          1694
+        ]
+      }
+    },
+    "runs": [
+      {
+        "offered_rps": 1000,
+        "run": 1,
+        "answered_rps": 1000,
+        "failed": 0,
+        "passed": true,
+        "server_cpu_ms_per_request": 0.809,
+        "postgres_cpu_ms_per_request": 1.476,
+        "transactions_per_request": 2.63,
+        "host_load_1m": 8.44,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 411770880,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138743808,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 1000,
+        "run": 2,
+        "answered_rps": 1000,
+        "failed": 0,
+        "passed": true,
+        "server_cpu_ms_per_request": 0.666,
+        "postgres_cpu_ms_per_request": 1.399,
+        "transactions_per_request": 2.64,
+        "host_load_1m": 5.89,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 415252480,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138743808,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 2000,
+        "run": 1,
+        "answered_rps": 2000,
+        "failed": 0,
+        "passed": true,
+        "server_cpu_ms_per_request": 0.663,
+        "postgres_cpu_ms_per_request": 1.496,
+        "transactions_per_request": 2.29,
+        "host_load_1m": 8.52,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 463564800,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138678272,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 2000,
+        "run": 2,
+        "answered_rps": 2000,
+        "failed": 0,
+        "passed": true,
+        "server_cpu_ms_per_request": 0.656,
+        "postgres_cpu_ms_per_request": 1.463,
+        "transactions_per_request": 2.3,
+        "host_load_1m": 9.25,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 439705600,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138678272,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 3000,
+        "run": 1,
+        "answered_rps": 2280.1,
+        "failed": 47836,
+        "passed": false,
+        "server_cpu_ms_per_request": 0.667,
+        "postgres_cpu_ms_per_request": 2.025,
+        "transactions_per_request": 1.96,
+        "host_load_1m": 10.48,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 463007744,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138678272,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 3000,
+        "run": 2,
+        "answered_rps": 2298.8,
+        "failed": 46652,
+        "passed": false,
+        "server_cpu_ms_per_request": 0.648,
+        "postgres_cpu_ms_per_request": 2.018,
+        "transactions_per_request": 1.95,
+        "host_load_1m": 10.88,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 460210176,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138678272,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 4000,
+        "run": 1,
+        "answered_rps": 2113.8,
+        "failed": 135303,
+        "passed": false,
+        "server_cpu_ms_per_request": 0.708,
+        "postgres_cpu_ms_per_request": 2.027,
+        "transactions_per_request": 1.96,
+        "host_load_1m": 10.66,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 464781312,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138612736,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 4000,
+        "run": 2,
+        "answered_rps": 2226.8,
+        "failed": 128644,
+        "passed": false,
+        "server_cpu_ms_per_request": 0.674,
+        "postgres_cpu_ms_per_request": 1.926,
+        "transactions_per_request": 1.94,
+        "host_load_1m": 11.34,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 454000640,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138612736,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 5000,
+        "run": 1,
+        "answered_rps": 1854.7,
+        "failed": 233302,
+        "passed": false,
+        "server_cpu_ms_per_request": 0.839,
+        "postgres_cpu_ms_per_request": 2.084,
+        "transactions_per_request": 1.93,
+        "host_load_1m": 12.82,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 470380544,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138612736,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      },
+      {
+        "offered_rps": 5000,
+        "run": 2,
+        "answered_rps": 1877.8,
+        "failed": 230395,
+        "passed": false,
+        "server_cpu_ms_per_request": 0.862,
+        "postgres_cpu_ms_per_request": 2.075,
+        "transactions_per_request": 1.94,
+        "host_load_1m": 13.61,
+        "memory": [
+          {
+            "role": "server",
+            "instance": 1,
+            "rss_peak_bytes": 492453888,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          },
+          {
+            "role": "postgres",
+            "instance": 1,
+            "rss_peak_bytes": 138612736,
+            "cgroup_peak_bytes": null,
+            "cgroup_current_bytes": null,
+            "anon_bytes": null
+          }
+        ]
+      }
+    ]
+  }
+}

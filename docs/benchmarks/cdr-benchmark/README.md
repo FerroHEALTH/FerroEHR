@@ -1,12 +1,70 @@
 # cdr-benchmark campaign records (#6237)
 
 Each section is one quiet-host campaign of cdr-benchmark v0.19.0 and the
-capacity harness against a published FerroEHR `main` image, under #6236. The
-figures change with the code: compare a later campaign against these rows,
-never against an estimate.
+capacity harness against a published FerroEHR image: a `main` image under
+#6236, or a release candidate beside the previous release before a stable
+tag. The figures change with the code: compare a later campaign against these
+rows, never against an estimate. The newest campaign comes first.
 
 **A benchmark record, not a conformance record.** No openEHR specification
 governs how fast a CDR answers.
+
+## 6.0.0-rc4 beside 5.7.0, 2026-12-06
+
+The pre-final benchmark of #6815. The figures per run are in `6.0.0-rc4.json`,
+the capacity harness's summary in `capsum-6.0.0-rc4.md`, and the book's
+performance page renders them (`scripts/render/release-benchmark.sh`).
+
+### Set-up
+
+- Servers `ghcr.io/ferrohealth/ferroehr:6.0.0-rc4` (`sha256:73d060cf…`) and
+  `:5.7.0` (`sha256:44c9268c…`), arm64, each on the PostgreSQL image built from
+  its own tag's `docker/postgres` (19.0 for rc4, 18.6 for 5.7.0).
+- The same host and VM as the campaign below. Every other worker was paused,
+  and each run started with the host at least 85% CPU idle over 2 s, no cargo
+  or rustc process and no other container.
+- cdr-benchmark v0.19.0 (`7a3405d`), built from its tag, with the warm-store
+  method of the campaign below on each tag's own quickstart
+  `docker-compose.yml`: local subject index, `[server.caller_rate]` removed,
+  `database.max_connections` 20, the request log at `warn`. Runs: w16, three
+  at 24 workers, one at 64.
+- **The committer.** cdr-benchmark's FerroEHR preset states each
+  contribution's committer as the placeholder `DV_IDENTIFIER{issuer:
+  "ferroehr", id: <Basic user>}`. FerroEHR 6 accepts a placeholder only under
+  its own Basic issuer (`[api] basic_issuer`, by default the system id), so
+  rc4 runs with `basic_issuer = "ferroehr"`; without it every contribution is
+  refused `403` and 1,959 of 2,020 jobs fail. The image of `ef9de89e6a` below
+  refuses them the same way, so that campaign must have set it too, though
+  its set-up does not say so. 5.7.0 accepts the placeholder unchanged. rc4
+  also keeps the connection budget of 70, a key 5.7.0 does not have.
+- The capacity harness at `ef9de89e6a` (ferrohealth-perf 0.15.0, the harness
+  of the campaign below, for comparability), docker topology, the default
+  `mix`, 20,000 patients, 15 s warm-up and 60 s measured, two runs a step,
+  each restored from the snapshot. It cannot measure 5.7.0: that server
+  refuses the harness's v6 configuration (`[auth.issuer]`, `[authz.grants]`),
+  and 5.7.0 ships no harness of its own.
+
+### Findings
+
+- **Throughput:** at 24 workers rc4 answers 3,071 to 3,182 op/s, 5.7.0 2,882
+  to 2,968 (+5.8% on the medians); at 64 workers 3,377 against 2,930.
+- **Writes are faster, reads slower.** Against 5.7.0 at 24 workers, the
+  composition, contribution and EHR writes fall 27 to 54% at p50 and up to
+  45% at p99. Every read's p99 rises 65 to 204% (GET composition 11.4 to
+  21.8 ms), and EHR_STATUS, EHR, contribution, directory and definition reads
+  rise 24 to 64% at p50 too. Running rc4 with the database connection
+  unencrypted gave the same composition read p99 (21.8 and 25.0 ms), so TLS is
+  not its cause.
+- **Memory:** the server's peak is about the same (670 to 728 MB against 533
+  to 768); PostgreSQL's container peaks at 2,425 to 2,598 MB against 1,596 to
+  1,675.
+- **Capacity:** 1,000 and 2,000 rps answered in full with no failure (the
+  campaign below failed 82 requests at 2,000). Past the knee rc4 answers
+  2,289 rps at 3,000 (below: 1,882), 2,170 at 4,000 and 1,866 at 5,000, every
+  failure a `503`. That is 94.8% and 81.5% of the 3,000 figure, under the 95%
+  #6325 asks. PostgreSQL CPU per request falls from 1.92 to 1.96 ms to 1.44 to
+  1.48 below the knee; past it, PostgreSQL drops from 4.6 to 3.9 cores while
+  the VM kernel's load reaches 31 to 35 on 8 cores.
 
 ## main `ef9de89e6a`, 2026-11-26
 
