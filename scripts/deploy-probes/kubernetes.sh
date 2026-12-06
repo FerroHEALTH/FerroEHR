@@ -119,6 +119,12 @@ K8S_BRIDGE_TEMPLATE="corpus/templates/blood_pressure.opt"
 # would refuse; the stack is thrown away at the end of the run.
 K8S_DB_PORT="${PROBE_DB_PORT:-15432}"
 K8S_DB_HOST=""
+# Every pod verifies that database (#7115): its certificate names the address
+# pods reach it at, under the CA this ConfigMap carries, which the chart mounts
+# where each DSN's sslrootcert names it.
+K8S_DB_CA="$PROBE_TMP/db-ca.crt"
+K8S_DB_CA_CONFIGMAP="probe-host-db-ca"
+K8S_DB_TLS_QUERY="sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt"
 
 kc() { kubectl -n "$K8S_NS" "$@"; }
 
@@ -216,6 +222,27 @@ k8s_db_up() {
   k8s_pg_ready "$COMPOSE_PROJECT"
 }
 
+# k8s_db_tls: certifies the host database for $K8S_DB_HOST as well as its
+# service name, by running the quickstart's db-tls service again with that
+# name, has the server load the new certificate, and keeps the CA's
+# certificate for the pods. A pod connecting with `verify-full` then checks
+# the chain and the address (PostgreSQL 19 documentation, section 32.19.1).
+k8s_db_tls() {
+  local san
+  case "$K8S_DB_HOST" in
+    *[!0-9.]*) san="DNS:${K8S_DB_HOST}" ;;
+    *) san="IP:${K8S_DB_HOST}" ;;
+  esac
+  FERROEHR_DB_TLS_SANS="$san" docker compose -p "$COMPOSE_PROJECT" \
+    -f docker-compose.yml -f docker-compose.db-publish.yml \
+    run --rm --no-deps db-tls >/dev/null 2>&1 || return 1
+  docker compose -p "$COMPOSE_PROJECT" exec -T -u postgres ferroehr-postgres \
+    psql -tAc 'SELECT pg_reload_conf()' >/dev/null 2>&1 || return 1
+  docker compose -p "$COMPOSE_PROJECT" exec -T ferroehr-postgres \
+    cat /etc/postgresql/tls/ca.crt > "$K8S_DB_CA" 2>/dev/null || return 1
+  [[ -s "$K8S_DB_CA" ]]
+}
+
 k8s_db_stop()  { docker compose -p "$COMPOSE_PROJECT" stop ferroehr-postgres >/dev/null 2>&1; }
 k8s_db_start() { docker compose -p "$COMPOSE_PROJECT" start ferroehr-postgres >/dev/null 2>&1; }
 
@@ -223,8 +250,10 @@ k8s_namespace() {
   kubectl create namespace "$K8S_NS" >/dev/null 2>&1 || true
   kc delete secret ferroehr-db >/dev/null 2>&1 || true
   kc create secret generic ferroehr-db \
-    --from-literal=FERROEHR__DATABASE__URL="postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@${K8S_DB_HOST}:${K8S_DB_PORT}/${PG_INIT_DB:-ferroehr}" \
+    --from-literal=FERROEHR__DATABASE__URL="postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@${K8S_DB_HOST}:${K8S_DB_PORT}/${PG_INIT_DB:-ferroehr}?${K8S_DB_TLS_QUERY}" \
     >/dev/null 2>&1
+  kc create configmap "$K8S_DB_CA_CONFIGMAP" --from-file=ca.crt="$K8S_DB_CA" \
+    --dry-run=client -o yaml | kc apply -f - >/dev/null 2>&1
 }
 
 # Install with the chart's OWN defaults plus the things no default can carry —
@@ -238,6 +267,8 @@ k8s_install() {
     --set usageReport.enabled=false \
     --set ferropix.usageReport.enabled=false \
     --set database.existingSecret=ferroehr-db \
+    --set database.caConfigMap="$K8S_DB_CA_CONFIGMAP" \
+    --set database.caConfigMapKey=ca.crt \
     --set image.repository="$PROBE_K8S_IMAGE_REPO" \
     --set image.tag="$PROBE_K8S_IMAGE_TAG" \
     --set image.pullPolicy=IfNotPresent \

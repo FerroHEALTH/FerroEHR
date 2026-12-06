@@ -673,6 +673,7 @@ if [[ "$PRODUCTION_ONLY" -eq 1 ]]; then
   exit $?
 fi
 
+k8s_db_tls || { red "FATAL: the host database could not be certified for $K8S_DB_HOST"; exit 1; }
 k8s_namespace
 if [[ "$BRIDGE_ONLY" -eq 1 ]]; then
   if probes_k8s_boot; then

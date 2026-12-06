@@ -40,14 +40,42 @@ services:
       - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROSMART_ZITADEL_PORT:-8480}:8480"
       - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROSMART_ZITADEL_LOGIN_PORT:-3300}:3300"
 
-  # ZITADEL's database trusts every connection on the project's network and
-  # publishes no port; it holds ZITADEL's data alone.
+  # The quickstart's database CA certifies ZITADEL's database too, which
+  # authenticates ZITADEL by no password, over TLS alone.
+  db-tls:
+    environment:
+      DB_TLS_SERVERS: >-
+        ferroehr-postgres ferropix-postgres ferrosmart-postgres
+        ferrosmart-zitadel-postgres:trust
+    volumes:
+      - ferrosmart-zitadel-db-tls:/tls/ferrosmart-zitadel-postgres
+
+  # ZITADEL's database trusts every TLS connection on the project's network
+  # and publishes no port; it holds ZITADEL's data alone.
   ferrosmart-zitadel-postgres:
     image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_HOST_AUTH_METHOD: trust
+    # TLS 1.3 alone under the db-tls service's certificate, with its own
+    # pg_hba.conf (docker-compose.yml, the db-tls-sh config).
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - hba_file=/etc/postgresql/tls/pg_hba.conf
+    depends_on:
+      db-tls:
+        condition: service_completed_successfully
     volumes:
       - ferrosmart-zitadel-pgdata:/var/lib/postgresql
+      - ferrosmart-zitadel-db-tls:/etc/postgresql/tls:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 5s
@@ -75,7 +103,7 @@ services:
       ZITADEL_EXTERNALPORT: "8480"
       ZITADEL_EXTERNALSECURE: "false"
       ZITADEL_TLS_ENABLED: "false"
-      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://postgres@ferrosmart-zitadel-postgres:5432/postgres?sslmode=disable
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://postgres@ferrosmart-zitadel-postgres:5432/postgres?sslmode=verify-full&sslrootcert=/etc/zitadel-db-ca/ca.crt
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
       ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/admin.pat
       ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: admin
@@ -97,6 +125,7 @@ services:
         target: /zitadel/bootstrap
         bind:
           create_host_path: true
+      - db-ca:/etc/zitadel-db-ca:ro
     # It writes the bootstrap tokens into the host directory as
     # FERROSMART_ZITADEL_UID, root by default, which needs DAC_OVERRIDE alone.
     cap_drop: [ALL]
@@ -193,3 +222,4 @@ secrets:
 
 volumes:
   ferrosmart-zitadel-pgdata:
+  ferrosmart-zitadel-db-tls:

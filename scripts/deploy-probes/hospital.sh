@@ -106,11 +106,13 @@ services:
         condition: service_healthy
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
-      FERROEHR__DATABASE__URL: postgres://\${PG_INIT_USER:-ferroehr}:\${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/\${PG_INIT_DB:-ferroehr}
+      FERROEHR__DATABASE__URL: postgres://\${PG_INIT_USER:-ferroehr}:\${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/\${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:
       - source: ferroehr-config\${FERROEHR_EHR_INDEX:+-\${FERROEHR_EHR_INDEX}}
         target: /etc/ferroehr/ferroehr.toml
+    volumes:
+      - db-ca:/etc/ferroehr-db-ca:ro
     command: [party-binding, grant, --issuer, $HS_ISSUER, --client-id, hospital-scim,
       --operation, scim_provision, --element, binding_issuer=$HS_LOGIN_ISSUER,
       --element, token_scope=ferroehr/scim]

@@ -321,6 +321,7 @@ separation that profile checks made, except one it accepts by name:
 | `auth_off` | OIDC authentication on |
 | `rbac_off` | the role gate on (`config.authz.rbac.enabled: true`, the chart's default) |
 | `plaintext_audit_feed`, `plaintext_object_store` | the audit FHIR feed and the multimedia store off; an `https://` URL for either when you turn it on |
+| `unverified_database` | every DSN ends in `sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt`, with the CA in `database.caConfigMap` |
 | `plaintext_listener` | accepted by name: TLS ends at the Ingress (`ingress.tls`), the pod listens in plain HTTP, and the NetworkPolicy admits only the ingress controller's namespace (`networkPolicy.ingressFrom`, with `networkPolicy.ingressAllowAll: false`) |
 
 The database hop is TLS with the server's certificate checked: end every DSN in

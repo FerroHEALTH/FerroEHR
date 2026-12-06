@@ -127,6 +127,35 @@
 # override the *_PORT env vars for true parallel coexistence.
 
 services:
+  # Makes the development CA and the certificates both PostgreSQL servers serve
+  # TLS with (the db-tls-sh config at the bottom), and exits. It runs the
+  # pinned PostgreSQL image for its `openssl`, with no network, and discards
+  # the CA's key, so nothing can sign another certificate under it.
+  db-tls:
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    entrypoint: ["sh", "/db-tls.sh"]
+    network_mode: none
+    environment:
+      # Further names the CDR's database certificate carries, for a client
+      # that reaches it other than as `ferroehr-postgres` (the Kubernetes
+      # harness sets `IP:<address>`). A changed list makes a new CA.
+      FERROEHR_DB_TLS_SANS: ${FERROEHR_DB_TLS_SANS:-}
+      # The servers it certifies; an overlay that adds one names them all.
+      DB_TLS_SERVERS: ferroehr-postgres ferropix-postgres
+    configs:
+      - source: db-tls-sh
+        target: /db-tls.sh
+    volumes:
+      - ferroehr-db-tls:/tls/ferroehr-postgres
+      - ferropix-db-tls:/tls/ferropix-postgres
+      - db-ca:/ca
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt:
+      - no-new-privileges:true
+    # NOT read_only: Compose refuses an inline config in a read-only service,
+    # as the ferroehr service says.
+
   ferroehr-postgres:
     image: ${FERROEHR_POSTGRES_IMAGE:-ghcr.io/ferrohealth/ferroehr-postgres:main}
     # Docker's default 64MB /dev/shm starves PostgreSQL's dynamic shared
@@ -165,8 +194,25 @@ services:
       # it saves (PostgreSQL docs: Write Ahead Log / wal_compression).
       - -c
       - wal_compression=${BENCH_PG_WAL_COMPRESSION:-lz4}
+      # TLS 1.3 alone, under the db-tls service's certificate, and its own
+      # pg_hba.conf: a client on the network connects over TLS or not at all
+      # (PostgreSQL 19 documentation, sections 18.9 and 20.1).
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - hba_file=/etc/postgresql/tls/pg_hba.conf
+    depends_on:
+      db-tls:
+        condition: service_completed_successfully
     volumes:
       - ferroehr-pgdata:/var/lib/postgresql
+      - ferroehr-db-tls:/etc/postgresql/tls:ro
     # NO host port, deliberately (#2879): the server reaches the database over
     # the compose network, so a host publish serves only host psql/GUI clients
     # — and on Windows the default 5432 collided with the EDB installer's
@@ -258,6 +304,9 @@ services:
         condition: service_healthy
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # The dump verifies the server it reaches, as every client here does.
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ferroehr-db-ca/ca.crt
     # The target is a directory on the HOST, owned by whoever created it, so
     # the dump has to run as somebody who can write it. Two ways, and the
     # default has to work without the operator arranging anything:
@@ -281,6 +330,7 @@ services:
         --file=/backup/clinical-$$(date -u +%Y%m%dT%H%M%SZ).dump
     volumes:
       - ${FERROEHR_BACKUP_CLINICAL_DIR:-./backups/clinical}:/backup
+      - db-ca:/etc/ferroehr-db-ca:ro
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -301,6 +351,8 @@ services:
     # map to it.
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ferroehr-db-ca/ca.crt
     # Same reason as its clinical twin above.
     user: "${FERROEHR_BACKUP_USER:-0:0}"
     cap_add: [DAC_OVERRIDE]
@@ -313,6 +365,7 @@ services:
         --file=/backup/party-$$(date -u +%Y%m%dT%H%M%SZ).dump
     volumes:
       - ${FERROEHR_BACKUP_PARTY_DIR:-./backups/party}:/backup
+      - db-ca:/etc/ferroehr-db-ca:ro
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -379,11 +432,28 @@ services:
     environment:
       POSTGRES_DB: ferropix
       POSTGRES_PASSWORD: ${FERROPIX_POSTGRES_PASSWORD:-postgres}
+    # TLS 1.3 alone, as ferroehr-postgres.
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - hba_file=/etc/postgresql/tls/pg_hba.conf
+    depends_on:
+      db-tls:
+        condition: service_completed_successfully
     configs:
       - source: ferropix-role
         target: /docker-entrypoint-initdb.d/10-ferropix-role.sh
     volumes:
       - ferropix-pgdata:/var/lib/postgresql
+      - ferropix-db-tls:/etc/postgresql/tls:ro
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     security_opt:
@@ -425,6 +495,7 @@ services:
     volumes:
       - ferropix-key:/var/lib/ferropix-key:ro
       - ferropix-state:/var/lib/ferropix
+      - db-ca:/etc/ferropix-db-ca:ro
     # NOT `read_only: true`, for the reason the ferroehr service gives: Compose
     # refuses an inline config in a read-only service.
     tmpfs:
@@ -469,7 +540,7 @@ services:
       # quickstart config (env beats file).
       # The server reads the file this names and searches for none.
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
-      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}
+      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       # Connection-pool ceiling; measured comparison runs raise it in lockstep
       # with the upstream stack's HikariCP pool (config parity — the dominant
       # tunable must match across compared SUTs).
@@ -519,6 +590,9 @@ services:
       # FERROEHR_EHR_INDEX=local selects `ferroehr-config-local` instead.
       - source: ferroehr-config${FERROEHR_EHR_INDEX:+-${FERROEHR_EHR_INDEX}}
         target: /etc/ferroehr/ferroehr.toml
+    # The CA the database URL's sslrootcert names.
+    volumes:
+      - db-ca:/etc/ferroehr-db-ca:ro
     # The image is distroless/nonroot and the server binds 8080, so it needs no
     # capability at all — not even NET_BIND_SERVICE (that is for ports < 1024).
     cap_drop: [ALL]
@@ -578,11 +652,14 @@ services:
         condition: service_healthy
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
-      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}
+      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:
       - source: ferroehr-config${FERROEHR_EHR_INDEX:+-${FERROEHR_EHR_INDEX}}
         target: /etc/ferroehr/ferroehr.toml
+    # The CA the database URL's sslrootcert names.
+    volumes:
+      - db-ca:/etc/ferroehr-db-ca:ro
     command:
       - party-binding
       - grant
@@ -652,11 +729,14 @@ services:
         condition: service_completed_successfully
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
-      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}
+      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:
       - source: ferroehr-config${FERROEHR_EHR_INDEX:+-${FERROEHR_EHR_INDEX}}
         target: /etc/ferroehr/ferroehr.toml
+    # The CA the database URL's sslrootcert names.
+    volumes:
+      - db-ca:/etc/ferroehr-db-ca:ro
     command:
       - party-binding
       - grant
@@ -1173,10 +1253,69 @@ configs:
       deployment = "compose"
       state_dir = "/var/lib/ferropix"
 
+  # The development CA and the certificates of the PostgreSQL servers, run once
+  # by each `docker compose up` (the db-tls service). A CA NOT for anything
+  # real: each server in DB_TLS_SERVERS gets a certificate for its service
+  # name, its key at 0600 owned by the postgres user, and a pg_hba.conf that
+  # refuses a client on the network without TLS; the CA's certificate goes onto
+  # the db-ca volume every client trusts, and the CA's key is unlinked, so
+  # nothing signs another certificate under it. A set already made for the same
+  # servers and names is kept. No openEHR spec governs this: our own design.
+  db-tls-sh:
+    content: |
+      #!/bin/sh
+      set -eu
+      # DB_TLS_SERVERS: each server's service name, with `:trust` after one
+      # whose clients authenticate with no password.
+      want="$${DB_TLS_SERVERS} | $${FERROEHR_DB_TLS_SANS:-}"
+      if [ "$$(cat /ca/set 2> /dev/null)" = "$$want" ]; then
+        exit 0
+      fi
+      work="$$(mktemp -d)"
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+        -subj "/CN=FerroEHR quickstart database CA" \
+        -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
+        -keyout "$$work/ca.key" -out "$$work/ca.crt" 2> /dev/null
+      for server in $${DB_TLS_SERVERS}; do
+        name="$${server%%:*}"
+        auth=scram-sha-256
+        [ "$$server" = "$$name:trust" ] && auth=trust
+        san="DNS:$$name"
+        if [ "$$name" = ferroehr-postgres ] && [ -n "$${FERROEHR_DB_TLS_SANS:-}" ]; then
+          san="$$san,$${FERROEHR_DB_TLS_SANS}"
+        fi
+        openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+          -subj "/CN=$$name" -keyout "$$work/$$name.key" -out "$$work/$$name.csr" 2> /dev/null
+        printf '%s\n' "subjectAltName = $$san" 'basicConstraints = critical, CA:FALSE' \
+          'keyUsage = critical, digitalSignature' 'extendedKeyUsage = serverAuth' > "$$work/$$name.ext"
+        openssl x509 -req -in "$$work/$$name.csr" -CA "$$work/ca.crt" -CAkey "$$work/ca.key" \
+          -set_serial "0x$$(openssl rand -hex 8)" -days 3650 -extfile "$$work/$$name.ext" \
+          -out "$$work/$$name.crt" 2> /dev/null
+        # Loopback inside the container keeps the image's trust for its own
+        # tools; every other client comes over TLS or not at all.
+        printf '%s\n' 'local all all trust' 'host all all 127.0.0.1/32 trust' \
+          'host all all ::1/128 trust' "hostssl all all all $$auth" \
+          'hostnossl all all all reject' > "$$work/$$name.hba"
+        dir="/tls/$$name"
+        cp -f "$$work/$$name.key" "$$dir/server.key"
+        cp -f "$$work/$$name.crt" "$$dir/server.crt"
+        cp -f "$$work/$$name.hba" "$$dir/pg_hba.conf"
+        cp -f "$$work/ca.crt" "$$dir/ca.crt"
+        chmod 0600 "$$dir/server.key"
+        chmod 0644 "$$dir/server.crt" "$$dir/pg_hba.conf" "$$dir/ca.crt"
+        # 999 is the postgres user of both PostgreSQL images, which reads only
+        # a key it owns at 0600.
+        chown 999:999 "$$dir/server.key" "$$dir/server.crt"
+      done
+      cp -f "$$work/ca.crt" /ca/ca.crt
+      chmod 0444 /ca/ca.crt
+      printf '%s' "$$want" > /ca/set
+      unlink "$$work/ca.key"
+
   # FerroPIX's connection URL, a file because its production profile reads
   # every secret from one.
   ferropix-db-url:
-    content: postgresql://ferropix:ferropix@ferropix-postgres:5432/ferropix
+    content: postgresql://ferropix:ferropix@ferropix-postgres:5432/ferropix?sslmode=verify-full&sslrootcert=/etc/ferropix-db-ca/ca.crt
 
   # Creates the `ferropix` role on the first start of ferropix-postgres.
   ferropix-role:
@@ -1187,6 +1326,9 @@ configs:
       SQL
 
 volumes:
+  db-ca:
+  ferroehr-db-tls:
+  ferropix-db-tls:
   ferroehr-pgdata:
   ferroehr-seaweedfs:
   ferropix-key:
