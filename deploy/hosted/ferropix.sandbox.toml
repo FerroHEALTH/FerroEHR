@@ -23,6 +23,9 @@ public_base_url = "http://localhost:8090"
 
 [db]
 url_file = "/etc/ferropix/db-url"
+# The DB box serves PostgreSQL without TLS on the private network, which the
+# production profile refuses for a host on the network unless this is set.
+unverified_transport = true
 data_key_file = "/etc/ferropix/data-key"
 
 # The development issuer on the same loopback (the compose file's

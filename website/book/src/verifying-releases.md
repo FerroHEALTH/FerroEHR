@@ -17,7 +17,7 @@ signer identity is one you can pin to a single hardened workflow.
 ## What a release publishes
 
 Substitute the release tag you downloaded for `<tag>` (for example
-`v6.0.0-rc3`) and the architecture for `<arch>` (`x86_64` or `aarch64`) throughout
+`v6.0.0-rc4`) and the architecture for `<arch>` (`x86_64` or `aarch64`) throughout
 this page. Linux is the only published target.
 
 | Asset | What it is |
@@ -190,7 +190,7 @@ carry a Sigstore-signed SLSA provenance attestation, plus the SPDX SBOM and
 provenance the builder writes onto the image index itself.
 
 ```bash
-gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc3 \
+gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc4 \
   -R FerroHEALTH/FerroEHR
 ```
 
@@ -214,7 +214,7 @@ tag once and verify the digest it resolved; otherwise the bytes verified and
 the bytes pulled can differ:
 
 ```bash
-digest=$(docker buildx imagetools inspect ghcr.io/ferrohealth/ferroehr:6.0.0-rc3 \
+digest=$(docker buildx imagetools inspect ghcr.io/ferrohealth/ferroehr:6.0.0-rc4 \
   | awk '/^Digest:/{print $2}')
 gh attestation verify "oci://ghcr.io/ferrohealth/ferroehr@${digest}" \
   -R FerroHEALTH/FerroEHR

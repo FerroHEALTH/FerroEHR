@@ -7,9 +7,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.55"
+    app.kubernetes.io/version: "0.0.59"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.5.17
+    helm.sh/chart: ferropix-0.5.22
 spec:
   podSelector:
     matchLabels:
@@ -50,10 +50,10 @@ metadata:
     kubernetes.io/description: >-
       Ingress for the CDR: only the API port (and the management port when enabled), and only from the networkPolicy.ingressFrom peers.
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -81,9 +81,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.55"
+    app.kubernetes.io/version: "0.0.59"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.5.17
+    helm.sh/chart: ferropix-0.5.22
 spec:
   maxUnavailable: 1
   unhealthyPodEvictionPolicy: AlwaysAllow
@@ -103,10 +103,10 @@ metadata:
     kubernetes.io/description: >-
       Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -126,9 +126,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.55"
+    app.kubernetes.io/version: "0.0.59"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.5.17
+    helm.sh/chart: ferropix-0.5.22
 automountServiceAccountToken: false
 
 ---
@@ -138,10 +138,10 @@ kind: ServiceAccount
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 automountServiceAccountToken: false
@@ -155,9 +155,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.55"
+    app.kubernetes.io/version: "0.0.59"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.5.17
+    helm.sh/chart: ferropix-0.5.22
 data:
   ferropix.toml: |
     profile = "production"
@@ -216,10 +216,10 @@ kind: ConfigMap
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 data:
@@ -326,9 +326,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.55"
+    app.kubernetes.io/version: "0.0.59"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.5.17
+    helm.sh/chart: ferropix-0.5.22
     app.kubernetes.io/component: server
 spec:
   type: ClusterIP
@@ -348,10 +348,10 @@ kind: Service
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
   annotations:
@@ -377,9 +377,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.55"
+    app.kubernetes.io/version: "0.0.59"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.5.17
+    helm.sh/chart: ferropix-0.5.22
     app.kubernetes.io/component: server
 spec:
   replicas: 1
@@ -393,9 +393,9 @@ spec:
       labels:
         app.kubernetes.io/name: ferropix
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "0.0.55"
+        app.kubernetes.io/version: "0.0.59"
         app.kubernetes.io/managed-by: Helm
-        helm.sh/chart: ferropix-0.5.17
+        helm.sh/chart: ferropix-0.5.22
         app.kubernetes.io/component: server
       annotations:
         checksum/config: 446013dc30ac4df0fd57ed13182cf09d2d01cf942e21eb4e9ab23cbfaa2e6f81
@@ -414,7 +414,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: ferropix
-          image: "ghcr.io/ferrohealth/ferropix@sha256:25d2e3968401c212c58431c5938ea2d3e021dd85443e045ac8d2e2a6d94ef141"
+          image: "ghcr.io/ferrohealth/ferropix@sha256:bfc0f370b190982d6fc7e473ad24ebca036587ae96c022be3a60c74deaddbe8c"
           imagePullPolicy: IfNotPresent
           args: ["serve"]
           env:
@@ -501,10 +501,10 @@ metadata:
     kubernetes.io/description: >-
       The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -552,7 +552,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: ferroehr
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc3"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc4"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -752,10 +752,10 @@ kind: Ingress
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -811,10 +811,10 @@ kind: ServiceAccount
 metadata:
   name: ferroehr-migrate
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -830,10 +830,10 @@ kind: Job
 metadata:
   name: ferroehr-migrate
   labels:
-    helm.sh/chart: ferroehr-43.2.0-rc4
+    helm.sh/chart: ferroehr-43.2.1-rc4
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc3"
+    app.kubernetes.io/version: "6.0.0-rc4"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -855,10 +855,10 @@ spec:
   template:
     metadata:
       labels:
-        helm.sh/chart: ferroehr-43.2.0-rc4
+        helm.sh/chart: ferroehr-43.2.1-rc4
         app.kubernetes.io/name: ferroehr-migration
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "6.0.0-rc3"
+        app.kubernetes.io/version: "6.0.0-rc4"
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/part-of: ferroehr
         app.kubernetes.io/component: migration
@@ -882,7 +882,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: migrate
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc3"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc4"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
