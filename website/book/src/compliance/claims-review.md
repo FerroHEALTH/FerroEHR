@@ -1675,11 +1675,11 @@ every text in scope:
 - **The chart** deploys FerroBRIDGE with its state store, keys, identity source and custodian (#6935).
 - **The family pins:** FerroTERM 0.5.0, FerroBRIDGE 0.0.34, FerroPIX 0.0.60 and FerroSMART 0.11.1 (#7114).
 - **Verified database TLS:** every PostgreSQL connection the product ships is TLS 1.3 with the server verified, `production` names the `unverified_database` gap, and the hosted sandbox's database box serves TLS alone (#7115).
-- **Chart 43.2.1-rc4** carries `appVersion` 6.0.0-rc4.
+- **Chart 43.2.2-rc4** carries `appVersion` 6.0.0-rc4.
 
 ### Changed on 2026-12-06, for 6.0.0-rc4
 
-- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 43.2.1-rc4 and image 6.0.0-rc4.
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 43.2.2-rc4 and image 6.0.0-rc4.
 - **The FerroSMART links:** [behind FerroSMART](../behind-ferrosmart.md), [identity providers](../identity-providers.md) and [SMART App Launch](../smart-app-launch.md) cite FerroSMART's architecture and examples at `ferrosmart-v0.11.1`, the release the overlay runs.
 
 ### Read and kept on 2026-12-06, for 6.0.0-rc4
