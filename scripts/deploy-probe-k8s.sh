@@ -191,13 +191,13 @@ k8s_prod_tls() {
 }
 
 # k8s_prod_plaintext_refused <cluster>: a TCP connection without encryption,
-# on a valid login, from the cluster's network address, is refused by the
-# cluster itself. Loopback inside the container stays trusted for the image's
-# own tools, so the check dials the service name.
+# on a valid login, is refused by the cluster itself. The client dials the
+# published port on its own loopback, so the server sees a peer on its network
+# (loopback inside the container stays trusted for the image's own tools).
 k8s_prod_plaintext_refused() {
   local cluster="$1" out
-  out="$(docker compose -p "$(k8s_prod_project "$cluster")" exec -T ferroehr-postgres \
-    psql "host=ferroehr-postgres sslmode=disable user=$(k8s_prod_login "$cluster") password=${K8S_PROD_PASSWORD} dbname=${PG_INIT_DB:-ferroehr}" \
+  out="$(docker run --rm --network host "${FERROEHR_POSTGRES_IMAGE:-ghcr.io/ferrohealth/ferroehr-postgres:main}" \
+    psql "host=127.0.0.1 port=$(k8s_prod_port "$cluster") sslmode=disable user=$(k8s_prod_login "$cluster") password=${K8S_PROD_PASSWORD} dbname=${PG_INIT_DB:-ferroehr}" \
     -tAc 'SELECT 1' 2>&1)" && return 1
   case "$out" in *"no encryption"*) return 0 ;; *) return 1 ;; esac
 }
