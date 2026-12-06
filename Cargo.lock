@@ -2376,9 +2376,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-config"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "380c54a473a4612b306ae957db843d742680bca0376ed0de7cff434885f87e9e"
+checksum = "475f9a3588b5fedc5779ff4e11dc879cd54cca59ded313659974c78a409c66c3"
 dependencies = [
  "ferrohealth-secret",
  "percent-encoding",

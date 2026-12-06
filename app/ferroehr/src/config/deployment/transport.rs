@@ -6,15 +6,12 @@
 //! The rule is the FerroHEALTH family's: a URL to a host on the network
 //! verifies the server's certificate and host name (`sslmode=verify-full`);
 //! a loopback host or a Unix socket crosses no network and passes whatever
-//! it names. [`transport`] judges one URL, so the check can move to a shared
-//! implementation with no change of behaviour.
+//! it names. [`transport`] judges one URL by the shared implementation in
+//! `ferrohealth-config`.
 
-use std::net::IpAddr;
-use std::str::FromStr;
-
+use ferrohealth_config::libpq::{Profile, SslMode, TransportError, judge_transport};
 use ferrohealth_secret::secret_url::SecretUrl;
 use serde::Serialize;
-use sqlx::postgres::{PgConnectOptions, PgSslMode};
 
 use crate::db::DbConfig;
 use crate::db::domain::{Domain, DomainDsn};
@@ -40,25 +37,21 @@ pub struct UnverifiedDatabase {
     pub mode: &'static str,
 }
 
-/// Judges the URL at `key`: `None` when it verifies the server or reaches no
-/// network, the finding otherwise.
+/// Judges the URL at `key`: the finding, or `None` when it verifies the server.
+///
+/// The rule is `ferrohealth_config::libpq::judge_transport` under its
+/// production profile, so a URL that reaches no network passes too.
 #[must_use]
-pub fn transport(key: &'static str, url: &str) -> Option<UnverifiedDatabase> {
-    // NOTE: our own design: an unreadable URL is absent here, as the pool refuses it at boot under
-    // its own error, so no gap is inferred from it.
-    let options = PgConnectOptions::from_str(url).ok()?;
-    // NOTE: PostgreSQL 19 documentation, section 32.19.1 and Table 32.4: only verify-full checks the
-    // chain and the host name; a loopback host or a Unix socket crosses no network to intercept.
-    let mode = match options.get_ssl_mode() {
-        PgSslMode::VerifyFull => return None,
-        _ if is_local(&options) => return None,
-        PgSslMode::Disable => "disable",
-        PgSslMode::Allow => "allow",
-        PgSslMode::Prefer => "prefer",
-        PgSslMode::Require => "require",
-        PgSslMode::VerifyCa => "verify-ca",
-    };
-    Some(UnverifiedDatabase { key, mode })
+pub fn transport(key: &'static str, url: &SecretUrl) -> Option<UnverifiedDatabase> {
+    match judge_transport(key, url, Profile::Production, false) {
+        Err(TransportError::Unverified { mode, .. }) => Some(UnverifiedDatabase {
+            key,
+            mode: mode.map_or("prefer", SslMode::as_str),
+        }),
+        // NOTE: our own design: an unreadable URL is absent here, as the pool refuses it at boot under
+        // its own error, so no gap is inferred from it.
+        Ok(_) | Err(_) => None,
+    }
 }
 
 /// Every database URL `database` names, judged, in key order.
@@ -77,7 +70,7 @@ pub fn unverified_databases(database: &DbConfig) -> Vec<UnverifiedDatabase> {
         urls.push((listen, dsn.listen_url.as_ref()));
     }
     urls.into_iter()
-        .filter_map(|(key, url)| transport(key, url?.expose()))
+        .filter_map(|(key, url)| transport(key, url?))
         .collect()
 }
 
@@ -100,17 +93,4 @@ const fn domain_keys(domain: Domain) -> [&'static str; 3] {
             "database.audit.listen_url",
         ],
     }
-}
-
-/// Whether `options` reach PostgreSQL over a Unix socket or a loopback host.
-fn is_local(options: &PgConnectOptions) -> bool {
-    let host = options.get_host();
-    options.get_socket().is_some()
-        || host.starts_with('/')
-        || host == "localhost"
-        || host
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
 }
