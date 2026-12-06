@@ -80,7 +80,7 @@ struct Own {
 }
 
 impl beside::Own for Own {
-    const TABLE: &'static str = "[auth]";
+    const TABLE: &str = "[auth]";
 
     fn own(key: &str) -> Option<&'static str> {
         [SMART, SCIM].into_iter().find(|own| *own == key)

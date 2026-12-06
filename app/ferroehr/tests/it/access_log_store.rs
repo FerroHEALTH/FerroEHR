@@ -100,28 +100,25 @@ async fn tamper(pool: &PgPool, statements: &[&str]) {
         .expect("indexed before the change");
     let mut conn = pool.acquire().await.expect("connection");
     let mut tx = conn.begin().await.expect("begin");
-    for table in ["access_log_entry"] {
-        sqlx::query(AssertSqlSafe(format!(
-            "ALTER TABLE audit.{table} DISABLE TRIGGER USER"
-        )))
-        .execute(&mut *tx)
-        .await
-        .expect("disable the triggers");
-    }
+    let table = "access_log_entry";
+    sqlx::query(AssertSqlSafe(format!(
+        "ALTER TABLE audit.{table} DISABLE TRIGGER USER"
+    )))
+    .execute(&mut *tx)
+    .await
+    .expect("disable the triggers");
     for statement in statements {
         sqlx::query(AssertSqlSafe((*statement).to_owned()))
             .execute(&mut *tx)
             .await
             .expect("the tampering statement itself must succeed");
     }
-    for table in ["access_log_entry"] {
-        sqlx::query(AssertSqlSafe(format!(
-            "ALTER TABLE audit.{table} ENABLE TRIGGER USER"
-        )))
-        .execute(&mut *tx)
-        .await
-        .expect("enable the triggers");
-    }
+    sqlx::query(AssertSqlSafe(format!(
+        "ALTER TABLE audit.{table} ENABLE TRIGGER USER"
+    )))
+    .execute(&mut *tx)
+    .await
+    .expect("enable the triggers");
     tx.commit().await.expect("commit");
 }
 

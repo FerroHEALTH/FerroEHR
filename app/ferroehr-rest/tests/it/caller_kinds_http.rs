@@ -305,31 +305,30 @@ async fn a_system_callers_records_carry_its_client_and_provider() {
         let (status, body) = create_ehr(&app, credential).await;
         assert_eq!(status, StatusCode::CREATED, "{profile}: {body}");
     }
-    for principal in ["lab"] {
-        let rows = stored_rows(&db.pool(), "ehr_create", principal, 1).await;
-        assert_eq!(
-            rows,
-            vec![(
-                Some("system".to_owned()),
-                Some("system".to_owned()),
-                Some("lab".to_owned()),
-                Some("90000001".to_owned())
-            )],
-            "{principal}"
-        );
-        let party: Option<Value> = sqlx::query_scalar(
-            "SELECT party FROM audit.access_trail WHERE operation = 'ehr_create' AND principal = $1",
-        )
-        .bind(principal)
-        .fetch_one(&db.pool())
-        .await
-        .expect("the record's party");
-        assert_eq!(
-            party,
-            Some(json!({ "namespace": "demographic", "type": "ACTOR", "id": agent.to_string() })),
-            "the record names the client's AGENT: {principal}"
-        );
-    }
+    let principal = "lab";
+    let rows = stored_rows(&db.pool(), "ehr_create", principal, 1).await;
+    assert_eq!(
+        rows,
+        vec![(
+            Some("system".to_owned()),
+            Some("system".to_owned()),
+            Some("lab".to_owned()),
+            Some("90000001".to_owned())
+        )],
+        "{principal}"
+    );
+    let party: Option<Value> = sqlx::query_scalar(
+        "SELECT party FROM audit.access_trail WHERE operation = 'ehr_create' AND principal = $1",
+    )
+    .bind(principal)
+    .fetch_one(&db.pool())
+    .await
+    .expect("the record's party");
+    assert_eq!(
+        party,
+        Some(json!({ "namespace": "demographic", "type": "ACTOR", "id": agent.to_string() })),
+        "the record names the client's AGENT: {principal}"
+    );
 }
 
 /// A client-credentials client's write and its read are recorded under one

@@ -48,7 +48,7 @@ pub(in crate::extensions::access::authn) fn refusal(closed: &KeySpaceClosed) -> 
 /// [`refusal`] of a closed key space, else the `503` of a store that failed.
 pub(in crate::extensions::access::authn) fn unanswered(error: &SourceError) -> AuthError {
     let closed = std::iter::successors(std::error::Error::source(error), |e| e.source())
-        .find_map(|e| e.downcast_ref::<LookupError>())
+        .find_map(<dyn std::error::Error>::downcast_ref::<LookupError>)
         .and_then(LookupError::closed);
     if let Some(closed) = closed {
         return refusal(closed);

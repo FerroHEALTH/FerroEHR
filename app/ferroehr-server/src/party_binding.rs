@@ -374,7 +374,8 @@ pub async fn run(
 pub async fn check(args: &CheckArgs, config: &FerroEhrConfig) -> anyhow::Result<Report> {
     let mut input = provenance_input(&args.provenance, config)?;
     if let Some(path) = &args.expected {
-        let text = std::fs::read_to_string(path)
+        let text = tokio::fs::read_to_string(path)
+            .await
             .with_context(|| format!("reading the expected logins {}", path.display()))?;
         let issuers: Vec<&String> = input.key_types.keys().collect();
         let issuer = match (&args.expected_issuer, issuers.as_slice()) {

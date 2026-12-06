@@ -21,7 +21,7 @@ use serde::{Deserialize, Deserializer};
 /// FerroEHR's own keys of a table a family crate's section shares.
 pub(crate) trait Own: Default {
     /// The table, as the messages name it, such as `[auth]`.
-    const TABLE: &'static str;
+    const TABLE: &str;
 
     /// The own key `key` names, when it is one.
     fn own(key: &str) -> Option<&'static str>;

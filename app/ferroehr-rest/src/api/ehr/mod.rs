@@ -88,7 +88,7 @@ pub(crate) trait EhrObjectType: DeserializeOwned + ToXml {
     /// The object the service reads.
     const OBJECT: EhrObject;
     /// The canonical-XML root tag of its versioned object.
-    const VERSIONED_ROOT_TAG: &'static str;
+    const VERSIONED_ROOT_TAG: &str;
     /// Whether the object maps onto canonical XML. `EHR_ACCESS` does not: its
     /// settings are of a scheme no published class defines, and canonical XML
     /// maps only published classes (`openehr_its::xml::runtime`).
@@ -99,14 +99,14 @@ pub(crate) trait EhrObjectType: DeserializeOwned + ToXml {
 
 impl EhrObjectType for EhrStatus {
     const OBJECT: EhrObject = EhrObject::Status;
-    const VERSIONED_ROOT_TAG: &'static str = VERSIONED_EHR_STATUS_ROOT_TAG;
+    const VERSIONED_ROOT_TAG: &str = VERSIONED_EHR_STATUS_ROOT_TAG;
     const CANONICAL_XML: bool = true;
     type Versioned = VersionedEhrStatus;
 }
 
 impl EhrObjectType for EhrAccess {
     const OBJECT: EhrObject = EhrObject::Access;
-    const VERSIONED_ROOT_TAG: &'static str = VERSIONED_EHR_ACCESS_ROOT_TAG;
+    const VERSIONED_ROOT_TAG: &str = VERSIONED_EHR_ACCESS_ROOT_TAG;
     const CANONICAL_XML: bool = false;
     type Versioned = VersionedEhrAccess;
 }
