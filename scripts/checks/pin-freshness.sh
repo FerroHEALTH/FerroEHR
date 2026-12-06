@@ -278,6 +278,7 @@ tools_check() {
     case "$line" in
       STALE*) stale=1 ;;
       UNREADABLE*) unreadable=1 ;;
+      *) ;; # current: nothing to report
     esac
   done < <(install_action_pins "${scanned[@]}")
   while IFS=$'\t' read -r image repo; do

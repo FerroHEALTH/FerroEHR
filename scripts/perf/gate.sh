@@ -1477,6 +1477,7 @@ ab | self-test)
   case "$command" in
   ab) ab "$@" ;;
   self-test) self_test "$@" ;;
+  *) usage ;;
   esac
   ;;
 replicas)

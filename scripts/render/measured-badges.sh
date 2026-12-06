@@ -118,7 +118,7 @@ red_cases() {
 # row to the page rows $6, linking the record page $7.
 openehr_badge() {
   local out="$1" part="$2" summary="$3" deviations="$4" record="$5" rows="$6" link="$7"
-  local passed failed warning errored skipped judged red message cases listed deviant=0 other=0 case
+  local passed failed warning errored skipped judged red cases listed deviant=0 other=0 case
   local decisions decision grounds="" ground instrument
   instrument="$(instrument_of "$summary")" || {
     echo "measured-badges: $summary names no instrument" >&2

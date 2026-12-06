@@ -308,7 +308,7 @@ EOF
 
 up_native() { # <instances>
   local count="$1" pg_bin="${CAPACITY_PG_BIN:?CAPACITY_PG_BIN names the bin directory of PostgreSQL 19}"
-  local bin="${CAPACITY_FERROEHR:?CAPACITY_FERROEHR names the ferroehr binary}" i pgdata="$CAP_OUT_ABS/pg"
+  local bin="${CAPACITY_FERROEHR:?CAPACITY_FERROEHR names the ferroehr binary}" pgdata="$CAP_OUT_ABS/pg"
   [[ -x "$bin" ]] || cap_die "$bin is not executable"
   if [[ ! -d "$pgdata" ]]; then
     printf postgres >"$CAP_OUT_ABS/pg.pw"
@@ -396,7 +396,7 @@ EOF
 
 up_docker() { # <instances>
   local count="$1" image="${CAPACITY_IMAGE:?CAPACITY_IMAGE names the FerroEHR image}"
-  local pg_image="${CAPACITY_PG_IMAGE:?CAPACITY_PG_IMAGE names the PostgreSQL image}" i
+  local pg_image="${CAPACITY_PG_IMAGE:?CAPACITY_PG_IMAGE names the PostgreSQL image}"
   local -a pg_args=()
   local line
   while IFS= read -r line; do
@@ -559,7 +559,7 @@ restore() {
 # them, and the step measures that cost. The commit lands in the first EHR
 # the writes take.
 prime() {
-  local inst clinician ehr uid write aql_ehr round k pid
+  local inst clinician ehr uid write aql_ehr k pid
   local body="$CAP_OUT_ABS/prime.$BASHPID"
   clinician=$(seed_value CLINICAL_AUTH)
   IFS=$'\t' read -r ehr uid <"$STATE/spread.tsv"
@@ -642,6 +642,7 @@ cpu_table() {
             printf "c %.3f\n", s }'
     fi
     ;;
+  *) cap_die "cpu_table: unknown process spec '$spec'" ;;
   esac
 }
 
@@ -1355,6 +1356,7 @@ sweep | step | arms | soak | profile)
   arms) [[ "$#" -ge 4 ]] || cap_usage; arms "$@" ;;
   soak) [[ "$#" -eq 3 ]] || cap_usage; soak "$@" ;;
   profile) [[ "$#" -eq 3 ]] || cap_usage; profile "$@" ;;
+  *) cap_usage ;;
   esac
   ;;
 summary) summary ;;

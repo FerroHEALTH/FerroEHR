@@ -23,6 +23,7 @@ HS_ISSUER="http://localhost:8280"
 HS_BASE="http://localhost:8080/ferroehr/rest/openehr/v1"
 HS_APP="hospital-app"
 HS_REDIRECT="http://localhost:9999/callback"
+HS_JSON="Content-Type: application/json"
 # shellcheck disable=SC2034 # read by hospital.sh
 HS_LAUNCH_URL="http://localhost:9999/launch"
 HS_KC="http://localhost:8380"
@@ -220,7 +221,7 @@ hs_kc_admin() {
 hs_zitadel() {
   local method="$1" body="$2"
   curl -s -X POST -H "Authorization: Bearer $(cat "$(hs_dir)/zitadel/admin.pat")" \
-    -H 'Content-Type: application/json' "$HS_ZITADEL/$method" -d "$body"
+    -H "$HS_JSON" "$HS_ZITADEL/$method" -d "$body"
 }
 
 # Creates the provider's role `role`; one that exists is kept.
@@ -232,7 +233,7 @@ hs_role() {
         "{\"projectId\":\"ferrosmart\",\"roleKey\":\"$role\",\"displayName\":\"$role\"}" >/dev/null ;;
     *)
       curl -s -o /dev/null -X POST -H "Authorization: Bearer $(hs_kc_admin)" \
-        -H 'Content-Type: application/json' -d "{\"name\":\"$role\"}" "$HS_KC/admin/realms/ferroehr/roles" ;;
+        -H "$HS_JSON" -d "{\"name\":\"$role\"}" "$HS_KC/admin/realms/ferroehr/roles" ;;
   esac
 }
 
@@ -257,7 +258,7 @@ hs_user() {
     *)
       local token role roles
       token="$(hs_kc_admin)"
-      curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" -H "$HS_JSON" \
         -d "$(jq -nc --arg u "$user" --arg f "$first" --arg l "$last" --arg p "$password" \
           '{username:$u,enabled:true,firstName:$f,lastName:$l,email:($u+"@example.test"),emailVerified:true,
             credentials:[{type:"password",value:$p,temporary:false}]}')" \
@@ -270,7 +271,7 @@ hs_user() {
           "$HS_KC/admin/realms/ferroehr/roles/$role")" '. + [$r]' <<<"$roles")"
       done
       [[ "$roles" = "[]" ]] || curl -s -o /dev/null -X POST -H "Authorization: Bearer $token" \
-        -H 'Content-Type: application/json' -d "$roles" "$HS_KC/admin/realms/ferroehr/users/$sub/role-mappings/realm" ;;
+        -H "$HS_JSON" -d "$roles" "$HS_KC/admin/realms/ferroehr/users/$sub/role-mappings/realm" ;;
   esac
   [[ -n "$sub" ]] || return 1
   hv_set "sub_$user" "$(hs_pairwise "$sub")"
@@ -402,12 +403,12 @@ hs_authorize() {
       local request session id session_token pat
       request="$(sed -nE 's/.*[?&]authRequest=([^&]+).*/\1/p' <<<"$location")"
       pat="$(cat "$(hs_dir)/zitadel/login-client.pat")"
-      session="$(curl -s -X POST -H "Authorization: Bearer $pat" -H 'Content-Type: application/json' \
+      session="$(curl -s -X POST -H "Authorization: Bearer $pat" -H "$HS_JSON" \
         "$HS_ZITADEL/zitadel.session.v2.SessionService/CreateSession" \
         -d "{\"checks\":{\"user\":{\"loginName\":\"$user\"},\"password\":{\"password\":\"$(hs_password "$user")\"}}}")"
       id="$(jq -r '.sessionId // empty' <<<"$session")"
       session_token="$(jq -r '.sessionToken // empty' <<<"$session")"
-      location="$(curl -s -X POST -H "Authorization: Bearer $pat" -H 'Content-Type: application/json' \
+      location="$(curl -s -X POST -H "Authorization: Bearer $pat" -H "$HS_JSON" \
         "$HS_ZITADEL/zitadel.oidc.v2.OIDCService/CreateCallback" \
         -d "{\"authRequestId\":\"$request\",\"session\":{\"sessionId\":\"$id\",\"sessionToken\":\"$session_token\"}}" |
         jq -r '.callbackUrl // empty')" ;;

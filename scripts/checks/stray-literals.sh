@@ -313,7 +313,7 @@ resolve() {
 test_files() {
   local -A crates=() children=() testing=()
   local -a sources=() queue=()
-  local file crate declarer gated name path entry beside target owned head=0
+  local file crate declarer gated name path beside target owned head=0
   for file in "$@"; do
     crates[$(crate_of "$file")]=1
   done

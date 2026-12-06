@@ -45,16 +45,19 @@ K8S_INDEX_EHR=""
 # FerroPIX's database on the probe's PostgreSQL, created afresh because each run
 # writes a new sealing key, and its two Secrets.
 k8s_pix_inputs() {
+  local pix_password
+  pix_password="$(openssl rand -hex 16)" || return 1
   docker compose -p "$COMPOSE_PROJECT" exec -T ferroehr-postgres \
-    psql -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null 2>&1 <<'SQL' || return 1
-SELECT 'CREATE ROLE ferropix LOGIN PASSWORD ''ferropix'''
+    psql -v ON_ERROR_STOP=1 -v pix_password="$pix_password" -U postgres -d postgres >/dev/null 2>&1 <<'SQL' || return 1
+SELECT 'CREATE ROLE ferropix LOGIN'
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferropix') \gexec
+ALTER ROLE ferropix PASSWORD :'pix_password';
 DROP DATABASE IF EXISTS ferropix WITH (FORCE);
 CREATE DATABASE ferropix OWNER ferropix;
 SQL
   kc delete secret "$K8S_PIX_DB_SECRET" "$K8S_PIX_KEY_SECRET" --ignore-not-found >/dev/null 2>&1
   kc create secret generic "$K8S_PIX_DB_SECRET" \
-    --from-literal=url="postgresql://ferropix:ferropix@${K8S_DB_HOST}:${K8S_DB_PORT}/ferropix?sslmode=verify-full&sslrootcert=/etc/ferropix-db-ca/ca.crt" \
+    --from-literal=url="postgresql://ferropix:${pix_password}@${K8S_DB_HOST}:${K8S_DB_PORT}/ferropix?sslmode=verify-full&sslrootcert=/etc/ferropix-db-ca/ca.crt" \
     >/dev/null 2>&1 || return 1
   kc create secret generic "$K8S_PIX_KEY_SECRET" \
     --from-literal=data-key="$(openssl rand -base64 32)" >/dev/null 2>&1

@@ -115,6 +115,7 @@ memory_json() {
       fi
       ;;
     children:*) lines+="$role $n null null null null"$'\n' ;;
+    *) cap_die "memory_json: unknown process spec '$spec'" ;;
     esac
   done
   [[ "$script" == "$KERNEL_MEM" ]] || lines+="$(kernel_sh "$script" 2>/dev/null || true)"
@@ -176,6 +177,7 @@ request_log() {
     case "$spec" in
     container:*) docker logs --since "$since" "${spec#container:}" 2>&1 || true ;;
     pid:*) cat "$CAP_OUT_ABS/server-$i.log" 2>/dev/null || true ;;
+    *) cap_die "request_log: a server is a container: or pid: spec, got '$spec'" ;;
     esac
     i=$((i + 1))
   done

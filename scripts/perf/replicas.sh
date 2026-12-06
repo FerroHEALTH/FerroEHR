@@ -134,6 +134,7 @@ reload_change() {
       "$SERVER_URL$EXT/admin/access_policy" || die "replicas: the policy change was refused"
     ;;
   settings) access_directives "$RELOAD_EHR" ;;
+  *) die "replicas: unknown change kind '$1'" ;;
   esac
 }
 

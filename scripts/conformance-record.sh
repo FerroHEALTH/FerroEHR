@@ -45,6 +45,8 @@ DEV_DIR="$RECORD_DIR/development"
 readonly DEV_DIR
 DEVIATIONS="$ROOT/docs/conformance/party/ferroehr/deviations.json"
 readonly DEVIATIONS
+# The jq filter that reads the profile a record or a run was judged under.
+readonly PROFILE_OF='.specification.profile // empty'
 
 usage() {
   sed -n '32,37p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
@@ -62,7 +64,7 @@ check_record() {
   for f in "$results" "$summary"; do
     [[ -f "$f" ]] || { echo "::error::$f is missing; commit the released-profile views of a conformance run"; return 1; }
   done
-  profile="$(jq -r '.specification.profile // empty' "$results")"
+  profile="$(jq -r "$PROFILE_OF" "$results")"
   engine="$(jq -r '.engine.version // empty' "$results")"
   if [[ "$profile" != released ]]; then
     echo "::error::the committed record is a '${profile:-unnamed}' profile run; it holds the released profile"
@@ -90,7 +92,7 @@ check_dev_record() {
   for f in "$results" "$summary"; do
     [[ -f "$f" ]] || { echo "::error::$f is missing; commit the development-profile views of a conformance run"; return 1; }
   done
-  profile="$(jq -r '.specification.profile // empty' "$results")"
+  profile="$(jq -r "$PROFILE_OF" "$results")"
   engine="$(jq -r '.engine.version // empty' "$results")"
   if [[ "$profile" != development ]]; then
     echo "::error::the development record is a '${profile:-unnamed}' profile run; it holds the development profile"
@@ -128,8 +130,8 @@ compare_runs() {
   local run_engine record_engine run_profile record_profile
   run_engine="$(jq -r '.engine.version // empty' "$run")"
   record_engine="$(jq -r '.engine.version // empty' "$record")"
-  run_profile="$(jq -r '.specification.profile // empty' "$run")"
-  record_profile="$(jq -r '.specification.profile // empty' "$record")"
+  run_profile="$(jq -r "$PROFILE_OF" "$run")"
+  record_profile="$(jq -r "$PROFILE_OF" "$record")"
   if [[ "$run_profile" != "$record_profile" ]]; then
     echo "::error::the run is a '${run_profile:-unnamed}' profile run and the record a '${record_profile:-unnamed}' one; a run compares with the record of its profile"
     return 1
@@ -224,7 +226,7 @@ case "${1:-}" in
     ;;
   compare)
     [[ "$#" -eq 2 ]] || usage
-    case "$(jq -r '.specification.profile // empty' "$2")" in
+    case "$(jq -r "$PROFILE_OF" "$2")" in
       development) compare_runs "$2" "$DEV_DIR/results.json" ;;
       *) compare_runs "$2" "$RECORD_DIR/results.json" ;;
     esac
