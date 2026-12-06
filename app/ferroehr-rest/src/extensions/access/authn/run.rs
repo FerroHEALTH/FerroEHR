@@ -15,6 +15,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse as _, Response};
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::system_log::event::ActorAuthentication;
+use ferroehr::telemetry::stage::{self, Stage};
 use ferrohealth_smart::resource::Access;
 
 use super::{
@@ -194,9 +195,11 @@ async fn riding(
     };
     // NOTE: our own design (#6875), a ride judges its binding lookups against the snapshot the
     // lookup copy holds, so a copy never confirmed is confirmed once before it rides.
-    if !matches!(Box::pin(layer.service.party_door_open()).await, Ok(true))
-        || layer.service.confirm_bindings().await.is_err()
-    {
+    let confirmed = stage::instrument(Stage::Ride, async {
+        matches!(Box::pin(layer.service.party_door_open()).await, Ok(true))
+            && layer.service.confirm_bindings().await.is_ok()
+    });
+    if !confirmed.await {
         drop(kept);
         return Box::pin(decided(
             &layer,
@@ -228,7 +231,8 @@ async fn riding(
     )
     .await;
     let op = ridden.op().unwrap_or("unnamed");
-    if matches!(Box::pin(layer.service.ride_held(ridden)).await, Ok(true)) {
+    let held = stage::instrument(Stage::Ride, Box::pin(layer.service.ride_held(ridden)));
+    if matches!(held.await, Ok(true)) {
         if records.is_empty() {
             return resp;
         }
@@ -358,7 +362,7 @@ async fn decided(layer: &AuthLayer, access: Access, mut req: Request, next: &mut
 /// The rest of the stack run on `req`, through `next` without spending it,
 /// so a ride's rerun takes the same `next` (#6320).
 async fn onward(next: &mut Next, req: Request) -> Response {
-    match tower::Service::call(next, req).await {
+    match stage::instrument(Stage::Below, tower::Service::call(next, req)).await {
         Ok(resp) => resp,
         Err(never) => match never {},
     }
