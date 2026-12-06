@@ -28,13 +28,13 @@ use crate::system_log::retention::LogRetention;
 use ferrohealth_smart::assurance::AssuranceLevel;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 
-pub(super) const EHR: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
+pub(crate) const EHR: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
 pub(super) const VERSION: &str = "8849182c-82ad-4088-a07f-48ead4180515::cdr.example.org::1";
 pub(super) const TEMPLATE: &str = "Lab Report";
 
 /// The policy the projections are written under: an audit source with its
 /// site and host and a category map that maps one template.
-pub(super) fn policy() -> CompiledPolicy {
+pub(crate) fn policy() -> CompiledPolicy {
     let config: AuditConfig = toml::from_str(
         r#"
         source_id = "cdr.example.org"
@@ -58,7 +58,7 @@ pub(super) fn policy() -> CompiledPolicy {
 
 /// A delegated clinician's granted, classified read of one composition
 /// version, with every fact the record carries.
-pub(super) fn classified_read(policy: &CompiledPolicy) -> AuditEvent {
+pub(crate) fn classified_read(policy: &CompiledPolicy) -> AuditEvent {
     let mut event = AuditEvent::new(
         EventActionCode::Read,
         ObjectClass::Composition,
@@ -232,7 +232,9 @@ pub(crate) fn justify_in_emergency(event: &mut AuditEvent) {
 
 /// The events the parity test projects: the classified read, and the
 /// records of every other shape an entry is written for.
-fn events(policy: &CompiledPolicy) -> Vec<(&'static str, AuditEvent, Option<&'static str>)> {
+pub(crate) fn events(
+    policy: &CompiledPolicy,
+) -> Vec<(&'static str, AuditEvent, Option<&'static str>)> {
     let read = classified_read(policy);
     let mut refused = AuditEvent::new(
         EventActionCode::Read,

@@ -19,9 +19,20 @@ pub const TARGET: &str = "ferroehr::stage";
 /// A stage of a request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stage {
-    /// Authenticating the caller and reading its binding and grants, the
-    /// stages below left out.
+    /// The authentication layer's own work outside the stages below it.
     Authentication,
+    /// Verifying the credential the request presents.
+    Verify,
+    /// Binding the caller to its party and resolving its grants.
+    Bind,
+    /// The gates: the declared purpose, the launch context, the served
+    /// methods, the patient-data gate, RBAC, SMART scopes and the patient's
+    /// `PERSON`.
+    Gates,
+    /// The committer identity and the binding record the request carries.
+    Committer,
+    /// Finishing the answer: the fresh-login marks the gates add.
+    Finish,
     /// A ride's checks of the party copies: the door and the bindings
     /// confirmed before it, and whether they held once it answered.
     Ride,
@@ -55,8 +66,13 @@ pub enum Stage {
 
 impl Stage {
     /// Every stage, in the order a request meets them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 18] = [
         Self::Authentication,
+        Self::Verify,
+        Self::Bind,
+        Self::Gates,
+        Self::Committer,
+        Self::Finish,
         Self::Ride,
         Self::Below,
         Self::Access,
@@ -76,6 +92,11 @@ impl Stage {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Authentication => "authentication",
+            Self::Verify => "verify",
+            Self::Bind => "bind",
+            Self::Gates => "gates",
+            Self::Committer => "committer",
+            Self::Finish => "finish",
             Self::Ride => "ride",
             Self::Below => "below",
             Self::Access => "access",
@@ -102,6 +123,11 @@ impl Stage {
     fn span(self) -> tracing::Span {
         match self {
             Self::Authentication => tracing::trace_span!(target: TARGET, "authentication"),
+            Self::Verify => tracing::trace_span!(target: TARGET, "verify"),
+            Self::Bind => tracing::trace_span!(target: TARGET, "bind"),
+            Self::Gates => tracing::trace_span!(target: TARGET, "gates"),
+            Self::Committer => tracing::trace_span!(target: TARGET, "committer"),
+            Self::Finish => tracing::trace_span!(target: TARGET, "finish"),
             Self::Ride => tracing::trace_span!(target: TARGET, "ride"),
             Self::Below => tracing::trace_span!(target: TARGET, "below"),
             Self::Access => tracing::trace_span!(target: TARGET, "access"),

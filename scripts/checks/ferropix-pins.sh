@@ -19,7 +19,8 @@
 # Usage: scripts/checks/ferropix-pins.sh                  pins and configurations
 #        scripts/checks/ferropix-pins.sh --pins-only      pins alone, no docker
 #        scripts/checks/ferropix-pins.sh --self-test      the pin reader on fixtures
-# Needs docker for the configuration check, and yq (mikefarah) and jq.
+# Needs docker or podman for the configuration check (CONTAINER_ENGINE names
+# one), and yq (mikefarah) and jq.
 # No specification governs this guard: our own design.
 set -euo pipefail
 
@@ -147,8 +148,19 @@ pin="$(check_pins .)"
 echo "  ok: every FerroPIX pin is $pin"
 [[ "$mode" == pins ]] && exit 0
 
+# The container CLI: CONTAINER_ENGINE, else docker, else podman.
+if [[ -n "${CONTAINER_ENGINE:-}" ]]; then
+  engine="$CONTAINER_ENGINE"
+elif command -v docker > /dev/null 2>&1; then
+  engine=docker
+elif command -v podman > /dev/null 2>&1; then
+  engine=podman
+else
+  echo "::error::ferropix-pins: neither docker nor podman is on PATH, so the configuration check cannot run" >&2
+  exit 1
+fi
 image="ghcr.io/ferrohealth/ferropix:$pin"
-docker pull --quiet "$image" > /dev/null || { echo "::error::$image cannot be pulled" >&2; exit 1; }
+"$engine" pull --quiet "$image" > /dev/null || { echo "::error::$image cannot be pulled" >&2; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 head -c 32 /dev/urandom | base64 > "$work/data-key"
@@ -166,7 +178,7 @@ config_check() {
     -e FERROPIX__USAGE_REPORT__ENABLED=false -v "$file:/etc/ferropix-check/ferropix.toml:ro")
   [[ -z "$url_file" ]] || args+=(-v "$work/db-url:$url_file:ro")
   [[ -z "$key_file" ]] || args+=(-v "$work/data-key:$key_file:ro")
-  if docker run "${args[@]}" "$image" config check > "$work/out" 2>&1; then
+  if "$engine" run "${args[@]}" "$image" config check > "$work/out" 2>&1; then
     echo "  ok: $name reads under $image"
   else
     echo "::error file=$source::$image refuses $name:" >&2
