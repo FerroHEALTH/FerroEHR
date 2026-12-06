@@ -4611,7 +4611,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-adl"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "indexmap 2.14.2",
  "jiff 1.0.3",
@@ -4629,7 +4629,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-am"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "indexmap 2.14.2",
  "openehr-base",
@@ -4640,7 +4640,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-base"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4660,7 +4660,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-its"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -4697,7 +4697,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-lang"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "assert_fs",
  "chumsky",
@@ -4711,7 +4711,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-query"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "chumsky",
  "logos",
@@ -4720,7 +4720,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-rm"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "insta",
  "jsonschema",
@@ -4740,7 +4740,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-sdt"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "fancy-regex",
  "http",
@@ -4765,7 +4765,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-term"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "openehr-base",
  "roxmltree",
