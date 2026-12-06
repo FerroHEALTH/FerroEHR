@@ -13,6 +13,8 @@ use crate::access_log::entry::for_store;
 use crate::system_log::event::AuditEvent;
 use crate::system_log::message::AuditContext;
 use crate::system_log::store::AuditRecord;
+#[cfg(feature = "fhir")]
+use crate::telemetry::stage::{self, Stage};
 
 /// The subjects of the EHRs one act's records reference, as the act read
 /// them: each EHR's subject or its absence, and the EHRs whose lookup
@@ -58,7 +60,10 @@ pub(super) fn render_records(
         };
         event.subject_namespace = namespace;
         #[cfg(feature = "fhir")]
-        let entry = for_store(&event, subject.as_deref(), ctx);
+        let entry = {
+            let _draft = stage::enter(Stage::Draft);
+            for_store(&event, subject.as_deref(), ctx)
+        };
         #[cfg(not(feature = "fhir"))]
         let entry = None;
         records.push(AuditRecord {

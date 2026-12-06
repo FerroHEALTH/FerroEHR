@@ -30,6 +30,7 @@ use crate::access_log::store::AccessLogError;
 use crate::access_log::stored_form;
 use crate::access_log::stored_form::parts::Derived;
 use crate::digest::{hex, sha256};
+use crate::telemetry::stage::{self, Stage};
 use gather::{Job, Known, QUEUE, WRITERS, gather};
 /// The ITI-81 index row of an entry: what the search filters on and the
 /// render policy its projection is written under.
@@ -86,18 +87,23 @@ impl IntakeEntry {
 
     /// The stored parts of `entry`, written straight from it (#5849).
     fn stored(entry: &AccessLogEntry, index: Option<IndexRow>) -> Result<Self, AccessLogError> {
-        let whole = canonical_object_without(entry, &[]).map_err(AccessLogError::Canonical)?;
-        let cut = stored_form::parts::Cut::of(&whole).map_err(AccessLogError::Canonical)?;
-        let (row, shared) = cut.parts().map_err(AccessLogError::Canonical)?;
-        let columns = stored_form::parts::index::IndexColumns {
-            request_id: index.as_ref().and_then(|index| index.request_id.as_deref()),
-            resource_id: index
-                .as_ref()
-                .and_then(|index| index.resource_id.as_deref()),
+        let (row, shared, derived) = {
+            let _form = stage::enter(Stage::Form);
+            let whole = canonical_object_without(entry, &[]).map_err(AccessLogError::Canonical)?;
+            let cut = stored_form::parts::Cut::of(&whole).map_err(AccessLogError::Canonical)?;
+            let (row, shared) = cut.parts().map_err(AccessLogError::Canonical)?;
+            let columns = stored_form::parts::index::IndexColumns {
+                request_id: index.as_ref().and_then(|index| index.request_id.as_deref()),
+                resource_id: index
+                    .as_ref()
+                    .and_then(|index| index.resource_id.as_deref()),
+            };
+            let row = stored_form::parts::index::without_columns(&row, &columns)
+                .map_err(AccessLogError::Canonical)?;
+            let derived = Derived::of(&cut).map_err(AccessLogError::Canonical)?;
+            (row, shared, derived)
         };
-        let row = stored_form::parts::index::without_columns(&row, &columns)
-            .map_err(AccessLogError::Canonical)?;
-        let derived = Derived::of(&cut).map_err(AccessLogError::Canonical)?;
+        let _digest = stage::enter(Stage::Digest);
         let shared_digest = shared.as_deref().map(sha256);
         let shared = shared
             .zip(shared_digest)
