@@ -90,7 +90,7 @@
 - [Greenfield: breaking changes OK](greenfield-breaking-changes-ok.md): remove superseded routes and keys outright; a named refusal lives one release only (2026-11-09)
 - [FerroHEALTH is the family name](ferrohealth-umbrella.md): family-level docs live in the FerroHEALTH book, not FerroEHR's; the umbrella repo is paused (owner 2026-10-25)
 - [Podman, not Docker](podman-not-docker.md) — podman for containers and Kubernetes (kind, podman provider); DOCKER_HOST to the podman socket
-- [Podman load lock](podman-load-lock.md): workers take turns on the shared podman machine through one noclobber lock file, one sweep at a time, and tear down before release
+- [Podman load lock](podman-load-lock.md): workers take turns on the shared podman machine through one lock file taken atomically with `ln` and released with `unlink`, one sweep at a time; an empty lock goes to the orchestrator
 - [Agent pushes release tags](agent-pushes-release-tags.md): the session merges the release PR through the queue, pushes the signed tag, approves crates-io, closes the milestone; nothing waits on the owner
 - [FerroUI](ferroui.md): every family console draws in FerroUI, pinned exactly; uniform design, shared components, server-rendered since FerroUI 0.6, all consoles move in lockstep with each FerroUI release
 - [Support: newest release only](support-newest-release-only.md): owner 2026-10-19: only the newest release is supported; CRA five years = product-wide fix commitment, shipped only in the newest (Art 13(8), 13(10))
