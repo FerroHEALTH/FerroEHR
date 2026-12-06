@@ -1370,6 +1370,8 @@ has no matching section here.
   versions its listener speaks (`ferrohealth-server` 0.16.3). The
   post-quantum inventory lists the revocation sources (#7101).
 
+- The server keeps up to 4,096 access-log shared parts in memory, each keyed by the facts it is written from: the caller, how they authenticated, what they acted under, the classification, the decision and the retention. A request whose caller and context repeat writes only its row part, about 430 bytes, and takes the kept shared part and its digest. Before, every entry wrote and hashed its whole shared part, about 4 kB. Measured locally on a classified read, building the entry's stored form takes about a third of the CPU it took. What is stored, the digests, the seal and every reader are unchanged (#7103).
+
 - Each access-log entry is now cut into its row part and its shared part in one pass that also leaves out the members the index columns give back, and its derived columns (type, uid, time, EHR, action, result, party and retention end) come from the entry's own fields. The row part is no longer read back a second time, and the columns are no longer read back out of the text. Every request that writes an entry spends less server CPU per entry: about 20% less on that step, measured locally. What is stored, and the digests, the seal and every reader, is unchanged (#7111).
 
 - The deployment artefacts run every family product at its newest release, pinned by tag and image-index digest: FerroTERM 0.5.0 in the chart, the terminology overlay, the conformance setup and the hosted sandbox; FerroBRIDGE 0.0.34 in the chart; FerroPIX 0.0.60 in the hospital deployment probe, as in the compose quickstart, the hosted sandbox and the chart; and FerroSMART 0.11.1 in the FerroSMART overlay (#7114).
