@@ -2573,10 +2573,12 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-usage-report"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9212933253cab6cf1a47ef393352bd21ec6469d5cec0eb839c36cf0b9006c571"
+checksum = "70a93417f3f6ce781d881bb2cc22daadb3149b227160229650cc37c1f0c68e27"
 dependencies = [
+ "ferrohealth-config",
+ "ferrohealth-server",
  "ferrohealth-telemetry",
  "http",
  "jiff 1.0.3",

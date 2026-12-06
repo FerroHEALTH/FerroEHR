@@ -16,7 +16,7 @@
 #
 # What you must set
 #
-# This file lists 751 keys. A deployment that holds real data sets the 8 below,
+# This file lists 752 keys. A deployment that holds real data sets the 8 below,
 # the only live lines; every other key is optional and runs on the built-in
 # default its `#?` line shows, or stays unset where its note says so.
 #
@@ -234,6 +234,10 @@ profile = "sandbox"
 #? state_dir = ""
 # How the product is deployed. Optional (infrastructure).
 #? deployment = "unknown"
+# The oldest TLS version the report speaks to the collector: `"1.3"` unless
+# lowered to `"1.2"`, as for every other outbound table. Optional
+# (infrastructure).
+#? min_version = "1.3"
 
 # Authentication: the `ferrohealth-smart` section, whose serialization writes
 # every secret as `***`, `[auth.smart]` and `[auth.scim]`.

@@ -1,0 +1,1 @@
+- The FerroPULSE usage report speaks TLS 1.3 alone by default, with X25519MLKEM768 first, where it accepted TLS 1.2 as well (`ferrohealth-usage-report` 0.8.0). `[usage_report] min_version = "1.2"` lowers the minimum. The post-quantum inventory listed the report under TLS 1.3 before this was true; it now names the release that makes it so.
