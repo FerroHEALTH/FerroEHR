@@ -40,7 +40,7 @@ pub enum DefinitionsCmd {
 /// # Errors
 /// Any other extension.
 pub fn format_of(path: &Path) -> anyhow::Result<SourceFormat> {
-    match path.extension().and_then(|extension| extension.to_str()) {
+    match path.extension().and_then(std::ffi::OsStr::to_str) {
         Some(extension) if extension.eq_ignore_ascii_case("opt") => Ok(SourceFormat::Opt14),
         Some(extension) if extension.eq_ignore_ascii_case("adls") => Ok(SourceFormat::Adl2),
         _ => anyhow::bail!(

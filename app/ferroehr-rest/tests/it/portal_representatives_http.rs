@@ -298,16 +298,15 @@ async fn a_parent_reads_the_childs_ehr_under_their_own_login() {
     .await;
     let elsewhere = other_ehr(&svc).await;
     let app = router(&svc).await;
-    for (path, credential) in [("own login", token(PARENT, &ehr, &json!({})))] {
-        let (status, body) = read(&app, &ehr, &credential).await;
-        assert_eq!(status, StatusCode::OK, "{path}: {body}");
-        let (status, body) = read(&app, &elsewhere, &credential).await;
-        assert_eq!(
-            status,
-            StatusCode::FORBIDDEN,
-            "{path} reaches no other EHR: {body}"
-        );
-    }
+    let (path, credential) = ("own login", token(PARENT, &ehr, &json!({})));
+    let (status, body) = read(&app, &ehr, &credential).await;
+    assert_eq!(status, StatusCode::OK, "{path}: {body}");
+    let (status, body) = read(&app, &elsewhere, &credential).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "{path} reaches no other EHR: {body}"
+    );
     let (status, body) = read(&app, &ehr, &acting(&ehr, None)).await;
     assert_eq!(status, StatusCode::OK, "the child themself: {body}");
 }
@@ -326,14 +325,13 @@ async fn a_representation_not_recorded_or_ended_is_refused() {
     )
     .await;
     let app = router(&svc).await;
-    for (case, credential) in [("ended, own login", token(FORMER, &ehr, &json!({})))] {
-        let (status, body) = read(&app, &ehr, &credential).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{case}: {body}");
-        assert!(
-            body.contains("refused-representation-unrecorded"),
-            "{case}: {body}"
-        );
-    }
+    let (case, credential) = ("ended, own login", token(FORMER, &ehr, &json!({})));
+    let (status, body) = read(&app, &ehr, &credential).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{case}: {body}");
+    assert!(
+        body.contains("refused-representation-unrecorded"),
+        "{case}: {body}"
+    );
     let (status, body) = read(&app, &ehr, &acting(&ehr, Some(PARENT))).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "no PERSON: {body}");
     assert!(body.contains("refused-unbound"), "no PERSON: {body}");
@@ -443,14 +441,13 @@ async fn the_patient_authorises_a_proxy_and_revokes_it() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    for (path, credential) in [("own login", as_proxy)] {
-        let (status, body) = read(&app, &ehr, &credential).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "revoked, {path}: {body}");
-        assert!(
-            body.contains("refused-representation-unrecorded"),
-            "{path}: {body}"
-        );
-    }
+    let (path, credential) = ("own login", as_proxy);
+    let (status, body) = read(&app, &ehr, &credential).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "revoked, {path}: {body}");
+    assert!(
+        body.contains("refused-representation-unrecorded"),
+        "{path}: {body}"
+    );
 }
 
 /// A representation of the patient an administrator recorded, a guardian's,

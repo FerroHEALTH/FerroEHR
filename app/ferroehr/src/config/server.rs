@@ -80,7 +80,7 @@ struct Own {
 }
 
 impl beside::Own for Own {
-    const TABLE: &'static str = "[server]";
+    const TABLE: &str = "[server]";
 
     fn own(key: &str) -> Option<&'static str> {
         (key == PUBLIC_BASE_URL).then_some(PUBLIC_BASE_URL)

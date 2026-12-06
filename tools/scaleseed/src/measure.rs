@@ -80,7 +80,7 @@ pub(crate) async fn run(
     host: &str,
     out: &Path,
 ) -> anyhow::Result<()> {
-    std::fs::create_dir_all(out)?;
+    tokio::fs::create_dir_all(out).await?;
     let (ehr, vo): (Uuid, Uuid) =
         sqlx::query_as("SELECT ehr_id, vo_id FROM scaleseed.sample ORDER BY vo_id LIMIT 1")
             .fetch_optional(pool)
@@ -151,7 +151,7 @@ pub(crate) async fn run(
     writeln!(report, "{read}")?;
     writeln!(report, "\n## ANALYZE\n")?;
     analyze(pool, &mut report).await?;
-    std::fs::write(out.join("report.md"), report)?;
+    tokio::fs::write(out.join("report.md"), report).await?;
     Ok(())
 }
 
@@ -211,13 +211,14 @@ async fn query(dsn: &str, case: &Case, ehr: Uuid, plan: &Path) -> anyhow::Result
     let (first, median) = first_and_median(times);
     let (warm_plan, warm_exec, warm_text, buffers) =
         explain(dsn, &prepared, Some(&mut conn)).await?;
-    std::fs::write(
+    tokio::fs::write(
         plan,
         format!(
             "{}\n\n-- AQL\n{}\n\n-- first\n{first_text}\n\n-- warm\n{warm_text}\n",
             case.name, case.aql
         ),
-    )?;
+    )
+    .await?;
     Ok(format!(
         "| {} | {rows} | {first:.1} | {median:.1} | {first_plan:.1} | {first_exec:.1} | {warm_plan:.1} | {warm_exec:.1} | {buffers} |",
         case.name
