@@ -482,7 +482,7 @@ impl DeploymentPosture {
             if gap == DeploymentGap::UnverifiedDatabase {
                 for finding in &self.unverified_databases {
                     out.push_str("\n    - ");
-                    out.push_str(&finding.to_string());
+                    out.push_str(&finding.refusal().to_string());
                 }
             }
         }
