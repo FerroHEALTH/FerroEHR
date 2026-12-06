@@ -145,13 +145,10 @@ config:
       small_cell_threshold: 0
 ${pixm_url:+  record:
     subject_index: pixm
-}
-    subject_index: pixm
 }  pixm:
     assigning_authority: "$K8S_PIX_CLINICAL"
     endpoint:
 ${pixm_url:+      url: "$pixm_url"
-}
 }      credentials:
         oauth:
           token_endpoint: "http://$K8S_PIX_ISSUER_SVC:8180/machines/token"
