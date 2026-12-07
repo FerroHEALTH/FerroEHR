@@ -1907,8 +1907,9 @@ relationship's own commit audit. The two forms are one model:
   #7190). The read finds them through `idx_version_hot_ehr`, whose third key
   in the party domain is a relationship version's source container (party
   migration `0020`), in the statement that reads the party's item tags.
-- A party update holding a coded `under_care_of`, `represents` or
-  `related_to` relationship commits, and each such relationship becomes its
+- A party update holding a coded `under_care_of`, `member_of`,
+  `represents` or `related_to` relationship, or a `PERSON` update holding a
+  relationship of the binding's membership archetype, commits, and each such relationship becomes its
   own versioned relationship in the same contribution, under the checks of
   the relationship route, and grants what one written there grants
   (`service::demographic::apart`, #7191). A relationship naming the head of
@@ -1920,10 +1921,22 @@ relationship's own commit audit. The two forms are one model:
 - Leaving a stored relationship out of a party version removes nothing: a
   relationship ends by closing its `time_validity`, or on its own resource
   (#7191).
-- A membership is stored one by one and accepted in both forms, the SCIM
-  Group path and the party protection included (#7192). Until then a
-  membership is held in its member's `relationships` and refused as a
-  standalone relationship.
+- A membership is stored one by one and accepted in both forms (#7192). Its
+  caller fact is about its source, the member, as a kinship's is about its
+  ends, and its commit rewrites the `binding_membership` rows of the
+  `PERSON` it names as its source, which read the live standalone
+  relationships of the membership archetype by their source through
+  `idx_version_hot_ehr` (`party_binding::rows::write_memberships`), the
+  way a representation's commit rewrites its representative's key row. A
+  SCIM Group change creates and deletes membership relationships and writes
+  no `PERSON` version. A membership whose source is a protected `PERSON` or
+  `GROUP` is written by whoever writes that source: an administrator, the
+  owning SCIM client, or, for a `PERSON`'s `member_of`, a holder of
+  `write_care_relationship` (`protect::membership`). Party migration `0021`
+  leaves an upgrade step pending that the next boot runs once
+  (`store_memberships_apart`): each party head holding memberships gets a
+  version without them and each a first version of its own, in one
+  CONTRIBUTION the server commits.
 - A relationship that carries no such code stays RM data of its source
   party, validated, stored and served verbatim.
 
@@ -1942,8 +1955,8 @@ whose `name` is one (its own type, `organisation_type`, `party/0046`, #5691),
 and per coded
 relationship (RM demographic `party_relationship.adoc`: `source`, `target`,
 `time_validity`; §Party relationships above): a membership,
-`openehr_access::member_of`, held in its member's `relationships`, and a care
-relationship, `openehr_access::under_care_of`, a standalone
+`openehr_access::member_of`, a standalone `PARTY_RELATIONSHIP` whose source
+is the member, and a care relationship, `openehr_access::under_care_of`, a standalone
 `PARTY_RELATIONSHIP` whose source is the patient's `PERSON`, each with the
 term of its holder. The patient's `under_care_of` team ids are projected at
 the commit of the relationship. A commit whose facts changed stamps every party whose facts
@@ -2033,8 +2046,8 @@ only for a caller holding `write_care_relationship` or an administrator
 the care delivery environment evaluates "care deliverer"). A care
 relationship of another party kind or of its own container is refused
 `422`. An `ORGANISATION`'s `member_of` relationship is its membership of a
-`GROUP` (#5575): written as its own facts on the commit of the
-`ORGANISATION` under the same grant rule, and resolved for a client by
+`GROUP` (#5575): a fact about the `ORGANISATION`, written on the commit of
+the relationship under the same grant rule, and resolved for a client by
 `LiveGrants::memberships` of the provider its acts-for relationship names,
 which `Capabilities::facts().provider_groups()` carries and the request's
 caller adds to the parties it acts for, one level deep, from the copy held,
@@ -2059,7 +2072,9 @@ from its predecessor is to its care relationships (the two stored bodies
 compared with every care relationship and the `uid` taken out,
 `grants::caller::only_care_differs`) passes the party protection for a
 holder of `write_care_relationship`, and the care check decides it, so the
-ADT system rosters a provisioned professional (#5617). A SCIM Group created
+ADT system rosters a provisioned professional (#5617); the memberships it
+writes are relationships of their own, which the party protection admits
+for that grant when their source is such a `PERSON`. A SCIM Group created
 with `careTeam` in FerroEHR's Group extension is a care team: its `GROUP`
 is named by the coded `openehr_access::care_team` (group `group kind`) and
 each membership by the coded `openehr_access::member_of`, both bound in the default

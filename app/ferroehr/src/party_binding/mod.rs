@@ -32,7 +32,7 @@ pub mod protect;
 pub mod provisioned;
 pub(crate) mod representation;
 pub mod request;
-mod rows;
+pub(crate) mod rows;
 pub mod shipped;
 pub mod source;
 mod step;

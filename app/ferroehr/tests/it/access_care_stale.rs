@@ -316,10 +316,15 @@ async fn an_ended_care_relationship_admits_nothing_on_a_lagging_replica() {
 async fn an_ended_membership_admits_nothing_on_a_lagging_replica() {
     let ward = Box::pin(Ward::new()).await;
     let (doctor, uid) = &ward.doctor;
-    let left = person(
-        "Dr D",
-        &[care(MEMBER, *doctor, ward.team, &day(-30), Some(&day(-20)))],
-    );
+    let held = ward
+        .one
+        .party_source_relationships(*doctor, None)
+        .await
+        .expect("the membership reads")
+        .bodies;
+    let mut ended = care(MEMBER, *doctor, ward.team, &day(-30), Some(&day(-20)));
+    ended["uid"] = held.first().expect("the membership")["uid"].clone();
+    let left = person("Dr D", &[ended]);
     crate::access_eval_examples::update_as_adt(&ward.one, (*doctor, uid), &left).await;
     let read = ward.read_on_two().await;
     assert!(read.admits_nothing(), "an ended membership: {read:?}");

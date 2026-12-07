@@ -579,14 +579,21 @@ async fn a_providers_group_membership_is_guarded_and_held_on_another_replica() {
         1,
         "the membership is the ORGANISATION's own fact"
     );
+    let held = one
+        .party_source_relationships(hospital, None)
+        .await
+        .expect("the membership reads")
+        .bodies;
+    let mut ended = membership(&interval(&day(-30), Some(&day(-1))));
+    ended["relationships"][0]["uid"] = held.first().expect("the membership")["uid"].clone();
     update_as(
         &one,
         "adt",
         (PartyKind::Organisation, hospital, &joined_uid),
-        &membership(&interval(&day(-30), Some(&day(-1)))),
+        &ended,
     )
     .await
-    .expect("the grant ends the membership");
+    .expect("the grant ends the membership by its stored version");
     two.grants().refresh().await.expect("the copy reads");
     assert_eq!(
         two.grants().memberships(hospital.0, jiff::Timestamp::now()),
@@ -713,14 +720,23 @@ async fn a_relationship_coded_with_the_hl7_member_code_takes_no_access_meaning()
         MEMBER, stranger, ward, &validity,
     )));
     write.lifecycle_state = Some("532".to_owned());
-    let refused = crate::policy_fixtures::as_admin(async {
+    crate::policy_fixtures::as_admin(async {
         Box::pin(one.party_relationship_create(write)).await
     })
     .await
-    .expect_err("a standalone membership is refused");
-    assert!(
-        matches!(refused, ServiceError::Unprocessable { .. }),
-        "{refused:?}"
+    .expect("a standalone membership commits");
+    two.grants().refresh().await.expect("the copy reads");
+    let teams: Vec<uuid::Uuid> = two
+        .grants()
+        .facts_of(stranger.0, jiff::Timestamp::now())
+        .care_teams()
+        .iter()
+        .map(ferroehr::party_binding::grants::caller::CareTeam::team)
+        .collect();
+    assert_eq!(
+        teams,
+        vec![ward.0],
+        "the member's own fact, as an inline one"
     );
 }
 

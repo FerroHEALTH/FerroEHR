@@ -81,9 +81,9 @@ guarded_handler! {
     /// §Party Relationships), so a standalone relationship resource is ours by
     /// construction. It is where a relationship coded in the draft access
     /// terminology is stored: a care relationship (`under_care_of`), a
-    /// representation (`represents`) or a kinship (`related_to`) is written here
-    /// and refused inside its source PARTY, and a membership (`member_of`) is held
-    /// in its member's `relationships` and refused here.
+    /// membership (`member_of`), a representation (`represents`) or a kinship
+    /// (`related_to`) is written here, or held in an update of its source PARTY,
+    /// which stores it here.
     #[utoipa::path(
         post, path = "/demographic/party_relationship", tag = "demographic-relationship",
         params(

@@ -94,9 +94,10 @@ pub(crate) struct Facts {
     /// The container of every inline relationship's target, sorted and
     /// distinct: the reverse-relationship index.
     pub(crate) targets: Vec<Uuid>,
-    /// The containers the membership relationships of a `PERSON` target,
-    /// sorted and distinct: the `GROUP`s it is a member of.
-    pub(crate) groups: Vec<Uuid>,
+    /// The member a standalone `PARTY_RELATIONSHIP` of the membership
+    /// archetype names as its source, when that is a `PERSON`: whose
+    /// memberships its commit rewrites.
+    pub(crate) member: Option<Uuid>,
     /// The representation a standalone `PARTY_RELATIONSHIP` is.
     pub(crate) representations: Vec<Representation>,
     /// The container of a standalone representation's source, the
@@ -155,6 +156,13 @@ impl Facts {
                     .pointer_text("/target/id/value")
                     .and_then(|id| container(&id));
                 facts.targets.extend(target);
+                if is_membership(body, mapping)
+                    && body.pointer_text("/source/type").as_deref() == Some("PERSON")
+                {
+                    facts.member = body
+                        .pointer_text("/source/id/value")
+                        .and_then(|id| container(&id));
+                }
                 if crate::party_binding::policy_mark::carries(
                     body,
                     crate::party_binding::policy_mark::TERMINOLOGY,
@@ -174,14 +182,24 @@ impl Facts {
         facts
     }
 
-    /// The inline relationships: every target, and the memberships and
-    /// representations among them.
+    /// The inline relationships: every target, and the refusal of a
+    /// representation or a `PERSON`'s membership among them, each a
+    /// `PARTY_RELATIONSHIP` of its own.
     fn relationships<'a, T: Tree<'a>>(&mut self, kind: Kind, body: T, mapping: &BindingMapping) {
         let Some(relationships) = body.get("relationships") else {
             return;
         };
         let person = kind == Kind::Person;
         for (ordinal, relationship) in relationships.items().enumerate() {
+            // NOTE: a coded membership's refusal is the caller facts' own (`caller::relationships`).
+            if person
+                && is_membership(relationship, mapping)
+                && super::grants::caller::stored_alone(relationship).is_none()
+            {
+                self.grants
+                    .unread
+                    .push(super::grants::caller::held_alone(ordinal, "membership"));
+            }
             if crate::party_binding::policy_mark::carries(
                 relationship,
                 crate::party_binding::policy_mark::TERMINOLOGY,
@@ -195,21 +213,10 @@ impl Facts {
             let target = relationship
                 .pointer_text("/target/id/value")
                 .and_then(|id| container(&id));
-            let archetype = relationship
-                .get_text("archetype_node_id")
-                .map(|id| id.to_lowercase());
-            let is = |of: Option<&String>| of.is_some() && of == archetype.as_ref();
-            if let Some(target) = target {
-                self.targets.push(target);
-                if person && is(mapping.membership.as_ref()) {
-                    self.groups.push(target);
-                }
-            }
+            self.targets.extend(target);
         }
-        for set in [&mut self.targets, &mut self.groups] {
-            set.sort_unstable();
-            set.dedup();
-        }
+        self.targets.sort_unstable();
+        self.targets.dedup();
     }
 
     /// The selector identifiers and roles of a `PERSON`.
@@ -290,6 +297,14 @@ impl Facts {
             .map(|(_, identifier)| (identifier.issuer.clone(), identifier.canonical()))
             .collect()
     }
+}
+
+/// Whether `relationship` is of the membership archetype `mapping` names.
+pub(crate) fn is_membership<'a, T: Tree<'a>>(relationship: T, mapping: &BindingMapping) -> bool {
+    let archetype = relationship
+        .get_text("archetype_node_id")
+        .map(|id| id.to_lowercase());
+    mapping.membership.is_some() && mapping.membership == archetype
 }
 
 /// The party container a reference id names: the root of a `HIER_OBJECT_ID`
@@ -518,9 +533,9 @@ mod tests {
         });
         let facts = Facts::of(Kind::Group, &body, &mapping());
         assert_eq!(
-            facts.groups,
-            Vec::<Uuid>::new(),
-            "a GROUP holds no membership"
+            facts.grants.unread,
+            Vec::<String>::new(),
+            "a GROUP's relationships are no member's memberships"
         );
         assert_eq!(facts.targets.len(), 2);
         assert_eq!(facts.display_names, vec!["Cardiology".to_owned()]);
@@ -571,24 +586,36 @@ mod tests {
     }
 
     #[test]
-    fn a_person_holds_the_groups_its_memberships_target() {
+    fn a_membership_is_a_relationship_of_its_own_naming_its_member() {
         let group = "0190a1bc-3a1e-72e4-b7c5-f78a24c01308";
         let other = "0190a1bc-3a1e-72e4-b7c5-f78a24c01309";
+        let member = "0190a1bc-3a1e-72e4-b7c5-f78a24c01307";
         let body = json!({
             "_type": "PERSON",
             "archetype_details": {"template_id": {"value": "professional.v1"}},
             "relationships": [
                 relationship("openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1", group),
-                relationship("openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1", group),
                 relationship("openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.other.v1", other)
             ]
         });
         let facts = Facts::of(Kind::Person, &body, &mapping());
+        assert_eq!(facts.grants.unread.len(), 1, "{:?}", facts.grants.unread);
+        assert!(facts.grants.unread[0].starts_with("relationships[0]"));
+        assert_eq!(facts.targets.len(), 2);
+        let mut alone = relationship(
+            "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1",
+            group,
+        );
+        alone["source"] = json!({"id": {"_type": "HIER_OBJECT_ID", "value": member},
+                                 "namespace": "demographic", "type": "PERSON"});
+        let facts = Facts::of(Kind::PartyRelationship, &alone, &mapping());
+        assert_eq!(facts.member, Uuid::parse_str(member).ok());
         assert_eq!(
-            facts.groups,
+            facts.targets,
             Uuid::parse_str(group).into_iter().collect::<Vec<_>>()
         );
-        assert_eq!(facts.targets.len(), 2);
+        let unmapped = Facts::of(Kind::PartyRelationship, &alone, &BindingMapping::default());
+        assert_eq!(unmapped.member, None, "no membership archetype is mapped");
     }
 
     /// A representation of `subject` by `source` of its own, its name coded

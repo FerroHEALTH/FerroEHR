@@ -18,9 +18,10 @@
 )]
 
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::ids::VoId;
 use crate::party_binding::step::{self, Query, Step, Tag};
 use crate::storage::error::StorageError;
 
@@ -525,16 +526,130 @@ pub(crate) async fn write_history(
     Ok(())
 }
 
-/// The memberships the member `PERSON`s should hold, over `$2` (each group)
-/// and `$3` (each member), as the `wanted` relation the membership steps
-/// share.
-const WANTED_MEMBERSHIPS: &str = "WITH wanted AS ( \
-         SELECT DISTINCT w.group_id, w.member_id \
-         FROM unnest($2::uuid[], $3::uuid[]) AS w(group_id, member_id) \
-     ) ";
+/// The container the reference at `$path` of the version `$alias` names: the
+/// lower-case root of its id when it is a UUID, as
+/// [`crate::party_binding::derive::container`] reads it.
+macro_rules! referenced {
+    ($alias:literal, $path:literal) => {
+        concat!(
+            "(CASE WHEN lower(split_part((",
+            $alias,
+            ".body::jsonb) -> '",
+            $path,
+            "' -> 'id' ->> 'value', '::', 1)) \
+             ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
+             THEN lower(split_part((",
+            $alias,
+            ".body::jsonb) -> '",
+            $path,
+            "' -> 'id' ->> 'value', '::', 1))::uuid END)"
+        )
+    };
+}
 
-/// Writes the memberships the member `PERSON`s `members` should hold:
-/// `rows`, each a `(group, member)` pair.
+/// The memberships of the live `PERSON`s among `$1`: each
+/// `PARTY_RELATIONSHIP` of its own of the membership archetype `$2` whose
+/// head is live, whose source is the member and whose target is a container, found by its source as
+/// `idx_version_hot_ehr` keys it, with its container, its target, its member
+/// and its head's body.
+macro_rules! held_memberships {
+    () => {
+        concat!(
+            "SELECT r.vo_id, ",
+            referenced!("v", "target"),
+            " AS group_id, s.member AS member_id, v.body \
+     FROM unnest($1::uuid[]) AS s(member) \
+     JOIN vo_head mh ON mh.vo_id = s.member AND mh.lifecycle_state <> '523' \
+     CROSS JOIN LATERAL (SELECT DISTINCT c.vo_id FROM version c \
+                         WHERE c.ehr_id IS NULL AND c.kind = 'PARTY_RELATIONSHIP' \
+                           AND ",
+            crate::storage::party_source::source_key!("c"),
+            " = s.member) r \
+     JOIN vo_head h ON h.vo_id = r.vo_id AND h.lifecycle_state <> '523' \
+     JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                   AND v.sys_version = h.trunk_head_sys_version \
+     WHERE v.body IS NOT NULL AND ",
+            referenced!("v", "source"),
+            " = s.member \
+       AND lower((v.body::jsonb) ->> 'archetype_node_id') = $2 AND ",
+            referenced!("v", "target"),
+            " IS NOT NULL"
+        )
+    };
+}
+
+/// One membership a `PERSON` is the source of: a `PARTY_RELATIONSHIP` of
+/// its own of the membership archetype (#7192).
+#[derive(Clone)]
+pub(crate) struct HeldMembership {
+    /// The relationship's container.
+    pub(crate) relationship: VoId,
+    /// The `GROUP` it targets.
+    pub(crate) group: Uuid,
+    /// Its head's canonical body.
+    pub(crate) body: String,
+}
+
+impl std::fmt::Debug for HeldMembership {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HeldMembership")
+            .field("relationship", &self.relationship)
+            .field("group", &self.group)
+            .field("body_len", &self.body.len())
+            .finish()
+    }
+}
+
+/// The live memberships of the canonical membership `archetype` whose source
+/// is the `PERSON` `member`, ordered by container.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn memberships_of(
+    conn: &mut PgConnection,
+    member: VoId,
+    archetype: &str,
+) -> Result<Vec<HeldMembership>, StorageError> {
+    let rows = sqlx::query(concat!(
+        "SELECT m.vo_id, m.group_id, m.body FROM (",
+        held_memberships!(),
+        ") m ORDER BY m.vo_id"
+    ))
+    .bind([member.0])
+    .bind(archetype)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(HeldMembership {
+                relationship: VoId(row.try_get("vo_id")?),
+                group: row.try_get("group_id")?,
+                body: row.try_get("body")?,
+            })
+        })
+        .collect()
+}
+
+/// The memberships the member `PERSON`s `$1` should hold, as the `wanted`
+/// relation the membership steps share.
+const WANTED_MEMBERSHIPS: &str = concat!(
+    "WITH wanted AS (SELECT DISTINCT w.group_id, w.member_id FROM (",
+    held_memberships!(),
+    ") w) "
+);
+
+/// What the membership steps read: every member `PERSON` whose rows they
+/// write, and the canonical membership archetype.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Members<'q> {
+    /// Every member whose rows are written.
+    pub(crate) all: &'q [Uuid],
+    /// The membership archetype in its canonical form.
+    pub(crate) archetype: &'q str,
+}
+
+/// Writes the memberships `members` should hold: one per live standalone
+/// relationship of the membership archetype each is the source of.
 ///
 /// A membership kept keeps its row, a removed one is retired and an added one
 /// inserted, and the membership revision of every `GROUP` whose live rows
@@ -545,25 +660,24 @@ const WANTED_MEMBERSHIPS: &str = "WITH wanted AS ( \
 /// [`StorageError::Database`] on a driver failure.
 pub(crate) async fn write_memberships(
     tx: &mut PgConnection,
-    members: &[Uuid],
-    rows: &[(Uuid, Uuid)],
+    members: Members<'_>,
 ) -> Result<(), StorageError> {
     crate::party_binding::live::note_change();
-    if members.is_empty() {
+    if members.all.is_empty() {
         return Ok(());
     }
     let steps = vec![
-        retire_memberships(members, rows),
-        add_memberships(members, rows),
+        retire_memberships(members),
+        add_memberships(members),
         revise_groups(Retired::Beside),
     ];
     step::batch(tx, steps).await?;
     Ok(())
 }
 
-/// The step that retires each live membership of `members` that `rows` no
+/// The step that retires each live membership of `members` that they no
 /// longer hold, returning each `GROUP` it retired a row of.
-pub(crate) fn retire_memberships<'q>(members: &'q [Uuid], rows: &'q [(Uuid, Uuid)]) -> Step<'q> {
+pub(crate) fn retire_memberships(members: Members<'_>) -> Step<'_> {
     let sql = format!(
         "{WANTED_MEMBERSHIPS}UPDATE binding_membership m SET retired_at = now() \
          WHERE m.retired_at IS NULL AND m.member_id = ANY($1) \
@@ -572,13 +686,13 @@ pub(crate) fn retire_memberships<'q>(members: &'q [Uuid], rows: &'q [(Uuid, Uuid
          RETURNING m.group_id AS p, NULL::text AS t"
     );
     Step::new("mr", sql, Some(Tag::Groups), move |query| {
-        bind_memberships(query, members, rows)
+        query.bind(members.all).bind(members.archetype)
     })
 }
 
-/// The step that inserts each of `rows` with no live row, returning each
-/// `GROUP` it added a row to.
-pub(crate) fn add_memberships<'q>(members: &'q [Uuid], rows: &'q [(Uuid, Uuid)]) -> Step<'q> {
+/// The step that inserts each membership `members` hold with no live row,
+/// returning each `GROUP` it added a row to.
+pub(crate) fn add_memberships(members: Members<'_>) -> Step<'_> {
     let sql = format!(
         "{WANTED_MEMBERSHIPS}INSERT INTO binding_membership (group_id, member_id) \
          SELECT w.group_id, w.member_id FROM wanted w \
@@ -588,18 +702,9 @@ pub(crate) fn add_memberships<'q>(members: &'q [Uuid], rows: &'q [(Uuid, Uuid)])
          RETURNING group_id AS p, NULL::text AS t"
     );
     Step::new("ma", sql, None, move |query| {
-        bind_memberships(query, members, rows)
+        query.bind(members.all).bind(members.archetype)
     })
-    .writing(!rows.is_empty())
-}
-
-/// `query` with `members` and the groups and members of `rows` bound as `$1`
-/// to `$3`.
-fn bind_memberships<'q>(query: Query<'q>, members: &'q [Uuid], rows: &[(Uuid, Uuid)]) -> Query<'q> {
-    query
-        .bind(members)
-        .bind(rows.iter().map(|(group, _)| *group).collect::<Vec<_>>())
-        .bind(rows.iter().map(|(_, member)| *member).collect::<Vec<_>>())
+    .writing(!members.all.is_empty())
 }
 
 /// The `GROUP`s whose membership rows [`retire_memberships`] retired, beside
