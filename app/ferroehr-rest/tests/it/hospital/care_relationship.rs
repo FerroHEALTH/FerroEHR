@@ -14,10 +14,11 @@ use std::time::{Duration, Instant};
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::EXT;
+use crate::common::{BASE, EXT};
 use crate::hospital::build::world;
 use crate::hospital::world::{
-    Answer, World, call, call_matching, care, coded_in, day, party_ref, vo_of,
+    Answer, ROOT, World, call, call_matching, capability, care, client, coded_in, day, party_ref,
+    vo_of,
 };
 
 /// A care relationship of Eva in the role `role`, from today, naming Dr.
@@ -65,7 +66,7 @@ async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
         &world.app,
         "root",
         "GET",
-        &format!("{}/ehr/{}", crate::common::BASE, world.other_ehr),
+        &format!("{BASE}/ehr/{}", world.other_ehr),
         Some("HOPERAT"),
         None,
     )
@@ -414,6 +415,136 @@ async fn the_reverse_reading_finds_the_relationships_that_reach_a_carer() {
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.body);
 }
 
+/// The containers of the relationships the party `answer` shows, sorted.
+fn shown(answer: &Answer) -> Vec<String> {
+    let mut ids: Vec<String> = answer
+        .json()
+        .get("relationships")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|body| body["uid"]["value"].as_str())
+                .map(vo_of)
+                .collect()
+        })
+        .unwrap_or_default();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn a_party_read_shows_a_care_relationship_only_to_who_may_read_it() {
+    let world = Box::pin(world()).await;
+    let eva = format!("{BASE}/demographic/person/{}", world.eva);
+
+    // The ADT system writes the hospital's relationships, so Eva's PERSON
+    // shows her stays to it, each logged by her record (#7190).
+    let writer = read(&world, "client:adt", &eva).await;
+    assert_eq!(writer.status, StatusCode::OK, "{}", writer.body);
+    assert_eq!(shown(&writer), stays(&world), "{}", writer.body);
+    assert!(
+        entries_of(&world, &writer.request_id())
+            .await
+            .contains(&world.ehr),
+        "the revealed subject is logged"
+    );
+
+    // A registry client reads parties but not Eva's record, so no care
+    // relationship of hers reaches it through her PERSON.
+    client(
+        &world.app,
+        ROOT,
+        ("registry", None),
+        &[capability("access_demographic", &[])],
+    )
+    .await;
+    let registry = read(&world, "client:registry", &eva).await;
+    assert_eq!(registry.status, StatusCode::OK, "{}", registry.body);
+    let leaked: Vec<String> = shown(&registry)
+        .into_iter()
+        .filter(|id| stays(&world).contains(id))
+        .collect();
+    assert!(leaked.is_empty(), "{}", registry.body);
+    assert!(
+        !registry.body.contains("under_care_of"),
+        "no care relationship is shown: {}",
+        registry.body
+    );
+}
+
+/// The `OBJECT_VERSION_ID`s of the relationships the party `answer` shows,
+/// sorted.
+fn shown_versions(answer: &Answer) -> Vec<String> {
+    let mut ids: Vec<String> = answer
+        .json()
+        .get("relationships")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|body| body["uid"]["value"].as_str())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn a_party_read_put_back_commits_and_versions_no_relationship() {
+    let world = Box::pin(world()).await;
+    let eva = format!("{BASE}/demographic/person/{}", world.eva);
+
+    // The administrator reads Eva's PERSON, which shows her stays (#7190),
+    // adds the pseudonym her record is filed under and puts it back, as the
+    // hospital deployment probe does: the update commits (#7191) and no
+    // relationship gets a new version.
+    let before = read(&world, ROOT, &eva).await;
+    assert_eq!(before.status, StatusCode::OK, "{}", before.body);
+    let held = shown_versions(&before);
+    assert_eq!(shown(&before), stays(&world), "{}", before.body);
+    let mut body = before.json();
+    let version = body["uid"]["value"]
+        .as_str()
+        .expect("the version uid")
+        .to_owned();
+    body.as_object_mut().expect("a PERSON").remove("uid");
+    let pseudonym = json!({ "_type": "ELEMENT", "archetype_node_id": "id36",
+        "name": coded_in("openehr_access", "record_subject"),
+        "value": { "_type": "DV_IDENTIFIER", "issuer": "urn:oid:2.999.7.1",
+                   "id": "pseudonym-eva", "type": "PI" } });
+    if body.get("details").is_none() {
+        body["details"] = json!({ "_type": "ITEM_TREE", "archetype_node_id": "at0009",
+            "name": { "_type": "DV_TEXT", "value": "details" } });
+    }
+    let items = &mut body["details"]["items"];
+    if !items.is_array() {
+        *items = json!([]);
+    }
+    items
+        .as_array_mut()
+        .expect("the details items")
+        .push(pseudonym);
+    let put = call_matching(
+        &world.app,
+        ROOT,
+        ("PUT", &format!("{BASE}/demographic/person/{version}")),
+        &version,
+        &body,
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::OK, "{}", put.body);
+    let after = read(&world, ROOT, &eva).await;
+    assert_eq!(after.status, StatusCode::OK, "{}", after.body);
+    assert_eq!(
+        shown_versions(&after),
+        held,
+        "no relationship is versioned again: {}",
+        after.body
+    );
+    assert!(after.body.contains("pseudonym-eva"), "{}", after.body);
+}
+
 #[tokio::test]
 async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
     let world = Box::pin(world()).await;
@@ -537,7 +668,7 @@ async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
         &world.app,
         caller,
         "POST",
-        &format!("{}/query/aql", crate::common::BASE),
+        &format!("{BASE}/query/aql"),
         Some("TREAT"),
         Some(&body),
     )
