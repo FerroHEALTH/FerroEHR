@@ -265,9 +265,11 @@ mod tests {
                 annotations: None,
                 translations: None,
                 adl_version: None,
-                build_uid: "9b4b5b6e-0000-4000-8000-000000000000"
-                    .parse()
-                    .expect("a literal v4 UUID should parse"),
+                build_uid: Some(
+                    "9b4b5b6e-0000-4000-8000-000000000000"
+                        .parse()
+                        .expect("a literal v4 UUID should parse"),
+                ),
                 rm_release: "1.2.0".to_owned(),
                 is_generated: false,
                 other_meta_data: std::collections::BTreeMap::new(),

@@ -16,8 +16,8 @@ use std::hash::{Hash as _, Hasher as _};
 use sqlx::{Connection as _, PgConnection};
 
 use crate::{
-    DB_PREFIX, TEMPLATE, TestDb, TestkitError, connect_ready, ensure_template, provision, server,
-    template_complete, template_stamp,
+    DB_PREFIX, TestDb, TestkitError, connect_ready, provision, server, template_complete,
+    template_stamp,
 };
 
 /// Where a new test database comes from.
@@ -51,7 +51,7 @@ pub async fn seeded_db(
     seed: impl AsyncFnOnce(&TestDb),
 ) -> Result<TestDb, TestkitError> {
     let server = server().await?;
-    let migrated = TEMPLATE.get_or_try_init(|| ensure_template(server)).await?;
+    let migrated = crate::cluster::SHARED.template().await?;
     let key = seed_key(label);
     let template = format!("{DB_PREFIX}tpl_seed_{key:016x}");
     let stamp = format!("seed-{key:016x}");

@@ -1887,6 +1887,47 @@ the side table drops every name before it answers. No change notifies a
 replica. A request whose caller is held makes no
 party-store statement to resolve it. **Our own design.**
 
+**Party relationships** (#7189). RM 1.2.0 stores a `PARTY_RELATIONSHIP`
+as part of the data of its source party and versions it with that party
+(`master02-demographic_package.adoc` §Party Relationships and §Versioning
+Semantics; `PARTY_RELATIONSHIP` invariant `Source_valid`, `PARTY` invariant
+`Relationships_validity`). FerroEHR stores every relationship coded in the
+draft access terminology (care `under_care_of`, representation `represents`,
+kinship `related_to`, membership `member_of`) one by one, each in its own
+version container with its own `AUDIT_DETAILS` (draft access control
+package, The Relationship Store, conformance point AC-7). A hospital
+patient's relationships then never rewrite one another, and the rule that a
+relationship never admits the person who wrote it reads the writer from that
+relationship's own commit audit. The two forms are one model:
+
+- A party read serves, in `relationships`, the stored relationships whose
+  source it is, each decided and logged per subject as a read of the
+  relationship resource is (#6076), so the served instance meets
+  `Source_valid` and `Relationships_validity` (conformance point AC-8). This
+  lands with #7190; until then a party read serves only what its own
+  version holds.
+- A `PERSON` version holding a coded `under_care_of`, `represents` or
+  `related_to` relationship commits, and each such relationship becomes its
+  own versioned relationship in the same contribution, under the checks of
+  the relationship route, and grants what one written there grants. A
+  lost-update guard refuses a party copy of a relationship older than the
+  stored version. This lands with #7191; until then such a version is
+  refused `422`, naming the relationship resource.
+- Leaving a stored relationship out of a party version removes nothing: a
+  relationship ends by closing its `time_validity`, or on its own resource
+  (#7191).
+- A membership is stored one by one and accepted in both forms, the SCIM
+  Group path and the party protection included (#7192). Until then a
+  membership is held in its member's `relationships` and refused as a
+  standalone relationship.
+- A relationship that carries no such code stays RM data of its source
+  party, validated, stored and served verbatim.
+
+One deviation stays: a relationship's changes live in its own versions, not
+in its source party's version history (master02 §Versioning Semantics). The
+draft change request names it with the change to the storage rule and to
+`Source_valid`. **Our own design.**
+
 **Caller facts** (#5511). Beside the grants, the side table holds what the
 access evaluator reads about a caller (migrations `party/0039`, `party/0042`;
 a membership is keyed by its code, `member_of`):
@@ -1894,13 +1935,14 @@ a membership is keyed by its code, `member_of`):
 of the jurisdiction's terminology (the role its performer holds while the
 `ROLE` is in force, read with `ForeignCode::read`, #5621), per `ORGANISATION`
 whose `name` is one (its own type, `organisation_type`, `party/0046`, #5691),
-and per care
-relationship a `PERSON` holds (an inline
-`PARTY_RELATIONSHIP` whose `name` or `details` carry a membership,
-`openehr_access::member_of`, or `openehr_access::under_care_of`, RM demographic `party_relationship.adoc`: `source`,
-`target`, `time_validity`), each with the term of its holder. The patient's
-`under_care_of` team ids are projected at the commit of the patient's
-`PERSON`. A commit whose facts changed stamps every party whose facts
+and per coded
+relationship (RM demographic `party_relationship.adoc`: `source`, `target`,
+`time_validity`; §Party relationships above): a membership,
+`openehr_access::member_of`, held in its member's `relationships`, and a care
+relationship, `openehr_access::under_care_of`, a standalone
+`PARTY_RELATIONSHIP` whose source is the patient's `PERSON`, each with the
+term of its holder. The patient's `under_care_of` team ids are projected at
+the commit of the relationship. A commit whose facts changed stamps every party whose facts
 changed in `binding_caller_fact_party` with its transaction's xid
 (`pg_current_xact_id()`), writing only those parties' rows and sending no
 notification, so relationship commits about different parties never queue
@@ -2540,16 +2582,17 @@ transaction. There is no data migration role: a migration is an `AGENT` whose
 `PARTY_RELATIONSHIP` from the representative's `PERSON` (its source) to the
 subject's (its target) whose `name` or `details` carry
 `openehr_access::represents`, in any archetype, recognised by the code
-as the acts-for relationship is (§Party Relationships: a relationship lives in
-its source party). It names its openEHR `subject_relationship` code itself
-and makes no policy party. Besides the inline relationships of the
-representative's `PERSON`, a `PARTY_RELATIONSHIP` of its own is one: the
-patient writes it to authorise a proxy, and the party protection admits a
-patient's write only of a representation whose target is the subject of
-their launch EHR, before and after, changing only one they inserted
-themself (the EHDS Art. 5 rule, its committer naming their `PERSON`). The
-side table `binding_representation` holds both, the standalone rows keyed by
-their container (party migration `0037`). A representative, a
+as the acts-for relationship is. It names its openEHR `subject_relationship`
+code itself and makes no policy party. It is stored as a
+`PARTY_RELATIONSHIP` of its own (§Party relationships): the patient writes
+it to authorise a proxy, and the party protection admits a patient's write
+only of a representation whose target is the subject of their launch EHR,
+before and after, changing only one they inserted themself (the EHDS Art. 5
+rule, its committer naming their `PERSON`). The side table
+`binding_representation` holds the rows, keyed by their container (party
+migration `0037`). A representation held in the representative's `PERSON`
+is refused `422` until #7191 commits it as its own relationship under the
+same rule. A representative, a
 `RelatedPerson` or a user whose `PERSON` carries the representative marker
 alone, is bound by the login binding and admitted by FerroEHR after
 authentication (`service::demographic::representatives`, #6147): its

@@ -117,7 +117,11 @@ struct Seeded {
 /// Seed a fresh log with the reads `0..entries` and wait for the chainer to
 /// link every one.
 async fn seed(entries: u32) -> Seeded {
-    let db = testkit::db().await.expect("testkit database");
+    seed_in(testkit::db().await.expect("testkit database"), entries).await
+}
+
+/// [`seed`] in the database `db`.
+async fn seed_in(db: testkit::TestDb, entries: u32) -> Seeded {
     let (drain, sender, checkpoints) = seed_on(&db.pool(), entries).await;
     Seeded {
         db,
@@ -1220,10 +1224,18 @@ const PAGE_OWN: u64 = 150;
 /// has waited a median of at most [`LAG_MEDIAN`], so the entries an ITI-81
 /// page reads by key are a fraction of a second of writes, and a page by its
 /// date window reads within [`PAGE_OWN`] and a buffer for every four of them
-/// (#7166).
+/// (#7166). The frontier waits on the cluster's oldest snapshot, so the test
+/// runs on the isolated cluster (`testkit::isolated`), where no other test's
+/// transaction holds it back (#7198).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
-    let seeded = seed(ENTRIES).await;
+    let seeded = seed_in(
+        testkit::isolated::db()
+            .await
+            .expect("an isolated testkit database"),
+        ENTRIES,
+    )
+    .await;
     let pool = seeded.db.pool();
     vacuum(&pool).await;
     let deadline = std::time::Instant::now() + Duration::from_secs(60);

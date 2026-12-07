@@ -138,7 +138,8 @@ Credentials are in none of these files. The run reads them from the environment.
 
 Veredictum offers no way to declare a deviation: a row that breaks a MUST is
 a failed row, and it stays failed in the results, the badges and the committed
-record. FerroEHR carries one deviation on purpose. The server writes the
+record. FerroEHR carries two deviations on purpose. The first is about the
+committer: the server writes the
 committer of every version from the authenticated, bound caller, and refuses
 with **403** a stated committer that names someone else (RM Common
 `AUDIT_DETAILS.committer`, "Identity \[...\] of user who committed the item").
@@ -158,6 +159,25 @@ rows are the three that state another committer
 control is the first of them. The decision is
 [#5002](https://github.com/FerroHEALTH/FerroEHR/issues/5002), and the upstream
 report is [#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019).
+
+The second deviation is how FerroEHR versions a party's relationships. RM
+Demographic stores a `PARTY_RELATIONSHIP` as part of the data of its
+source party, so a change to the relationship is a new version of that party
+(`master02-demographic_package.adoc` §Party Relationships and §Versioning
+Semantics). FerroEHR stores each relationship coded in its draft access
+terminology (a care relationship, a representation, a kinship or a
+membership) as an object of its own, with its own versions and commit audit,
+so the relationships of a patient in hospital never rewrite one another (see
+[Caller facts](caller-facts.md)). A party read shows those relationships in
+the party's `relationships`, which keeps the served party within the RM
+invariant `Source_valid`, and a party version may hold them, each committed
+as a relationship of its own; both land in 6.0.0
+([#7190](https://github.com/FerroHEALTH/FerroEHR/issues/7190),
+[#7191](https://github.com/FerroHEALTH/FerroEHR/issues/7191),
+[#7192](https://github.com/FerroHEALTH/FerroEHR/issues/7192)). What remains
+is the deviation: a relationship's changes live in its own version history,
+not in its source party's. No catalogue row tests it, so `deviations.json`
+does not list it.
 
 ## Running the suite yourself
 

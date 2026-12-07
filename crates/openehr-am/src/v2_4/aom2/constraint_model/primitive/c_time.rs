@@ -31,7 +31,7 @@ pub struct CTime {
     pub rm_type_name: String,
     /// Occurrences of this object node in the data, under the owning attribute.
     ///
-    /// Upper limit can only be greater than 1 if owning attribute has a cardinality of more than 1.
+    /// Upper limit can only be greater than 1 if the owning attribute is multiply-valued (`_is_multiple_ = True`) and its cardinality allows more than one member.
     /// Only set if it overrides the parent archetype in the case of specialised archetypes, or else the occurrences inferred from the underlying reference model existence and/or cardinality of the containing attribute.
     pub occurrences: Option<MultiplicityInterval>,
     /// Semantic identifier of this node, used to distinguish sibling nodes.
