@@ -9,6 +9,48 @@ rows, never against an estimate. The newest campaign comes first.
 **A benchmark record, not a conformance record.** No openEHR specification
 governs how fast a CDR answers.
 
+## Procedure (#7157)
+
+A campaign runs from one checkout of this repository, and its record names
+that checkout's commit as the harness revision. Both instruments are
+committed and pinned at that revision:
+
+- `scripts/perf/cdr-benchmark.sh arm` runs cdr-benchmark, built by
+  `cdr-benchmark.sh install` from the tag and commit `docs/VERSIONS.md` pins,
+  on the quickstart of the git ref of the image under test. Every server
+  setting the campaign changes is written in that script: `[server.caller_rate]`
+  removed, the local subject index, `database.max_connections` 20, the request
+  log at `warn`, and, where the ref's server has the keys,
+  `database.connection_budget` 70 and `[api] basic_issuer = "ferroehr"`. The
+  last one lets FerroEHR 6 accept the committer placeholder of
+  cdr-benchmark's FerroEHR preset (see the rc4 set-up below). Each run writes
+  `<run>.record.json` with its throughput, the cores and memory of both
+  containers and PostgreSQL's connections and waits, and `cdr-benchmark.sh
+  summary` renders the runs as a table.
+- `scripts/perf/cdr-benchmark.sh capacity` runs the capacity harness of the
+  same revision (`scripts/perf/capacity.sh`) with the ferrohealth-perf version
+  `docs/VERSIONS.md` pins there; `scripts/perf/gate.sh` refuses any other
+  binary. Steps past the knee are read from `CAPACITY_GENERATOR=network`, the
+  driver's default, for the reason the section "Capacity past the knee"
+  below records.
+
+A pre-release campaign uses the harness of `main` at the time it runs, never
+the harness of the record it is compared with. A figure measured with another
+harness revision or another ferrohealth-perf version is not compared row by
+row with this one. To compare, measure the earlier image again in the same
+session with the current harness, as one more arm. When the earlier image
+refuses the current harness's configuration (5.7.0 refuses the v6 keys of
+the capacity harness), only cdr-benchmark compares the two, since it reaches
+both servers over ITS-REST alone.
+
+**Memory is compared on anon.** The container figure `podman stats` reports,
+like the cgroup's `memory.current`, counts the page cache and the shared
+buffers its backends touched, so it grows with the store and the files read
+until the container's limit reclaims it. The record's `anon_max_bytes` is
+the memory the processes hold themselves, and the release-to-release
+comparison reads it (#7156). `shmem_max_bytes` and `file_max_bytes` are
+recorded beside it.
+
 ## 6.0.0-rc4 beside 5.7.0, 2026-12-06
 
 The pre-final benchmark of #6815. The figures per run are in `6.0.0-rc4.json`,
@@ -57,7 +99,7 @@ performance page renders them (`scripts/render/release-benchmark.sh`).
   not its cause.
 - **Memory:** the server's peak is about the same (670 to 728 MB against 533
   to 768); PostgreSQL's container peaks at 2,425 to 2,598 MB against 1,596 to
-  1,675.
+  1,675. That figure counts the page cache; the section below splits it.
 - **Capacity:** 1,000 and 2,000 rps answered in full with no failure (the
   campaign below failed 82 requests at 2,000). Past the knee rc4 answers
   2,289 rps at 3,000 (below: 1,882), 2,170 at 4,000 and 1,866 at 5,000, every
@@ -65,6 +107,43 @@ performance page renders them (`scripts/render/release-benchmark.sh`).
   #6325 asks. PostgreSQL CPU per request falls from 1.92 to 1.96 ms to 1.44 to
   1.48 below the knee; past it, PostgreSQL drops from 4.6 to 3.9 cores while
   the VM kernel's load reaches 31 to 35 on 8 cores.
+
+### PostgreSQL memory: anon, shared buffers and page cache (#7156)
+
+Three sessions on the same host, 2026-12-07, ran
+`scripts/perf/cdr-benchmark.sh arm` on rc4 and 5.7.0 in turn, 24 workers,
+five runs per release. Other workers were running (1-minute load 4.9 to 9.3
+on 18 cores), so only the comparison inside the sessions counts. Both
+quickstarts run PostgreSQL with `shared_buffers` 1GB, `work_mem` 16MB and
+`max_connections` 100 in a 4 GiB container; rc4's is 19.0 with TLS, 5.7.0's
+18.6 without.
+
+| PostgreSQL container | 5.7.0 | 6.0.0-rc4 |
+|---|---:|---:|
+| anon max, MiB | 401 to 441 | 959 to 1,145 |
+| shmem max, MiB (the shared buffers touched) | 1,085 to 1,091 | 1,086 to 1,088 |
+| file max, MiB (page cache) | 3,267 to 3,356 | 3,013 to 3,058 |
+| `memory.peak`, MiB | 3,781 to 3,901 | 4,096 (the limit) |
+| client backends | 43 to 44 | 65 to 66 |
+| RssAnon over all processes, MiB | 458 to 507 | 1,051 to 1,106 |
+
+The shared buffers are the same size in both, and the page cache takes
+what is left of each container, up to rc4's 4 GiB limit. The rise is
+anonymous memory, about 600 to 700 MiB, in two parts:
+
+- **22 more backends.** rc4 opens every connection of its three pools before
+  it answers ready (#5774), 65 at this campaign's pool of 20 and budget of 70.
+  5.7.0 keeps two idle per pool and reached 44 under this load.
+- **Larger plan caches per backend.** A backend's memory contexts total 6.7
+  MiB on rc4 against 4.7 on 5.7.0 (`pg_log_backend_memory_contexts`, 57 and
+  44 backends). The catalog cache is the same (CacheMemoryContext 1.7 against
+  1.6 MiB a backend). The cached plans are not: CachedPlan, CachedPlanQuery
+  and CachedPlanSource hold 2.5 MiB a backend against 0.8. rc4 keeps 356
+  prepared statements per connection where 5.7.0 kept sqlx's default of 100
+  (#5884) and settles its gate reads on generic plans (#6392).
+
+The PostgreSQL major is not separated: neither server starts on the other
+release's PostgreSQL image.
 
 ### Capacity past the knee: the generator's path (#7155)
 

@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 # The capacity test's instruments beside the load (#5777), sourced by
-# scripts/perf/capacity.sh and never run directly:
+# scripts/perf/capacity.sh (and, for its cgroup reads, by
+# scripts/perf/cdr-benchmark.sh) and never run directly:
 #   - the server's own latency per group, read from its request log over the
 #     measured window, beside the generator's;
 #   - the host and its other tenants: the load averages of the host and of
@@ -28,7 +29,7 @@ kernel_sh() {
 # The shell function every kernel script that reads a container's cgroup
 # defines first: `cg <id>` prints the cgroup directory of that container.
 # shellcheck disable=SC2016 # the script runs in the containers' kernel, which expands it
-readonly KERNEL_CG='cg() { find /sys/fs/cgroup -maxdepth 4 -type d \( -name "libpod-$1.scope" -o -name "docker-$1.scope" -o -name "$1" \) 2>/dev/null | sed -n 1p; }'
+readonly KERNEL_CG='cg() { find /sys/fs/cgroup -maxdepth 6 -type d \( -name "libpod-$1.scope" -o -name "docker-$1.scope" -o -name "$1" \) 2>/dev/null | sed -n 1p; }'
 # `mem <role> <n> <id> <pid>`: one line of a container's peak resident set
 # and its cgroup's peak, current and anonymous bytes, `null` where unread.
 # shellcheck disable=SC2016 # the script runs in the containers' kernel, which expands it
@@ -52,7 +53,7 @@ host_snapshot() {
     kernel_sh 'echo "kernel_load $(cut -d" " -f1-3 /proc/loadavg)"
       echo "kernel_cores $(nproc)"
       echo "clocksource $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
-      find /sys/fs/cgroup -maxdepth 3 -type d \( -name "libpod-*.scope" -o -name "docker-*.scope" \) \
+      find /sys/fs/cgroup -maxdepth 6 -type d \( -name "libpod-*.scope" -o -name "docker-*.scope" \) \
         ! -name "*conmon*" 2>/dev/null | while read -r d; do
         id=${d##*/}; id=${id#libpod-}; id=${id#docker-}; id=${id%.scope}
         awk -v id="$id" '\''$1 == "usage_usec" { print "cpu", id, $2 }'\'' "$d/cpu.stat"
