@@ -79,6 +79,9 @@ async fn decode_composition_body(
         Some(WireFormat::CanonicalJson | WireFormat::CanonicalXml) => {
             match parts.composition.take() {
                 Some(kept) => Ok(kept),
+                None if body.len() >= ferroehr::cpu_pool::LARGE_BODY_BYTES => {
+                    decoded_on_the_pool(h.clone(), body.clone()).await
+                }
                 None => Ok(negotiate::decode::rm_value::<Composition>(h, body)?),
             }
         }
@@ -97,6 +100,30 @@ async fn decode_composition_body(
                 .to_owned(),
         ))),
     }
+}
+
+/// The canonical COMPOSITION a large `body` decodes to, decoded on the bounded
+/// CPU pool: 43 MiB of JSON holds a thread for tens of milliseconds, and on an
+/// async worker it would hold every request queued beside it (#7225).
+///
+/// # Errors
+/// The decode's refusal, and a `500` when the runtime shuts down first.
+pub(crate) async fn decoded_on_the_pool(
+    headers: http::HeaderMap,
+    body: bytes::Bytes,
+) -> Result<Composition, RestError> {
+    ferroehr::db::acquire::release_held();
+    let decoded = ferroehr::cpu_pool::run(move || {
+        negotiate::decode::rm_value::<Composition>(&headers, &body)
+    })
+    .await
+    .map_err(|e| {
+        RestError::from(crate::overview::error::internal_fault_caused(
+            "decode the request body",
+            &e,
+        ))
+    })?;
+    Ok(decoded?)
 }
 
 /// `composition_create` — commit a new COMPOSITION into an EHR.
@@ -306,6 +333,11 @@ async fn render_read(
         return Ok(negotiate::body::empty(StatusCode::NO_CONTENT));
     }
     body = super::expand_multimedia_if_requested(state, q, body).await?;
+    if expand && accept == Some(WireFormat::CanonicalJson) {
+        let text = super::encoded_on_the_pool(body).await?;
+        let out = negotiate::body::respond_read::<Composition>(h, ok, text, "composition");
+        return Ok(versioned(out, meta.as_ref()));
+    }
     // "The `ETag` value is independent of its resource serialization format
     // (JSON/XML)" (§"ETag and Last-Modified"), so the simplified
     // representations carry the version-identity headers too.

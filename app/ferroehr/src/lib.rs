@@ -57,6 +57,7 @@ pub mod access_policy;
 pub mod aql;
 pub mod banner;
 pub mod config;
+pub mod cpu_pool;
 pub mod db;
 pub mod decommission;
 pub mod digest;

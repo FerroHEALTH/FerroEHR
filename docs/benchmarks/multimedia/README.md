@@ -39,6 +39,12 @@ session's `beside`: `blob-record` of the first output directory, with
 `.beside` taken from the second (`jq --slurpfile b second.json '.beside =
 $b[0].beside' first.json`). Each table compares runs of one session.
 
+The `beside` comparison ran on the docker topology on Podman's virtual
+machine under macOS, where each blob body crosses the machine's port
+forwarding on the cores the server runs on, so it overstates the server's
+own interference (#7225). The release benchmark campaign re-measures it
+natively.
+
 Each size runs from the seeded store with the server started afresh, so the
 peak resident set of a size's runs is that size's own. The 32 MiB step runs
 longer so each of its groups answers enough requests for a p99.

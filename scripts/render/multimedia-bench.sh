@@ -67,6 +67,8 @@ jq -r '
       "|---|---:|---:|---:|",
       ($r.beside.groups[] | "| `\(.group)` | \(.alone_p99 | ms)\(.alone_spread | spread) | \(.beside_p99 | ms)\(.beside_spread | spread) | \(if .ratio == null then "-" else ((.ratio - 1) | pct) end) |"),
       "",
+      (if $r.topology == "docker" then "These runs used the docker topology on Podman'"'"'s virtual machine under macOS, where every blob body crosses the machine'"'"'s port forwarding beside the mix. That forwarding shares the virtual machine'"'"'s cores with the server, so the rise above overstates the server'"'"'s own interference. A native run on the same host rose by much less (#7225), and the release benchmark campaign re-measures it natively (#5955)." else empty end),
+      "",
       "The blob traffic itself, in the same runs:",
       "",
       "| Group | p50 | p99 | Target |",

@@ -753,9 +753,10 @@ async fn the_head_state_is_reported() {
     }
 }
 
-/// Gives the `PERSON` `member` exactly the memberships of `groups`: each an
-/// inline relationship from the `PERSON` to the `GROUP`, the member holding
-/// it (#5220).
+/// Gives the `PERSON` `member` exactly the memberships of `groups`, each a
+/// relationship of its own from the `PERSON` to the `GROUP` (#5220, #7192):
+/// a membership it leaves is deleted on its own resource, and one it joins is
+/// held in an update of the `PERSON`, which stores it on its own.
 pub(crate) async fn memberships(svc: &FerroEhrService, member: VoId, groups: &[VoId]) {
     let read = Box::pin(svc.party_get(
         PartyKind::Person,
@@ -773,11 +774,33 @@ pub(crate) async fn memberships(svc: &FerroEhrService, member: VoId, groups: &[V
     let mut kept: Vec<Value> = object
         .remove("relationships")
         .and_then(|relationships| relationships.as_array().cloned())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|relationship| relationship["archetype_node_id"] != MEMBERSHIP)
-        .collect();
-    kept.extend(groups.iter().map(|group| {
+        .unwrap_or_default();
+    let held = stored_memberships(svc, member).await;
+    let target = |relationship: &Value| {
+        relationship["target"]["id"]["value"]
+            .as_str()
+            .map(|id| VoId(id.parse().expect("a container id")))
+    };
+    let mut joined = groups.to_vec();
+    for relationship in &held {
+        let group = target(relationship);
+        if group.is_some_and(|group| groups.contains(&group)) {
+            joined.retain(|wanted| Some(*wanted) != group);
+            continue;
+        }
+        let stored = relationship["uid"]["value"].as_str().expect("a stored uid");
+        Box::pin(svc.party_relationship_delete(
+            VoId::from_uid_head(stored).expect("a container"),
+            delete_precondition(stored, None),
+            WriteRequest::new(()),
+        ))
+        .await
+        .expect("the membership deletes");
+    }
+    if joined.is_empty() {
+        return;
+    }
+    kept.extend(joined.iter().map(|group| {
         relationship(
             MEMBERSHIP,
             ("PERSON", member),
@@ -786,9 +809,7 @@ pub(crate) async fn memberships(svc: &FerroEhrService, member: VoId, groups: &[V
             None,
         )
     }));
-    if !kept.is_empty() {
-        object.insert("relationships".to_owned(), Value::Array(kept));
-    }
+    object.insert("relationships".to_owned(), Value::Array(kept));
     update(svc, PartyKind::Person, member, &uid, &body, "532").await;
 }
 
@@ -799,23 +820,22 @@ async fn join(svc: &FerroEhrService, member: VoId, group: VoId) {
     memberships(svc, member, &groups).await;
 }
 
+/// The membership relationships whose source is the `PERSON` `member`.
+async fn stored_memberships(svc: &FerroEhrService, member: VoId) -> Vec<Value> {
+    svc.party_source_relationships(member, None)
+        .await
+        .expect("the relationships read")
+        .bodies
+        .into_iter()
+        .filter(|relationship| relationship["archetype_node_id"] == MEMBERSHIP)
+        .collect()
+}
+
 /// The `GROUP`s the `PERSON` `member` holds a membership of.
 async fn held_groups(svc: &FerroEhrService, member: VoId) -> Vec<VoId> {
-    let read = Box::pin(svc.party_get(
-        PartyKind::Person,
-        crate::fixtures::at(member.to_string()),
-        None,
-    ))
-    .await
-    .expect("the PERSON reads")
-    .into_value_response()
-    .expect("the stored body parses");
-    read.body["relationships"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+    stored_memberships(svc, member)
+        .await
         .iter()
-        .filter(|relationship| relationship["archetype_node_id"] == MEMBERSHIP)
         .filter_map(|relationship| relationship["target"]["id"]["value"].as_str())
         .map(|id| VoId(id.parse().expect("a container id")))
         .collect()
@@ -938,8 +958,8 @@ async fn a_membership_change_writes_one_row() {
     );
 }
 
-/// The live memberships of `group` and the sources the reverse index names
-/// as pointing at it now (an open interval), each sorted.
+/// The live memberships of `group` and the sources of the relationships the
+/// reverse index names as pointing at it now (an open interval), each sorted.
 async fn group_rows(pool: &sqlx::PgPool, group: VoId) -> (Vec<VoId>, Vec<VoId>) {
     let members: Vec<VoId> = sqlx::query_scalar(
         "SELECT member_id FROM party.binding_membership \
@@ -950,8 +970,12 @@ async fn group_rows(pool: &sqlx::PgPool, group: VoId) -> (Vec<VoId>, Vec<VoId>) 
     .await
     .expect("the memberships read");
     let sources: Vec<VoId> = sqlx::query_scalar(
-        "SELECT source_vo_id FROM party.party_relationship_target \
-         WHERE target_party_id = $1 AND valid_to IS NULL ORDER BY 1",
+        "SELECT (v.body::jsonb #>> '{source,id,value}')::uuid \
+         FROM party.party_relationship_target t \
+         JOIN party.vo_head h ON h.vo_id = t.source_vo_id \
+         JOIN party.version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                             AND v.sys_version = h.trunk_head_sys_version \
+         WHERE t.target_party_id = $1 AND t.valid_to IS NULL ORDER BY 1",
     )
     .bind(group)
     .fetch_all(pool)
@@ -984,7 +1008,7 @@ async fn a_large_group_writes_only_the_rows_a_change_changes() {
     }
     assert_eq!(group_rows(&pool, vo).await, (sorted(&all), sorted(&all)));
 
-    // Ten members leave and five join, each by a version of its own PERSON:
+    // Ten members leave and five join, each by a relationship of its own:
     // the forty kept rows stay as they were, the ten are retired and the
     // five inserted.
     let changed = people.get(10..55).expect("forty-five people").to_vec();
@@ -1044,8 +1068,9 @@ async fn a_large_group_writes_only_the_rows_a_change_changes() {
         "every membership change moves the Group's revision"
     );
 
-    // A membership whose target is no container of this store is neither a
-    // member nor indexed, and a refill rebuilds the same live rows.
+    // A membership is a relationship of its own, so one whose target is no
+    // container of this store is refused and neither a member nor indexed,
+    // and a refill rebuilds the same live rows.
     let foreign = *people.get(56).expect("a person");
     let read = Box::pin(svc.party_get(
         PartyKind::Person,
@@ -1067,7 +1092,18 @@ async fn a_large_group_writes_only_the_rows_a_change_changes() {
         "target": { "_type": "PARTY_REF", "namespace": NAMESPACE, "type": "GROUP",
                     "id": { "_type": "GENERIC_ID", "value": "1.2.3", "scheme": "oid" } }
     }]);
-    update(&svc, PartyKind::Person, foreign, &uid, &body, "532").await;
+    let refused = Box::pin(svc.party_update(
+        PartyKind::Person,
+        object(foreign.to_string()),
+        if_match(&uid),
+        version(&body, "532", Some(&uid)),
+    ))
+    .await
+    .expect_err("a membership of no party of this store is refused");
+    assert!(
+        matches!(refused, ferroehr::error::ServiceError::Unprocessable { .. }),
+        "{refused:?}"
+    );
     let before = group_rows(&pool, vo).await;
     assert_eq!(before, (sorted(&changed), sorted(&changed)));
     svc.refill_binding_table().await.expect("the refill runs");

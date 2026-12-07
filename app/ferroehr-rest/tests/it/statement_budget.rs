@@ -37,6 +37,7 @@ use crate::common::BASE;
 use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
 mod care;
+mod care_query;
 mod catch_up;
 mod commits;
 mod cpu;

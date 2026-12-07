@@ -5,8 +5,9 @@
 //! Group, the RFC 7644 §3.5.2.1 member `add` and §3.5.2.2 member `remove`
 //! examples read from the vendored RFCs, each `GROUP` and `PERSON` version and
 //! `PARTY_RELATIONSHIP` they leave, and the refusals. A Group is a demographic
-//! `GROUP` whose members each hold an inline `PARTY_RELATIONSHIP` from their
-//! `PERSON` to it (#5220), never a `ROLE`. The mapping is our own design.
+//! `GROUP` whose members are each the source of a `PARTY_RELATIONSHIP` of its
+//! own from their `PERSON` to it (#5220, #7192), never a `ROLE`. The mapping
+//! is our own design.
 
 use std::sync::Arc;
 
@@ -136,24 +137,40 @@ async fn versions(pool: &sqlx::PgPool, id: &str) -> Vec<(String, String, Value)>
         .collect()
 }
 
-/// The `GROUP`s the membership relationships of the `PERSON` `body` target,
-/// sorted, or `None` when `relationships` is Void.
-fn memberships(body: &Value) -> Option<Vec<String>> {
-    let relationships = body.get("relationships")?.as_array()?;
-    let mut out: Vec<String> = relationships
-        .iter()
-        .map(|relationship| {
-            assert_eq!(relationship["_type"], "PARTY_RELATIONSHIP");
-            assert_eq!(relationship["source"]["type"], "PERSON", "{relationship}");
-            assert_eq!(relationship["target"]["type"], "GROUP", "{relationship}");
-            relationship["target"]["id"]["value"]
-                .as_str()
-                .expect("a target")
-                .to_owned()
+/// Each stored version of each relationship whose source is the party
+/// `id`, by container and then in order: its lifecycle state, its
+/// CONTRIBUTION and its body (`null` for a deletion).
+async fn membership_versions(pool: &sqlx::PgPool, id: &str) -> Vec<(String, String, Value)> {
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT lifecycle_state, contribution_id::text, body FROM party.version \
+         WHERE vo_id IN (SELECT vo_id FROM party.version WHERE kind = 'PARTY_RELATIONSHIP' \
+                         AND body::jsonb #>> '{source,id,value}' = $1) \
+         ORDER BY vo_id, sys_version",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await
+    .expect("read the relationship versions");
+    rows.into_iter()
+        .map(|(state, contribution, body)| {
+            let body = body.map_or(Value::Null, |body| {
+                serde_json::from_str(&body).expect("a canonical body")
+            });
+            (state, contribution, body)
         })
-        .collect();
-    out.sort();
-    Some(out)
+        .collect()
+}
+
+/// The `GROUP` the membership `body`, a `PARTY_RELATIONSHIP` of its own from
+/// a `PERSON`, targets.
+fn target(body: &Value) -> String {
+    assert_eq!(body["_type"], "PARTY_RELATIONSHIP");
+    assert_eq!(body["source"]["type"], "PERSON", "{body}");
+    assert_eq!(body["target"]["type"], "GROUP", "{body}");
+    body["target"]["id"]["value"]
+        .as_str()
+        .expect("a target")
+        .to_owned()
 }
 
 /// The entity tag the Group `id` of `client` serves.
@@ -262,8 +279,8 @@ async fn the_rfc_group_and_member_examples_answer_as_documented() {
 }
 
 /// Creating an empty Group, adding two members, removing one, renaming the
-/// Group and deleting it each leave one `GROUP` version with the inline
-/// memberships described, `relationships` Void when it holds none, and no
+/// Group and deleting it each leave the `GROUP` versions and the membership
+/// relationships described, version no member's `PERSON`, and mint no
 /// `ROLE` beyond the Users' own.
 #[tokio::test]
 async fn each_step_leaves_its_versions_with_the_memberships_and_no_role() {
@@ -312,18 +329,27 @@ async fn each_step_leaves_its_versions_with_the_memberships_and_no_role() {
     );
     assert_eq!(group_versions[2].0, "523");
 
-    // Each member holds its membership: the add versions both PERSONs in one
-    // CONTRIBUTION, the remove the first, the delete the second.
-    let first_versions = versions(&pool, &first).await;
-    let second_versions = versions(&pool, &second).await;
-    let first_added = first_versions.iter().rev().nth(1).expect("the add");
+    // Each member is the source of one membership relationship: the add
+    // creates both in one CONTRIBUTION, the remove deletes the first, the
+    // Group's deletion the second, and neither PERSON gets a version.
+    for member in [&first, &second] {
+        assert_eq!(versions(&pool, member).await.len(), 1, "{member}");
+    }
+    let first_versions = membership_versions(&pool, &first).await;
+    let second_versions = membership_versions(&pool, &second).await;
+    assert_eq!(first_versions.len(), 2, "created, deleted");
+    assert_eq!(second_versions.len(), 2, "created, deleted");
+    let first_added = first_versions.first().expect("the add");
     let first_removed = first_versions.last().expect("the remove");
-    assert_eq!(memberships(&first_added.2), Some(vec![id.clone()]));
-    assert_eq!(memberships(&first_removed.2), None);
-    let second_added = second_versions.iter().rev().nth(1).expect("the add");
+    assert_eq!(target(&first_added.2), id);
+    assert_eq!(
+        (first_removed.0.as_str(), &first_removed.2),
+        ("523", &Value::Null)
+    );
+    let second_added = second_versions.first().expect("the add");
     let second_dropped = second_versions.last().expect("the delete's drop");
-    assert_eq!(memberships(&second_added.2), Some(vec![id.clone()]));
-    assert_eq!(memberships(&second_dropped.2), None);
+    assert_eq!(target(&second_added.2), id);
+    assert_eq!(second_dropped.0, "523");
     assert_eq!(first_added.1, second_added.1, "one CONTRIBUTION per change");
     assert_ne!(first_removed.1, first_added.1);
     assert_eq!(
@@ -362,10 +388,11 @@ async fn each_step_leaves_its_versions_with_the_memberships_and_no_role() {
     }
 }
 
-/// A membership change gives the Group and the member User a new entity
-/// tag, since the User's `PERSON` holds the membership (RFC 7643 §4.1.2,
-/// #5220); the User's body is unchanged, as it serves no `groups`, and
-/// removing the last member leaves its `relationships` Void.
+/// A membership change gives the Group a new entity tag and leaves the
+/// member User's, since the membership is a relationship of its own and the
+/// User's `PERSON` gets no version (#5220, #7192); the User's body is
+/// unchanged, as it serves no `groups`, and removing the last member deletes
+/// its membership.
 #[tokio::test]
 async fn a_membership_changes_the_groups_tag_and_the_users() {
     let (_db, pool, app) = app_auditing(false).await;
@@ -377,7 +404,7 @@ async fn a_membership_changes_the_groups_tag_and_the_users() {
     let (_, added) = patch(&app, CLIENT, &id, add).await;
     assert_ne!(added, tag);
     let (_, after_headers, after) = call(&app, "GET", &user_path, CLIENT, None, &[]).await;
-    assert_ne!(after_headers[header::ETAG], before_headers[header::ETAG]);
+    assert_eq!(after_headers[header::ETAG], before_headers[header::ETAG]);
     let without_meta = |body: &Value| {
         let mut body = body.clone();
         body.as_object_mut().expect("a User").remove("meta");
@@ -398,8 +425,17 @@ async fn a_membership_changes_the_groups_tag_and_the_users() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_ne!(removed, added);
-    let stored = versions(&pool, &member).await;
-    assert_eq!(memberships(&stored.last().expect("a head").2), None);
+    let stored = membership_versions(&pool, &member).await;
+    assert_eq!(
+        stored.last().expect("a head").0,
+        "523",
+        "the membership is deleted"
+    );
+    assert_eq!(
+        versions(&pool, &member).await.len(),
+        1,
+        "the PERSON keeps its version"
+    );
 }
 
 /// Deleting a User deletes the memberships its `PERSON` holds with it, in
@@ -693,12 +729,13 @@ async fn a_token_naming_two_of_a_persons_groups_lists_exactly_those_two() {
     assert!(bound.groups.is_empty(), "{:?}", bound.groups);
 }
 
-/// Neither a standalone relationship container nor a `GROUP`'s own inline
-/// relationship to a User makes a member: only the membership the member's
-/// `PERSON` holds does (#5220). Deleting the User leaves an administrator's
-/// `GROUP` with its one version.
+/// A membership written on its own resource makes a member as one SCIM
+/// writes does, the single relationship being the stored unit (#7192), and a
+/// `GROUP`'s own inline relationship to a User never does (#5220). Deleting
+/// the User deletes the membership and leaves an administrator's `GROUP` with
+/// its one version.
 #[tokio::test]
-async fn standalone_and_group_held_relationships_never_count() {
+async fn a_standalone_membership_counts_and_a_group_held_relationship_never_does() {
     let (_db, pool, service, app) = app_of(config(), false).await;
     let leaver = user(&app, CLIENT, 1).await;
     let (owned, _) = group(&app, CLIENT, "Owned", &[]).await;
@@ -726,7 +763,7 @@ async fn standalone_and_group_held_relationships_never_count() {
         ))
         .await
         .expect("the standalone relationship commits");
-    assert_eq!(members(&app, CLIENT, &owned).await, Vec::<String>::new());
+    assert_eq!(members(&app, CLIENT, &owned).await, sorted(&[&leaver]));
 
     let allocated = service.allocate_party_id();
     let admin = allocated.id().to_string();
@@ -771,6 +808,7 @@ async fn standalone_and_group_held_relationships_never_count() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     assert_eq!(versions(&pool, &admin).await.len(), 1);
+    assert_eq!(members(&app, CLIENT, &owned).await, Vec::<String>::new());
 }
 
 /// Sets the `active` of the User `id` of `client`; the status.
@@ -790,8 +828,8 @@ async fn set_active(app: &Router, client: &str, id: &str, active: bool) -> Statu
 }
 
 /// Microsoft Entra ID disables a User and then removes it from its Groups:
-/// the deactivation drops the memberships its `PERSON` holds in the same
-/// version, each Group's version moves, and the later remove finds nothing to
+/// the deactivation deletes the memberships whose source is its `PERSON` in
+/// the same CONTRIBUTION, each Group's version moves, and the later remove finds nothing to
 /// remove and answers success (RM common master06 §Version Lifecycle, #5220).
 #[tokio::test]
 async fn a_disabled_user_leaves_its_groups_and_the_later_remove_succeeds() {
@@ -804,10 +842,12 @@ async fn a_disabled_user_leaves_its_groups_and_the_later_remove_succeeds() {
     let head = versions(&pool, &leaver).await;
     let deactivated = head.last().expect("the deactivation");
     assert_eq!(deactivated.0, "800");
+    let dropped = membership_versions(&pool, &leaver).await;
+    let dropped = dropped.last().expect("the membership");
     assert_eq!(
-        memberships(&deactivated.2),
-        None,
-        "the deactivation drops the memberships"
+        (dropped.0.as_str(), &dropped.1),
+        ("523", &deactivated.1),
+        "the deactivation deletes the memberships in its CONTRIBUTION"
     );
     assert_eq!(members(&app, CLIENT, &id).await, sorted(&[&stayer]));
     assert_ne!(
@@ -889,9 +929,9 @@ async fn deleting_a_group_skips_its_inactive_members() {
     let (status, _, body) = call(&app, "DELETE", &format!("/Groups/{id}"), CLIENT, None, &[]).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let deleted = versions(&pool, &id).await;
-    let active_head = versions(&pool, &active).await;
+    let active_head = membership_versions(&pool, &active).await;
     let dropped = active_head.last().expect("the drop");
-    assert_eq!(memberships(&dropped.2), None);
+    assert_eq!(dropped.0, "523", "the membership is deleted");
     assert_eq!(
         dropped.1,
         deleted.last().expect("the delete").1,

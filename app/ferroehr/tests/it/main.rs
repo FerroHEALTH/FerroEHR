@@ -137,6 +137,7 @@ mod legal_marks;
 mod licence_id30_vectors;
 mod licence_stamp;
 mod manufacturer;
+mod membership_relationships;
 mod multimedia_s3;
 mod node_compact;
 mod node_header;

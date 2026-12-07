@@ -13,12 +13,11 @@ use crate::party_binding::BindingMapping;
 use crate::party_binding::rows::{IdentifierRow, Selectors};
 
 /// The rows the `PERSON` heads `heads` hold that `scope` holds: their
-/// identifier rows, their memberships as `(group, member)` pairs, and each
-/// `ROLE` they list with the `PERSON` that lists it.
+/// identifier rows and each `ROLE` they list with the `PERSON` that lists
+/// it.
 #[derive(Debug, Default)]
 pub(super) struct PersonRows {
     pub(super) identifiers: Vec<IdentifierRow>,
-    pub(super) memberships: Vec<(Uuid, Uuid)>,
     pub(super) listed: Vec<(Uuid, Uuid)>,
 }
 
@@ -27,13 +26,6 @@ impl PersonRows {
     pub(super) fn of(mapping: &BindingMapping, heads: &[Head], scope: Scope<'_>) -> Self {
         let mut rows = Self::default();
         for head in heads {
-            if mapping.membership.is_some()
-                && head.lifecycle_state != DELETED
-                && let Some(facts) = &head.facts
-            {
-                rows.memberships
-                    .extend(facts.groups.iter().map(|group| (*group, head.vo_id)));
-            }
             let Some(facts) = mapping
                 .persons
                 .keys()

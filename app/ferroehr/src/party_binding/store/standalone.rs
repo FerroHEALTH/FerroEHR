@@ -3,11 +3,13 @@
 
 //! The side-table rows of a `PARTY_RELATIONSHIP` of its own: a
 //! representation, named `represents`, with its basis, provider and writer
-//! (#6079), and a care relationship, whose caller fact is about its source
-//! (#6055), with the end it takes from the access policy (#6073). A
-//! representation's row names its container, and the key row of the
-//! `PERSON` it names as its source counts it. No openEHR spec governs the
-//! side table: our own design.
+//! (#6079), a care relationship, whose caller fact is about its source
+//! (#6055), with the end it takes from the access policy (#6073), and a
+//! membership, whose caller fact and membership row are its source's
+//! (#7192). A representation's row names its container, and the key row of
+//! the `PERSON` it names as its source counts it; a membership's commit
+//! rewrites the membership rows of the `PERSON` it names as its source. No
+//! openEHR spec governs the side table: our own design.
 
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -51,6 +53,16 @@ pub(super) async fn committed(
     let prior = done.prior.as_ref();
     crate::party_binding::protect::check(tx, mapping, committed, facts, prior).await?;
     crate::party_binding::protect::representation(tx, mapping, committed, facts, prior).await?;
+    let before =
+        crate::party_binding::protect::membership::before(tx, mapping, committed, prior).await?;
+    crate::party_binding::protect::membership::membership(
+        tx,
+        mapping,
+        committed,
+        facts,
+        before.as_ref(),
+    )
+    .await?;
     let changed = grants::caller::writer::check_care(tx, mapping, committed, facts, prior).await?;
     if !done.reverse {
         let targets = facts.map_or(&[][..], |f| f.targets.as_slice());
@@ -82,8 +94,12 @@ pub(super) async fn committed(
     let mut written = step::batch(tx, clear).await?;
     written.extend(step::batch(tx, fill).await?);
     grants::caller::store::finish(tx, grants::caller::store::changed(&written)).await?;
-    let retired = step::parties(&written, Tag::Representatives);
-    Ok(represented(tx, mapping, retired, row.as_ref()).await?)
+    let mut sources = step::parties(&written, Tag::Representatives);
+    sources.extend(row.as_ref().map(|row| row.representative));
+    represented(tx, mapping, sources).await?;
+    let mut members: Vec<Uuid> = facts.and_then(|facts| facts.member).into_iter().collect();
+    members.extend(before.and_then(|before| before.member));
+    Ok(membered(tx, mapping, members).await?)
 }
 
 /// The representation row the standalone `PARTY_RELATIONSHIP` holding `facts`
@@ -115,27 +131,44 @@ pub(super) async fn reindex(
     rows::insert_standalone(container, row.as_ref())
         .run(tx)
         .await?;
-    let retired = step::parties(&retired, Tag::Representatives);
-    represented(tx, mapping, retired, row.as_ref()).await
+    let mut sources = step::parties(&retired, Tag::Representatives);
+    sources.extend(row.as_ref().map(|row| row.representative));
+    represented(tx, mapping, sources).await?;
+    let members = facts.and_then(|facts| facts.member).into_iter().collect();
+    membered(tx, mapping, members).await
 }
 
-/// Brings the rows of the `PERSON`s a representation names as its source to
-/// their heads, so a representative's key row counts it, on `tx`: those of
-/// the rows `retired` and of the row `row` it holds now. A live row it keeps
-/// is `row`'s.
+/// Writes the membership rows of `members`, the `PERSON`s a membership
+/// names as its source before and after, on `tx`
+/// ([`rows::write_memberships`]).
+async fn membered(
+    tx: &mut PgConnection,
+    mapping: &BindingMapping,
+    mut members: Vec<Uuid>,
+) -> Result<(), StorageError> {
+    let Some(archetype) = mapping.membership.as_deref() else {
+        return Ok(());
+    };
+    members.sort_unstable();
+    members.dedup();
+    let members = rows::Members {
+        all: &members,
+        archetype,
+    };
+    rows::write_memberships(tx, members).await
+}
+
+/// Brings the rows of the `PERSON`s `sources` a representation names as its
+/// source, before and after, to their heads, on `tx`, so a representative's
+/// key row counts it.
 async fn represented(
     tx: &mut PgConnection,
     mapping: &BindingMapping,
-    retired: Vec<Uuid>,
-    row: Option<&RepresentationRow>,
+    mut sources: Vec<Uuid>,
 ) -> Result<(), StorageError> {
     if mapping.is_empty() {
         return Ok(());
     }
-    let mut sources: Vec<Uuid> = retired
-        .into_iter()
-        .chain(row.map(|row| row.representative))
-        .collect();
     sources.sort_unstable();
     sources.dedup();
     if sources.is_empty() {

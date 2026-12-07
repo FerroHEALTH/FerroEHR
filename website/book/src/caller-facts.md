@@ -49,12 +49,16 @@ token attests in `provider.facility_type`. A [controller
 rule](access-policy.md#controller-rules) names them in an `applies_to` entry's
 `organisation_type`, compared by terminology and code.
 
-**Memberships.** A `PARTY_RELATIONSHIP` in a `PERSON`'s `relationships`
-whose `name` or `details` carry `member_of` of `openehr_access` makes the
-professional a member of the care team or unit its `target` names, for as
-long as its `time_validity` holds. A membership of a party other than a
-`PERSON` or an `ORGANISATION`, and one whose target is no party of this
-store, is refused `422`.
+**Memberships.** A `PARTY_RELATIONSHIP` whose `name` or `details` carry
+`member_of` of `openehr_access`, and whose `source` is a professional's
+`PERSON`, makes the professional a member of the care team or unit its
+`target` names, for as long as its `time_validity` holds. Each membership
+is a relationship of its own, versioned on its own: write it at
+`/demographic/party_relationship`, or hold it in an update of its source
+party, which stores it as a relationship of its own in the same
+contribution with the same effect, as a care relationship is (below). A
+membership whose source is no `PERSON`, `ORGANISATION` or `GROUP` of this
+store, or whose target is no party of this store, is refused `422`.
 
 **Care relationships.** A care relationship is a `PARTY_RELATIONSHIP` of
 its own, written at `/demographic/party_relationship`, each versioned with
@@ -153,8 +157,8 @@ do without episodes. A query can narrow your caseload further to named
 episodes with `caseload_episodes` ([Narrowing a query to your
 caseload](querying-aql.md#narrowing-a-query-to-your-caseload)).
 
-**Group memberships of a provider.** A `PARTY_RELATIONSHIP` in an
-`ORGANISATION`'s `relationships` carrying `member_of` makes that provider a
+**Group memberships of a provider.** A `PARTY_RELATIONSHIP` whose source is
+an `ORGANISATION`, carrying `member_of`, makes that provider a
 member of the `GROUP` its `target` names, such as the providers of a
 regional health network, for as long as its `time_validity` holds. A system
 client acting for the `ORGANISATION` then acts for the `GROUP` too, so a
@@ -169,12 +173,11 @@ memberships.
 security overview asks: "the evaluation of a role category such as 'care
 deliverer' into particular identities ... must be done in each care
 delivery environment, not in the EHR" (BASE Architecture Overview, §The
-Problem of Roles). A care relationship, its change or its deletion, and a
-version of a `PERSON` that adds, changes or removes a membership, commits
-only for a caller holding a `write_care_relationship` grant that covers it,
-such as your hospital's ADT system, or for an administrator; anyone else is
-refused `403`. A version that leaves the memberships as they were needs no
-grant. The grant covers what its elements name (draft access control
+Problem of Roles). A care relationship or a membership, its change or its
+deletion, commits only for a caller holding a `write_care_relationship`
+grant that covers it, such as your hospital's ADT system, or for an
+administrator; anyone else is refused `403`. A party update that leaves its
+memberships as they were needs no grant. The grant covers what its elements name (draft access control
 decision procedure, Writing Relationships):
 
 - **A care relationship** is covered when one `provider` element names its
@@ -220,9 +223,11 @@ deployment uses either or both:
 - **The identity provider** marks a SCIM Group as a care team
   ([Care teams provisioned over SCIM](#care-teams-provisioned-over-scim)).
 
-The two never undo each other: a SCIM Group change touches only
-memberships of the membership archetype, and the ADT system's relationships
-are of its own archetype.
+The two never undo each other: a SCIM Group change creates and deletes only
+membership relationships of the membership archetype, and the ADT system's
+relationships are of its own archetype. A membership whose source is a
+`PERSON` the SCIM client owns is written by that client, an administrator,
+or, carrying `member_of`, the holder of `write_care_relationship`.
 
 **When a change applies.** An admission, a transfer and a discharge decide
 the next request on every replica. The commit stamps the patient whose facts
@@ -276,7 +281,9 @@ and the `versioned_party_relationship` reads answer `404` for one the caller
 may not read. A demographic AQL query rooted at `PARTY_RELATIONSHIP` leaves
 it out, and a query with `DISTINCT` or an aggregate, which cannot name the
 versions it served, serves no care relationship at all. The
-`reverse_relationships` of a carer or a care team leave it out too.
+`reverse_relationships` of a carer or a care team leave it out too. A `PUT` or
+`DELETE` of one, on either route, answers `404` with no `ETag`, as for a
+relationship that does not exist, before its `If-Match` is judged.
 
 ```sh
 curl "$BASE/ferroehr/rest/extensions/v1/demographic/person/$PATIENT/care_relationship" \

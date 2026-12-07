@@ -40,6 +40,14 @@ filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferr
 test-group = 'containers'
 retries = 1
 
+# The per-row cost tests of the party-binding statements (#7234) time a small
+# and a large write against each other, so each takes every test thread while
+# it runs and no other test shares the runner's CPU or the database server
+# with it.
+[[profile.default.overrides]]
+filter = 'package(ferroehr) & kind(lib) & (test(=party_binding::rows::tests::a_large_write_costs_no_more_per_row_than_a_small_one) | test(=party_binding::grants::caller::store::insert::tests::a_large_insert_costs_no_more_per_fact_than_a_small_one))'
+threads-required = "num-test-threads"
+
 # The tests whose assertions read state PostgreSQL keeps for the whole
 # cluster (#7198): the oldest snapshot's `xmin`, which the access log's
 # frontier waits on, and the WAL, whose commit records name no database. On
@@ -73,6 +81,10 @@ slow-timeout = { period = "60s" }
 [profile.ci]
 fail-fast = false
 slow-timeout = { period = "60s" }
+
+[[profile.ci.overrides]]
+filter = 'package(ferroehr) & kind(lib) & (test(=party_binding::rows::tests::a_large_write_costs_no_more_per_row_than_a_small_one) | test(=party_binding::grants::caller::store::insert::tests::a_large_insert_costs_no_more_per_fact_than_a_small_one))'
+threads-required = "num-test-threads"
 
 [[profile.ci.overrides]]
 filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferroterm)::/)'

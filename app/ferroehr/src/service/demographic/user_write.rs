@@ -24,13 +24,13 @@ use crate::ids::VoId;
 use crate::party_binding::grants::caller::is_care;
 use crate::party_binding::provisioned;
 use crate::service::FerroEhrService;
-use crate::service::demographic::group_provision::{is_membership, retain_relationships};
 use crate::service::demographic::mapped_write::clear_mapped_value;
 use crate::service::demographic::provision::ProvisionedUser;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_lifecycle::{Transition, transition};
 use crate::service::demographic::validate::Container;
+use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::decoded;
@@ -77,8 +77,8 @@ pub enum UserWriteError {
     },
 }
 
-impl From<crate::storage::error::StorageError> for UserWriteError {
-    fn from(error: crate::storage::error::StorageError) -> Self {
+impl From<StorageError> for UserWriteError {
+    fn from(error: StorageError) -> Self {
         Self::Service(error.into())
     }
 }
@@ -94,10 +94,10 @@ impl FerroEhrService {
     /// returning the User as it stands after, or `None` when the id names no
     /// User of that client.
     ///
-    /// A deactivation drops the User's Group memberships in the same version,
-    /// so a reactivated User belongs to no plain Group until its client adds
-    /// it again; it keeps every care relationship, which SCIM never changes,
-    /// so a reactivated User holds them as before (#5628).
+    /// A deactivation deletes the User's Group memberships in the same
+    /// CONTRIBUTION, so a reactivated User belongs to no plain Group until
+    /// its client adds it again; it keeps every care relationship, which SCIM
+    /// never changes, so a reactivated User holds them as before (#5628).
     ///
     /// # Errors
     /// [`ServiceError::VersionConflict`] when the current version is not the
@@ -148,14 +148,11 @@ impl FerroEhrService {
             Transition::One(lifecycle) => &[lifecycle][..],
             Transition::RetrieveThenComplete => &[state::INCOMPLETE, state::COMPLETE][..],
         };
-        if matches!(outcome, Transition::One(state::INACTIVE | state::ABANDONED))
-            && let Ok(mapping) = self.scim_group_mapping()
-        {
+        let mut dropped = Vec::new();
+        if matches!(outcome, Transition::One(state::INACTIVE | state::ABANDONED)) {
             // NOTE: RM common master06 §Version Lifecycle draws no update of an inactive or
             // abandoned version, so a deactivation drops memberships, never a care one (#5628).
-            retain_relationships(&mut body, |relationship| {
-                !is_membership(relationship, mapping.membership) || is_care(relationship)
-            });
+            dropped = self.plain_memberships(id).await?;
         }
         for lifecycle in commits {
             // NOTE: RM common master06 §Abandoned and Inactive States, an abandoned
@@ -180,14 +177,16 @@ impl FerroEhrService {
                 limit: deactivates.then_some(limit),
                 ..ScimCommit::new(binding_issuer, change_type::MODIFICATION)
             };
-            self.commit_scim(commit, vec![change]).await?;
+            let mut set = vec![change];
+            set.extend(std::mem::take(&mut dropped));
+            self.commit_scim(commit, set).await?;
         }
         Ok(self.provisioned_user(binding_issuer, id).await?)
     }
 
     /// Logically deletes the User `id` of the client of `binding_issuer`:
-    /// its `PERSON`, with the memberships it holds, and its professional
-    /// `ROLE`s, in one demographic CONTRIBUTION (RM common
+    /// its `PERSON`, the plain Group memberships it is the source of, and its
+    /// professional `ROLE`s, in one demographic CONTRIBUTION (RM common
     /// `master06-change_control_package.adoc` §Logical Deletion). `false`
     /// when the id names no User of that client.
     /// With `contact_erasure_minutes` zero, the same transaction erases the
@@ -218,6 +217,7 @@ impl FerroEhrService {
         for role in self.professional_roles(&user.body).await? {
             changes.push(Change::delete(role, Kind::Role, None));
         }
+        changes.extend(self.plain_memberships(id).await?);
         let commit = ScimCommit {
             limit: Some(limit),
             erase: (contact_erasure_minutes == 0).then_some(id),
@@ -225,6 +225,27 @@ impl FerroEhrService {
         };
         self.commit_scim(commit, changes).await?;
         Ok(true)
+    }
+
+    /// The deletion of each Group membership the `PERSON` `id` is the source
+    /// of that is no care relationship, which SCIM never changes; none when
+    /// the party mapping names no membership archetype.
+    async fn plain_memberships(&self, id: VoId) -> Result<Vec<Change>, ServiceError> {
+        let Ok(mapping) = self.scim_group_mapping() else {
+            return Ok(Vec::new());
+        };
+        let mut dropped = Vec::new();
+        for held in self.memberships_held(id, mapping.membership).await? {
+            let body: Value = serde_json::from_str(&held.body).map_err(StorageError::BodyDecode)?;
+            if !is_care(&body) {
+                dropped.push(Change::delete(
+                    held.relationship,
+                    Kind::PartyRelationship,
+                    None,
+                ));
+            }
+        }
+        Ok(dropped)
     }
 
     /// The live professional `ROLE`s the `PERSON` `body` lists in `roles`.
@@ -266,6 +287,7 @@ impl FerroEhrService {
             change_type: change,
             erase,
             created_group,
+            member,
         } = commit;
         // The set's large media go to the blob store before a connection is held.
         for change in &mut changes {
@@ -320,7 +342,10 @@ impl FerroEhrService {
         if let Some(party) = erase {
             records.extend(self.erase_contacts_in(&mut tx, party).await?);
         }
-        let facts = crate::system_log::recorder::WriteFacts::of_parties(&committed);
+        let mut facts = crate::system_log::recorder::WriteFacts::of_parties(&committed);
+        if facts.object_id.is_none() {
+            facts.object_id = member.map(|member| member.to_string());
+        }
         self.commit_recorded(tx, &facts, records).await?;
         Ok(committed)
     }
@@ -339,6 +364,9 @@ pub(super) struct ScimCommit<'a> {
     pub(super) erase: Option<VoId>,
     /// The `GROUP` the change-set creates, recorded as the client's.
     pub(super) created_group: Option<VoId>,
+    /// The member whose membership a change-set that writes no `PERSON` or
+    /// `GROUP` changes first, which its access record names as its object.
+    pub(super) member: Option<VoId>,
 }
 
 impl<'a> ScimCommit<'a> {
@@ -351,6 +379,7 @@ impl<'a> ScimCommit<'a> {
             change_type,
             erase: None,
             created_group: None,
+            member: None,
         }
     }
 }

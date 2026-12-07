@@ -413,6 +413,20 @@ impl Pred {
         }
     }
 
+    /// The predicate as it holds of an EHR whose settings name neither the
+    /// caller nor a party it acts for or is bound to: every fact naming a
+    /// party read as false.
+    #[must_use]
+    pub fn unnamed(&self) -> Self {
+        match self {
+            Self::Ehr(EhrFact::Party(_) | EhrFact::Keeper(_)) => Self::False,
+            Self::Not(inner) => Self::negate(inner.unnamed()),
+            Self::All(preds) => Self::all(preds.iter().map(Self::unnamed).collect()),
+            Self::Any(preds) => Self::any(preds.iter().map(Self::unnamed).collect()),
+            other => other.clone(),
+        }
+    }
+
     /// The constant `value`.
     #[must_use]
     pub const fn of(value: bool) -> Self {

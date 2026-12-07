@@ -60,7 +60,7 @@ pub(crate) async fn post_check(state: &AppState, op: &'static str, resp: Respons
 /// Extracts the composition template id from the request body, or from the
 /// `openehr-template-id` request header for a FLAT/STRUCTURED body
 /// (`Requests_and_responses` §openehr-template-id).
-fn composition_template(parts: &RequestParts) -> Option<String> {
+async fn composition_template(parts: &RequestParts) -> Option<String> {
     let h = &parts.headers;
     if crate::formats::dispatch::is_simplified_body(h) {
         return crate::formats::dispatch::header_template_id(h);
@@ -68,7 +68,13 @@ fn composition_template(parts: &RequestParts) -> Option<String> {
     // The same typed decode the commit seam performs, kept for it so the body
     // is decoded once: the template id comes off `ARCHETYPED.template_id`,
     // never a JSON pointer a shape change could silently stop matching.
-    let composition = negotiate::decode::rm_value::<Composition>(h, &parts.body).ok()?;
+    let composition = if parts.body.len() >= ferroehr::cpu_pool::LARGE_BODY_BYTES {
+        crate::api::ehr::composition::decoded_on_the_pool(h.clone(), parts.body.clone())
+            .await
+            .ok()?
+    } else {
+        negotiate::decode::rm_value::<Composition>(h, &parts.body).ok()?
+    };
     let template = composition
         .archetype_details
         .as_ref()
@@ -120,7 +126,7 @@ fn lookup_error(
 /// the version it deletes, on its gate read ([`CompositionScope`], #6271).
 /// Inert without an authenticated principal, which only an unauthenticated
 /// surface lacks.
-pub(crate) fn pre_check(op: &'static str, parts: &RequestParts) -> Result<(), Response> {
+pub(crate) async fn pre_check(op: &'static str, parts: &RequestParts) -> Result<(), Response> {
     let Some(row) = operation(op).filter(|row| row.composition == CompositionGate::Write) else {
         return Ok(());
     };
@@ -135,7 +141,7 @@ pub(crate) fn pre_check(op: &'static str, parts: &RequestParts) -> Result<(), Re
             None => smart_composition(&principal, op, None),
         };
     }
-    smart_composition(&principal, op, composition_template(parts).as_deref())
+    smart_composition(&principal, op, composition_template(parts).await.as_deref())
 }
 
 /// The SMART `composition-` scope of the running request's principal for

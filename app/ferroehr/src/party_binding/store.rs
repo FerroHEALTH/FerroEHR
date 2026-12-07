@@ -458,8 +458,14 @@ async fn write_persons(
     let professional = professional(tx, mapping, &rows.listed).await?;
     let (selectors, tombstones) = person_selectors(scope);
     write_identifiers(tx, &parties, selectors, &rows.identifiers, &professional).await?;
-    if selectors.1.is_none() {
-        rows::write_memberships(tx, &parties, &rows.memberships).await?;
+    if selectors.1.is_none()
+        && let Some(archetype) = mapping.membership.as_deref()
+    {
+        let members = rows::Members {
+            all: &parties,
+            archetype,
+        };
+        rows::write_memberships(tx, members).await?;
     }
     if tombstones {
         let mut rows = tombstones_of(mapping, heads);

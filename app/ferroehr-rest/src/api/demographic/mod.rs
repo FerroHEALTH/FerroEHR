@@ -50,6 +50,7 @@ pub(crate) mod care_relationship_versioned;
 mod contribution;
 pub(crate) mod openapi_routes;
 mod party;
+mod party_body;
 pub(crate) mod relationship;
 pub(crate) mod reverse;
 mod source;

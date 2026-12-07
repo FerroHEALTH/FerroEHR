@@ -27,6 +27,7 @@ multimedia = [
     "dep:serde_json",
     "dep:sha2",
     "dep:thiserror",
+    "dep:tokio",
     "dep:url",
 ]
 
@@ -49,6 +50,7 @@ secrecy = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }   # yields between the slices of a large blob, so its hashing and coding never hold a worker (#7225)
 tracing = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
 

@@ -8,9 +8,10 @@
 //! places a relationship in the data of its source party (`PARTY.relationships`,
 //! `PARTY_RELATIONSHIP.Source_valid`), and the draft access control package
 //! (The Relationship Store) stores a coded relationship one by one. A party
-//! update whose `relationships` hold a care relationship, a representation or
-//! a kinship, or a relationship naming a stored relationship by its `uid` as a
-//! party read shows it, commits the party without them and each changed one as
+//! update whose `relationships` hold a care relationship, a membership, a
+//! representation or a kinship, or a relationship naming a stored
+//! relationship by its `uid` as a party read shows it, commits the party
+//! without them and each changed one as
 //! a version of its own container, in one CONTRIBUTION (RM common
 //! `master06-change_control_package.adoc` §Contributions). A relationship equal
 //! to its stored head is no change, and one the party leaves out is kept. No
@@ -28,6 +29,8 @@ use serde_json::Value;
 
 use crate::error::{Member, ServiceError, Violation};
 use crate::ids::VoId;
+use crate::party_binding::BindingMapping;
+use crate::party_binding::derive::is_membership;
 use crate::party_binding::grants::caller::stored_alone;
 use crate::service::FerroEhrService;
 use crate::service::demographic::precondition::Precondition;
@@ -48,7 +51,8 @@ use crate::versioning::tree::{Tree, Typed};
 struct Held {
     /// Its place in the party's `relationships`.
     ordinal: usize,
-    /// Whether its code makes it a relationship of its own ([`stored_alone`]).
+    /// Whether its code makes it a relationship of its own ([`stored_alone`]),
+    /// or it is a `PERSON`'s membership of the mapped membership archetype.
     coded: bool,
     /// Its `uid`, when it carries one.
     uid: Option<String>,
@@ -68,24 +72,30 @@ enum Fate {
     Modify(VoId, TreeId, Body),
 }
 
-/// The relationships of `body`, a party, the split judges.
-fn held(body: &Body) -> Vec<Held> {
+/// The relationships of `body`, a party of `kind`, the split judges under
+/// the binding `mapping`.
+fn held(body: &Body, kind: Kind, mapping: &BindingMapping) -> Vec<Held> {
+    let membership = (kind == Kind::Person).then_some(mapping);
     match body.as_rm() {
-        Some(rm) => scan(Typed::Object(rm)),
-        None => body.canonical().map_or_else(Vec::new, scan),
+        Some(rm) => scan(Typed::Object(rm), membership),
+        None => body
+            .canonical()
+            .map_or_else(Vec::new, |party| scan(party, membership)),
     }
 }
 
-/// The relationships of `party` that are coded to be stored on their own or
-/// name a version by their `uid`.
-fn scan<'a, T: Tree<'a>>(party: T) -> Vec<Held> {
+/// The relationships of `party` that are coded to be stored on their own, or
+/// are of the membership archetype of `membership`, or name a version by
+/// their `uid`.
+fn scan<'a, T: Tree<'a>>(party: T, membership: Option<&BindingMapping>) -> Vec<Held> {
     party
         .get("relationships")
         .into_iter()
         .flat_map(Tree::items)
         .enumerate()
         .filter_map(|(ordinal, relationship)| {
-            let coded = stored_alone(relationship).is_some();
+            let coded = stored_alone(relationship).is_some()
+                || membership.is_some_and(|mapping| is_membership(relationship, mapping));
             let uid = relationship.pointer_text("/uid/value").map(Cow::into_owned);
             // NOTE: a uid of another form is no version's, the legitimate absence of one.
             let versioned = uid
@@ -132,7 +142,7 @@ impl FerroEhrService {
         mut request: WriteRequest<Body>,
     ) -> Result<Result<ServiceResponse, WriteRequest<Body>>, ServiceError> {
         let kind = support::kind_of(party);
-        let held = held(&request.data);
+        let held = held(&request.data, kind, &self.binding);
         if held.is_empty() {
             return Ok(Err(request));
         }

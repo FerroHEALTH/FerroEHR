@@ -15,10 +15,9 @@ use crate::db::acquire::acquire;
 use crate::party_binding::grants::caller::{CallerFact, FactKind, FactValue};
 use crate::party_binding::grants::derive::Bound;
 use crate::party_binding::grants::store::GrantHead;
-use crate::party_binding::linear_tests::{LARGE, SMALL, assert_linear, party_store, validity};
-
-/// The runs each size is timed over; the fastest counts.
-const RUNS: usize = 3;
+use crate::party_binding::linear_tests::{
+    LARGE, SMALL, assert_linear, fastest, party_store, validity,
+};
 
 /// `n` memberships, each of a team of its own from a date of its own.
 fn memberships(n: usize) -> Vec<CallerFact> {
@@ -35,34 +34,46 @@ fn memberships(n: usize) -> Vec<CallerFact> {
         .collect()
 }
 
-/// The fastest of [`RUNS`] inserts of `n` memberships of one holder, each
-/// about a party of its own so the access fence of no party is raised twice,
-/// each in a transaction rolled back.
-async fn fastest(pool: &sqlx::PgPool, n: u32) -> Duration {
-    let n = usize::try_from(n).expect("a size");
-    let holder = Uuid::now_v7();
-    let facts = memberships(n);
-    let facts: Vec<&CallerFact> = facts.iter().collect();
-    let about: Vec<Uuid> = (0..n).map(|_| Uuid::now_v7()).collect();
-    let mut best = Duration::MAX;
-    for _ in 0..RUNS {
+/// The holder of an insert of `n` memberships, its facts, and the party
+/// each is about, each a party of its own so the access fence of no party is
+/// raised twice.
+struct Insert {
+    holder: Uuid,
+    facts: Vec<CallerFact>,
+    about: Vec<Uuid>,
+}
+
+impl Insert {
+    /// An insert of `n` memberships.
+    fn of(n: u32) -> Self {
+        let n = usize::try_from(n).expect("a size");
+        Self {
+            holder: Uuid::now_v7(),
+            facts: memberships(n),
+            about: (0..n).map(|_| Uuid::now_v7()).collect(),
+        }
+    }
+
+    /// The time the insert takes on `pool`, in a transaction rolled back.
+    async fn timed(&self, pool: &sqlx::PgPool) -> Duration {
+        let facts: Vec<&CallerFact> = self.facts.iter().collect();
         let head = GrantHead {
-            vo_id: holder,
+            vo_id: self.holder,
             lifecycle_state: "532",
             facts: None,
         };
         let mut conn = acquire(pool).await.expect("a connection");
         let mut tx = conn.begin().await.expect("begin");
         let started = Instant::now();
-        let came = insert(head, about.clone(), None, &facts)
+        let came = insert(head, self.about.clone(), None, &facts)
             .run(&mut tx)
             .await
             .expect("the facts are inserted");
-        best = best.min(started.elapsed());
-        assert_eq!(came.len(), n, "every fact is inserted");
+        let took = started.elapsed();
+        assert_eq!(came.len(), facts.len(), "every fact is inserted");
         tx.rollback().await.expect("rollback");
+        took
     }
-    best
 }
 
 /// An insert of [`LARGE`] caller facts takes no more time per fact than one
@@ -70,6 +81,11 @@ async fn fastest(pool: &sqlx::PgPool, n: u32) -> Duration {
 #[tokio::test]
 async fn a_large_insert_costs_no_more_per_fact_than_a_small_one() {
     let (_db, pool) = party_store().await;
-    let small = fastest(&pool, SMALL).await;
-    assert_linear("a caller facts insert", small, fastest(&pool, LARGE).await);
+    let (small, large) = (Insert::of(SMALL), Insert::of(LARGE));
+    let (small, large) = fastest(async |n| {
+        let insert = if n == SMALL { &small } else { &large };
+        insert.timed(&pool).await
+    })
+    .await;
+    assert_linear("a caller facts insert", small, large);
 }

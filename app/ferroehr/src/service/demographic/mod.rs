@@ -85,12 +85,14 @@ pub mod user_write;
 
 mod apart;
 mod api;
+pub(crate) mod care_query;
 mod care_role;
 pub(crate) mod care_visible;
 mod care_writer;
 mod contact_erasure;
 mod contribution;
 mod gated;
+mod membership_move;
 mod party;
 mod relationship;
 mod representatives;

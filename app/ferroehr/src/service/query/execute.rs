@@ -34,6 +34,7 @@ use crate::aql::sql::readers::PolicyParties;
 use crate::error::refusal::{Missing, Refusal};
 use crate::error::{ErrorChain, ServiceError};
 use crate::service::FerroEhrService;
+use crate::service::demographic::care_query::QueryCare;
 use crate::service::query::request::{AqlQueryRequest, QueryOutcome};
 use crate::storage::error::StorageError;
 use crate::system_log::categories::{AccessedContent, ContentIds};
@@ -207,7 +208,7 @@ impl FerroEhrService {
             .await
             .map_err(Failure::analysis)?;
         let door = self.query_door(ir.domain).await?;
-        let care = Box::pin(self.query_care(ir))
+        let mut care = Box::pin(self.query_care(ir))
             .await
             .map_err(Failure::analysis)?;
         let exec_start = Instant::now();
@@ -228,7 +229,7 @@ impl FerroEhrService {
                 access_settings,
                 own_records: own_records.clone(),
                 caseload: caseload.clone(),
-                care_relationships: care.gate.clone(),
+                care_relationships: care.gate(),
             };
             // `[record.query] timeout` bounds the DB execution so an over-long query is
             // `408` rather than hanging to the global request timeout.
@@ -244,7 +245,8 @@ impl FerroEhrService {
                 ),
             );
             match self.within_budget(run).await? {
-                Ok(result) => break result,
+                Ok(result) if !self.care_refused(&mut care, &result).await? => break result,
+                Ok(_) => {}
                 // NOTE: our own design (#5794), a verdict judged on a stale copy is judged again,
                 // or the query is refused; it never answers fewer rows.
                 Err(e) => match e.stale_copy() {
@@ -286,9 +288,23 @@ impl FerroEhrService {
         outcome.accessed = Some(accessed);
         outcome.served_ehr_content = served_ehr_content;
         outcome.domain = ir.domain;
-        care.record(&mut outcome, served_objects.as_deref())
-            .map_err(Failure::analysis)?;
+        care.record(&mut outcome, served_objects.as_deref());
         Ok(outcome)
+    }
+
+    /// Whether `result` served a care relationship the request may not read,
+    /// so its statement runs again without it ([`Self::judge_served`]).
+    async fn care_refused(
+        &self,
+        care: &mut QueryCare,
+        result: &aql::exec::QueryResult,
+    ) -> Result<bool, Failure> {
+        // NOTE: draft access control, ITS-REST Resources, Care Relationships, a statement that
+        // served a care relationship the request may not read runs again without it (#7223).
+        let served = result.served_objects.as_deref();
+        Box::pin(self.judge_served(care, served))
+            .await
+            .map_err(Failure::analysis)
     }
 
     /// The EHRs `result` served, each with its served-row count, and each
