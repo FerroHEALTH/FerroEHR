@@ -7,16 +7,41 @@
 4+^h|*AM Release 2.4.0*
 
 |[[latest_issue]]1.4.7
+|{spec_tickets}/SPECPR-261[SPECPR-261^]. Clarify that `C_DATE`, `C_TIME`, `C_DATE_TIME` and `C_DURATION` constrain the Foundation Types `Iso8601_*` primitive types, not RM `DV_*` types. See <<_primitive_package>>. Correct the dependency statement in <<_model_overview>>: AOM 1.4 depends on BASE, not on RM 1.0.3.
+|P Pazos, +
+ S Kohler, +
+ S Iancu
+|[[latest_issue_date]]07 Dec 2026
+
+|
+|{spec_tickets}/SPECPR-376[SPECPR-376^]. Add the invariant `Binary_consistency` to `C_BOOLEAN` (see <<_c_boolean_class>>), as stated in its description and in AOM 1.0.2; lost in the UML conversion.
+|P Pazos, +
+ S Kohler
+|04 Dec 2026
+
+|
+|{spec_tickets}/SPECPR-372[SPECPR-372^]. Clarify `C_OBJECT._occurrences_`: the upper limit can only be greater than 1 under a `C_MULTIPLE_ATTRIBUTE` whose cardinality allows more than one member.
+|P Pazos, +
+ S Kohler
+|04 Dec 2026
+
+|
 |{spec_tickets}/SPECPR-515[SPECPR-515^]. Remove the `HIER_OBJECT_ID` redefinition of `ARCHETYPE._uid_`, so that `_uid_` is the `UUID` inherited from BASE `AUTHORED_RESOURCE`. State that archetype machine identifiers are UUIDs (GUIDs), not OIDs. See <<#_machine_identifier>>. Also resolves the duplicate {spec_tickets}/SPECPR-219[SPECPR-219^].
 |S Kohler, +
  B Verhees, +
  S Iancu
-|[[latest_issue_date]]02 Nov 2026
+|02 Nov 2026
 
 |
 |{spec_tickets}/SPECAM-109[SPECAM-109^]. Add the optional attributes `units_system` and `units_display_name` to `C_QUANTITY_ITEM` (see <<_c_quantity_item_class>>), as on `DV_QUANTITY` (see {spec_tickets}/SPECRM-65[SPECRM-65^]).
 |S Iancu
 |01 Nov 2026
+
+|
+|{spec_tickets}/SPECPR-427[SPECPR-427^]. Correct the post-condition of `ARCHETYPE.concept_name()` (was `Result.is_equal (definition.node_id)`) to compare the result with the concept's term text in the ontology. See <<_archetype_class>>.
+|P Pazos, +
+ S Kohler
+|16 Oct 2026
 
 |1.4.6
 |{spec_tickets}/SPECPR-378[SPECPR-378^]. Fix typos in AOM 1.4.

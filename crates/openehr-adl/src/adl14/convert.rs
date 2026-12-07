@@ -596,7 +596,7 @@ impl<'a> Converter<'a> {
 
         // `other_details["build_uid"]` → `build_uid` (`ADL1.4/masterAppB-extended_metadata.adoc`
         // §Standardised Items), only for a well-formed GUID and an unset `build_uid`.
-        if data.build_uid.value().is_nil()
+        if data.build_uid.is_none()
             && let Some(other) = data
                 .description
                 .as_mut()
@@ -605,7 +605,7 @@ impl<'a> Converter<'a> {
                 .get("build_uid")
                 .and_then(|raw| uuid::Uuid::parse_str(raw.trim()).ok())
         {
-            data.build_uid = openehr_base::prelude::Uuid::new(value);
+            data.build_uid = Some(openehr_base::prelude::Uuid::new(value));
             other.remove("build_uid");
         }
 

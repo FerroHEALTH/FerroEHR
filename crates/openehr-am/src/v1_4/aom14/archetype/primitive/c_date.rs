@@ -10,9 +10,9 @@ use openehr_base::v1_3::base_types::definitions::validity_kind::ValidityKind;
 use openehr_base::v1_3::foundation_types::interval::interval::Interval;
 use openehr_base::v1_3::foundation_types::time::iso8601_date::Iso8601Date;
 
-/// ISO 8601-compatible constraint on instances of Date in the form either of a set of validity values, or an actual date range.
+/// The openEHR `C_DATE` class.
 ///
-/// There is no validity flag for ‘year’, since it must always be by definition mandatory in order to have a sensible date at all. Syntax expressions of instances of this class include “YYYY-??-??” (date with optional month and day).
+/// ISO 8601-compatible constraint on instances of the primitive date type, represented in openEHR by the Foundation Types class `Iso8601_date`, in the form either of a set of validity values, or an actual date range. There is no validity flag for ‘year’, since it must always be by definition mandatory in order to have a sensible date at all. Syntax expressions of instances of this class include “YYYY-??-??” (date with optional month and day).
 #[doc(alias = "C_DATE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CDate {
@@ -22,6 +22,6 @@ pub struct CDate {
     pub day_validity: Option<ValidityKind>,
     /// Validity of month in constrained date.
     pub month_validity: Option<ValidityKind>,
-    /// Interval of Dates specifying constraint.
+    /// Interval of dates specifying constraint.
     pub range: Option<Interval<Iso8601Date>>,
 }

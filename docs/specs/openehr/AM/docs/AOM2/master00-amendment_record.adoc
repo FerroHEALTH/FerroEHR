@@ -6,11 +6,48 @@
 
 4+^h|*AM Release 2.4.0 (unreleased)*
 
-|[[latest_issue]]2.4.5
+|[[latest_issue]]2.4.11
+|{spec_tickets}/SPECPR-342[SPECPR-342^]: Name all three intellectual property properties of `RESOURCE_DESCRIPTION` in Intellectual Property Items and describe `_ip_acknowledgements_`.
+|S Garde, +
+S Kohler
+|[[latest_issue_date]]04 Dec 2026
+
+|2.4.10
+|{spec_tickets}/SPECPR-372[SPECPR-372^]: Clarify `C_OBJECT._occurrences_` and `P_C_OBJECT._occurrences_`: the upper limit can only be greater than 1 if the owning attribute is multiply-valued and its cardinality allows more than one member.
+|P Pazos, +
+S Kohler
+|04 Dec 2026
+
+|2.4.9
+|{spec_tickets}/SPECPR-512[SPECPR-512^]: Make `AUTHORED_ARCHETYPE._build_uid_` optional; a controlled repository populates it for every archetype it holds.
+|S Kohler, +
+I McNicoll
+|04 Dec 2026
+
+|2.4.8
+|{spec_tickets}/SPECPR-240[SPECPR-240^]: Attributes with `existence matches {0}` and objects with `occurrences matches {0}` are retained in the flat form (without sub-structure) and removed only when an operational template is generated.
+|P Bos, +
+T Beale, +
+S Kohler
+|04 Dec 2026
+
+|2.4.7
+|Correct the order of the `FUNCTION` generic parameters of the `_rmcc_` argument of `c_conforms_to()` to `FUNCTION<TUPLE2<String, String>, Boolean>` (arguments first, then result, as defined in BASE) in all constraint classes; use `Boolean` consistently in the tuple conformance pseudo-code. ({spec_tickets}/SPECPR-457[SPECPR-457^])
+|M Zawahra, +
+I McNicoll
+|04 Dec 2026
+
+|2.4.6
+|Add the ADL 1.4 → ADL 2.4 conversion rule for term definitions: the ADL 1.4 `"text"` and `"description"` items map to the `ARCHETYPE_TERM` attributes and are not used as `_other_items_` keys (the `_other_items_` description no longer gives them as examples). ({spec_tickets}/SPECAM-83[SPECAM-83^])
+|S Garde, +
+I McNicoll
+|27 Nov 2026
+
+|2.4.5
 |Use 'archetype' instead of 'ADL archetype' in the `ARCHETYPE_TERMINOLOGY` and `ADL_CODE_DEFINITIONS` descriptions; the AOM does not depend on the serialisation. ({spec_tickets}/SPECPR-185[SPECPR-185^])
 |D Bosca, +
 S Kohler
-|[[latest_issue_date]]13 Nov 2026
+|13 Nov 2026
 
 |2.4.4
 |Correct the `C_STRING` and `P_C_STRING` `constraint` text: either a list of literal strings or a single regular expression with its `/` or `^` delimiters, not a mixture. ({spec_tickets}/SPECPR-172[SPECPR-172^])

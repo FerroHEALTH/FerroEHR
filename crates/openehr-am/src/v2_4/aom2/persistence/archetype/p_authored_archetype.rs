@@ -56,8 +56,8 @@ pub struct PAuthoredArchetypeData {
     pub adl_version: Option<String>,
     /// Unique identifier of this archetype artefact instance.
     ///
-    /// A new identifier is assigned every time the content is changed by a tool. Used by tools to distinguish different revisions and/or interim snapshots of the same artefact.
-    pub build_uid: Uid,
+    /// A new identifier is assigned every time the content is changed by a tool. Used by tools to distinguish different revisions and/or interim snapshots of the same artefact. Optional, since only a controlled repository maintains it reliably; a controlled repository populates it for every archetype it holds.
+    pub build_uid: Option<Uid>,
     /// Semver.org compatible release of the most recent reference model release on which the archetype in its current version is based.
     ///
     /// This does not imply conformance only to this release, since an archetype may be valid with respect to multiple releases of a reference model.

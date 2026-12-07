@@ -52,7 +52,7 @@ h|*1..1*
 a_lang: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^][1]` +
 ): `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]` +
  +
-__post-condition__: `Result.is_equal (definition.node_id)`
+__post-condition__: `ontology.has_language (a_lang) implies Result.is_equal (ontology.term_definition (a_lang, concept).items.item ("text"))`
 a|The concept name of the archetype in language a_lang; corresponds to the term definition of the concept attribute in the archetype ontology.
 
 h|*1..1*

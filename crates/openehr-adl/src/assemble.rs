@@ -28,7 +28,7 @@ mod description;
 
 use crate::error::{SyntaxError, SyntaxErrorCode};
 use crate::odin::{
-    as_keyed, as_object, key_str, nil_uuid, parse_term_code, parse_uuid, string_list, string_map,
+    as_keyed, as_object, key_str, parse_term_code, parse_uuid, string_list, string_map,
     string_map_of, string_of, term_code, term_code_of, term_other_items, untyped, unwrap_items,
     uri_string,
 };
@@ -699,7 +699,7 @@ struct Meta {
     adl_version: Option<String>,
     rm_release: String,
     uid: Option<Uuid>,
-    build_uid: Uuid,
+    build_uid: Option<Uuid>,
     is_controlled: Option<bool>,
     is_generated: bool,
     other: BTreeMap<String, String>,
@@ -716,6 +716,14 @@ impl From<&ArtefactMeta> for Meta {
         {
             other.insert("uid".to_owned(), s.clone());
         }
+        // `build_uid` is optional (`AOM2/master03-archetype_package.adoc`
+        // §Archetype Identification); a value that is no UUID is kept like `uid`.
+        let build_uid = m.build_uid.as_ref().and_then(|s| parse_uuid(s));
+        if build_uid.is_none()
+            && let Some(s) = &m.build_uid
+        {
+            other.insert("build_uid".to_owned(), s.clone());
+        }
         if let Some(p) = &m.provenance_id {
             other.insert("provenance_id".to_owned(), p.clone());
         }
@@ -726,11 +734,7 @@ impl From<&ArtefactMeta> for Meta {
             adl_version: m.adl_version.clone(),
             rm_release: m.rm_release.clone().unwrap_or_default(),
             uid,
-            build_uid: m
-                .build_uid
-                .as_ref()
-                .and_then(|s| parse_uuid(s))
-                .unwrap_or_else(nil_uuid),
+            build_uid,
             is_controlled: m.controlled,
             is_generated: m.generated,
             other,

@@ -227,11 +227,6 @@ pub(crate) fn parse_uuid(s: &str) -> Option<Uuid> {
     uuid::Uuid::parse_str(s.trim()).ok().map(Uuid::new)
 }
 
-/// The nil UUID (`00000000-0000-0000-0000-000000000000`).
-pub(crate) const fn nil_uuid() -> Uuid {
-    Uuid::new(uuid::Uuid::nil())
-}
-
 /// Whether an ODIN value is an interval, through any cast; its own `_type` must
 /// not be overwritten by the cast.
 pub(crate) fn is_interval(v: &OdinValue) -> bool {

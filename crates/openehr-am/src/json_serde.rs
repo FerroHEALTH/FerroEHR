@@ -10405,7 +10405,7 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 9usize;
         if self.parent_archetype_id.is_some() {
             __n += 1;
         }
@@ -10431,6 +10431,9 @@ impl ::serde::Serialize
             __n += 1;
         }
         if self.adl_version.is_some() {
+            __n += 1;
+        }
+        if self.build_uid.is_some() {
             __n += 1;
         }
         let mut __st =
@@ -10486,7 +10489,9 @@ impl ::serde::Serialize
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", &self.build_uid)?;
+        if let Some(__v) = &self.build_uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rm_release", &self.rm_release)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -10809,9 +10814,7 @@ const _: () = {
                     annotations: __s11.flatten(),
                     translations: __s12.flatten(),
                     adl_version: __s13.flatten(),
-                    build_uid: __s14
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("build_uid"))?,
+                    build_uid: __s14.flatten(),
                     rm_release: __s15
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
@@ -42310,7 +42313,7 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 9usize;
         if self.parent_archetype_id.is_some() {
             __n += 1;
         }
@@ -42336,6 +42339,9 @@ impl ::serde::Serialize
             __n += 1;
         }
         if self.adl_version.is_some() {
+            __n += 1;
+        }
+        if self.build_uid.is_some() {
             __n += 1;
         }
         if self.component_terminologies.is_some() {
@@ -42397,7 +42403,9 @@ impl ::serde::Serialize
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", &self.build_uid)?;
+        if let Some(__v) = &self.build_uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rm_release", &self.rm_release)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -42754,9 +42762,7 @@ const _: () = {
                     annotations: __s11.flatten(),
                     translations: __s12.flatten(),
                     adl_version: __s13.flatten(),
-                    build_uid: __s14
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("build_uid"))?,
+                    build_uid: __s14.flatten(),
                     rm_release: __s15
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
@@ -43709,7 +43715,7 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 9usize;
         if self.parent_archetype_id.is_some() {
             __n += 1;
         }
@@ -43736,6 +43742,9 @@ impl ::serde::Serialize
             __n += 1;
         }
         if self.adl_version.is_some() {
+            __n += 1;
+        }
+        if self.build_uid.is_some() {
             __n += 1;
         }
         let mut __st =
@@ -43790,7 +43799,9 @@ impl ::serde::Serialize
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", &self.build_uid)?;
+        if let Some(__v) = &self.build_uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rm_release", &self.rm_release)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -44090,7 +44101,7 @@ is_controlled: __s9.flatten(),
 annotations: __s10.flatten(),
 translations: __s11,
 adl_version: __s12.flatten(),
-build_uid: __s13.flatten().ok_or_else(|| ::serde::de::Error::missing_field("build_uid"))?,
+build_uid: __s13.flatten(),
 rm_release: __s14.flatten().ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
 is_generated: __s15.flatten().ok_or_else(|| ::serde::de::Error::missing_field("is_generated"))?,
 other_meta_data: __s16.flatten().ok_or_else(|| ::serde::de::Error::missing_field("other_meta_data"))?,
@@ -55098,7 +55109,7 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 9usize;
         if self.parent_archetype_id.is_some() {
             __n += 1;
         }
@@ -55125,6 +55136,9 @@ impl ::serde::Serialize
             __n += 1;
         }
         if self.adl_version.is_some() {
+            __n += 1;
+        }
+        if self.build_uid.is_some() {
             __n += 1;
         }
         if self.component_terminologies.is_some() {
@@ -55189,7 +55203,9 @@ impl ::serde::Serialize
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", &self.build_uid)?;
+        if let Some(__v) = &self.build_uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rm_release", &self.rm_release)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -55523,7 +55539,7 @@ is_controlled: __s9.flatten(),
 annotations: __s10.flatten(),
 translations: __s11,
 adl_version: __s12.flatten(),
-build_uid: __s13.flatten().ok_or_else(|| ::serde::de::Error::missing_field("build_uid"))?,
+build_uid: __s13.flatten(),
 rm_release: __s14.flatten().ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
 is_generated: __s15.flatten().ok_or_else(|| ::serde::de::Error::missing_field("is_generated"))?,
 other_meta_data: __s16.flatten().ok_or_else(|| ::serde::de::Error::missing_field("other_meta_data"))?,
@@ -55569,7 +55585,7 @@ impl ::serde::Serialize for crate::v2_4::aom2::persistence::archetype::p_templat
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 9usize;
         if self.parent_archetype_id.is_some() {
             __n += 1;
         }
@@ -55596,6 +55612,9 @@ impl ::serde::Serialize for crate::v2_4::aom2::persistence::archetype::p_templat
             __n += 1;
         }
         if self.adl_version.is_some() {
+            __n += 1;
+        }
+        if self.build_uid.is_some() {
             __n += 1;
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "P_TEMPLATE", __n)?;
@@ -55649,7 +55668,9 @@ impl ::serde::Serialize for crate::v2_4::aom2::persistence::archetype::p_templat
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", &self.build_uid)?;
+        if let Some(__v) = &self.build_uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rm_release", &self.rm_release)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -55959,9 +55980,7 @@ const _: () = {
                     annotations: __s10.flatten(),
                     translations: __s11,
                     adl_version: __s12.flatten(),
-                    build_uid: __s13
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("build_uid"))?,
+                    build_uid: __s13.flatten(),
                     rm_release: __s14
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
@@ -57645,7 +57664,7 @@ impl ::serde::Serialize for crate::v2_4::aom2::archetype::template::Template {
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 9usize;
         if self.parent_archetype_id.is_some() {
             __n += 1;
         }
@@ -57671,6 +57690,9 @@ impl ::serde::Serialize for crate::v2_4::aom2::archetype::template::Template {
             __n += 1;
         }
         if self.adl_version.is_some() {
+            __n += 1;
+        }
+        if self.build_uid.is_some() {
             __n += 1;
         }
         if self.overlays.as_ref().is_some_and(|__v| !__v.is_empty()) {
@@ -57728,7 +57750,9 @@ impl ::serde::Serialize for crate::v2_4::aom2::archetype::template::Template {
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", &self.build_uid)?;
+        if let Some(__v) = &self.build_uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "build_uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rm_release", &self.rm_release)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -58063,9 +58087,7 @@ const _: () = {
                 annotations: __s11.flatten(),
                 translations: __s12.flatten(),
                 adl_version: __s13.flatten(),
-                build_uid: __s14
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("build_uid"))?,
+                build_uid: __s14.flatten(),
                 rm_release: __s15
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,

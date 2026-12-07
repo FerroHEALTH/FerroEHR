@@ -13,7 +13,7 @@ here reads it).
 Reproduced by: `scripts/vendor/codegen-inputs.sh` (`--check` proves the
 committed tree, overlays included, matches the pins below byte for byte).
 License: Apache-2.0 (the ITS-BMM repo's `LICENSE`; root reference copy
-`LICENSE-APACHE-2.0`). The five component-repo overlay files below come from
+`LICENSE-APACHE-2.0`). The six component-repo overlay files below come from
 `specifications-BASE`, `specifications-RM`, `specifications-AM`,
 `specifications-TERM` and `specifications-LANG`, whose repos are CC-BY-SA 3.0 — each is the same BMM artifact ITS-BMM redistributes
 under Apache-2.0, taken from the component repo only until ITS-BMM
@@ -26,16 +26,17 @@ file is vendored verbatim from the component repo ITS-BMM redistributes from.
 Each is byte-identical to its reference twin under
 `docs/specs/openehr/<C>/computable/BMM/`, and `codegen-inputs.sh` fails when a
 twin is missing or differs. The component repos publish json only, so the
-ITS-BMM `odin/` serialization of each of these five versions predates the
+ITS-BMM `odin/` serialization of each of these six versions predates the
 overlay; `codegen-inputs.sh` drops it rather than vendor a second, different
 text of the release (see "The odin serialization" below). Fold each back to a plain ITS-BMM pin at
 the next ITS-BMM bump.
 
 | File | Component repo | Commit | Adopted | Why |
 |---|---|---|---|---|
-| `components/BASE/json/openehr_base_1.3.0.bmm.json` | specifications-BASE | `93abaf9f656b7bc87019458303c9d88f3f688ef8` | 2026-10-26 | SPECBASE-42 `TEMPLATE_ID` aligned with the HRID (its `value: Hrid` with `Value_valid` and the HRID functions), and the bracketed `Interval.has()` post-condition; before it, SPECBASE-49 `Hrid` primitive, SPECBASE-35/50 `ARCHETYPE_ID.value: Hrid` with `Value_valid` and the namespace/major/minor/patch functions; before it, SPECBASE-48 invariants, SPECAM-82 CODE_PHRASE package move, SPECPR-426/386/460 fixes |
+| `components/BASE/json/openehr_base_1.3.0.bmm.json` | specifications-BASE | `8c3b8514af0718c6e64360321cea2f4e95121443` | 2026-12-07 | SPECPR-184: the `Iso8601_timezone` documentation names the extended form `±hh[:mm]` beside the compact `±hh[mm]` (documentation string only); before it, @ `93abaf9f` (2026-10-26), SPECBASE-42 `TEMPLATE_ID` aligned with the HRID (its `value: Hrid` with `Value_valid` and the HRID functions), and the bracketed `Interval.has()` post-condition; before it, SPECBASE-49 `Hrid` primitive, SPECBASE-35/50 `ARCHETYPE_ID.value: Hrid` with `Value_valid` and the namespace/major/minor/patch functions; before it, SPECBASE-48 invariants, SPECAM-82 CODE_PHRASE package move, SPECPR-426/386/460 fixes |
 | `components/RM/json/openehr_rm_1.2.0.bmm.json` | specifications-RM | `86bdc8c0bdf80e840a8a8e67a93c1c2b63680bb3` | 2026-11-11 | SPECPR-386: the `DV_DURATION.magnitude` documentation links `Iso8601_duration` to the BASE Foundation Types page (documentation string only); before it, @ `09e481e9` (2026-11-02), `TRANSLATION_DETAILS.accreditaton` renamed `accreditation` (upstream PR #43, schema revision `1.2.0.3`); before it, SPECRM-103: the `INTERVAL_EVENT.time` documentation states the time is where the interval ends (documentation string only); before it, the asterisk-entity normalization of upstream PR #33 |
-| `components/AM/json/openehr_am_1.4.0.bmm.json` | specifications-AM | `8de22a9c6c7b020b86f870d8c8a21bde29726187` | 2026-11-13 | schema revision `1.4.0.3`: SPECAM-109 gives `C_QUANTITY_ITEM` the optional `units_system` and `units_display_name` (as on RM `DV_QUANTITY`), and SPECPR-515 removes the `HIER_OBJECT_ID` redefinition of `ARCHETYPE.uid`, so `uid` is the `UUID` inherited from BASE `AUTHORED_RESOURCE` (`AOM1.4/master03-archetype_package.adoc` §Machine Identifier) |
+| `components/AM/json/openehr_am_1.4.0.bmm.json` | specifications-AM | `522fdc1eed440440516fc41938855d0b670c5927` | 2026-12-07 | SPECPR-376 restores the `C_BOOLEAN` invariant `Binary_consistency` (`true_valid or false_valid`); SPECPR-427 corrects the `ARCHETYPE.concept_name()` post-condition; SPECPR-372 and SPECPR-261 reword the `C_OBJECT.occurrences` and the date, time and duration constraint documentation (documentation strings only); before it, @ `8de22a9c` (2026-11-13), schema revision `1.4.0.3`: SPECAM-109 gives `C_QUANTITY_ITEM` the optional `units_system` and `units_display_name` (as on RM `DV_QUANTITY`), and SPECPR-515 removes the `HIER_OBJECT_ID` redefinition of `ARCHETYPE.uid`, so `uid` is the `UUID` inherited from BASE `AUTHORED_RESOURCE` (`AOM1.4/master03-archetype_package.adoc` §Machine Identifier) |
+| `components/AM/json/openehr_am_2.4.0.bmm.json` | specifications-AM | `522fdc1eed440440516fc41938855d0b670c5927` | 2026-12-07 | SPECPR-512 makes `AUTHORED_ARCHETYPE.build_uid` (and its persisted `P_AUTHORED_ARCHETYPE` twin) optional (`AOM2/master03-archetype_package.adoc` §Archetype Identification); SPECPR-457 corrects the generic parameter order of the `c_conforms_to()` `rmcc` argument to `FUNCTION<TUPLE2<String, String>, Boolean>`; the ITS-BMM pin carries neither |
 | `components/TERM/json/openehr_term_3.1.0.bmm.json` | specifications-TERM | `fa5f6e7bd29dc125cb91a3e4734e030ef291f890` | 2026-11-01 | BMM unchanged since `1232e59b` (SPECTERM-31 and SPECTERM-36 touch the computable XML only); | `status` default facet `""` -> `"active"` on CODE_SET, TERMINOLOGY_GROUP, CODE, TERMINOLOGY_CONCEPT; `includes` names `openehr_base_1.3.0` |
 | `components/LANG/json/openehr_lang_1.1.0.bmm.json` | specifications-LANG | `46406fe57c606aba7c0c7a9fd60a31bc7749c175` | 2026-11-02 | byte-identical to `f80763ab` (the commits between re-render the class tables only); at `f80763ab`, SPECLANG-16: `P_BMM_SCHEMA.primitive_types` and `class_definitions`, `P_BMM_CLASS.ancestor_defs` and `P_BMM_GENERIC_TYPE.generic_parameter_defs` become keyed `Hash` collections, with the `Generic_parameters_valid` invariant; `root_type` marked persisted; schema revision `1.1.0.3`. The `-bmm3` file is byte-identical at both pins and stays on the ITS-BMM pin |
 
@@ -45,8 +46,8 @@ the 2026-07-04 note below); the specifications-BASE file still carries the
 typo, so the generated doc comment regresses to authentic component-repo text.
 
 The ITS-BMM `components/` tree is vendored under `components/` here — all
-released versions in two serializations (**json**: 18 files; **odin**: 13, the
-five overlaid versions dropped).
+released versions in two serializations (**json**: 18 files; **odin**: 12, the
+six overlaid versions dropped).
 The `json` files are upstream's source of truth (`odin`/`yaml` are generated
 from them by `bmm-publisher`); we consume **json** for codegen. Upstream's
 `yaml/` serialization is excluded by `codegen-inputs.sh` because no code,

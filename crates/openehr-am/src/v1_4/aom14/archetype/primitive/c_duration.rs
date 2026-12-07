@@ -9,7 +9,9 @@
 use openehr_base::v1_3::foundation_types::interval::interval::Interval;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 
-/// ISO 8601-compatible constraint on instances of Duration. In ISO 8601 terms, constraints might are of the form “PWD” (weeks and/or days), “PDTHMS” (days, hours, minutes, seconds) and so on.
+/// ISO 8601-compatible constraint on instances of the primitive duration type, represented in openEHR by the Foundation Types class `Iso8601_duration` (not the RM data type `DV_DURATION`).
+///
+/// In ISO 8601 terms, constraints are of the form “PWD” (weeks and/or days), “PDTHMS” (days, hours, minutes, seconds) and so on.
 ///
 /// Both range and the constraint pattern can be set at the same time, corresponding to the ADL constraint `"PWD/|P0W..P50W|"`.
 ///
@@ -38,6 +40,6 @@ pub struct CDuration {
     pub seconds_allowed: Option<bool>,
     /// True if fractional seconds are allowed in the constrained Duration.
     pub fractional_seconds_allowed: Option<bool>,
-    /// Range of Durations specifying constraint.
+    /// Interval of durations specifying constraint.
     pub range: Option<Interval<Iso8601Duration>>,
 }
