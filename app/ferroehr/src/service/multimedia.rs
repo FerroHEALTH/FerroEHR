@@ -41,7 +41,10 @@ impl FerroEhrService {
         let Some(engine) = &self.multimedia else {
             return Ok(());
         };
-        if !engine.would_offload(body).map_err(offload_failed)? {
+        if !engine
+            .would_offload(body)
+            .map_err(|e| ServiceError::internal("externalize multimedia", e))?
+        {
             return Ok(());
         }
         let owned = std::mem::take(body);
@@ -53,7 +56,11 @@ impl FerroEhrService {
         })
         .await?;
         *body = owned;
-        upload(engine, planned.map_err(offload_failed)?).await
+        upload(
+            engine,
+            planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
+        )
+        .await
     }
 
     /// The slim twin: externalization is compiled out, so a body is stored as
@@ -109,7 +116,9 @@ impl FerroEhrService {
             return Ok(());
         };
         let wanted = match body.as_rm_mut() {
-            Some(rm) => engine.would_offload_typed(rm).map_err(offload_failed)?,
+            Some(rm) => engine
+                .would_offload_typed(rm)
+                .map_err(|e| ServiceError::internal("externalize multimedia", e))?,
             None => false,
         };
         if !wanted {
@@ -125,7 +134,13 @@ impl FerroEhrService {
         .await?;
         *body = owned;
         match planned {
-            Some(planned) => upload(engine, planned.map_err(offload_failed)?).await,
+            Some(planned) => {
+                upload(
+                    engine,
+                    planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
+                )
+                .await
+            }
             None => Ok(()),
         }
     }
@@ -143,12 +158,6 @@ impl FerroEhrService {
     async fn externalize_typed(&self, _body: &mut Body) -> Result<(), ServiceError> {
         Ok(())
     }
-}
-
-/// The refusal of an offload that failed.
-#[cfg(feature = "multimedia")]
-fn offload_failed(failed: ferroehr_ext::multimedia::MultimediaError) -> ServiceError {
-    ServiceError::internal("externalize multimedia", failed)
 }
 
 /// Runs `plan`, the offload's digest of every blob it externalizes, on the
@@ -182,7 +191,7 @@ async fn upload(
     // back the connections it keeps unless the offload is done at once (no value to upload).
     crate::db::acquire::awaiting(engine.write(planned))
         .await
-        .map_err(offload_failed)
+        .map_err(|e| ServiceError::internal("externalize multimedia", e))
 }
 
 impl FerroEhrService {
@@ -262,21 +271,16 @@ mod tests {
         ))
     }
 
-    /// A commit body carrying one 32 MiB `DV_MULTIMEDIA` inline.
-    #[expect(
-        clippy::expect_used,
-        reason = "a fixture that does not decode is a broken test"
-    )]
-    fn large_body() -> Body {
-        Body::Composition(Box::new(
-            openehr_its::json::from_canonical_json(&ereferral_with_blob(32 * 1024 * 1024))
-                .expect("the fixture should decode"),
-        ))
+    /// A commit body carrying one 32 MiB `DV_MULTIMEDIA` inline, or the
+    /// fixture's decode failure.
+    fn large_body() -> Result<Body, openehr_its::json::JsonParseError> {
+        openehr_its::json::from_canonical_json(&ereferral_with_blob(32 * 1024 * 1024))
+            .map(|composition| Body::Composition(Box::new(composition)))
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn the_offload_plan_of_a_32_mib_blob_leaves_the_worker_to_small_requests() {
-        let (engine, body) = (engine(), large_body());
+        let (engine, body) = (engine(), large_body().expect("the fixture should decode"));
         let (delay, took) = small_delay_beside(async move {
             let (_body, planned) = on_the_pool(move || {
                 let mut body = body;
@@ -339,7 +343,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn the_same_plan_on_the_worker_holds_small_requests_for_its_whole_length() {
         // The control: planned on the worker, the digest holds the one worker.
-        let (engine, mut body) = (engine(), large_body());
+        let (engine, mut body) = (engine(), large_body().expect("the fixture should decode"));
         let (delay, took) = small_delay_beside(async move {
             tokio::task::yield_now().await;
             let planned = body.as_rm_mut().map(|rm| engine.plan_typed(rm));
