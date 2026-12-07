@@ -111,20 +111,16 @@ fn content(mut value: Value) -> Value {
 }
 
 impl FerroEhrService {
-    /// Commits `request` as a new version of the party `vo_id` of `kind`,
-    /// with each relationship it holds that the store keeps on its own
-    /// committed as a version of that relationship in the same CONTRIBUTION;
-    /// `None` hands back `request` for the direct update, when it holds none
-    /// that changes, with the unchanged ones taken out.
+    /// Commits `request` as a new version of the party `vo_id`, each
+    /// relationship it holds that the store keeps on its own committed as a
+    /// version of that relationship in the same CONTRIBUTION; `Err` hands
+    /// `request` back, the unchanged ones taken out, when none changes.
     ///
-    /// The party is judged as [`Self::commit_direct_update`] judges it: a
-    /// missing or wrong-kind party is `404`, then `precondition` (`412`), then
-    /// a deleted party is `404`. A relationship with no `uid` is a new one; a
-    /// `uid` naming the head of a stored relationship whose source is the
-    /// party makes a new version of it, one naming an older version is a `409`,
-    /// and any other `uid` on a coded relationship a `422`. Each one passes
-    /// the checks a relationship written on its own resource passes, and its
-    /// refusal names it.
+    /// The party is judged as [`Self::commit_direct_update`] judges it. A
+    /// relationship with no `uid` is a new one; a `uid` naming the head of a
+    /// stored relationship whose source is the party makes a new version of
+    /// it, an older one is `409`, any other on a coded relationship `422`.
+    /// Each passes the checks of its own resource, and its refusal names it.
     ///
     /// # Errors
     /// The refusals in that order, the relationship and party checks', and
