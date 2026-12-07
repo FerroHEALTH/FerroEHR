@@ -465,6 +465,35 @@ and at 3,000 requests a second those waits filled the server's admission
 bound in the first second. Keep the connections of every instance inside
 PostgreSQL's budget too: an instance that cannot open them does not start.
 
+### Sizing PostgreSQL's memory
+
+Every connection an instance opens is a PostgreSQL backend process. The
+server opens its whole pools before it answers ready, so the backends exist
+from the start, not only under load. Each backend also keeps the statements
+the server prepares on it (up to 356 per connection) with their cached
+plans, which lets PostgreSQL skip planning on the hot paths. Measured on
+6.0.0-rc4 under cdr-benchmark at 24 workers (#7156), a backend's memory
+contexts held about 6.7 MiB, 2.5 MiB of it cached plans, and its anonymous
+resident set was about 16 MiB. Size PostgreSQL's memory as the sum of:
+
+- `shared_buffers`;
+- about 16 MiB for every connection your instances open: `connection_budget`
+  per instance, or the three pools, the audit runtime's four and the
+  listener connections when those come to less;
+- the page cache your store's hot data needs, which takes whatever is left.
+
+At 65 connections (pools of 20 within a budget of 70) and `shared_buffers`
+of 1 GB, PostgreSQL holds about 1.1 GiB of anonymous memory and 1 GiB of
+shared buffers before any page cache. In the quickstart's 4 GiB database
+container that leaves under 2 GiB for the page cache, and a sustained
+benchmark runs the container at its limit with the page cache giving way.
+To keep that benchmark store's page cache whole, give the container about
+6 GiB (`FERROEHR_DB_MEM=6G`). At the quickstart's own pool of 10 (35
+connections), 4 GiB is enough. Where PostgreSQL runs outside a container,
+the same sum sets its share of the host's memory. `min_connections` keeps
+fewer connections open while idle, which saves their memory at the price of
+opening the rest under load.
+
 `statement_timeout` is the backstop for every statement. An AQL query
 (ad hoc or stored) and the composition-count statistics stop sooner when their
 caller goes away: a client that disconnects, or the AQL engine's own
