@@ -78,7 +78,7 @@ h|*1..1 +
 (effected)*
 |*c_conforms_to* ( +
 other: `<<_archetype_constraint_class,ARCHETYPE_CONSTRAINT>>[1]`, +
-rmcc: `link:/releases/BASE/{base_release}/foundation_types.html#_function_class[FUNCTION^]<link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^],link:/releases/BASE/{base_release}/foundation_types.html#_tuple2_class[TUPLE2^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^],link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]>>[1]` +
+rmcc: `link:/releases/BASE/{base_release}/foundation_types.html#_function_class[FUNCTION^]<link:/releases/BASE/{base_release}/foundation_types.html#_tuple2_class[TUPLE2^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^],link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]>,link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^]>[1]` +
 ): `link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^]` +
  +
 __Post__: `Result = existence_conforms_to (other) and ((is_single and other.is_single) or else (is_multiple and cardinality_conforms_to (other)))`

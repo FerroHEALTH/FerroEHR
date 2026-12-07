@@ -2,7 +2,7 @@
 
 - Source: https://github.com/openEHR/specifications-BASE
 - Ref: master (BASE 1.3.0)
-- Commit: `93abaf9f656b7bc87019458303c9d88f3f688ef8`
+- Commit: `8c3b8514af0718c6e64360321cea2f4e95121443`
 - License: CC-BY-SA 3.0 Unported — the upstream `LICENSE` is vendored verbatim alongside
   this file, from the same pinned commit. Root reference copies:
   `LICENSE-CC-BY-SA-3.0` / `LICENSE-APACHE-2.0`.

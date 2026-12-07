@@ -8,7 +8,8 @@
 
 /// ISO8601 timezone string, in format:
 ///
-/// * `Z | ±hh[mm]`
+/// * `Z | ±hh[:mm]` (extended, preferred) or
+/// * `Z | ±hh[mm]` (compact)
 ///
 /// where:
 ///

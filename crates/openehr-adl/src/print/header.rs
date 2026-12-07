@@ -248,9 +248,7 @@ fn meta_clause(parts: &Parts<'_>) -> String {
     {
         push_meta(&mut meta, &format!("uid={}", uid.value()));
     }
-    if let Some(build) = parts.build_uid
-        && !is_nil(build)
-    {
+    if let Some(build) = parts.build_uid {
         push_meta(&mut meta, &format!("build_uid={}", build.value()));
     }
     if parts.is_generated {
@@ -297,8 +295,7 @@ fn push_meta(meta: &mut String, item: &str) {
     meta.push_str(item);
 }
 
-/// Whether a UUID is the nil UUID — the absent-value spelling the assembler
-/// stores for a missing `uid`/`build_uid`, which never prints.
+/// Whether a UUID is the nil UUID, which a `uid` never prints as.
 fn is_nil(u: &Uuid) -> bool {
     u.value().is_nil()
 }
