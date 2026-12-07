@@ -412,5 +412,5 @@ every pinned copy and move its pin.
 
 | Script | Master | Pin |
 |---|---|---|
-| `scripts/checks/badge-logos/logo.sh` | `FerroHEALTH/FerroSMART` | commit `5c7cef71ec9705be4501049dbd5ea5f4e0db4783`, sha256 `2591a9c3b767eb1a2aa59ff3f07cb1ba09b5ca11ee951225394609d41fbcf6f9` |
+| `scripts/checks/badge-logos/logo.sh` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `413065bbfd798b4ea0cd40aaa5e113ed80ac7e24c42383af1e37de4e9cdde0b5` |
 | `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | commit `fe186a27c2b3703a7d7b653e7e903c4f144f0474`, sha256 `90be0d27130cdcf6ba713c325cd3a7a21734f50994f67de59893e609a91b0f26` |

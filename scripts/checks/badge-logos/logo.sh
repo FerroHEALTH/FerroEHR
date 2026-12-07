@@ -41,13 +41,15 @@
 #   badge_length_self_test   the cases of the four above
 #   badge_count_color_self_test
 #                            the cases of badge_count_color
-#   badge_post_quantum TSV   the endpoint JSON of the post-quantum badge of
+#   badge_post_quantum TSV [HELD]
+#                            the endpoint JSON of the post-quantum badge of
 #                            the inventory TSV: label post-quantum, message
-#                            <safe>/<rows with a standard>, coloured by the
-#                            count
-#   badge_post_quantum_check TSV FILE
-#                            fails when the badge FILE disagrees with TSV,
-#                            or TSV holds a malformed row
+#                            <safe>/<rows with a standard>, coloured by
+#                            badge_count_color with HELD of its failing rows
+#                            an open upstream report holds (default 0)
+#   badge_post_quantum_check TSV FILE [HELD]
+#                            fails when the badge FILE disagrees with TSV
+#                            and HELD, or TSV holds a malformed row
 #   badge_post_quantum_self_test
 #                            the cases of the two above
 #
@@ -457,18 +459,26 @@ badge_post_quantum_count() {
 }
 
 badge_post_quantum() {
-  local inventory="$1" counts safe standard color logo
+  local inventory="$1" held="${2:-0}" counts safe standard color logo
   counts="$(badge_post_quantum_count "$inventory")" || return 1
   read -r safe standard _ <<< "$counts"
-  color="$(badge_count_color "$safe" "$standard")"
+  if [[ ! "$held" =~ ^[0-9]+$ ]]; then
+    echo "post-quantum: the held count '$held' is not a number" >&2
+    return 1
+  fi
+  if [[ "$held" -gt $((standard - safe)) ]]; then
+    echo "post-quantum: $held rows held upstream, and $inventory has $((standard - safe)) failing rows with a standard" >&2
+    return 1
+  fi
+  color="$(badge_count_color "$safe" "$standard" "$held")"
   logo="$(badge_logo_fields key)"
   jq -cn --arg message "$safe/$standard" --arg color "$color" --argjson logo "$logo" \
     '{schemaVersion: 1, label: "post-quantum", message: $message, color: $color} + $logo'
 }
 
 badge_post_quantum_check() {
-  local inventory="$1" badge="$2" fresh
-  fresh="$(badge_post_quantum "$inventory")" || return 1
+  local inventory="$1" badge="$2" held="${3:-0}" fresh
+  fresh="$(badge_post_quantum "$inventory" "$held")" || return 1
   if [[ "$(jq -c . "$badge")" != "$fresh" ]]; then
     echo "post-quantum: $badge is $(jq -c '{message, color}' "$badge"), and $inventory counts $(jq -c '{message, color}' <<< "$fresh")" >&2
     return 1
@@ -476,7 +486,7 @@ badge_post_quantum_check() {
 }
 
 badge_post_quantum_self_test() {
-  local work header tls_standard='RFC 10024' tokens_standard='RFC 9964'
+  local work header held tls_standard='RFC 10024' tokens_standard='RFC 9964'
   work="$(mktemp -d)"
   header="$badge_post_quantum_header"
   badge_pq_row() { printf '%s\t%s\t%s\t%s\t%s\n' "$@"; }
@@ -516,6 +526,21 @@ badge_post_quantum_self_test() {
     rmdir "$work"
     return 1
   fi
+  { echo "$header"; badge_pq_row tls X25519MLKEM768 yes "$tls_standard" a; badge_pq_row tokens RS256 no "$tokens_standard" b; } > "$work/pq.tsv"
+  if [[ "$(badge_post_quantum "$work/pq.tsv" 1 | jq -r '"\(.message) \(.color)"')" != "1/2 yellowgreen" ]]; then
+    echo "post-quantum: self-test FAILED: a failing row held upstream does not read yellowgreen" >&2
+    rm -f "$work/pq.tsv"
+    rmdir "$work"
+    return 1
+  fi
+  for held in 2 x; do
+    if badge_post_quantum "$work/pq.tsv" "$held" > /dev/null 2>&1; then
+      echo "post-quantum: self-test FAILED: a held count of $held passes" >&2
+      rm -f "$work/pq.tsv"
+      rmdir "$work"
+      return 1
+    fi
+  done
   { echo "$header"; badge_pq_row tls X25519 no "$tls_standard" a; printf 'tokens\tRS256\tno\tRFC 9964\n'; } > "$work/pq.tsv"
   badge_pq_refused "a row of four columns" || return 1
   { echo "$header"; badge_pq_row tls X25519 maybe "$tls_standard" a; } > "$work/pq.tsv"
@@ -538,6 +563,15 @@ badge_post_quantum_self_test() {
   mv "$work/pq.tsv.json" "$work/pq.json"
   if badge_post_quantum_check "$work/pq.tsv" "$work/pq.json" 2> /dev/null; then
     echo "post-quantum: self-test FAILED: a badge whose colour disagrees passes" >&2
+    return 1
+  fi
+  badge_post_quantum "$work/pq.tsv" 1 > "$work/pq.json"
+  if ! badge_post_quantum_check "$work/pq.tsv" "$work/pq.json" 1; then
+    echo "post-quantum: self-test FAILED: a badge with its held row is refused" >&2
+    return 1
+  fi
+  if badge_post_quantum_check "$work/pq.tsv" "$work/pq.json" 2> /dev/null; then
+    echo "post-quantum: self-test FAILED: a held badge passes the check without its held row" >&2
     return 1
   fi
   rm -f "$work/pq.tsv" "$work/pq.json"
