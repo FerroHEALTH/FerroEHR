@@ -69,6 +69,7 @@ fn build_sql(q: &str) -> ferroehr::aql::sql::PreparedQuery {
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     };
     ferroehr::aql::sql::build(&ir, &Params::default(), &ctx)
         .unwrap_or_else(|e| panic!("SQL build failed for {q:?}: {e}"))

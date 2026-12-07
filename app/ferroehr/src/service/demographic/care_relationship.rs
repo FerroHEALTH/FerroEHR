@@ -96,6 +96,20 @@ pub struct Revealed {
     pub persons: Vec<Uuid>,
 }
 
+/// What a read of one relationship answers, with each subject a care
+/// relationship revealed.
+///
+/// The read writes one access record per revealed subject, as a read of the
+/// care relationship resources does.
+#[derive(Debug, Clone)]
+pub struct RelationshipRead<B> {
+    /// What the read serves.
+    pub body: B,
+    /// Each subject it revealed; `None` for a relationship that is no care
+    /// relationship.
+    pub care: Option<Revealed>,
+}
+
 /// What a read of care relationships answers: the served `body` and the
 /// subjects it revealed.
 #[derive(Debug, Clone)]

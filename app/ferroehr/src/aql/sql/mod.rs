@@ -112,6 +112,9 @@ pub struct SqlCtx {
     pub own_records: Option<own_records::OwnRecords>,
     /// The caseload ([`crate::access_eval::caseload`]) narrowing the query.
     pub caseload: Option<Arc<crate::access_eval::caseload::Caseload>>,
+    /// The care relationships a demographic query rooted at
+    /// `PARTY_RELATIONSHIP` may serve; a clinical query reads none.
+    pub care_relationships: readers::CareRelationships,
 }
 
 impl SqlCtx {
@@ -288,6 +291,18 @@ pub struct Layout {
 /// aggregate carries per row the array of the EHRs it read (#5639). No openEHR
 /// spec governs this: our own design.
 pub const ACCESS_EHR_PREFIX: &str = "access_ehr_";
+
+/// Whether `ir` is a demographic query whose operands may bind a
+/// `PARTY_RELATIONSHIP` container, the one demographic object a care
+/// relationship is.
+#[must_use]
+pub fn reaches_care(ir: &QueryIr) -> bool {
+    ir.domain == QueryDomain::Demographic
+        && ir.sources.iter().any(|source| match source {
+            super::ir::Source::Rm(rm) => rm.rm_type.contains("PARTY_RELATIONSHIP"),
+            super::ir::Source::Ehr(_) | super::ir::Source::Version(_) => false,
+        })
+}
 
 /// The alias of the hidden column holding the policy revision a judged
 /// clinical statement read (`Layout::revisions`), the name every statement
@@ -483,7 +498,8 @@ impl<'a> Builder<'a> {
                 &ctx.ehr_access,
                 ctx.own_records.as_ref(),
                 ctx.caseload.as_deref(),
-            ),
+            )
+            .with_care(reaches_care(ir).then_some(&ctx.care_relationships)),
             step_bindings: Vec::new(),
             node_groups: Vec::new(),
             references: false,

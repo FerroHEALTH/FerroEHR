@@ -109,6 +109,6 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
         .party_reverse_relationships(vo_id, at)
         .await?;
     let mut out = negotiate::body::respond(h, StatusCode::OK, &reverse.references);
-    super::party::audit_served(&mut out, reverse.sources);
+    super::party::audit_served(&mut out, reverse);
     Ok(out)
 }

@@ -135,6 +135,7 @@ fn lowered(aql: &str) -> ferroehr::aql::sql::PreparedQuery {
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     };
     ferroehr::aql::sql::build(&ir, &params, &ctx).expect("the AQL lowers to SQL")
 }

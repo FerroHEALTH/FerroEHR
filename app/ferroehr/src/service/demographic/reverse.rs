@@ -16,19 +16,26 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::service::demographic::care_relationship::Revealed;
+use crate::service::demographic::care_visible::{care_of_body, reveal};
 use crate::service::demographic::types::PartyKind;
 use crate::storage::party_reverse::ReverseRelationship;
 use crate::versioning::Kind;
 use crate::versioning::read::demographic_current;
 
 /// One party's `reverse_relationships`: the references, and the source
-/// parties whose current versions the read disclosed, for the access record.
+/// parties whose current versions the read disclosed and the subjects of the
+/// care relationships it listed, for the access record.
 #[derive(Debug, Clone, Default)]
 pub struct ReverseRelationships {
     /// One canonical `LOCATABLE_REF` per relationship, in index order.
     pub references: Vec<Value>,
-    /// The distinct source party container ids, in index order.
+    /// The distinct source party container ids, in index order, of the
+    /// relationships that are no care relationship.
     pub sources: Vec<String>,
+    /// Each subject the listed care relationships reveal, as a read of the
+    /// care relationship resources records them.
+    pub revealed: Revealed,
 }
 
 /// The path of one inline relationship in its source party's data, which
@@ -83,9 +90,15 @@ impl FerroEhrService {
         // NOTE: RM 1.1.0 `PARTY_RELATIONSHIP.Target_valid` negates this list (#1576,
         // upstream-confirmed; Veredictum report 1053); the package text and
         // `PARTY.Reverse_relationships_validity` both require it, and they decide.
-        let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-        let rows = crate::storage::party_reverse::reverse_of(&mut conn, vo_id, at).await?;
-        let mut out = ReverseRelationships::default();
+        let rows = {
+            let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+            crate::storage::party_reverse::reverse_of(&mut conn, vo_id, at).await?
+        };
+        let (rows, revealed) = self.reverse_visible(rows).await?;
+        let mut out = ReverseRelationships {
+            revealed,
+            ..ReverseRelationships::default()
+        };
         for row in &rows {
             out.references
                 .push(openehr_its::json::to_canonical_value(&LocatableRef {
@@ -97,11 +110,70 @@ impl FerroEhrService {
                     path: (!row.standalone).then(|| relationship_path(row)),
                 }));
             let source = row.source_vo_id.to_string();
-            if !out.sources.contains(&source) {
+            if row.care_text.is_none() && !out.sources.contains(&source) {
                 out.sources.push(source);
             }
         }
         Ok(out)
+    }
+
+    /// Of `rows`, those the running request may list, with each subject the
+    /// care relationships among them reveal: a care relationship of a subject
+    /// whose record the caller may not read is left out, as the care
+    /// relationship resources leave it out of a list, and one that names no
+    /// subject or provider is left out too. Every other row is kept, with its
+    /// `care_text` cleared.
+    ///
+    /// # Errors
+    /// The fault of a stored relationship that does not parse; `503` when a
+    /// store cannot be read.
+    async fn reverse_visible(
+        &self,
+        rows: Vec<ReverseRelationship>,
+    ) -> Result<(Vec<ReverseRelationship>, Revealed), ServiceError> {
+        let mut cared = Vec::new();
+        let mut kept = Vec::with_capacity(rows.len());
+        for mut row in rows {
+            let Some(text) = row.care_text.as_deref() else {
+                kept.push((row, None));
+                continue;
+            };
+            let data: Value = serde_json::from_str(text).map_err(|error| {
+                ServiceError::exception(format!(
+                    "a relationship of party {}: {error}",
+                    row.source_vo_id
+                ))
+            })?;
+            match care_of_body(row.source_vo_id, &data) {
+                Ok(Some(listed)) => {
+                    cared.push(listed.clone());
+                    kept.push((row, Some(listed)));
+                }
+                Ok(None) => {
+                    row.care_text = None;
+                    kept.push((row, None));
+                }
+                Err(ServiceError::NotFound(_)) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        if cared.is_empty() {
+            return Ok((
+                kept.into_iter().map(|(row, _)| row).collect(),
+                Revealed::default(),
+            ));
+        }
+        let (visible, records) = self.care_visible(cared).await?;
+        let rows = kept
+            .into_iter()
+            .filter(|(_, listed)| {
+                listed
+                    .as_ref()
+                    .is_none_or(|listed| visible.contains(listed))
+            })
+            .map(|(row, _)| row)
+            .collect();
+        Ok((rows, reveal(&visible, &records)))
     }
 
     /// The kind of the party whose version container is `vo_id`: what an
@@ -144,6 +216,7 @@ mod tests {
             name_unique: unique.0,
             uid_unique: unique.1,
             standalone: false,
+            care_text: None,
         }
     }
 

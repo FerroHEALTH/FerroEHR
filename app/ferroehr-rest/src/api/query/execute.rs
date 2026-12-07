@@ -124,6 +124,12 @@ pub(crate) async fn serve(
             query: outcome.statement.clone(),
             ..crate::system_log::middleware::AuditObject::default()
         });
+    if !outcome.served_parties.is_empty() {
+        resp.extensions_mut()
+            .insert(crate::system_log::served::AuditServedParties {
+                parties: outcome.served_parties,
+            });
+    }
     if !outcome.served_ehrs.is_empty() {
         resp.extensions_mut()
             .insert(crate::system_log::served::AuditServedEhrs {

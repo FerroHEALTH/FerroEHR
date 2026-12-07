@@ -1437,7 +1437,7 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
     let src_rel = source
         .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
         .await
-        .map(|r| r.body)
+        .map(|r| r.body.body)
         .expect("source relationship");
     let src_ehr_snapshot = canonical_snapshot(&source, ehr).await;
 
@@ -1474,7 +1474,7 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
         target
             .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
             .await
-            .map(|r| r.body)
+            .map(|r| r.body.body)
             .expect("loaded relationship"),
         src_rel,
         "the PARTY_RELATIONSHIP must round-trip verbatim"
@@ -1529,7 +1529,7 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
     let src_rel = source
         .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
         .await
-        .map(|r| r.body)
+        .map(|r| r.body.body)
         .expect("source relationship");
 
     let dir = archive_dir();
@@ -1566,7 +1566,7 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
         target
             .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
             .await
-            .map(|r| r.body)
+            .map(|r| r.body.body)
             .expect("loaded relationship"),
         src_rel,
         "the canonical-XML demographic wave must round-trip the relationship verbatim"
@@ -1613,7 +1613,7 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
     let src_rel = source
         .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
         .await
-        .map(|r| r.body)
+        .map(|r| r.body.body)
         .expect("source relationship");
     let src_ehr_snapshot = canonical_snapshot(&source, ehr).await;
 
@@ -1651,7 +1651,7 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
         target
             .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
             .await
-            .map(|r| r.body)
+            .map(|r| r.body.body)
             .expect("loaded relationship"),
         src_rel,
         "the relationship must round-trip through the 7z container verbatim"

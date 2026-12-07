@@ -257,6 +257,14 @@ entry on the subject's EHR, or, for a subject with no EHR, an access record
 naming its `PERSON`. The resources carry the Demographic API's SMART
 requirement: a client granted `access_demographic`, or the product scope.
 
+Every other path to a care relationship takes the same decision and writes
+the same access records. `GET /demographic/party_relationship/{uid_based_id}`
+and the `versioned_party_relationship` reads answer `404` for one the caller
+may not read. A demographic AQL query rooted at `PARTY_RELATIONSHIP` leaves
+it out, and a query with `DISTINCT` or an aggregate, which cannot name the
+versions it served, serves no care relationship at all. The
+`reverse_relationships` of a carer or a care team leave it out too.
+
 ```sh
 curl "$BASE/ferroehr/rest/extensions/v1/demographic/person/$PATIENT/care_relationship" \
   -H "Authorization: Bearer $ADT_TOKEN"

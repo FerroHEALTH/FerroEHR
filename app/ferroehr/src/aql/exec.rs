@@ -78,6 +78,10 @@ pub struct QueryResult {
     /// an answer that carries no version: leaf columns of a `DISTINCT` or
     /// aggregate projection, or zero rows.
     pub constraints: crate::system_log::categories::QueryConstraints,
+    /// The version containers a demographic statement served rows of, each
+    /// once, in first appearance; `None` when the statement is clinical or
+    /// carries no version locator (`DISTINCT`, an aggregate).
+    pub served_objects: Option<Vec<Uuid>>,
 }
 
 impl QueryResult {
@@ -94,6 +98,7 @@ impl QueryResult {
             origin_count: 0,
             served_content: Vec::new(),
             constraints: crate::system_log::categories::QueryConstraints::default(),
+            served_objects: None,
         }
     }
 }
@@ -203,7 +208,32 @@ pub async fn execute(
         origin_count: served.origin_count,
         served_content: served.content,
         constraints: super::constraints::positive_constraints(ir, params),
+        served_objects: served_objects(ir, &rows, &layout.access_version_cols)?,
     })
+}
+
+/// The version containers the rows of a demographic statement name in the
+/// version-locator columns `version_cols`, each once, in first appearance;
+/// `None` for a clinical statement or one that carries no locator.
+///
+/// # Errors
+/// [`ExecError`] when a column the builder declared cannot be read back.
+fn served_objects(
+    ir: &QueryIr,
+    rows: &[PgRow],
+    version_cols: &[(String, String)],
+) -> Result<Option<Vec<Uuid>>, AqlError> {
+    if ir.domain != crate::aql::ir::QueryDomain::Demographic || version_cols.is_empty() {
+        return Ok(None);
+    }
+    let mut served: indexmap::IndexSet<Uuid> = indexmap::IndexSet::new();
+    for row in rows {
+        for (vo, _) in version_cols {
+            let object: Option<Uuid> = row.try_get(vo.as_str()).map_err(ExecError::from)?;
+            served.extend(object);
+        }
+    }
+    Ok(Some(served.into_iter().collect()))
 }
 
 /// The EHRs the served rows came from, each with its served-row count, ordered
