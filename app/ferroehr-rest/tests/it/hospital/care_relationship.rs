@@ -431,29 +431,36 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
     let id = vo_of(&first);
     let versioned = format!("{EXT}/demographic/versioned_party_relationship/{id}");
     let later = (jiff::Timestamp::now() + jiff::SignedDuration::from_secs(3600)).to_string();
+    // Each read is named by its route alone, so no assertion message carries an id.
     let reads = [
-        format!("{EXT}/demographic/party_relationship/{id}"),
-        format!("{EXT}/demographic/party_relationship/{first}"),
-        format!("{EXT}/demographic/party_relationship/{id}?version_at_time={later}"),
-        versioned.clone(),
-        format!("{versioned}/revision_history"),
-        format!("{versioned}/version"),
-        format!("{versioned}/version/{first}"),
+        (
+            "the current version",
+            format!("{EXT}/demographic/party_relationship/{id}"),
+        ),
+        (
+            "a version by its uid",
+            format!("{EXT}/demographic/party_relationship/{first}"),
+        ),
+        (
+            "a version at a time",
+            format!("{EXT}/demographic/party_relationship/{id}?version_at_time={later}"),
+        ),
+        ("the versioned object", versioned.clone()),
+        (
+            "the revision history",
+            format!("{versioned}/revision_history"),
+        ),
+        ("the version at a time", format!("{versioned}/version")),
+        ("one version", format!("{versioned}/version/{first}")),
     ];
 
     // Dr. Bakker may not read Eva's record, so no path reveals the relationship.
-    for uri in &reads {
+    for (route, uri) in &reads {
         let answer = read(&world, "bakker", uri).await;
-        assert_eq!(
-            answer.status,
-            StatusCode::NOT_FOUND,
-            "{uri}: {}",
-            answer.body
-        );
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{route}");
         assert!(
             !answer.body.contains("ATND") && !answer.body.contains(&world.eva),
-            "{uri} reveals nothing of the relationship: {}",
-            answer.body
+            "{route} reveals nothing of the relationship"
         );
     }
     let queried = query_relationships(&world, "bakker").await;
@@ -475,13 +482,13 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
     );
 
     // Dr. Jansen treats Eva and reads each, with one entry for her record.
-    for uri in &reads {
+    for (route, uri) in &reads {
         let answer = read(&world, "jansen", uri).await;
-        assert_eq!(answer.status, StatusCode::OK, "{uri}: {}", answer.body);
+        assert_eq!(answer.status, StatusCode::OK, "{route}");
         assert_eq!(
             entries_of(&world, &answer.request_id()).await,
             vec![world.ehr.clone()],
-            "{uri} writes one entry for the one subject revealed"
+            "{route} writes one entry for the one subject revealed"
         );
     }
     let queried = query_relationships(&world, "jansen").await;

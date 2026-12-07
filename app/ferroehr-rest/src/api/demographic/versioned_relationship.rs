@@ -25,6 +25,7 @@ use super::care_relationship::audit_care;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
+use ferroehr::ids::VoId;
 use ferroehr::service::demographic::care_relationship::RelationshipRead;
 use ferroehr::service::response::ServiceResponse;
 use ferroehr::versioning::object_version_id::parse_version_uid;
@@ -320,17 +321,12 @@ guarded_handler! {
 /// Last-Modified" asks of `VERSION` / `VERSIONED_OBJECT` responses, and no
 /// `Location` (§Location — creation/redirect only).
 pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let p = parts.decode(
-        VersionedPartyGetParams::from_request,
-        VersionedPartyGetParams::PARAMS,
-    )?;
-    let vo = p.versioned_object_uid.clone();
+    let (vo, object) = container(&parts)?;
     let read = state
         .backend()
-        .versioned_party_relationship_get(super::object_of(&vo)?)
+        .versioned_party_relationship_get(object)
         .await?;
-    Ok(versioned(h, &vo, read))
+    Ok(versioned(&parts.headers, &vo, read))
 }
 
 /// The `party_relationship_revision_history` operation.
@@ -338,17 +334,12 @@ pub(crate) async fn revision_history(
     state: AppState,
     parts: RequestParts,
 ) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let p = parts.decode(
-        VersionedPartyGetParams::from_request,
-        VersionedPartyGetParams::PARAMS,
-    )?;
-    let vo = p.versioned_object_uid.clone();
+    let (vo, object) = container(&parts)?;
     let read = state
         .backend()
-        .party_relationship_revision_history(super::object_of(&vo)?)
+        .party_relationship_revision_history(object)
         .await?;
-    Ok(versioned(h, &vo, read))
+    Ok(versioned(&parts.headers, &vo, read))
 }
 
 /// The `party_relationship_version_get_at_time` operation.
@@ -400,4 +391,15 @@ fn versioned(h: &HeaderMap, vo: &str, read: RelationshipRead<ServiceResponse>) -
     let mut out = super::read_versioned(h, vo, &read.body.body, super::JSON_ONLY);
     audit_care(&mut out, read.care);
     out
+}
+
+/// The relationship container a versioned read of `parts` names, as written
+/// and as its id.
+fn container(parts: &RequestParts) -> Result<(String, VoId), RestError> {
+    let p = parts.decode(
+        VersionedPartyGetParams::from_request,
+        VersionedPartyGetParams::PARAMS,
+    )?;
+    let object = super::object_of(&p.versioned_object_uid)?;
+    Ok((p.versioned_object_uid, object))
 }
