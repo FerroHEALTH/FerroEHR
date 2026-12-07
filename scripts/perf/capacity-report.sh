@@ -39,8 +39,21 @@ fold_runs() {
            server_p50: ([$gs[].server_p50] | median), server_p95: ([$gs[].server_p95] | median),
            server_p99: ([$gs[].server_p99] | median), server_p99_runs: [$gs[].server_p99],
            server_p99_spread: ([$gs[].server_p99 | select(. != null)] | if length > 0 then [min, max] else null end)})) as $groups
+    | (if $runs[0].beside == null then null else
+        ($runs[0].beside.groups | map(.group as $g
+          | [$runs[] | .beside.groups[] | select(.group == $g)] as $gs
+          | {group: $g, slo: .slo, answered: ([$gs[].answered] | add),
+             p50: ([$gs[].p50] | median), p95: ([$gs[].p95] | median), p99: ([$gs[].p99] | median),
+             p99_runs: [$gs[].p99], p99_spread: [([$gs[].p99] | min), ([$gs[].p99] | max)]})) as $bg
+        | {what: $runs[0].beside.what, rate: $runs[0].beside.rate, groups: $bg,
+           throughput: over(.beside.throughput), failed: ([$runs[].beside.failed] | add),
+           passed: (all($runs[]; .beside.failed == 0 and (.beside.saturated | not)
+               and .beside.lag_p99_ms != null and .beside.lag_p99_ms <= .beside.max_lag_ms
+               and .beside.throughput >= 0.98 * .beside.rate)
+             and all($bg[]; (.p99 // .p95) != null and (.slo == null or (.p99 // .p95) <= .slo)))} end) as $beside
     | $runs[-1] + {
         arm: $arm, runs: ($runs | length), run_verdicts: [$runs[].passed],
+        measured_secs: ([$runs[].measured_secs] | add), beside: $beside,
         throughput: over(.throughput), answered: ([$runs[].answered] | add),
         failed: ([$runs[].failed] | add), saturated: any($runs[]; .saturated),
         lag_p50_ms: over(.lag_p50_ms), lag_p99_ms: ([$runs[].lag_p99_ms] | max),
@@ -60,7 +73,8 @@ fold_runs() {
     | .passed = (all($runs[]; .failed == 0 and (.saturated | not)
           and .lag_p99_ms != null and .lag_p99_ms <= .max_lag_ms and .throughput >= 0.98 * .rate)
         and all(.groups[]; (.p99 // .p95) != null and (.p99 // .p95) <= .slo
-          and (.server_p99 == null or .server_p99 <= .slo)))' "$@"
+          and (.server_p99 == null or .server_p99 <= .slo))
+        and (.beside == null or .beside.passed))' "$@"
 }
 
 # summary: the tables of every step run so far, the latest step of each arm,

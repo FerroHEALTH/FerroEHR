@@ -239,6 +239,27 @@ of each in-memory copy's entries and bytes (`process_resident_memory_bytes`,
 `step.json` as `server_metrics`. The summary's memory and storage table
 carries them at every rate.
 
+## Blob traffic
+
+With `CAPACITY_BLOB=1`, `up` also starts an S3 store (the SeaweedFS gateway
+`docker-compose.yml` pins, or under the native topology the store
+`CAPACITY_S3_URL` names) and turns `[record.multimedia]` on, and `seed`
+commits the blobs the reads take. The groups `blob_commit_<size>` and
+`blob_read_<size>` commit and expand one `DV_MULTIMEDIA` of `64k`, `1m` or
+`32m`; `blob_<size>` sends both of one size, and `blobs` every size, the
+smaller ones more often. `beside` runs a rate alone and with a set sent
+beside it by a second generator, interleaved over `CAPACITY_REPEAT` rounds,
+and compares the two:
+
+```bash
+CAPACITY_REPEAT=3 bash scripts/perf/capacity.sh beside mix 1000 blobs 13
+```
+
+The request log cannot tell the two generators' requests apart on a route
+both send, so such a run names no server figure for the composition reads
+and commits. [S3 multimedia](beyond-core/s3-multimedia.md#what-offload-costs)
+shows the measured record.
+
 ## Soak: memory that does not grow
 
 A peak at each rate says nothing of a slow leak, which a step of a minute
