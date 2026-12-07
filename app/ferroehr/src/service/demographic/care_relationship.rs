@@ -237,6 +237,9 @@ impl FerroEhrService {
         request: WriteRequest<PartyRelationship>,
     ) -> Result<ServiceResponse, ServiceError> {
         let (person, _) = self.care_held(vo_id).await?;
+        if self.care_hidden(vo_id).await? {
+            return Err(not_care(vo_id));
+        }
         care_body_of(person, &request.data)?;
         self.party_relationship_update(vo_id, precondition, request)
             .await
@@ -256,6 +259,9 @@ impl FerroEhrService {
         request: WriteRequest,
     ) -> Result<ServiceResponse, ServiceError> {
         self.care_held(vo_id).await?;
+        if self.care_hidden(vo_id).await? {
+            return Err(not_care(vo_id));
+        }
         self.party_relationship_delete(vo_id, precondition, request)
             .await
     }
