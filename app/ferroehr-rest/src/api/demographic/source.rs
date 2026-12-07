@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The standalone relationships a party read shows in the party's
+//! `relationships` (#7190), and the access records it writes for them.
+//!
+//! RM demographic `master02-demographic_package.adoc` §Party Relationships
+//! stores a relationship in its source party (`PARTY_RELATIONSHIP.Source_valid`),
+//! so each read of a party, of one of its versions and the representation a
+//! write returns shows the relationships of its own stored beside the ones its
+//! version holds. No openEHR spec governs the read of a version container of
+//! a relationship: our own design (draft access control package, conformance
+//! point AC-8).
+
+use axum::response::Response;
+use ferroehr::service::demographic::care_relationship::Revealed;
+use ferroehr::service::demographic::source::SourceRelationships;
+
+/// Adds the bodies `held` shows to the `relationships` of the canonical party
+/// `body`, after the ones its version holds; a party with none gets no
+/// member, the attribute being `0..1` and never empty
+/// (`PARTY.Relationships_validity`).
+pub(super) fn show(held: &SourceRelationships, body: &mut serde_json::Value) {
+    if held.is_empty() {
+        return;
+    }
+    let serde_json::Value::Object(map) = body else {
+        return;
+    };
+    let list = map
+        .entry("relationships")
+        .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    if let serde_json::Value::Array(list) = list {
+        list.extend(held.bodies.iter().cloned());
+    }
+}
+
+/// Marks `out` with one access record per party the read disclosed beside
+/// the one it addressed: the source parties of `reverse`, the container of
+/// each relationship of `held` that is no care relationship, and each
+/// subject the care relationships of `held` reveal, by its EHR or its
+/// `PERSON`.
+pub(super) fn audit(out: &mut Response, reverse: Vec<String>, held: SourceRelationships) {
+    let Revealed { ehrs, persons } = held.revealed;
+    let mut parties = reverse;
+    for party in held
+        .containers
+        .into_iter()
+        .chain(persons.iter().map(ToString::to_string))
+    {
+        if !parties.contains(&party) {
+            parties.push(party);
+        }
+    }
+    super::care_relationship::audit_revealed(
+        out,
+        Revealed {
+            ehrs,
+            persons: Vec::new(),
+        },
+    );
+    super::party::audit_served(out, parties);
+}

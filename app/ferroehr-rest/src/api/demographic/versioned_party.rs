@@ -28,6 +28,7 @@ use openehr_rm::prelude::{Party, RevisionHistory, Version, VersionedParty};
 
 use ferroehr::config::profile::SpecProfile;
 use ferroehr::ids::VoId;
+use ferroehr::service::demographic::source::SourceRelationships;
 use ferroehr::versioning::object_version_id::parse_version_uid;
 
 use crate::api::RequestParts;
@@ -102,9 +103,10 @@ pub(crate) async fn version_get_at_time(
         .backend()
         .versioned_party_version_get_at_time(vo_id, p.version_at_time)
         .await?;
+    let held = version_relationships(&state, vo_id, &mut resp.body).await?;
     let served = version_reverse_relationships(&state, vo_id, &mut resp.body).await?;
     let mut out = super::respond_versioned(h, &resp, version_render(&state));
-    super::party::audit_served(&mut out, served);
+    super::source::audit(&mut out, served, held);
     Ok(out)
 }
 
@@ -125,12 +127,36 @@ pub(crate) async fn version_get_by_id(
         .backend()
         .versioned_party_version_get_by_id(vo_id, version)
         .await?;
+    let held = version_relationships(&state, vo_id, &mut resp.body).await?;
     let served = version_reverse_relationships(&state, vo_id, &mut resp.body).await?;
     // ETag from VERSION.uid.value; Last-Modified from the served
     // ORIGINAL_VERSION's commit_audit.time_committed.
     let mut out = super::read_versioned(h, &vo, &resp.body, version_render(&state));
-    super::party::audit_served(&mut out, served);
+    super::source::audit(&mut out, served, held);
     Ok(out)
+}
+
+/// Adds to the `data` of the `VERSION<PARTY>` `version` the standalone
+/// relationships whose source the party is, as they stood at its commit: the
+/// relationships a read of that version by its id shows (#7190).
+///
+/// # Errors
+/// The read's own refusals.
+async fn version_relationships(
+    state: &AppState,
+    vo_id: VoId,
+    version: &mut serde_json::Value,
+) -> Result<SourceRelationships, RestError> {
+    let at = super::commit_time(version);
+    let Some(data) = version.get_mut("data").filter(|data| data.is_object()) else {
+        return Ok(SourceRelationships::default());
+    };
+    let held = state
+        .backend()
+        .party_source_relationships(vo_id, at)
+        .await?;
+    super::source::show(&held, data);
+    Ok(held)
 }
 
 /// Adds `reverse_relationships` to the `data` of a stable-profile

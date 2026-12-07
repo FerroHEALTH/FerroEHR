@@ -14,10 +14,11 @@ use std::time::{Duration, Instant};
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::EXT;
+use crate::common::{BASE, EXT};
 use crate::hospital::build::world;
 use crate::hospital::world::{
-    Answer, World, call, call_matching, care, coded_in, day, party_ref, vo_of,
+    Answer, ROOT, World, call, call_matching, capability, care, client, coded_in, day, party_ref,
+    vo_of,
 };
 
 /// A care relationship of Eva in the role `role`, from today, naming Dr.
@@ -65,7 +66,7 @@ async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
         &world.app,
         "root",
         "GET",
-        &format!("{}/ehr/{}", crate::common::BASE, world.other_ehr),
+        &format!("{BASE}/ehr/{}", world.other_ehr),
         Some("HOPERAT"),
         None,
     )
@@ -412,4 +413,61 @@ async fn the_reverse_reading_finds_the_relationships_that_reach_a_carer() {
     assert_eq!(ended.json(), json!([]), "nothing held thirty days ago");
     let bad = read(&world, "client:adt", &reverse("&path=household")).await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.body);
+}
+
+/// The containers of the relationships the party `answer` shows, sorted.
+fn shown(answer: &Answer) -> Vec<String> {
+    let mut ids: Vec<String> = answer
+        .json()
+        .get("relationships")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|body| body["uid"]["value"].as_str())
+                .map(vo_of)
+                .collect()
+        })
+        .unwrap_or_default();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn a_party_read_shows_a_care_relationship_only_to_who_may_read_it() {
+    let world = Box::pin(world()).await;
+    let eva = format!("{BASE}/demographic/person/{}", world.eva);
+
+    // The ADT system writes the hospital's relationships, so Eva's PERSON
+    // shows her stays to it, each logged by her record (#7190).
+    let writer = read(&world, "client:adt", &eva).await;
+    assert_eq!(writer.status, StatusCode::OK, "{}", writer.body);
+    assert_eq!(shown(&writer), stays(&world), "{}", writer.body);
+    assert!(
+        entries_of(&world, &writer.request_id())
+            .await
+            .contains(&world.ehr),
+        "the revealed subject is logged"
+    );
+
+    // A registry client reads parties but not Eva's record, so no care
+    // relationship of hers reaches it through her PERSON.
+    client(
+        &world.app,
+        ROOT,
+        ("registry", None),
+        &[capability("access_demographic", &[])],
+    )
+    .await;
+    let registry = read(&world, "client:registry", &eva).await;
+    assert_eq!(registry.status, StatusCode::OK, "{}", registry.body);
+    let leaked: Vec<String> = shown(&registry)
+        .into_iter()
+        .filter(|id| stays(&world).contains(id))
+        .collect();
+    assert!(leaked.is_empty(), "{}", registry.body);
+    assert!(
+        !registry.body.contains("under_care_of"),
+        "no care relationship is shown: {}",
+        registry.body
+    );
 }

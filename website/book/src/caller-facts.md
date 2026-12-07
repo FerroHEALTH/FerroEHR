@@ -90,7 +90,20 @@ role outside its value set, or with a target of another kind is refused
 `422`, as is one whose `provider` names no `ORGANISATION` of the store by
 the identifier it carries, or whose `covers_for` names no party of its
 `type`, names the target, or lacks its issuer, container id or type. A care relationship held in a `PERSON`'s `relationships` is refused
-`422`, naming `/demographic/party_relationship`. The default definitions ship
+`422`, naming `/demographic/party_relationship`.
+
+A read of a party shows, in its `relationships`, the relationships of their
+own whose source it is, after the ones its version holds, so the party you
+read meets the RM invariant `Source_valid` (RM Demographic §Party
+Relationships). A read of the current version shows them as they stand now,
+and a read of one version, by its id, at a time or as a `VERSION`, shows them
+as they stood when that version was committed. A care relationship is shown
+only to a caller that may read it at `/care_relationship`: one that may read
+the patient's record, or the writer for the relationship's provider. Each
+one shown is logged by the patient's record, or by the patient's `PERSON`
+when there is no record, as a read of `/care_relationship` is; every other
+relationship shown is logged by its own container. A relationship that is a
+policy party is shown to an administrator only. The default definitions ship
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1.0.1` and
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.0.0` as examples
 ([Default demographic definitions](installation/default-demographic-definitions.md)).

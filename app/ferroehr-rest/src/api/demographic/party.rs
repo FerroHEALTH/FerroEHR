@@ -28,6 +28,7 @@ use crate::overview::negotiate::resource::Tree;
 use crate::state::AppState;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
+use ferroehr::service::demographic::source::SourceRelationships;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 
@@ -81,9 +82,10 @@ async fn respond_written(
 ) -> Result<Response, RestError> {
     persist_request_tags(state, kind, pending_tags, &mut resp).await?;
     let served = written_reverse_relationships(state, h, &mut resp).await?;
+    let held = written_relationships(state, h, &mut resp).await?;
     let mut out = write_party(state, kind, h, base, statuses, &resp);
     super::set_item_tag_headers(&mut out, &resp);
-    audit_served(&mut out, served);
+    super::source::audit(&mut out, served, held);
     Ok(out)
 }
 
@@ -137,10 +139,12 @@ pub(crate) async fn update(
     }
 }
 
-/// Reads a party (`person_get.yaml`): a deleted current version is `204`, and
-/// a stable-profile read carries `reverse_relationships` in canonical JSON and
-/// XML alike ([`serves_reverse_relationships`]), as they stand now, or, for a
-/// read of a version by its id or at a time, as they stood at that version's
+/// Reads a party (`person_get.yaml`): a deleted current version is `204`;
+/// its `relationships` show the standalone relationships whose source it is
+/// ([`super::source`]), and a stable-profile read carries
+/// `reverse_relationships` in canonical JSON and XML alike
+/// ([`serves_reverse_relationships`]), both as they stand now, or, for a read
+/// of a version by its id or at a time, as they stood at that version's
 /// commit ([`pinned_instant`]).
 pub(crate) async fn get(
     state: AppState,
@@ -161,12 +165,17 @@ pub(crate) async fn get(
         return Ok(negotiate::body::empty(StatusCode::NO_CONTENT));
     };
     let profile = state.config().spec_profile;
-    if !serves_reverse_relationships(profile, h) {
-        // NOTE: a read without `reverse_relationships` serves the stored text
-        // verbatim for JSON, and reads it straight into the RM type for XML.
+    let at = pinned_instant(pinned, resp.meta.as_ref());
+    let held = state
+        .backend()
+        .party_source_relationships(vo_id, at)
+        .await?;
+    let reverse = serves_reverse_relationships(profile, h);
+    if !reverse && held.is_empty() {
+        // NOTE: a read with nothing to add serves the stored text verbatim for
+        // JSON, and reads it straight into the RM type for XML.
         return Ok(read_party_raw(kind, h, resp, profile));
     }
-    let at = pinned_instant(pinned, resp.meta.as_ref());
     let RawServiceResponse { body, meta } = resp;
     let mut resp = ServiceResponse {
         body: body.into_value().map_err(|e| {
@@ -177,9 +186,14 @@ pub(crate) async fn get(
         })?,
         meta,
     };
-    let served = add_reverse_relationships(&state, vo_id, at, &mut resp.body).await?;
+    super::source::show(&held, &mut resp.body);
+    let served = if reverse {
+        add_reverse_relationships(&state, vo_id, at, &mut resp.body).await?
+    } else {
+        Vec::new()
+    };
     let mut out = read_party(kind, h, &resp, profile);
-    audit_served(&mut out, served);
+    super::source::audit(&mut out, served, held);
     Ok(out)
 }
 
@@ -303,6 +317,32 @@ async fn written_reverse_relationships(
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));
     add_reverse_relationships(state, vo_id, at, &mut resp.body).await
+}
+
+/// Adds to the representation a create or update returns the standalone
+/// relationships whose source the party is, as they stood at the commit it
+/// made, so the written document is the one a read of that version serves.
+///
+/// # Errors
+/// The read's own refusals.
+async fn written_relationships(
+    state: &AppState,
+    h: &HeaderMap,
+    resp: &mut ServiceResponse,
+) -> Result<SourceRelationships, RestError> {
+    let representation =
+        negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation);
+    let Some(meta) = resp.meta.as_ref().filter(|_| representation) else {
+        return Ok(SourceRelationships::default());
+    };
+    let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
+    let at = pinned_instant(true, Some(meta));
+    let held = state
+        .backend()
+        .party_source_relationships(vo_id, at)
+        .await?;
+    super::source::show(&held, &mut resp.body);
+    Ok(held)
 }
 
 /// Stores the `ITEM_TAG` lists the wrapper headers asked for on the just-written

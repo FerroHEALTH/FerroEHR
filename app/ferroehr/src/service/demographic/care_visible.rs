@@ -328,7 +328,7 @@ pub(crate) fn reveal(visible: &[Listed], records: &Records) -> Revealed {
 ///
 /// # Errors
 /// The `404` of a body that is no care relationship.
-fn care_of_body(vo_id: VoId, data: &Value) -> Result<Listed, ServiceError> {
+pub(super) fn care_of_body(vo_id: VoId, data: &Value) -> Result<Listed, ServiceError> {
     let care = CareRelationship::UnderCareOf;
     if !carries(data, care.terminology(), care.code()) {
         return Err(not_care(vo_id));
