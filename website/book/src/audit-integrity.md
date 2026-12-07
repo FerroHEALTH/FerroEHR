@@ -258,7 +258,7 @@ search tokens the store takes from the record's rendered document
 (`audit.audit_search_token`, `audit.audit_search_set` and the record's
 `search_tokens`): a system record's when the store writes it, an access-log
 entry's when the frontier round renders it from the stored entry into
-`audit.access_log_index`, about once a second, which go with the entry's
+`audit.access_log_index`, every tenth of a second, which go with the entry's
 content when a tombstone replaces it. A search on such a parameter first
 moves the index past every entry written before it, so it finds an entry
 written a moment ago; when an open database transaction keeps it from doing

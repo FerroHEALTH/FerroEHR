@@ -379,8 +379,19 @@ runs in CI and on a developer machine too, so its pin lives here and
 
 | Tool | Pin | Read by |
 |---|---|---|
-| `ferrohealth-perf` | `0.24.1` (crates.io, 2026-12-01) | `scripts/perf/gate.sh` |
+| `ferrohealth-perf` | `0.27.0` (crates.io, 2026-12-07) | `scripts/perf/gate.sh`, and through it `scripts/perf/capacity.sh` |
 | `ferrohealth-openpgp-pq` | `0.1.0` (crates.io, 2026-11-25) | `scripts/sop.sh`, which installs its `ferrohealth-sop` for the deploy probes and the perf gate |
+
+The cdr-benchmark campaign (`scripts/perf/cdr-benchmark.sh`, #7157) runs
+cdr-benchmark, which publishes no release binary and lives in a private
+repository of Cadasto (`install` needs read access to it): `install` builds
+the pinned tag with that repository's own container toolchain into
+`target/tools/cdr-benchmark/`, checks the tag is the pinned commit, and the
+driver refuses a binary built from another pin.
+
+| Tool | Pin | Read by |
+|---|---|---|
+| `cdr-benchmark` | `v0.19.0` (commit `7a3405d7a829ca01bee2aa87473fd677bdf8961c`, github.com/Cadasto/cdr-benchmark) | `scripts/perf/cdr-benchmark.sh` |
 
 The SemVer judge of the published `openehr-*` crates (#5353) runs on a pull
 request, in the merge queue, in the release plan and on a developer machine,
@@ -405,12 +416,15 @@ nightly pinned above, and its README's compatibility matrix gives 0.52.x
 Scripts another FerroHEALTH repository owns, vendored here verbatim
 (FerroHEALTH/FerroSYS#584). A row pins a copy to its master: the repository
 that holds the master at the same path, the master commit, and the sha256 of
-the file there. CI runs `scripts/checks/family-scripts.sh --check`, which
-fails when a copy's sha256 differs from its pin. Never fix a copy in place:
-fix the master, then run `scripts/checks/family-scripts.sh` to re-vendor
-every pinned copy and move its pin.
+the file there; a path ending in `/` pins every file of that directory
+through one digest. CI runs `scripts/checks/family-scripts.sh --check`,
+which fails when a copy's sha256 differs from its pin, and
+`scripts/checks/pin-freshness.sh` reports a pin behind its master's newest
+commit as stale. Never fix a copy in place: fix the master, then run
+`scripts/checks/family-scripts.sh` to re-vendor every pinned copy and move
+its pin.
 
 | Script | Master | Pin |
 |---|---|---|
-| `scripts/checks/badge-logos/logo.sh` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `413065bbfd798b4ea0cd40aaa5e113ed80ac7e24c42383af1e37de4e9cdde0b5` |
-| `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | commit `fe186a27c2b3703a7d7b653e7e903c4f144f0474`, sha256 `90be0d27130cdcf6ba713c325cd3a7a21734f50994f67de59893e609a91b0f26` |
+| `scripts/checks/badge-logos/` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `354b6bd5c6102c25136a87e8b4fe0e221dead849a52f696df4026cb18705aded` |
+| `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | commit `99904d7ee58189b9ebe5125e692ceb75fc64eb26`, sha256 `8afedc093f3d50f1c1a63b3f9bf00d90b9da3d2b6034014ce39200ebc160cae2` |

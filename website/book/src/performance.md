@@ -268,7 +268,10 @@ open-loop arrival rate up on the realistic mix with the access check and the
 signed access log on. The harness configures a v6 server, so it measures the
 candidate alone, against the campaign that preceded it on the same host. The
 record is `docs/benchmarks/cdr-benchmark/6.0.0-rc4.json`, with the harness
-summary beside it. No openEHR specification governs these figures: they are
+summary beside it. Both instruments run from committed scripts at one pinned
+revision, `scripts/perf/cdr-benchmark.sh` and `scripts/perf/capacity.sh`,
+and the record's README states the procedure and every server setting a
+campaign changes. No openEHR specification governs these figures: they are
 FerroEHR's own measurement.
 
 {{#include ../generated/release-benchmark.md}}
