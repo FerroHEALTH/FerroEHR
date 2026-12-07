@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-FileCopyrightText: openEHR Foundation
+// SPDX-License-Identifier: Apache-2.0
 
 //! The ADL 1.4 dADL time zones of SPECPR-184 (`AM/docs/ADL1.4/master04-dadl.adoc`
 //! §Dates and Times: `Z`, `±hh:mm`, `±hhmm` or `±hh`, the forms of BASE
