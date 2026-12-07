@@ -611,7 +611,10 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
         current,
         "the refusal names the current version"
     );
-    let unwritten = put_treating(&world, "jansen", &generic, &current, &changed).await;
+    // A change of the role is a change of what the relationship says, which
+    // only a writer of care relationships makes.
+    let other_role = direct(&world, "ATND");
+    let unwritten = put_treating(&world, "jansen", &generic, &current, &other_role).await;
     assert_eq!(
         unwritten.status,
         StatusCode::FORBIDDEN,
