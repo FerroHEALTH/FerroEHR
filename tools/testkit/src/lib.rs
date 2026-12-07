@@ -32,6 +32,7 @@
 // (C-QUESTION-MARK, https://rust-lang.github.io/api-guidelines/documentation.html#c-question-mark).
 #![doc(test(attr(deny(warnings))))]
 mod admission;
+mod cluster;
 pub mod https;
 pub mod isolated;
 pub mod json_literals;
@@ -221,9 +222,7 @@ impl Drop for TestDb {
 /// Returns [`TestkitError`] when the server cannot be acquired, the template
 /// cannot be built, or the clone/pool fails.
 pub async fn db() -> Result<TestDb, TestkitError> {
-    let server = server().await?;
-    let template = TEMPLATE.get_or_try_init(|| ensure_template(server)).await?;
-    provision(server, Source::Migrated(template)).await
+    cluster::SHARED.db().await
 }
 
 /// Returns a fresh, pristine (non-migrated) database on the shared test server,
@@ -302,30 +301,10 @@ pub(crate) async fn provision(server: &str, source: Source<'_>) -> Result<TestDb
 // Server acquisition
 // ---------------------------------------------------------------------------
 
-/// The admin DSN of the shared server, resolved once per test process.
-static SERVER: OnceCell<String> = OnceCell::const_new();
-
-/// The reusable container guard, kept only so the handle lives for the process
-/// (`ReuseDirective::Always` means dropping it never stops the container).
-static CONTAINER: OnceCell<ContainerAsync<Postgres>> = OnceCell::const_new();
-
-/// The template database name, ensured once per test process (and, via the
-/// advisory lock inside, once per server across processes).
-pub(crate) static TEMPLATE: OnceCell<String> = OnceCell::const_new();
-
 /// The shared server's admin DSN, acquired once per test process, including
 /// the readiness wait and the startup sweep.
 pub(crate) async fn server() -> Result<&'static str, TestkitError> {
-    SERVER
-        .get_or_try_init(|| async {
-            let url = resolve_server_url(ENV_URL, &CONTAINER, CONTAINER_NAME).await?;
-            let mut admin = connect_ready(&url).await?;
-            startup_sweep(&mut admin).await;
-            drop(admin.close().await);
-            Ok(url)
-        })
-        .await
-        .map(String::as_str)
+    cluster::SHARED.server().await
 }
 
 /// The admin DSN of the externally provided server `env` names, or of the
