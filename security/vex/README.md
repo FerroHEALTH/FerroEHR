@@ -98,6 +98,35 @@ applied 237 of 266 judged findings of `ferroehr-postgres` per platform (the
 29 left are the `libc6`, `libgcc-s1` and `gcc-14-base` ones) and 44 of 44 of
 `ferroehr`.
 
+## The image reference each scan passes
+
+A `pkg:oci/<image>` product binds only to an image Trivy read from the
+registry, because Trivy names a scanned image by the registry digests it read
+it under, and a local image or saved archive has none (its report's
+`Metadata.RepoDigests` is empty). So every scan of a published image names it
+the same way, as `ghcr.io/ferrohealth/<image>@sha256:<index digest>` with
+`--platform linux/amd64` or `--platform linux/arm64`:
+
+| Scan | Reference | VEX applied by |
+|---|---|---|
+| `image-scan.yml`, the gate | the index digest `:latest` resolves to, both platforms | `trivy --vex` |
+| `image-scan.yml`, the record | the index digests of `:latest` and `:main`, both platforms | `scripts/checks/vex-coverage.sh` |
+| `scan-and-tag.yml`, `ferroehr` and `ferroehr-viewer` | the index digest the build pushed, both platforms | `trivy --vex` |
+| `scan-and-tag.yml`, `ferroehr-postgres` | the local build `ferroehr-postgres:scan-<arch>` | none: a local image has no registry digest |
+| `release.yml`, the record | the index digests the release pushed, both platforms | `scripts/checks/vex-coverage.sh` |
+| `scripts/security/scan-images.sh` | the index digest `$SCAN_TAG` resolves to, both platforms, printed with each count | `trivy --vex` |
+| `scripts/security/scan-images.sh --candidate` | the local ref as built | none, as for any local image |
+
+The two records judge each finding against the documents themselves, by
+product name, so their verdict does not depend on how Trivy names the image.
+On 2026-12-07, with Trivy 0.73.0 and these documents, 6.0.0-rc4's `ferroehr`
+for linux/amd64 reported 0 findings at the gate's floor in each registry form
+(the tag, the index digest and the platform digest), and the same image saved
+from podman and scanned as an archive reported CVE-2026-107494 and
+CVE-2026-124709, which `ferroehr-os.openvex.json` judges `not_affected`. A
+scan of a local image therefore reports every finding a `pkg:oci/` statement
+judges; read its count against the release record, never against the gate.
+
 ## The generated document
 
 `rust-advisories.openvex.json` is produced by
