@@ -26,6 +26,7 @@
 use std::collections::BTreeSet;
 
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
+use openehr_rm::prelude::ItemTag;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -35,6 +36,11 @@ use crate::party_binding::policy_mark::carries;
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_relationship::Revealed;
 use crate::service::demographic::care_visible::{Records, care_of_body, reveal};
+use crate::storage::party_source::SourceRelationship;
+
+/// A party's `ITEM_TAG`s: its container's, and the served version's when a
+/// read names one.
+pub(super) type PartyTags = (Vec<ItemTag>, Option<Vec<ItemTag>>);
 
 /// What a party read shows of the standalone relationships whose source it
 /// is, and what it logs for them.
@@ -75,13 +81,66 @@ impl FerroEhrService {
         vo_id: VoId,
         at: Option<jiff::Timestamp>,
     ) -> Result<SourceRelationships, ServiceError> {
-        let policy_parties = !self.binding.names_policy()
-            || crate::party_binding::protect::administrator(&self.binding);
         let rows = {
             let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-            crate::storage::party_source::relationships_of(&mut conn, vo_id, at, policy_parties)
-                .await?
+            crate::storage::party_source::relationships_of(
+                &mut conn,
+                vo_id,
+                at,
+                self.policy_parties_shown(),
+            )
+            .await?
         };
+        self.shown_relationships(rows).await
+    }
+
+    /// The tags of the party `vo_id` and of its version `version`, and the
+    /// standalone relationships whose source it is that the running request
+    /// may read, as [`Self::party_source_relationships`] reads them at `at`,
+    /// read in one statement (#7190).
+    ///
+    /// # Errors
+    /// As [`Self::party_source_relationships`], and the fault of a stored tag
+    /// that does not construct.
+    pub(super) async fn party_read_beside(
+        &self,
+        (vo_id, version): (VoId, Option<&str>),
+        at: Option<jiff::Timestamp>,
+    ) -> Result<(PartyTags, SourceRelationships), ServiceError> {
+        let beside = {
+            let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+            crate::storage::party_source::read_beside(
+                &mut conn,
+                (vo_id, version),
+                at,
+                self.policy_parties_shown(),
+            )
+            .await?
+        };
+        let tags = self.party_tag_rows(
+            (beside.container_tags, beside.version_tags),
+            version.is_some(),
+        )?;
+        Ok((tags, self.shown_relationships(beside.relationships).await?))
+    }
+
+    /// Whether a party read shows the relationships of policy parties: to an
+    /// administrator only, as its own read is
+    /// (`party_binding::protect::check_read`).
+    fn policy_parties_shown(&self) -> bool {
+        !self.binding.names_policy() || crate::party_binding::protect::administrator(&self.binding)
+    }
+
+    /// What a party read shows of `rows`, the stored relationships whose
+    /// source it is: each care relationship the running request may read on
+    /// its own resource, and every other one.
+    ///
+    /// # Errors
+    /// As [`Self::party_source_relationships`].
+    async fn shown_relationships(
+        &self,
+        rows: Vec<SourceRelationship>,
+    ) -> Result<SourceRelationships, ServiceError> {
         let care = CareRelationship::UnderCareOf;
         let mut held = Vec::with_capacity(rows.len());
         let mut listed = Vec::new();

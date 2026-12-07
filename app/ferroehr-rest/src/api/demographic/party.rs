@@ -155,21 +155,20 @@ pub(crate) async fn get(
     // mapping; reject a simplified Content-Type/Accept uniformly.
     crate::formats::dispatch::guard_non_templated(&parts.headers)?;
     let h = &parts.headers;
+    let p = parts.decode(AgentGetParams::from_request, AgentGetParams::PARAMS)?;
+    let address = parse_uid_based_id(&p.uid_based_id)?;
+    let (vo_id, pinned) = (address.vo_id, p.version_at_time.is_some());
+    let pinned = pinned || address.tree().is_some();
+    let (resp, held) = state
+        .backend()
+        .party_get_shown(kind, address, p.version_at_time)
+        .await?;
     // A deleted current version → Null body → 204 (like composition_get).
-    let Some(Addressed {
-        vo_id,
-        pinned,
-        resp,
-    }) = read_addressed(&state, Some(kind), &parts).await?
-    else {
+    if resp.body.is_null() {
         return Ok(negotiate::body::empty(StatusCode::NO_CONTENT));
-    };
+    }
     let profile = state.config().spec_profile;
     let at = pinned_instant(pinned, resp.meta.as_ref());
-    let held = state
-        .backend()
-        .party_source_relationships(vo_id, at)
-        .await?;
     let reverse = serves_reverse_relationships(profile, h);
     if !reverse && held.is_empty() {
         // NOTE: a read with nothing to add serves the stored text verbatim for
