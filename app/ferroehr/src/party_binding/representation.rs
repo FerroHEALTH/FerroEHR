@@ -10,8 +10,9 @@
 //! Representation as a Stored Fact). The writer decides who represents
 //! whom and stores the fact; the access decision reads it and never derives
 //! one from an age or a capacity. The single relationship is the stored
-//! unit (The Relationship Store), so one held in a `PERSON`'s
-//! `relationships` is refused, naming the resource that holds it. Why one
+//! unit (The Relationship Store), so one held in a `PERSON` update is stored
+//! as a relationship of its own, and one a CONTRIBUTION member holds is
+//! refused, naming the resource that holds it. Why one
 //! cannot be read is the refusal of its commit (`422`).
 
 use openehr_rm::draft::access_control::terminology::representation::{self, RepresentationElement};

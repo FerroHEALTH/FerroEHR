@@ -133,6 +133,7 @@ async fn head(service: &FerroEhrService, id: &str) -> (String, Value) {
     let read = service
         .party_get(PartyKind::Person, address, None)
         .await
+        .map(|(read, _)| read)
         .expect("the PERSON reads")
         .into_value_response()
         .expect("the stored body parses");

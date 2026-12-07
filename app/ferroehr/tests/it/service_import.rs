@@ -1550,6 +1550,7 @@ async fn an_extract_carries_its_parties_into_the_receivers_demographic_domain() 
                 None
             )
             .await
+            .map(|(read, _)| read)
             .expect("the received party reads back")
             .into_value_response()
             .expect("the stored body parses")
