@@ -1,0 +1,1 @@
+- The access-log search index renders an entry's ITI-81 search tokens once for every entry of its batch with the same stored parts, policy and EHR, and reads each shared part's text once per batch, so the frontier round no longer writes, parses and renders every entry's whole document again. The index rows and every search result are unchanged.
