@@ -180,20 +180,22 @@ async fn deprovisioning_a_rostered_professional_needs_no_grant_and_reaches_every
     admitted(&other, key, Some("refused-deprovisioned")).await;
     admitted(&app, key, Some("refused-deprovisioned")).await;
 
-    let earlier = service
-        .party_get(
+    let (earlier, shown) = service
+        .party_get_shown(
             PartyKind::Person,
             parse_uid_based_id(&last).expect("a version uid"),
             None,
         )
         .await
-        .expect("the version before the deletion is kept")
+        .expect("the version before the deletion is kept");
+    let earlier = earlier
         .into_value_response()
         .expect("the stored body parses");
-    let kept = earlier.body["relationships"]
+    let mut kept = earlier.body["relationships"]
         .as_array()
         .cloned()
         .unwrap_or_default();
+    kept.extend(shown.bodies);
     assert_eq!(kept, rostered, "the history keeps the roster");
 }
 

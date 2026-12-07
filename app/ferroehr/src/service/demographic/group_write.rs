@@ -31,8 +31,8 @@ use crate::versioning::lifecycle::state;
 impl FerroEhrService {
     /// Writes `state` to the Group `id` of the client of `writer`, in one
     /// demographic CONTRIBUTION: a new version of its `GROUP` when its
-    /// `displayName` or `externalId` changes, and a new version of each
-    /// member's `PERSON` whose membership changes. Returns the Group as it
+    /// `displayName` or `externalId` changes, and the membership relationship
+    /// of each member added or removed. Returns the Group as it
     /// stands after, or `None` when the id names no Group of that client.
     ///
     /// A write that changes nothing commits nothing. Only the members it
@@ -120,22 +120,24 @@ impl FerroEhrService {
                 },
             ));
         }
-        for member in added {
+        let mut first = None;
+        let joins = added.into_iter().map(|member| (member, true));
+        for (member, join) in joins.chain(removed.into_iter().map(|member| (member, false))) {
             let change = self
-                .membership_change(writer, (id, care_team), member, true)
+                .membership_change(writer, (id, care_team), member, join)
                 .await?;
-            changes.extend(change);
-        }
-        for member in removed {
-            let change = self
-                .membership_change(writer, (id, care_team), member, false)
-                .await?;
+            if !change.is_empty() {
+                first.get_or_insert(member);
+            }
             changes.extend(change);
         }
         if changes.is_empty() {
             return Ok(Some(group));
         }
-        let commit = ScimCommit::new(writer.client.binding_issuer, change_type::MODIFICATION);
+        let commit = ScimCommit {
+            member: first,
+            ..ScimCommit::new(writer.client.binding_issuer, change_type::MODIFICATION)
+        };
         self.commit_scim(commit, changes)
             .await
             .map_err(service_error)?;
@@ -143,7 +145,7 @@ impl FerroEhrService {
     }
 
     /// Logically deletes the Group `id` of the client of `writer`: its
-    /// `GROUP`, with the membership each active member holds, in one
+    /// `GROUP`, with the membership relationship of each active member, in one
     /// demographic CONTRIBUTION (RM common
     /// `master06-change_control_package.adoc` §Logical Deletion). `false` when
     /// the id names no Group of that client.

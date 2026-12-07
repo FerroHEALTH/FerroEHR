@@ -80,7 +80,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // set's table of contents.
     assert_eq!(applied("ext").await, 5);
     assert_eq!(applied("clinical").await, 12);
-    assert_eq!(applied("party").await, 20);
+    assert_eq!(applied("party").await, 21);
     assert_eq!(applied("audit").await, 10);
 
     let tables = |schema: &'static str| {
@@ -175,6 +175,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "event_outbox_reader",
             "item_tag",
             "node",
+            "party_pending_step",
             "party_relationship_target",
             "pmir_identity",
             "pmir_merge",

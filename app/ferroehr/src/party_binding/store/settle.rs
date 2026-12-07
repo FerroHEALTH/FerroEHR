@@ -66,14 +66,21 @@ pub(super) async fn commit(
             identifiers,
             &professional,
         ));
-        clear.push(rows::retire_memberships(&parties, &rows.memberships));
+        let members = mapping
+            .membership
+            .as_deref()
+            .map(|archetype| rows::Members {
+                all: &parties,
+                archetype,
+            });
+        clear.extend(members.map(rows::retire_memberships));
         fill.push(rows::insert_identifiers(
             &parties,
             selectors.0,
             identifiers,
             &professional,
         ));
-        fill.push(rows::add_memberships(&parties, &rows.memberships));
+        fill.extend(members.map(rows::add_memberships));
         fill.push(rows::tombstones(&tombstones));
         fill.push(rows::revive_held(identifiers));
     }
@@ -93,7 +100,7 @@ pub(super) async fn commit(
         ));
     }
     let mut written = step::batch(tx, clear).await?;
-    if persons.is_some() {
+    if persons.is_some() && mapping.membership.is_some() {
         let retired = step::parties(&written, Tag::Groups);
         fill.push(rows::revise_groups(Retired::Before(retired)));
     }

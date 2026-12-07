@@ -15,11 +15,11 @@
 //! `PARTY_RELATIONSHIP` whose `name` or `details` carry a code of
 //! [`CareRelationship`] is a care relationship
 //! (`org.openehr.rm.demographic.party_relationship.adoc`: `source`, `target`,
-//! `time_validity`): a professional's `PERSON` holds its membership
-//! (`member_of`) of a care team in its `relationships`, and a patient's
-//! `PERSON` is the source of an `under_care_of` relationship of its own to a
-//! team or a unit, with the admission as its `time_validity`
-//! ([`care_of`]). The care delivery environment, such as a hospital's ADT
+//! `time_validity`), each a relationship of its own: a professional's
+//! `PERSON` is the source of its membership (`member_of`) of a care team
+//! (`member`), and a patient's `PERSON` the source of an `under_care_of`
+//! relationship to a team or a unit, with the admission as its
+//! `time_validity` ([`care_of`]). The care delivery environment, such as a hospital's ADT
 //! system, writes them under a `write_care_relationship` grant
 //! (BASE Architecture Overview, `master07-security.adoc` §The Problem of
 //! Roles: the evaluation of "care deliverer" into identities "must be done in
@@ -51,6 +51,7 @@ pub mod care_of;
 pub mod care_ref;
 pub mod facts;
 pub(crate) mod kin;
+pub(crate) mod member;
 pub mod patient;
 pub mod store;
 pub mod subject;
@@ -62,7 +63,7 @@ use crate::versioning::tree::Tree;
 use uuid::Uuid;
 
 use crate::error::{ServiceError, Violation};
-use crate::party_binding::derive::{Facts, container};
+use crate::party_binding::derive::Facts;
 use crate::party_binding::grants::derive::{Bound, GrantFacts};
 use crate::party_binding::grants::store::Dates;
 use crate::party_binding::policy_mark::{REPRESENTS, carries};
@@ -216,13 +217,11 @@ pub(crate) fn coded_name<'a, T: Tree<'a>>(body: T, kind: FactKind, facts: &mut G
     }
 }
 
-/// Pushes onto `facts` the care relationship or the memberships `body`, of
-/// `kind`, holds, and why one cannot be read: a care relationship is a
-/// `PARTY_RELATIONSHIP` of its own ([`care_of`]), a membership (`member_of`) is
-/// held in the relationships of its member, a `PERSON` or an
-/// `ORGANISATION`, such as a provider's membership of the providers of a
-/// region, or a `GROUP`, whose membership names the `ORGANISATION` it
-/// belongs to and so the provider that writes its memberships.
+/// Pushes onto `facts` what `body`, of `kind`, holds of the care
+/// relationships, and why one cannot be read: a `PARTY_RELATIONSHIP` of its
+/// own is a care relationship ([`care_of`]), a membership ([`member`]) or a
+/// kinship ([`kin`]), and a party holds none of them in its `relationships`
+/// ([`stored_alone`]).
 pub(crate) fn relationships<'a, T: Tree<'a>>(kind: Kind, body: T, facts: &mut GrantFacts) {
     if kind == Kind::PartyRelationship {
         if kin::is_kinship(body) {
@@ -231,12 +230,7 @@ pub(crate) fn relationships<'a, T: Tree<'a>>(kind: Kind, body: T, facts: &mut Gr
         }
         match care_kind(body) {
             Some(CareRelationship::UnderCareOf) => care_of::read(body, facts),
-            Some(term) => facts.unread.push(format!(
-                "a {}::{} relationship is held in its source's relationships, never as a \
-                 PARTY_RELATIONSHIP of its own",
-                term.terminology(),
-                term.code()
-            )),
+            Some(CareRelationship::MemberOf) => member::read(body, facts),
             None => {}
         }
         return;
@@ -246,57 +240,21 @@ pub(crate) fn relationships<'a, T: Tree<'a>>(kind: Kind, body: T, facts: &mut Gr
         // NOTE: a representation's refusal is the party facts' own (`derive::Facts::of`).
         if let Some(code) = stored_alone(relationship).filter(|code| *code != REPRESENTS) {
             facts.unread.push(held_alone(ordinal, code));
-            continue;
         }
-        let Some(code) = care_kind(relationship) else {
-            continue;
-        };
-        let target = relationship
-            .pointer_text("/target/id/value")
-            .and_then(|id| container(&id));
-        let organisation = relationship.pointer_text("/target/type").as_deref()
-            == Some(care_of::CarerKind::Organisation.rm_type());
-        let refusal = match (kind, target) {
-            (Kind::Group, Some(_)) if !organisation => {
-                "of a GROUP targets the ORGANISATION the GROUP belongs to, by a PARTY_REF of \
-                 type ORGANISATION"
-            }
-            (Kind::Person | Kind::Organisation | Kind::Group, Some(team)) => {
-                facts.facts.push(CallerFact {
-                    ordinal: i32::try_from(ordinal).unwrap_or(i32::MAX),
-                    kind: FactKind::MemberOf,
-                    value: FactValue::Team(team),
-                    validity: relationship.get("time_validity").map(Tree::to_value),
-                    not_before: Bound::Open,
-                    not_after: Bound::Open,
-                    about: None,
-                });
-                continue;
-            }
-            (Kind::Person | Kind::Organisation | Kind::Group, None) => {
-                "targets no party of this store by its container"
-            }
-            _ => "is a membership of a PERSON, an ORGANISATION or a GROUP, its source",
-        };
-        facts.unread.push(format!(
-            "relationships[{ordinal}]: a {}::{} relationship {refusal}",
-            code.terminology(),
-            code.code()
-        ));
     }
 }
 
 /// The code of `relationship`, held in a party's `relationships`, when the
 /// store keeps it as a `PARTY_RELATIONSHIP` of its own: a care relationship
-/// (`under_care_of`), a representation (`represents`) or a kinship
-/// (`related_to`), the single relationship being the stored unit (draft
-/// access control package, The Relationship Store).
+/// (`under_care_of`), a membership (`member_of`), a representation
+/// (`represents`) or a kinship (`related_to`), the single relationship being
+/// the stored unit (draft access control package, The Relationship Store).
 pub(crate) fn stored_alone<'a, T: Tree<'a>>(relationship: T) -> Option<&'static str> {
     let terminology = crate::party_binding::policy_mark::TERMINOLOGY;
     if kin::is_kinship(relationship) {
         Some(Kinship::RelatedTo.code())
-    } else if care_kind(relationship) == Some(CareRelationship::UnderCareOf) {
-        Some(CareRelationship::UnderCareOf.code())
+    } else if let Some(care) = care_kind(relationship) {
+        Some(care.code())
     } else if carries(relationship, terminology, REPRESENTS) {
         Some(REPRESENTS)
     } else {
@@ -327,15 +285,16 @@ fn care_kind<'a, T: Tree<'a>>(relationship: T) -> Option<CareRelationship> {
 }
 
 /// Whether the stored `PERSON` bodies `before` and `after`, two versions of
-/// one party, differ only in their memberships: each with its `uid` and
-/// every relationship carrying a [`CareRelationship`] code taken out is the
-/// same tree.
+/// one party, differ only in their care relationships: each with its `uid`
+/// and every relationship carrying a [`CareRelationship`] code taken out is
+/// the same tree.
 ///
-/// A `PERSON` version holds no `under_care_of` relationship ([`stored_alone`]),
-/// so the relationships taken out are its `member_of` ones. The party
-/// protection leaves such a version to [`writer::check_care`], so a caller
-/// holding a `write_care_relationship` grant rosters a provisioned
-/// professional and changes nothing else (#5617). Our own design.
+/// A `PERSON` version holds none of them ([`stored_alone`]), so a party
+/// update that carries a care writer's memberships stores them on their own
+/// and commits a version equal to the one before. The party protection leaves
+/// such a version to [`writer::check_care`], so a caller holding a
+/// `write_care_relationship` grant rosters a provisioned professional and
+/// changes nothing else (#5617). Our own design.
 ///
 /// # Errors
 /// [`StorageError::BodyDecode`] when a stored body is no JSON.
@@ -481,6 +440,18 @@ mod tests {
                "target": {"id": {"_type": "HIER_OBJECT_ID", "value": target}}})
     }
 
+    /// A member's `PERSON` container.
+    const SOURCE: &str = "0190a1bc-3a1e-72e4-b7c5-f78a24c01301";
+
+    /// `relationship` as a `PARTY_RELATIONSHIP` of its own, whose source is
+    /// the `source_type` [`SOURCE`].
+    fn standalone(code: (&str, &str), source_type: &str, target: &str) -> Value {
+        let mut body = relationship(code, target);
+        body["source"] = json!({"id": {"_type": "HIER_OBJECT_ID", "value": SOURCE},
+                                "namespace": "demographic", "type": source_type});
+        body
+    }
+
     #[test]
     fn a_role_is_read_from_the_coded_name_of_a_role() {
         let role = |name: Value| {
@@ -560,23 +531,30 @@ mod tests {
     }
 
     #[test]
-    fn a_persons_memberships_are_read_by_their_code_in_any_archetype() {
+    fn a_membership_is_read_by_its_code_in_any_archetype_and_never_inline() {
+        let team = Uuid::parse_str(TEAM).expect("a uuid");
+        let source = Uuid::parse_str(SOURCE).ok();
+        let facts = GrantFacts::of(Kind::PartyRelationship, &standalone(MEMBER, "PERSON", TEAM));
+        let read: Vec<(FactKind, FactValue, Option<Uuid>)> = facts
+            .facts
+            .iter()
+            .map(|fact| (fact.kind, fact.value.clone(), fact.about))
+            .collect();
+        assert_eq!(
+            read,
+            vec![(FactKind::MemberOf, FactValue::Team(team), source)]
+        );
+        assert!(facts.facts[0].validity.is_some());
         let body = json!({"_type": "PERSON", "relationships": [
             relationship(MEMBER, TEAM),
             relationship(REPRESENTS, TEAM),
             relationship(MEMBER, "1.2.840.113619")
         ]});
-        let facts = GrantFacts::of(Kind::Person, &body);
-        let team = Uuid::parse_str(TEAM).expect("a uuid");
-        let read: Vec<(i32, FactKind, FactValue)> = facts
-            .facts
-            .iter()
-            .map(|fact| (fact.ordinal, fact.kind, fact.value.clone()))
-            .collect();
-        assert_eq!(read, vec![(0, FactKind::MemberOf, FactValue::Team(team))]);
-        assert!(facts.facts[0].validity.is_some());
-        assert_eq!(facts.unread.len(), 1, "{:?}", facts.unread);
-        assert!(facts.unread[0].starts_with("relationships[2]"));
+        let inline = GrantFacts::of(Kind::Person, &body);
+        assert_eq!(inline.facts, Vec::new(), "a party holds no membership");
+        assert_eq!(inline.unread.len(), 2, "{:?}", inline.unread);
+        assert!(inline.unread[0].starts_with("relationships[0]"));
+        assert!(inline.unread[1].starts_with("relationships[2]"));
     }
 
     #[test]
@@ -589,35 +567,44 @@ mod tests {
         let facts = GrantFacts::of(Kind::Person, &body);
         assert_eq!(facts.facts, Vec::new());
         assert_eq!(facts.unread, Vec::<String>::new());
+        let alone = GrantFacts::of(
+            Kind::PartyRelationship,
+            &standalone(("HL7_RoleClass", "MBR"), "PERSON", TEAM),
+        );
+        assert_eq!(alone.facts, Vec::new());
+        assert_eq!(alone.unread, Vec::<String>::new());
     }
 
     #[test]
     fn an_organisations_member_of_is_its_membership_of_a_group() {
-        let body = json!({"_type": "ORGANISATION", "relationships": [
-            relationship(MEMBER, TEAM),
-            relationship(MEMBER, "1.2.840.113619")
-        ]});
-        let facts = GrantFacts::of(Kind::Organisation, &body);
         let group = Uuid::parse_str(TEAM).expect("a uuid");
-        let read: Vec<(i32, FactKind, FactValue)> = facts
+        let facts = GrantFacts::of(
+            Kind::PartyRelationship,
+            &standalone(MEMBER, "ORGANISATION", TEAM),
+        );
+        let read: Vec<(FactKind, FactValue)> = facts
             .facts
             .iter()
-            .map(|fact| (fact.ordinal, fact.kind, fact.value.clone()))
+            .map(|fact| (fact.kind, fact.value.clone()))
             .collect();
-        assert_eq!(read, vec![(0, FactKind::MemberOf, FactValue::Team(group))]);
-        assert_eq!(facts.unread.len(), 1, "{:?}", facts.unread);
-        assert!(facts.unread[0].starts_with("relationships[1]"));
+        assert_eq!(read, vec![(FactKind::MemberOf, FactValue::Team(group))]);
+        let unknown = GrantFacts::of(
+            Kind::PartyRelationship,
+            &standalone(MEMBER, "ORGANISATION", "1.2.840.113619"),
+        );
+        assert_eq!(unknown.facts, Vec::new());
+        assert_eq!(unknown.unread.len(), 1, "{:?}", unknown.unread);
     }
 
     #[test]
     fn care_compares_what_relationships_say_never_their_order_or_other_facts() {
-        let facts = |relationships: Vec<Value>| {
-            GrantFacts::of(
-                Kind::Person,
-                &json!({"_type": "PERSON", "relationships": relationships}),
-            )
-            .facts
+        let facts = |relationships: Vec<Value>| -> Vec<CallerFact> {
+            relationships
+                .iter()
+                .flat_map(|body| GrantFacts::of(Kind::PartyRelationship, body).facts)
+                .collect()
         };
+        let relationship = |code, target| standalone(code, "PERSON", target);
         let other = "0190a1bc-3a1e-72e4-b7c5-f78a24c01309";
         let both = facts(vec![
             relationship(MEMBER, TEAM),
@@ -697,14 +684,13 @@ mod tests {
 
     #[test]
     fn a_groups_membership_names_the_organisation_it_belongs_to() {
-        let mut of_organisation = relationship(MEMBER, TEAM);
+        let mut of_organisation = standalone(MEMBER, "GROUP", TEAM);
         of_organisation["target"]["type"] = json!("ORGANISATION");
-        let mut of_group = relationship(MEMBER, TEAM);
+        let mut of_group = standalone(MEMBER, "GROUP", TEAM);
         of_group["target"]["type"] = json!("GROUP");
-        let body = json!({"_type": "GROUP", "relationships": [of_organisation, of_group]});
-        let facts = GrantFacts::of(Kind::Group, &body);
         let organisation = Uuid::parse_str(TEAM).expect("a uuid");
-        let read: Vec<(FactKind, FactValue)> = facts
+        let held = GrantFacts::of(Kind::PartyRelationship, &of_organisation);
+        let read: Vec<(FactKind, FactValue)> = held
             .facts
             .iter()
             .map(|fact| (fact.kind, fact.value.clone()))
@@ -713,6 +699,8 @@ mod tests {
             read,
             vec![(FactKind::MemberOf, FactValue::Team(organisation))]
         );
+        let facts = GrantFacts::of(Kind::PartyRelationship, &of_group);
+        assert_eq!(facts.facts, Vec::new());
         assert_eq!(facts.unread.len(), 1, "{:?}", facts.unread);
         assert!(
             facts.unread[0].contains("ORGANISATION the GROUP belongs to"),

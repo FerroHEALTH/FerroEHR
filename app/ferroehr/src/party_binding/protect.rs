@@ -25,7 +25,9 @@
 //! a `GROUP` it created (RFC 7644 §3: a client manages its own resources). A
 //! holder of the `write_care_relationship` grant, the care delivery
 //! environment's ADT system, writes a version of a protected `PERSON` that
-//! changes only its care relationships, which the care check decides (#5617). A present
+//! changes only its care relationships, and the memberships whose source
+//! such a `PERSON` is (`membership`), which the care check decides
+//! (#5617). A present
 //! binding key is immutable: RFC 7643 §2.2 `mutability: "immutable"`, "SHALL
 //! NOT be updated", and only [`rekey`] changes one. An administrator's version
 //! that leaves a protected identifier out is refused, so nothing is carried
@@ -53,6 +55,8 @@ use crate::party_binding::store::parsed;
 use crate::storage::version_repo::gate::Prior;
 use crate::versioning::Kind;
 use crate::versioning::change::Committed;
+
+pub(crate) mod membership;
 
 task_local! {
     /// The key change the running administrator re-key may make.

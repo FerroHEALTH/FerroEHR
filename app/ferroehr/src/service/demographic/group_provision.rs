@@ -6,18 +6,21 @@
 //! A Group's `displayName` is its `PARTY_IDENTITY` and its `externalId` a
 //! `DV_IDENTIFIER` in `details` under the client's group issuer (RM
 //! demographic `master02-demographic_package.adoc` §Names and Addresses,
-//! §Party Identification). A membership is stored in the member's version,
-//! since "`PARTY_RELATIONSHIPs` are stored as part of the data of the `PARTY`
-//! designated as the source" (§Party Relationships) and the names source and
-//! target "are otherwise neutral", so a membership change versions one
-//! `PERSON` and never the whole `GROUP` (#5220). The target is the `GROUP`
-//! and the member a `PERSON`, never a `ROLE`, since a membership carries no
-//! credentials (`org.openehr.rm.demographic.role.adoc`). A Group's members
-//! are read from `binding_membership`, the index of those relationships by
-//! target, as `PARTY.reverse_relationships()` is a function of the
-//! repository rather than an attribute of the version (`party.adoc`), and
-//! its version is its `GROUP` head with the membership revision, which moves
-//! with every membership change (RFC 7644 §3.14). Every member is a User of
+//! §Party Identification). A membership is a relationship whose source is
+//! the member, since "`PARTY_RELATIONSHIPs` are stored as part of the data of
+//! the `PARTY` designated as the source" (§Party Relationships) and the names
+//! source and target "are otherwise neutral", stored one by one as a
+//! `PARTY_RELATIONSHIP` of its own (draft access control package, The
+//! Relationship Store, AC-7), so a membership change creates or deletes one
+//! relationship and versions neither the `PERSON` nor the `GROUP` (#5220,
+//! #7192). The target is the `GROUP` and the member a `PERSON`, never a
+//! `ROLE`, since a membership carries no credentials
+//! (`org.openehr.rm.demographic.role.adoc`). A Group's members are read from
+//! `binding_membership`, the index of those relationships by target, as
+//! `PARTY.reverse_relationships()` is a function of the repository rather
+//! than an attribute of the version (`party.adoc`), and its version is its
+//! `GROUP` head with the membership revision, which moves with every
+//! membership change (RFC 7644 §3.14). Every member is a User of
 //! the same client, so a client can neither place another client's people in
 //! its Groups nor learn that they exist, and a Group is never a member. No
 //! openEHR spec governs SCIM: our own design.
@@ -41,12 +44,12 @@ use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::Operation;
 use crate::party_binding::policy_mark::{TERMINOLOGY, coded};
 use crate::party_binding::provisioned::{self, GroupClient, GroupFilter, GroupRow};
+use crate::party_binding::rows::HeldMembership;
 use crate::service::FerroEhrService;
 use crate::service::demographic::mapped_write::{clear_mapped_value, name_coded};
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_write::{ScimCommit, UserWriteError};
 use crate::storage::version_repo;
-use crate::templates::identity::canonical_key;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::decoded;
@@ -170,9 +173,9 @@ impl FerroEhrService {
     }
 
     /// Creates the Group `state` for the client of `writer`: one `GROUP` of
-    /// the mapped group template, and a membership in each member's
-    /// `PERSON`, in one demographic CONTRIBUTION under the caller's
-    /// committer, recorded as the client's.
+    /// the mapped group template, and a membership of each member, in one
+    /// demographic CONTRIBUTION under the caller's committer, recorded as the
+    /// client's.
     ///
     /// # Errors
     /// A `422` naming `members` when a member is no User of the client, is
@@ -196,21 +199,7 @@ impl FerroEhrService {
             .await?;
         let allocated = self.allocate_party_id();
         let id = allocated.id();
-        let mut body = self.group_body(mapping, writer, None, &state).await?;
-        if state.care_team {
-            let organisation = acting_for()?;
-            let membership = self
-                .membership_body(
-                    mapping.membership,
-                    (("GROUP", id), ("ORGANISATION", organisation)),
-                    writer.namespace,
-                    true,
-                )
-                .await?;
-            if let Some(object) = body.as_object_mut() {
-                object.insert("relationships".to_owned(), Value::Array(vec![membership]));
-            }
-        }
+        let body = self.group_body(mapping, writer, None, &state).await?;
         let lifecycle = self.first_state(&body, mapping.template).await?;
         let body = decoded(Kind::Group, body, lifecycle == state::INCOMPLETE)?;
         let envelope = WriteEnvelope {
@@ -223,6 +212,18 @@ impl FerroEhrService {
             body,
             envelope,
         )];
+        if state.care_team {
+            let organisation = acting_for()?;
+            let membership = self
+                .membership_body(
+                    mapping.membership,
+                    (("GROUP", id), ("ORGANISATION", organisation)),
+                    writer.namespace,
+                    true,
+                )
+                .await?;
+            changes.push(membership_create(membership)?);
+        }
         for member in &members {
             let change = self
                 .membership_change(writer, (id, state.care_team), *member, true)
@@ -245,11 +246,12 @@ impl FerroEhrService {
             })
     }
 
-    /// The new version of the `PERSON` `member` that adds (`join`) or drops
-    /// its membership of the `GROUP` `group`, carrying `member_of` when the
-    /// group is a care team (`care_team`); `None` when it already holds
-    /// what is asked, and for a drop from a `PERSON` that is not `complete` or
-    /// `incomplete`, whose memberships its deactivation already dropped.
+    /// The change that adds (`join`) a membership of the `PERSON` `member` in
+    /// the `GROUP` `group`, carrying `member_of` when the group is a care team
+    /// (`care_team`), or deletes (`!join`) each it holds; none when it
+    /// already holds what is asked, and for a drop from a `PERSON` that is
+    /// not `complete` or `incomplete`, whose memberships its deactivation
+    /// already dropped.
     ///
     /// RM common `master06-change_control_package.adoc` §Version Lifecycle
     /// draws no update of an `inactive` or `abandoned` version, so such a
@@ -264,18 +266,18 @@ impl FerroEhrService {
         (group, care_team): (VoId, bool),
         member: VoId,
         join: bool,
-    ) -> Result<Option<Change>, ServiceError> {
+    ) -> Result<Vec<Change>, ServiceError> {
         let mapping = self.scim_group_mapping()?;
         let Some(current) = self.party_current(PartyKind::Person, member).await? else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         if current.deleted {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         let lifecycle = self.head_lifecycle(member).await?;
         if !matches!(lifecycle.as_str(), state::COMPLETE | state::INCOMPLETE) {
             if !join {
-                return Ok(None);
+                return Ok(Vec::new());
             }
             return Err(ServiceError::content_invalid(
                 Violation::new(format!(
@@ -285,23 +287,17 @@ impl FerroEhrService {
                 .with_path("members"),
             ));
         }
-        let mut body = self
-            .read_party(PartyKind::Person, member, None, None)
+        let held: Vec<VoId> = self
+            .memberships_held(member, mapping.membership)
             .await?
-            .body;
-        let held = body
-            .get("relationships")
-            .and_then(Value::as_array)
-            .is_some_and(|relationships| {
-                relationships.iter().any(|relationship| {
-                    is_membership(relationship, mapping.membership)
-                        && target_of(relationship) == Some(group)
-                })
-            });
-        if held == join {
-            return Ok(None);
-        }
+            .into_iter()
+            .filter(|held| held.group == group.0)
+            .map(|held| held.relationship)
+            .collect();
         if join {
+            if !held.is_empty() {
+                return Ok(Vec::new());
+            }
             let membership = self
                 .membership_body(
                     mapping.membership,
@@ -310,32 +306,23 @@ impl FerroEhrService {
                     care_team,
                 )
                 .await?;
-            if let Some(object) = body.as_object_mut() {
-                match object.get_mut("relationships") {
-                    Some(Value::Array(relationships)) => relationships.push(membership),
-                    _ => {
-                        object.insert("relationships".to_owned(), Value::Array(vec![membership]));
-                    }
-                }
-            }
-        } else {
-            retain_relationships(&mut body, |relationship| {
-                !(is_membership(relationship, mapping.membership)
-                    && target_of(relationship) == Some(group))
-            });
+            return Ok(vec![membership_create(membership)?]);
         }
-        let body = decoded(Kind::Person, body, lifecycle == state::INCOMPLETE)?;
-        Ok(Some(Change::modify(
-            member,
-            Kind::Person,
-            body,
-            Some(current.tree),
-            None,
-            WriteEnvelope {
-                lifecycle_state: Some(lifecycle),
-                ..WriteEnvelope::default()
-            },
-        )))
+        Ok(held
+            .into_iter()
+            .map(|relationship| Change::delete(relationship, Kind::PartyRelationship, None))
+            .collect())
+    }
+
+    /// The live memberships of the canonical membership `archetype` whose
+    /// source is the party `member`.
+    pub(super) async fn memberships_held(
+        &self,
+        member: VoId,
+        archetype: &str,
+    ) -> Result<Vec<HeldMembership>, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        Ok(crate::party_binding::rows::memberships_of(&mut conn, member, archetype).await?)
     }
 
     /// The group mapping SCIM writes with.
@@ -501,37 +488,19 @@ fn acting_for() -> Result<VoId, ServiceError> {
         })
 }
 
-/// Keeps the inline relationships of `body` that `keep` holds, leaving
-/// `relationships` Void when none is left.
-pub(super) fn retain_relationships(body: &mut Value, keep: impl Fn(&Value) -> bool) {
-    let Some(object) = body.as_object_mut() else {
-        return;
-    };
-    let Some(Value::Array(relationships)) = object.get_mut("relationships") else {
-        return;
-    };
-    relationships.retain(|relationship| keep(relationship));
-    // NOTE: party.adoc `Relationships_validity`, an empty list is invalid, so none left is Void.
-    if relationships.is_empty() {
-        object.remove("relationships");
-    }
-}
-
-/// Whether `relationship` is of the canonical `membership` archetype.
-pub(super) fn is_membership(relationship: &Value, membership: &str) -> bool {
-    relationship
-        .get("archetype_node_id")
-        .and_then(Value::as_str)
-        .is_some_and(|id| canonical_key(id) == membership)
-}
-
-/// The container `relationship` targets.
-pub(super) fn target_of(relationship: &Value) -> Option<VoId> {
-    // NOTE: a reference whose root is no UUID names no container of this store, so no member.
-    relationship
-        .pointer("/target/id/value")
-        .and_then(Value::as_str)
-        .and_then(|value| VoId::from_uid_head(value).ok())
+/// The first version of the membership `body`, a `PARTY_RELATIONSHIP` of its
+/// own.
+///
+/// # Errors
+/// The decode's refusal of a body that is no `PARTY_RELATIONSHIP`.
+pub(super) fn membership_create(body: Value) -> Result<Change, ServiceError> {
+    let body = decoded(Kind::PartyRelationship, body, false)?;
+    Ok(Change::create(
+        Kind::PartyRelationship,
+        body,
+        None,
+        WriteEnvelope::default(),
+    ))
 }
 
 /// `members` without repeats, in their first order.

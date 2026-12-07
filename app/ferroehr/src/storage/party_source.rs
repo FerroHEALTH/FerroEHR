@@ -35,6 +35,7 @@ macro_rules! source_key {
         )
     };
 }
+pub(crate) use source_key;
 
 /// The relationships any of whose versions names `$1` as its source, as `c`,
 /// and their heads `h`: a head under restriction of processing is left out,
