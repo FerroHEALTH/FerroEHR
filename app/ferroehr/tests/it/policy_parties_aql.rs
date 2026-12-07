@@ -496,6 +496,7 @@ async fn plan_of(
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     };
     let prepared = ferroehr::aql::sql::build(&ir, &params, &ctx).expect("the AQL lowers");
     let party = ferroehr::db::domain_pool_from(&db.pool(), ferroehr::db::domain::Domain::Party);

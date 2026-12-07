@@ -547,6 +547,14 @@ pub(super) fn audit_revealed(out: &mut Response, revealed: Revealed) {
     }
 }
 
+/// Marks `out` with each subject the read of a care relationship revealed,
+/// as [`audit_revealed`] does; a read of another relationship reveals none.
+pub(super) fn audit_care(out: &mut Response, care: Option<Revealed>) {
+    if let Some(revealed) = care {
+        audit_revealed(out, revealed);
+    }
+}
+
 /// The `400` of a malformed request.
 fn malformed(message: impl Into<String>) -> RestError {
     RestError::from(ApiError::BadRequest(message.into()))

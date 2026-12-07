@@ -785,6 +785,7 @@ fn the_two_statements_never_cross_the_boundary() {
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     };
     let ast = openehr_query::parser::parse_str(COHORT_AQL).expect("the AQL parses");
     let params = Params::default();

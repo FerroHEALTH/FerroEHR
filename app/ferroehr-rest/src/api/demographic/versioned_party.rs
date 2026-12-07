@@ -28,6 +28,7 @@ use openehr_rm::prelude::{Party, RevisionHistory, Version, VersionedParty};
 
 use ferroehr::config::profile::SpecProfile;
 use ferroehr::ids::VoId;
+use ferroehr::service::demographic::reverse::ReverseRelationships;
 use ferroehr::versioning::object_version_id::parse_version_uid;
 
 use crate::api::RequestParts;
@@ -137,7 +138,7 @@ pub(crate) async fn version_get_by_id(
 /// `VERSION<PARTY>` `version`, as they stood at its commit: the PARTY a
 /// `VERSION` carries is the RM 1.1.0 class (ITS-REST `VersionOfParty.yaml`),
 /// whose attribute it is, and the list is the one a read of that version by
-/// its id serves (#5473). Returns the source parties it discloses.
+/// its id serves (#5473). Returns what its references disclose.
 ///
 /// # Errors
 /// The storage failure of the index read.
@@ -145,16 +146,16 @@ async fn version_reverse_relationships(
     state: &AppState,
     vo_id: VoId,
     version: &mut serde_json::Value,
-) -> Result<Vec<String>, RestError> {
+) -> Result<ReverseRelationships, RestError> {
     if state.config().spec_profile != SpecProfile::Stable {
-        return Ok(Vec::new());
+        return Ok(ReverseRelationships::default());
     }
     let at = super::commit_time(version);
     match version.get_mut("data") {
         Some(data) if data.is_object() => {
             super::party::add_reverse_relationships(state, vo_id, at, data).await
         }
-        _ => Ok(Vec::new()),
+        _ => Ok(ReverseRelationships::default()),
     }
 }
 

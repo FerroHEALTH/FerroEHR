@@ -189,6 +189,7 @@ async fn query(dsn: &str, case: &Case, ehr: Uuid, plan: &Path) -> anyhow::Result
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     };
     let prepared = ferroehr::aql::sql::build(&ir, &params, &ctx)
         .map_err(|e| anyhow!("lower {}: {e}", case.name))?;

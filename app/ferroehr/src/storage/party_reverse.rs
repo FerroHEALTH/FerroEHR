@@ -56,7 +56,9 @@ macro_rules! reverse_columns {
                    AND sib.rel -> 'name' ->> 'value' IS NOT DISTINCT FROM r.rel -> 'name' ->> 'value') \
                     AS name_unique, \
                 (SELECT count(*) = 1 FROM jsonb_array_elements(v.body::jsonb -> 'relationships') sib(rel) \
-                 WHERE sib.rel -> 'uid' ->> 'value' = r.rel -> 'uid' ->> 'value') AS uid_unique \
+                 WHERE sib.rel -> 'uid' ->> 'value' = r.rel -> 'uid' ->> 'value') AS uid_unique, \
+                CASE WHEN strpos(r.rel::text, '\"under_care_of\"') > 0 THEN r.rel::text END \
+                    AS care_text \
          FROM party_relationship_target t \
          JOIN vo_head h ON h.vo_id = t.source_vo_id AND h.restricted_at IS NULL "
     };
@@ -170,6 +172,9 @@ pub struct ReverseRelationship {
     pub name_unique: bool,
     /// Whether no other relationship of the source has its `uid/value`.
     pub uid_unique: bool,
+    /// The relationship's canonical text when it names the `under_care_of`
+    /// code, which a read decides per subject before it lists it.
+    pub care_text: Option<String>,
 }
 
 /// The relationships whose target is `target`, ordered by source container
@@ -236,6 +241,7 @@ pub async fn reverse_of(
             position: row.try_get("position")?,
             name_unique: row.try_get("name_unique")?,
             uid_unique: row.try_get("uid_unique")?,
+            care_text: row.try_get("care_text")?,
         });
     }
     Ok(out)

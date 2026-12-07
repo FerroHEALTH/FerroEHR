@@ -133,6 +133,7 @@ impl FerroEhrService {
             access_settings: EhrAccessReaders::Every,
             own_records: None,
             caseload: None,
+            care_relationships: aql::sql::readers::CareRelationships::default(),
         };
         let party = aql::exec::execute(
             &self.demographic_pool,
@@ -307,6 +308,7 @@ impl FerroEhrService {
             origin_count: 0,
             served_content: Vec::new(),
             constraints: aql::constraints::positive_constraints(&halves.clinical, job.params),
+            served_objects: None,
         };
         let executed = substitute_params(job.aql, job.params);
         let served_ehrs = result

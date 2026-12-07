@@ -74,3 +74,20 @@ impl PolicyParties {
         }
     }
 }
+
+/// The care relationships a demographic query rooted at
+/// `PARTY_RELATIONSHIP` may serve: the version containers the running
+/// request may read, decided per subject before the statement is built.
+///
+/// A care relationship is the standalone `under_care_of`
+/// `PARTY_RELATIONSHIP`, and every read of one is decided per subject it
+/// reveals (draft access control package, ITS-REST Resources, Care
+/// Relationships). The statement leaves out every version of a container
+/// one of whose versions names that code and that is not listed here, so the
+/// default, an empty list, serves none. No openEHR spec governs who reads a
+/// care relationship through AQL: our own design over the draft package.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CareRelationships {
+    /// The version containers of the care relationships the query may serve.
+    pub readable: Arc<[uuid::Uuid]>,
+}

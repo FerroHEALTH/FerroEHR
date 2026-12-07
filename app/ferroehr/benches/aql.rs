@@ -62,6 +62,7 @@ fn bench_ctx() -> SqlCtx {
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     }
 }
 
