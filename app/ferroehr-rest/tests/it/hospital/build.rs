@@ -309,7 +309,7 @@ async fn system_clients(
 }
 
 /// `root` creates the EHR whose subject is the `PERSON` `person`; its id.
-pub(crate) async fn ehr_of(app: &axum::Router, person: &str) -> String {
+async fn ehr_of(app: &axum::Router, person: &str) -> String {
     let status = json!({
         "_type": "EHR_STATUS",
         "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",

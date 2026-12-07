@@ -13,7 +13,9 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::common::{self, BASE, EXT};
-use crate::hospital::world::{PATIENTS, PURPOSE, World, call, care, credential, day};
+use crate::hospital::world::{
+    PATIENTS, PURPOSE, World, call, care, credential, day, party_ref, text,
+};
 
 /// The subjects put in another team's care between the two measurements.
 const CENSUS: usize = 30;
@@ -73,7 +75,7 @@ async fn census(world: &World) {
             &format!("Census Patient {n}"),
         )
         .await;
-        crate::hospital::build::ehr_of(&world.app, &person).await;
+        ehr_of(world, &person).await;
         let relationship = care(
             "ATND",
             &person,
@@ -91,6 +93,31 @@ async fn census(world: &World) {
         .await;
         assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
     }
+}
+
+/// `root` creates the EHR whose subject is the `PERSON` `person`, declaring
+/// the hospital's operations, which the policy asks of every write.
+async fn ehr_of(world: &World, person: &str) {
+    let status = json!({
+        "_type": "EHR_STATUS",
+        "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" } },
+        "name": text("EHR Status"),
+        "subject": { "_type": "PARTY_SELF", "external_ref": party_ref("PERSON", person) },
+        "is_queryable": true,
+        "is_modifiable": true
+    });
+    let created = call(
+        &world.app,
+        "root",
+        "POST",
+        &format!("{BASE}/ehr"),
+        Some("HOPERAT"),
+        Some(&status),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "EHR: {}", created.body);
 }
 
 /// A clinician's demographic query costs the same statements and returns
