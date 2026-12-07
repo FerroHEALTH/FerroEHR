@@ -602,7 +602,7 @@ fn emit_struct_deserialize(
     let support = env.support;
     let schema = env.schema;
     let (hdr, args) = deserialize_header(generics);
-    let (vis_args, vis_body, vis_ctor) = phantom(generics);
+    let (vis_args, marker, marker_ctor) = tagged_visitor(generics);
     let mut known: Vec<&str> = fields.iter().map(|f| f.wire_name.as_str()).collect();
     known.sort_unstable();
     let known_list = known
@@ -611,11 +611,11 @@ fn emit_struct_deserialize(
         .collect::<Vec<_>>()
         .join(", ");
 
+    // One anonymous scope holds the reader items, so both the `Deserialize`
+    // and the `FromTagged` impl name them.
     let _ = write!(
         b,
-        "impl{hdr} ::serde::Deserialize<'de> for {path}::{rust}{args} {{\n\
-         fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) \
-         -> ::core::result::Result<Self, __D::Error> {{\n\
+        "const _: () = {{\n\
          const __FIELDS: &[&str] = &[{known_list}];\n"
     );
 
@@ -654,11 +654,12 @@ fn emit_struct_deserialize(
          }}\n}}\n"
     );
 
-    // `visit_map` is never inlined, so a nested read keeps one node's slots per
+    // `__tagged`: a polymorphic slot matched `_type` and checked it names this
+    // class (`FromTagged`), so it is not replayed. `visit_map` is never inlined, so a nested read keeps one node's slots per
     // stack frame (#5997).
     let _ = write!(
         b,
-        "struct __Visitor{vis_args}{vis_body};\n\
+        "struct __Visitor{vis_args} {{ __tagged: bool,{marker} }}\n\
          impl{hdr} ::serde::de::Visitor<'de> for __Visitor{args} {{\n\
          type Value = {path}::{rust}{args};\n\
          fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{\n\
@@ -673,7 +674,7 @@ fn emit_struct_deserialize(
             "let __nesting = ::openehr_base::nesting::enter().map_err(::serde::de::Error::custom)?;\n",
         );
     }
-    b.push_str("let mut __seen_type = false;\n");
+    b.push_str("let mut __seen_type = self.__tagged;\n");
     let slots: Vec<FieldSlot> = fields.iter().map(|f| field_slot(f, "_")).collect();
     for (i, slot) in slots.iter().enumerate() {
         let _ = writeln!(b, "let mut __s{i}: {} = None;", slot.slot_ty);
@@ -759,8 +760,49 @@ fn emit_struct_deserialize(
     b.push_str("}\n}\n");
     let _ = write!(
         b,
-        "::serde::Deserializer::deserialize_struct(__deserializer, {spec:?}, __FIELDS, __Visitor{vis_ctor})\n\
-         }}\n}}\n\n"
+        "impl{hdr} ::serde::Deserialize<'de> for {path}::{rust}{args} {{\n\
+         fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) \
+         -> ::core::result::Result<Self, __D::Error> {{\n\
+         ::serde::Deserializer::deserialize_struct(__deserializer, {spec:?}, __FIELDS, \
+         __Visitor {{ __tagged: false,{marker_ctor} }})\n\
+         }}\n}}\n"
+    );
+    let body = format!(
+        "{support}::check_type::<__A::Error>({spec:?}, __t)?;\n\
+         ::serde::Deserializer::deserialize_struct(__rest.without_tag(), {spec:?}, __FIELDS, \
+         __Visitor {{ __tagged: true,{marker_ctor} }})"
+    );
+    emit_from_tagged(b, &format!("{path}::{rust}{args}"), &hdr, support, &body);
+    b.push_str("};\n\n");
+}
+
+/// The generic parameters of a struct reader's visitor, its marker field
+/// declaration and the marker field's value (both empty for a non-generic
+/// class).
+fn tagged_visitor(generics: &[String]) -> (String, String, String) {
+    if generics.is_empty() {
+        (String::new(), String::new(), String::new())
+    } else {
+        (
+            format!("<{}>", generics.join(", ")),
+            format!(
+                " __marker: ::core::marker::PhantomData<({},)>,",
+                generics.join(", ")
+            ),
+            " __marker: ::core::marker::PhantomData,".to_owned(),
+        )
+    }
+}
+
+/// Emits `impl FromTagged` for one type: the read of an object whose `_type`
+/// a polymorphic slot has already matched.
+fn emit_from_tagged(b: &mut String, ty: &str, hdr: &str, support: &str, body: &str) {
+    let _ = write!(
+        b,
+        "impl{hdr} {support}::FromTagged<'de> for {ty} {{\n\
+         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, \
+         __rest: {support}::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {{\n\
+         {body}\n}}\n}}\n\n"
     );
 }
 
@@ -809,14 +851,15 @@ fn emit_enum_deserialize(
             spec_name,
             expected,
         } => {
-            let tags = arms
-                .iter()
-                .map(|(s, _)| format!("{s:?}"))
-                .collect::<Vec<_>>()
-                .join(", ");
+            // The slot's matcher maps the wire `_type` straight to its arm, so
+            // the tag is compared once.
+            b.push_str("enum __Arm { ");
+            for (i, _) in arms.iter().enumerate() {
+                let _ = write!(b, "__A{i}, ");
+            }
             let _ = write!(
                 b,
-                "const __TAGS: &[&str] = &[{tags}];\n\
+                "}}\n\
                  struct __Visitor{vis_args}{vis_body};\n\
                  impl{hdr} ::serde::de::Visitor<'de> for __Visitor{args} {{\n\
                  type Value = {path}::{rust}{args};\n\
@@ -824,24 +867,32 @@ fn emit_enum_deserialize(
                  __f.write_str(\"an openEHR `{spec_name}` object\")\n}}\n\
                  fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) \
                  -> ::core::result::Result<Self::Value, __A::Error> {{\n\
-                 let (__tag, __buffered) = {support}::read_slot_tag(&mut __map, __TAGS)?;\n\
-                 match __tag {{\n\
-                 Some({support}::TagMatch::Known(__t)) => {{\n\
-                 let __rest = {support}::TaggedRest::new(Some(__t), __buffered, __map);\n\
-                 match __t {{\n"
+                 let (__tag, __buffered) = {support}::read_slot_arm(&mut __map, |__v: &str| match __v {{\n"
             );
-            for (spec, ident) in arms {
+            for (i, (spec, _)) in arms.iter().enumerate() {
                 let _ = writeln!(
                     b,
-                    "{spec:?} => ::core::result::Result::Ok({path}::{rust}::{ident}(::serde::Deserialize::deserialize(__rest)?)),"
+                    "{spec:?} => ::core::option::Option::Some(__Arm::__A{i}),"
                 );
             }
             let _ = write!(
                 b,
-                "__other => ::core::result::Result::Err({support}::unexpected_type(\
-                 {spec_name:?}, __other, {expected:?})),\n\
-                 }}\n}}\n\
-                 Some({support}::TagMatch::Unknown(__other)) => ::core::result::Result::Err(\
+                "_ => ::core::option::Option::None,\n}})?;\n\
+                 match __tag {{\n\
+                 Some({support}::TagArm::Known(__arm)) => match __arm {{\n"
+            );
+            for (i, (spec, ident)) in arms.iter().enumerate() {
+                let _ = writeln!(
+                    b,
+                    "__Arm::__A{i} => {{\n\
+                     let __rest = {support}::TaggedRest::new(Some({spec:?}), __buffered, __map);\n\
+                     ::core::result::Result::Ok({path}::{rust}::{ident}({support}::FromTagged::from_tagged({spec:?}, __rest)?))\n}}"
+                );
+            }
+            let _ = write!(
+                b,
+                "}},\n\
+                 Some({support}::TagArm::Unknown(__other)) => ::core::result::Result::Err(\
                  {support}::unexpected_type({spec_name:?}, &__other, {expected:?})),\n"
             );
             if let Some(ident) = self_ident {
@@ -884,4 +935,34 @@ fn emit_enum_deserialize(
         }
     }
     b.push_str("}\n}\n\n");
+    let ty = format!("{path}::{rust}{args}");
+    match dispatch {
+        JsonEnumDispatch::ByType {
+            arms,
+            spec_name,
+            expected,
+            ..
+        } => {
+            let mut body = String::from("match __t {\n");
+            for (spec, ident) in arms {
+                let _ = writeln!(
+                    body,
+                    "{spec:?} => ::core::result::Result::Ok({path}::{rust}::{ident}({support}::FromTagged::from_tagged(__t, __rest)?)),"
+                );
+            }
+            let _ = write!(
+                body,
+                "__other => ::core::result::Result::Err({support}::unexpected_type(\
+                 {spec_name:?}, __other, {expected:?})),\n}}"
+            );
+            emit_from_tagged(b, &ty, &hdr, support, &body);
+        }
+        JsonEnumDispatch::Structural { .. } => emit_from_tagged(
+            b,
+            &ty,
+            &hdr,
+            support,
+            "::serde::Deserialize::deserialize(__rest)",
+        ),
+    }
 }
