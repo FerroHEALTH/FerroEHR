@@ -63,7 +63,7 @@ impl FerroEhrService {
     /// else as they stood at `at`.
     ///
     /// A policy party is shown to an administrator only, as its own read
-    /// is ([`crate::party_binding::protect::check_read`]), and a care
+    /// is (`party_binding::protect::check_read`), and a care
     /// relationship only when the request may read it on its own resource.
     ///
     /// # Errors
