@@ -1,0 +1,1 @@
+- The capacity harness's `prime` sends a request the server answers `503` again for up to `CAPACITY_PRIME_WAIT` seconds (default 60), as a server may while it starts, where one such answer used to end the whole step. Any other refusal, or a `503` past the wait, still fails it, now naming the status.
