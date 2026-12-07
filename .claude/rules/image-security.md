@@ -98,7 +98,7 @@ which a job reads from it with `scripts/lib/base-image.sh ref` and holds to
 `name@sha256:<digest>` (#5112); each such line carries its zizmor
 `unpinned-images` suppression (owner decision on #5112). The guard scans
 `.github/workflows/*.yml` and refuses a hand-written service pin anywhere. Everything else
-is a sweep — run `grep -rn '18\.<old-patch>'` over the tree and expect to
+is a sweep — run `grep -rn '19\.<old-patch>'` over the tree and expect to
 touch:
 
 - `docker/postgres/Dockerfile` — `FROM` tag+digest and the header comment
