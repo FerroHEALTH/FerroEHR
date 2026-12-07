@@ -112,7 +112,11 @@ fn retag_odin_value_words_in_key_position(src: &str, spanned: &mut [Spanned]) {
 /// token of `language` (an unrecognised character or an illegal string
 /// escape).
 pub fn lex(language: Language, src: &str) -> Result<Vec<Spanned>, LexError> {
-    lex_reading(language, false, src)
+    let mut out = lex_reading(language, false, src)?;
+    if language == Language::Odin {
+        retag_odin_value_words_in_key_position(src, &mut out);
+    }
+    Ok(out)
 }
 
 /// Lex an ADL 1.4 dADL section under the ODIN reading.
@@ -125,7 +129,9 @@ pub fn lex(language: Language, src: &str) -> Result<Vec<Spanned>, LexError> {
 /// # Errors
 /// As [`lex`] under [`Language::Odin`].
 pub fn lex_adl14_dadl(src: &str) -> Result<Vec<Spanned>, LexError> {
-    lex_reading(Language::Odin, true, src)
+    let mut out = lex_reading(Language::Odin, true, src)?;
+    retag_odin_value_words_in_key_position(src, &mut out);
+    Ok(out)
 }
 
 /// [`reclassify()`], with the dADL zone tokens read as values only when
@@ -145,6 +151,8 @@ fn classify(
     }
 }
 
+/// The shared DFA reclassified under `language`, taking the dADL zone tokens
+/// as values only when `dadl14` is set.
 fn lex_reading(language: Language, dadl14: bool, src: &str) -> Result<Vec<Spanned>, LexError> {
     let mut out = Vec::new();
     let mut lexer = Token::lexer(src);
@@ -168,9 +176,6 @@ fn lex_reading(language: Language, dadl14: bool, src: &str) -> Result<Vec<Spanne
                 lexer.bump(resumed);
             }
         }
-    }
-    if language == Language::Odin {
-        retag_odin_value_words_in_key_position(src, &mut out);
     }
     Ok(out)
 }
