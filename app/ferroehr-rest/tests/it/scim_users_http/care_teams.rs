@@ -328,6 +328,45 @@ async fn a_membership_of_its_own_is_guarded_as_its_source_is() {
     );
 }
 
+/// Deleting a care-team Group deletes its own membership of the client's
+/// `ORGANISATION` in the CONTRIBUTION that deletes its `GROUP`, under the
+/// deletion's own authority (#7251).
+#[tokio::test]
+async fn deleting_a_care_team_group_deletes_its_own_membership() {
+    let (db, _service, app) = hospital().await;
+    let (status, team) = group(&app, CLIENT, "Oncology", &[], true).await;
+    assert_eq!(status, StatusCode::CREATED, "{team}");
+    let team = id_of(&team);
+    let (status, _, body) = call(
+        &app,
+        "DELETE",
+        &format!("/Groups/{team}"),
+        CLIENT,
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let heads: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT v.kind, v.lifecycle_state, v.contribution_id::text FROM party.vo_head h \
+         JOIN party.version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+              AND v.sys_version = h.trunk_head_sys_version \
+         WHERE h.vo_id = $1::uuid OR h.vo_id IN (SELECT vo_id FROM party.version \
+               WHERE kind = 'PARTY_RELATIONSHIP' AND body::jsonb #>> '{source,id,value}' = $1) \
+         ORDER BY v.kind",
+    )
+    .bind(&team)
+    .fetch_all(&db.pool())
+    .await
+    .expect("the heads read");
+    assert_eq!(heads.len(), 2, "the GROUP and its membership: {heads:?}");
+    assert!(
+        heads.iter().all(|(_, state, _)| state == "523"),
+        "{heads:?}"
+    );
+    assert_eq!(heads[0].2, heads[1].2, "one CONTRIBUTION: {heads:?}");
+}
+
 /// A care-team Group: its creation and each membership need the client's
 /// `write_care_relationship` grant; its members' memberships carry
 /// `member_of`; `careTeam` is served and never changes; and removing a member
