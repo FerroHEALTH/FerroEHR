@@ -214,7 +214,8 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         let writer =
-            crate::party_binding::grants::caller::store::writer(&mut tx, head.vo_id).await?;
+            crate::party_binding::grants::caller::store::carried::writer(&mut tx, head.vo_id)
+                .await?;
         let committed = change::commit_contribution(
             &mut tx,
             None,
@@ -232,8 +233,10 @@ impl FerroEhrService {
             .filter(|version| version.kind == Kind::PartyRelationship)
             .map(|version| (version.vo_id.0, version.sys_version))
             .collect();
-        crate::party_binding::grants::caller::store::carry_writer(&mut tx, writer, &carried)
-            .await?;
+        crate::party_binding::grants::caller::store::carried::carry_writer(
+            &mut tx, writer, &carried,
+        )
+        .await?;
         let facts = crate::system_log::recorder::WriteFacts::of_parties(&committed);
         self.commit_recorded(tx, &facts, Vec::new()).await?;
         Ok(true)

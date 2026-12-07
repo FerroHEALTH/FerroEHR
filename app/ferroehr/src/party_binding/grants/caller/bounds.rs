@@ -194,7 +194,7 @@ pub(crate) async fn verdict(
     let end = relationship::effective_end(rules, &written)
         .map_err(|refusal| refused(VALIDITY, &refusal))?;
     if care.self_declared {
-        let writer = super::store::writer(tx, head.vo_id).await?;
+        let writer = super::store::carried::writer(tx, head.vo_id).await?;
         let target = (care.kind, care.carer);
         relationship::self_declared(rules, &written, end.or(upper), target, writer).map_err(
             |refusal| match refusal {

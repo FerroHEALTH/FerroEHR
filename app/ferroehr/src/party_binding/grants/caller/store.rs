@@ -42,6 +42,7 @@ use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use openehr_rm::draft::access_control::terminology::ForeignCode;
 
+pub(crate) mod carried;
 mod insert;
 
 use insert::insert;
@@ -208,53 +209,6 @@ pub(crate) const WRITER: &str = "(SELECT CASE WHEN c.vo_id IS NOT NULL THEN c.wr
                 AND v.sys_version = h.trunk_head_sys_version \
            JOIN commit_audit a ON a.id = v.commit_audit_id WHERE h.vo_id = $1) w \
      LEFT JOIN binding_carried_writer c ON c.vo_id = w.vo_id AND c.sys_version = w.sys_version)";
-
-/// The party that wrote the trunk head of `holder` ([`WRITER`]), on `conn`.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn writer(
-    conn: &mut PgConnection,
-    holder: Uuid,
-) -> Result<Option<Uuid>, StorageError> {
-    Ok(
-        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {WRITER}")))
-            .bind(holder)
-            .fetch_one(&mut *conn)
-            .await?,
-    )
-}
-
-/// Records `writer` as the writer of each of `carried`, a version the server
-/// committed holding what `writer` wrote, as `(container, sys_version)`, and
-/// gives the facts those versions hold that writer, on the commit
-/// transaction `tx` that wrote them and stamped their parties.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn carry_writer(
-    tx: &mut PgConnection,
-    writer: Option<Uuid>,
-    carried: &[(Uuid, i32)],
-) -> Result<(), StorageError> {
-    let (containers, versions): (Vec<Uuid>, Vec<i32>) = carried.iter().copied().unzip();
-    sqlx::query(
-        "INSERT INTO binding_carried_writer (vo_id, sys_version, writer_id) \
-         SELECT c.vo_id, c.sys_version, $3 FROM unnest($1::uuid[], $2::integer[]) \
-             AS c(vo_id, sys_version)",
-    )
-    .bind(&containers)
-    .bind(&versions)
-    .bind(writer)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query("UPDATE binding_caller_fact SET writer_id = $2 WHERE holder_id = ANY($1)")
-        .bind(&containers)
-        .bind(writer)
-        .execute(&mut *tx)
-        .await?;
-    Ok(())
-}
 
 /// The `OBJECT_VERSION_ID` of the trunk head of the holder `$1`, the version
 /// its facts are derived from, which the access log names for a care
