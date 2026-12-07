@@ -6,9 +6,10 @@
 //! erasure tombstone the change-event outbox carries.
 //!
 //! Every function but the pool reads runs on the erasure's own transaction.
-//! The EHR erasure reads its id arrays by `generate_subscripts`, which gives
-//! the custom and generic plans one row estimate (#6401), so each statement
-//! settles on its generic plan (#6834).
+//! The EHR erasure reads its id arrays by `unnest` from a kept subquery, which
+//! gives the custom and generic plans one row estimate (#6401), so each
+//! statement settles on its generic plan (#6834), and that estimate is an
+//! array's, so the plans reach the EHRs' rows by their indexes (#7178).
 //! No openEHR spec governs the cascade or the foreign-key graph: our own
 //! design over the greenfield schema.
 
@@ -40,7 +41,8 @@ pub async fn ehr_commit_audit_ids(
     ehr_ids: &[EhrId],
 ) -> Result<Vec<Uuid>, StorageError> {
     Ok(sqlx::query_scalar(
-        "WITH e AS (SELECT ($1::uuid[])[i] AS id FROM generate_subscripts($1::uuid[], 1) g (i)) \
+        "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
+         CROSS JOIN LATERAL unnest(a.ids) AS t (id)) \
          SELECT v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
          UNION \
          SELECT c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id",
@@ -50,11 +52,18 @@ pub async fn ehr_commit_audit_ids(
     .await?)
 }
 
+/// The statement of [`delete_ehrs`]: the node rows have no foreign key into
+/// `version` (#5969), so it deletes them through the versions the cascade
+/// removes, each version's nodes by their primary key.
+const DELETE_EHRS: &str = "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
+         CROSS JOIN LATERAL unnest(a.ids) AS t (id)), \
+              n AS (DELETE FROM node n USING version v, e \
+                 WHERE v.ehr_id = e.id AND n.tier = v.tier AND n.vo_id = v.vo_id \
+                 AND n.sys_version = v.sys_version) \
+             DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id";
+
 /// Delete `ehr_ids`, cascading through the foreign-key graph across both tier
 /// partitions, and return the ids that existed.
-///
-/// The node rows have no foreign key into `version` (#5969), so the same
-/// statement deletes them through the versions the cascade removes.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -62,16 +71,10 @@ pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
 ) -> Result<Vec<EhrId>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "WITH e AS (SELECT ($1::uuid[])[i] AS id FROM generate_subscripts($1::uuid[], 1) g (i)), \
-              n AS (DELETE FROM node n USING version v, e \
-                 WHERE v.ehr_id = e.id AND n.tier = v.tier AND n.vo_id = v.vo_id \
-                 AND n.sys_version = v.sys_version) \
-             DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id",
-    )
-    .bind(ehr_ids)
-    .fetch_all(tx)
-    .await?)
+    Ok(sqlx::query_scalar(DELETE_EHRS)
+        .bind(ehr_ids)
+        .fetch_all(tx)
+        .await?)
 }
 
 /// Delete the commit-audit rows `ids`, which nothing may reference: none is
@@ -85,7 +88,8 @@ pub async fn delete_commit_audits(tx: &mut PgConnection, ids: &[Uuid]) -> Result
         return Ok(());
     }
     let named: i64 = sqlx::query_scalar(
-        "WITH k AS (SELECT ($1::uuid[])[i] AS id FROM generate_subscripts($1::uuid[], 1) g (i)), \
+        "WITH k AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
+         CROSS JOIN LATERAL unnest(a.ids) AS t (id)), \
               named AS (SELECT count(*) AS n FROM commit_audit_facts a JOIN k ON a.id = k.id \
                     WHERE EXISTS (SELECT 1 FROM version v WHERE v.commit_audit_id = a.id) \
                        OR EXISTS (SELECT 1 FROM contribution c WHERE c.commit_audit_id = a.id)), \
@@ -375,3 +379,7 @@ pub async fn replace_version_body(
     .await?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "erasure_tests.rs"]
+mod tests;
