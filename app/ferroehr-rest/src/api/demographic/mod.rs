@@ -52,6 +52,7 @@ pub(crate) mod openapi_routes;
 mod party;
 pub(crate) mod relationship;
 pub(crate) mod reverse;
+mod source;
 mod tags;
 mod versioned_party;
 pub(crate) mod versioned_relationship;

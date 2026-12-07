@@ -265,6 +265,71 @@ sequenceDiagram
 | access-log entries, one per EHR served | 1 (audit) | single-EHR 1,758 (2 entries), population 4,762 (6 entries) | 1,905 and 4,932 sent | required: EHDS Annex II 3.2 for each person whose data is accessed; keep, one statement for all |
 | ITI-81: the page from `access_log_index` | 1 | 567 (its own entry) | 320 / 25,100 | required: IHE ITI-81 and the BALP AuditEvent; keep |
 
+## Thread CPU by stage
+
+The statement counts above say what a request sends; this table says what
+the server's own code costs it. Each figure is the lower-quartile request
+in µs of the thread CPU, from the nightly `cpu-budget` job of 2026-12-07 at
+main `f1325fc1c8` (run 47735109293, round 1), as `statement_budget::cpu`
+charges it (#6321). The stages are grouped: **caller and ride** is
+authentication, verification, the binding, its lookup, the gates, the
+committer, the ride's copies, scopes and checks and the stack below them;
+**entry** is the access record from its event to its gathered write, or
+the system record on the template and party paths. Runners differ by up
+to about 1.8 times, so compare paths within one run.
+
+| Path | Total | Caller and ride | Access | Decode | Handler | Encode | Entry | Rest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| read JSON | 714 | 151 | 23 | 0 | 197 | 14 | 189 | 109 |
+| read XML | 2,288 | 147 | 23 | 0 | 203 | 1,574 | 186 | 114 |
+| read FLAT | 3,002 | 146 | 23 | 0 | 202 | 2,287 | 186 | 106 |
+| EHR read | 622 | 139 | 26 | 0 | 141 | 9 | 171 | 99 |
+| EHR_STATUS read | 585 | 124 | 24 | 0 | 140 | 6 | 164 | 89 |
+| commit JSON | 5,739 | 219 | 43 | 836 | 4,203 | 12 | 248 | 150 |
+| commit XML | 7,270 | 247 | 49 | 2,280 | 4,230 | 12 | 251 | 171 |
+| commit FLAT | 8,307 | 235 | 44 | 3,414 | 4,117 | 12 | 248 | 154 |
+| update JSON | 5,866 | 226 | 44 | 832 | 4,317 | 13 | 255 | 158 |
+| delete | 1,261 | 240 | 45 | 0 | 491 | 0 | 257 | 164 |
+| contribution commit | 6,588 | 229 | 45 | 581 | 5,313 | 0 | 247 | 150 |
+| EHR_STATUS commit | 1,292 | 239 | 46 | 16 | 529 | 0 | 238 | 166 |
+| directory create | 1,270 | 231 | 44 | 20 | 555 | 0 | 237 | 156 |
+| EHR create | 1,198 | 230 | 46 | 0 | 525 | 0 | 235 | 148 |
+| single-EHR AQL | 729 | 130 | 27 | 5 | 226 | 10 | 226 | 81 |
+| population AQL | 830 | 130 | 27 | 3 | 191 | 9 | 357 | 82 |
+| ITI-81 page | 2,410 | 129 | 15 | 0 | 2,007 | 0 | 157 | 90 |
+| party read | 651 | 140 | 14 | 0 | 180 | 5 | 189 | 98 |
+| party commit | 1,643 | 281 | 25 | 29 | 712 | 0 | 260 | 259 |
+| template read | 697 | 184 | 18 | 0 | 92 | 1 | 204 | 169 |
+| template example | 1,142 | 183 | 16 | 0 | 603 | 21 | 193 | 97 |
+| stored query store | 1,338 | 265 | 29 | 0 | 584 | 0 | 242 | 178 |
+| stored query read | 595 | 179 | 15 | 0 | 107 | 6 | 165 | 96 |
+| stored query list | 585 | 177 | 15 | 0 | 102 | 6 | 162 | 92 |
+| stored query run | 960 | 145 | 41 | 0 | 368 | 11 | 242 | 111 |
+
+| Stage | Verdict |
+|---|---|
+| caller and ride | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x and the exact-reads rule (#5891); the split and the merges are on #7104 and #7138. On the template read and example and the stored query read and list, the ride's own party read is 58 to 60 µs against 7 to 8 µs on a read that rides its statement: merge, #7212 |
+| access | required: EHDS Art 9 and the access model; keep |
+| decode, encode | required: ITS-REST §Simplified Formats and the canonical XML schema; canonical JSON is served from the stored text with no conversion |
+| handler | the operation's statements and its validation, per group above; a commit's handler is the IPS composition (128 KB, 402 nodes) |
+| entry | required: EHDS Annex II 3.2 and audit completeness; how it is built is our own design, cut by #7103, #7111 and #7113 |
+| rest | routing, the edge stack and the middleware outside every stage: the family's server contract (request id, panic catch, timeout, body ceiling, request log); keep |
+
+## Work outside the request
+
+The CPU table counts the request's own polls and what the gathered writer
+runs for it. Two steps every operation causes run on other tasks, so
+neither the statement budget nor the CPU budget sees them. Measured on main
+`148ddf2e79` with the budget harness under a `pprof` sampler at 4,999 Hz,
+over 15,000 EHR reads on a macOS host (sampled thread time, system calls
+included):
+
+| Step | Per request | Verdict |
+|---|---:|---|
+| the request itself | 160 µs | |
+| sqlx's release ping: a `Sync` and its `ReadyForQuery` on every connection given back to a pool (`sqlx-core` 0.9.1 `Floating::return_to_pool`) | 194 µs | no specification or rule needs it for a connection released idle: delete, #7211 (an upstream sqlx change) |
+| the frontier round: the entry's document written again, parsed, rendered as the BALP `AuditEvent` and walked for its search tokens | 29 µs, of which about 15 µs user CPU | the index is required (#6319); writing and parsing the whole document again is not: merge, #7213 |
+
 ## The audit step
 
 Each event is written once: an access-log entry into `access_log_entry`, a
@@ -321,6 +386,19 @@ under #6239, and where they stand at `d20b9af8aa`:
 | #6839 | `read_served` in the query's statement | single-EHR AQL, stored query run | 2 to 1, 4 to 3 | done |
 | #6840 | the template text's copies | template read | 4 to 3, served from the cache | done |
 | #6834 | the administrative EHR delete's plans, and its budget | EHR delete | 8 | done; budgeted in the harness |
+
+Steps found by the CPU split and the sampler at `148ddf2e79`, each its own
+issue under #6239:
+
+| Issue | Step | Paths | State |
+|---|---|---|---|
+| #7211 | sqlx's release ping on an idle connection | every checkout of every path | open, waits on sqlx |
+| #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | open, its `nested` +1 needs the approval #6838 and #7104 had |
+| #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | open |
+
+No CPU ceiling comes down with this refresh: the shares of the two nightly
+runs since #7138 (47713166802 and 47735109293), times 1.4, sit at or above
+every ceiling #7161 set.
 
 Every other step of our own design is kept with the measured reason in its
 row.

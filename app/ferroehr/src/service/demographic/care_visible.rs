@@ -414,6 +414,23 @@ impl FerroEhrService {
         self.care_decided(vo_id, listed).await
     }
 
+    /// Whether the relationship `vo_id` is a care relationship the running
+    /// request may not read, which a write answers as a missing one, before
+    /// its precondition: neither a refusal nor an `ETag` tells a caller the
+    /// reads hide it from that it exists.
+    ///
+    /// # Errors
+    /// `503` when a store cannot be read.
+    pub(super) async fn care_hidden(&self, vo_id: VoId) -> Result<bool, ServiceError> {
+        // NOTE: draft access control, ITS-REST Resources, Care Relationships, a relationship the
+        // caller may not read is answered as one that does not exist, on a write too (#7216).
+        match self.relationship_object_revealed(vo_id).await {
+            Ok(_) => Ok(false),
+            Err(ServiceError::NotFound(_)) => Ok(true),
+            Err(other) => Err(other),
+        }
+    }
+
     /// Whether a version of the relationship `vo_id` ever named the
     /// `under_care_of` code, read in one indexed statement.
     async fn ever_care(&self, vo_id: VoId) -> Result<bool, ServiceError> {

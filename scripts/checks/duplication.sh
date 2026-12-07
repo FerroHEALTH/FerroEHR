@@ -33,9 +33,10 @@
 #
 # The pins are read from docs/VERSIONS.md, the one place they live. The
 # detector is a jscpd on PATH that answers the pinned version, else the
-# pinned image through docker, else through podman, else the pinned release
-# binary --install puts under target/tools/, in this checkout or in the main
-# checkout of a worktree, so one download serves every worktree. A machine
+# pinned release binary --install puts under target/tools/, in this checkout
+# or in the main checkout of a worktree, so one download serves every
+# worktree, else the pinned image through docker, else through podman: an
+# engine that answers can still fail to start a container (#7220). A machine
 # with none of them fails with exit 2 and says how to get one; the guard never
 # skips. No per-edit hook runs it: a move copies code before it deletes the
 # original, so a ratchet per edit would fire in the middle of every
@@ -119,19 +120,19 @@ local_jscpd() {
   return 1
 }
 
-# How this machine runs the detector, in this order: "path", "docker",
-# "podman", "local", or "" for none of them.
+# How this machine runs the detector, in this order: "path", "local",
+# "docker", "podman", or "" for none of them.
 detector_kind() {
   local answer
   if command -v jscpd >/dev/null 2>&1 && answer="$(jscpd --version 2>/dev/null)" &&
     [[ "$answer" == "jscpd $JSCPD_VERSION" ]]; then
     printf 'path\n'
+  elif local_jscpd >/dev/null; then
+    printf 'local\n'
   elif command -v docker >/dev/null 2>&1 && docker version >/dev/null 2>&1; then
     printf 'docker\n'
   elif command -v podman >/dev/null 2>&1 && podman version >/dev/null 2>&1; then
     printf 'podman\n'
-  elif local_jscpd >/dev/null; then
-    printf 'local\n'
   else
     printf '\n'
   fi
@@ -206,14 +207,18 @@ sha256_hex() {
 
 # One line per block of the report $1, its paths without the prefix $2 and
 # its lines read from the tree $3, sorted by place: how the block reads, a
-# tab, and its key.
+# tab, and its key. The prefix is compared without regard to ASCII case:
+# jscpd names a file by its real path, and on a case-insensitive file system
+# the tree may be entered by a path spelled in another case (#7220).
 keyed_blocks() {
   local report="$1" prefix="$2" tree="$3" rows
   local first first_start first_end second second_start second_end lines one other place
   rows="$(jq -r --arg prefix "$prefix" '
+    def unprefixed: if ascii_downcase | startswith($prefix | ascii_downcase)
+      then .[($prefix | length):] else . end;
     .duplicates[]
-    | [(.firstFile | .name | ltrimstr($prefix)), .firstFile.start, .firstFile.end,
-       (.secondFile | .name | ltrimstr($prefix)), .secondFile.start, .secondFile.end, .lines]
+    | [(.firstFile | .name | unprefixed), .firstFile.start, .firstFile.end,
+       (.secondFile | .name | unprefixed), .secondFile.start, .secondFile.end, .lines]
     | @tsv
   ' "$report")" || {
     echo "duplication: the jscpd report $report could not be read" >&2
@@ -482,10 +487,10 @@ if [[ "${1:-}" == "--self-test" ]]; then
   [[ "$JSCPD_IMAGE" == *":$JSCPD_VERSION@sha256:"* ]] ||
     fail "the image pin '$JSCPD_IMAGE' is not of the pinned version $JSCPD_VERSION"
 
-  # The detector order: a pinned jscpd on PATH, then a docker that answers,
-  # then a podman that answers, then the first local install that answers the
-  # pinned version. Each stub is a program of its own directory, and a run
-  # sees only the PATH and the local list it is handed.
+  # The detector order: a pinned jscpd on PATH, then the first local install
+  # that answers the pinned version, then a docker that answers, then a
+  # podman that answers. Each stub is a program of its own directory, and a
+  # run sees only the PATH and the local list it is handed.
   stubs="$work/stubs"
   stub() {
     local path="$1" body="$2"
@@ -515,9 +520,11 @@ if [[ "${1:-}" == "--self-test" ]]; then
   other="$stubs/local-other/jscpd"
   [[ "$(kind_for "$stubs/pinned:$stubs/docker-up:$stubs/podman-up" "$good")" == path ]] ||
     fail "a pinned jscpd on PATH did not come first"
-  [[ "$(kind_for "$stubs/other:$stubs/docker-up:$stubs/podman-up" "$good")" == docker ]] ||
-    fail "a jscpd on PATH of another version was taken over a docker that answers"
-  [[ "$(kind_for "$stubs/other:$stubs/docker-down:$stubs/podman-up" "$good")" == podman ]] ||
+  [[ "$(kind_for "$stubs/other:$stubs/docker-up:$stubs/podman-up" "$good")" == local ]] ||
+    fail "an engine that answers was taken over the local install"
+  [[ "$(kind_for "$stubs/other:$stubs/docker-up:$stubs/podman-up" "$other")" == docker ]] ||
+    fail "a jscpd of another version was taken over a docker that answers"
+  [[ "$(kind_for "$stubs/other:$stubs/docker-down:$stubs/podman-up" "$other")" == podman ]] ||
     fail "a docker that does not answer was taken over a podman that does"
   [[ "$(kind_for "$stubs/other:$stubs/docker-down:$stubs/podman-down" "$good")" == local ]] ||
     fail "an engine that does not answer was taken over the local install"
@@ -541,6 +548,13 @@ if [[ "${1:-}" == "--self-test" ]]; then
   [[ "$status" == 2 ]] || fail "a machine with no detector answered $status, not 2"
   grep -Fq -- '--install' "$work/answer" ||
     fail "a machine with no detector was not told how to install one: $(cat "$work/answer")"
+  # A report that names the tree in another case reads as the tree's own.
+  printf '{"duplicates":[{"firstFile":{"name":"%s/app/demo/src/one.rs","start":1,"end":8},"secondFile":{"name":"%s/tools/demo/src/two.rs","start":1,"end":8},"lines":8}]}\n' \
+    "$(printf '%s' "$tree" | tr '[:lower:]' '[:upper:]')" "$tree" >"$work/cased.json"
+  keyed_blocks "$work/cased.json" "$tree/" "$tree" >"$work/cased" ||
+    fail "a report naming the tree in another case was not read: $(cat "$work/cased")"
+  grep -Fq 'app/demo/src/one.rs:1-8 = tools/demo/src/two.rs:1-8' "$work/cased" ||
+    fail "the case of the tree's path was kept in a block: $(cat "$work/cased")"
   run() {
     local mode="$1" status=0
     ratchet "$tree" "$count_file" "$baseline" "$mode" >"$work/answer" 2>&1 || status=$?
