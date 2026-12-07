@@ -27,7 +27,7 @@ own container or running its own migrations.
   `max-threads = 1`), both profiles. The cluster is
   `FERROEHR_TEST_PG_ISOLATED_URL` (CI's second service container, port 5433,
   in the `test (pg19)` and coverage jobs) or the reusable container
-  `ferroehr-testkit-pg19-isolated`. `isolated::db()` refuses a test nextest
+  `ferroehr-isolated-pg19`, a name that does not contain the shared container's (Docker's `name` filter matches a substring, so testcontainers would otherwise hand the shared harness this container). `isolated::db()` refuses a test nextest
   runs in another group. On the shared server every other test's
   transactions enter those figures, so a bound on them flakes there; the fix
   is this isolation, never a retry or a looser bound.

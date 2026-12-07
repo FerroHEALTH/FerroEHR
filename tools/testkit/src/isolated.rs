@@ -15,7 +15,7 @@
 //!
 //! The server is `FERROEHR_TEST_PG_ISOLATED_URL` when set (CI gives each test
 //! shard a second service container), otherwise the reusable named container
-//! `ferroehr-testkit-pg19-isolated`. Two `cargo nextest` runs on one host at
+//! `ferroehr-isolated-pg19`. Two `cargo nextest` runs on one host at
 //! once share that container, as they share the main one. The template, the
 //! clones and their leases work as on the shared server. No openEHR spec
 //! governs test infrastructure: our own design.
@@ -39,7 +39,9 @@ const ENV_URL: &str = "FERROEHR_TEST_PG_ISOLATED_URL";
 const GROUP: &str = "isolated-cluster";
 
 /// The fixed name of the reusable local container of the isolated cluster.
-const CONTAINER_NAME: &str = "ferroehr-testkit-pg19-isolated";
+// NOTE: our own design (#7198), Docker's `name` filter matches a substring, so no name of this
+// cluster may contain the shared container's, or the shared harness adopts this one.
+const CONTAINER_NAME: &str = "ferroehr-isolated-pg19";
 
 /// The isolated cluster's admin DSN, resolved once per test process.
 static SERVER: OnceCell<String> = OnceCell::const_new();
