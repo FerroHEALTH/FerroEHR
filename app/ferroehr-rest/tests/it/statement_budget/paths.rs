@@ -2423,7 +2423,7 @@ async fn a_placed_commit_costs_its_projection_alone() {
     let report = format!(
         "twin: {} round trips, {} nested, {} WAL B, {twin_allocations} allocations\n\
          placed: {} round trips, {} nested, {} WAL B, {placed_allocations} allocations\n\
-         twin rows:\n{}\nplaced rows:\n{}",
+         twin rows:\n{}\nplaced rows:\n{}\ntwin statements:\n{}\nplaced statements:\n{}",
         twin.round_trips,
         twin.nested,
         twin.wal,
@@ -2431,7 +2431,9 @@ async fn a_placed_commit_costs_its_projection_alone() {
         placed.nested,
         placed.wal,
         twin.wal_ledger,
-        placed.wal_ledger
+        placed.wal_ledger,
+        twin.statements,
+        placed.statements
     );
     eprintln!("{report}");
     assert_eq!(placed.round_trips, twin.round_trips, "{report}");
