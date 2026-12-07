@@ -77,163 +77,157 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_actor_scope::AccessActorScope
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "caller_kind",
-            "care_path",
-            "care_roles",
-            "organisation_type",
-            "party",
-            "relationship",
-            "role",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "party" => ::core::result::Result::Ok(__Field::__F0),
-                            "role" => ::core::result::Result::Ok(__Field::__F1),
-                            "relationship" => ::core::result::Result::Ok(__Field::__F2),
-                            "care_roles" => ::core::result::Result::Ok(__Field::__F3),
-                            "care_path" => ::core::result::Result::Ok(__Field::__F4),
-                            "organisation_type" => ::core::result::Result::Ok(__Field::__F5),
-                            "caller_kind" => ::core::result::Result::Ok(__Field::__F6),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_ACTOR_SCOPE",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "caller_kind",
+        "care_path",
+        "care_roles",
+        "organisation_type",
+        "party",
+        "relationship",
+        "role",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "party" => ::core::result::Result::Ok(__Field::__F0),
+                        "role" => ::core::result::Result::Ok(__Field::__F1),
+                        "relationship" => ::core::result::Result::Ok(__Field::__F2),
+                        "care_roles" => ::core::result::Result::Ok(__Field::__F3),
+                        "care_path" => ::core::result::Result::Ok(__Field::__F4),
+                        "organisation_type" => ::core::result::Result::Ok(__Field::__F5),
+                        "caller_kind" => ::core::result::Result::Ok(__Field::__F6),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_ACTOR_SCOPE",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value =
-                crate::draft::access_control::access_control::access_actor_scope::AccessActorScope;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_ACTOR_SCOPE` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_ACTOR_SCOPE"),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::access_control::access_actor_scope::AccessActorScope;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_ACTOR_SCOPE` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("party"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_ACTOR_SCOPE"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("party"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("role"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("role"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("relationship"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("relationship"),
+                            );
                         }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("care_roles"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("care_roles"),
+                            );
                         }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("care_path"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("care_path"),
+                            );
                         }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("organisation_type"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("organisation_type"),
+                            );
                         }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("caller_kind"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("caller_kind"),
+                            );
                         }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_actor_scope::AccessActorScope {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_actor_scope::AccessActorScope {
 party: __s0.flatten(),
 role: __s1.flatten(),
 relationship: __s2.flatten(),
@@ -242,16 +236,39 @@ care_path: __s4.flatten(),
 organisation_type: __s5.flatten(),
 caller_kind: __s6.flatten(),
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_ACTOR_SCOPE",
-            __FIELDS,
-            __Visitor,
-        )
     }
-}
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_actor_scope::AccessActorScope
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_ACTOR_SCOPE",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_actor_scope::AccessActorScope
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_ACTOR_SCOPE", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_ACTOR_SCOPE",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_classification::AccessClassification
@@ -323,188 +340,180 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_classification::AccessClassification
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "archetype_details",
-            "archetype_node_id",
-            "confidentiality",
-            "data",
-            "feeder_audit",
-            "links",
-            "name",
-            "sensitivities",
-            "uid",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-            __F7,
-            __F8,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "data" => ::core::result::Result::Ok(__Field::__F6),
-                            "sensitivities" => ::core::result::Result::Ok(__Field::__F7),
-                            "confidentiality" => ::core::result::Result::Ok(__Field::__F8),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_CLASSIFICATION",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "confidentiality",
+        "data",
+        "feeder_audit",
+        "links",
+        "name",
+        "sensitivities",
+        "uid",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "data" => ::core::result::Result::Ok(__Field::__F6),
+                        "sensitivities" => ::core::result::Result::Ok(__Field::__F7),
+                        "confidentiality" => ::core::result::Result::Ok(__Field::__F8),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_CLASSIFICATION",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_classification::AccessClassification;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_CLASSIFICATION` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s7: ::core::option::Option<_> = None;
-                let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType(
-                                    "ACCESS_CLASSIFICATION",
-                                ),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_classification::AccessClassification;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_CLASSIFICATION` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<_> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_CLASSIFICATION"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
                         }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
                         }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
                         }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
                         }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("data"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("data"),
+                            );
                         }
-                        __Field::__F7 => {
-                            if __s7.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("sensitivities"),
-                                );
-                            }
-                            __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("sensitivities"),
+                            );
                         }
-                        __Field::__F8 => {
-                            if __s8.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("confidentiality"),
-                                );
-                            }
-                            __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("confidentiality"),
+                            );
                         }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_classification::AccessClassification {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_classification::AccessClassification {
 name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
 archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
 uid: __s2.flatten(),
@@ -515,16 +524,20 @@ data: __s6.flatten().ok_or_else(|| ::serde::de::Error::missing_field("data"))?,
 sensitivities: __s7,
 confidentiality: __s8.flatten(),
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_CLASSIFICATION",
-            __FIELDS,
-            __Visitor,
-        )
     }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_classification::AccessClassification {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_CLASSIFICATION", __FIELDS, __Visitor { __tagged: false, })
 }
+}
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::access_classification::AccessClassification {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_CLASSIFICATION", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "ACCESS_CLASSIFICATION", __FIELDS, __Visitor { __tagged: true, })
+}
+}
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule
@@ -558,124 +571,142 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &["applies_to", "conflict", "kinships"];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "conflict" => ::core::result::Result::Ok(__Field::__F0),
-                            "applies_to" => ::core::result::Result::Ok(__Field::__F1),
-                            "kinships" => ::core::result::Result::Ok(__Field::__F2),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_CONFLICT_RULE",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &["applies_to", "conflict", "kinships"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "conflict" => ::core::result::Result::Ok(__Field::__F0),
+                        "applies_to" => ::core::result::Result::Ok(__Field::__F1),
+                        "kinships" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_CONFLICT_RULE",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_CONFLICT_RULE` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<_> = None;
-                let mut __s2: ::core::option::Option<_> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_CONFLICT_RULE"),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_CONFLICT_RULE` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            let mut __s2: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("conflict"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_CONFLICT_RULE"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("conflict"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("applies_to"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("applies_to"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("kinships"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("kinships"),
+                            );
                         }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule {
 conflict: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("conflict"))?,
 applies_to: __s1,
 kinships: __s2,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_CONFLICT_RULE",
-            __FIELDS,
-            __Visitor,
-        )
     }
-}
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_CONFLICT_RULE",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_conflict_rule::AccessConflictRule
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_CONFLICT_RULE", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_CONFLICT_RULE",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_data_scope::AccessDataScope
@@ -770,207 +801,226 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_data_scope::AccessDataScope
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "archetypes",
-            "categories",
-            "confidentialities",
-            "episodes",
-            "objects",
-            "origins",
-            "recorded",
-            "sensitivities",
-            "templates",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-            __F7,
-            __F8,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "objects" => ::core::result::Result::Ok(__Field::__F0),
-                            "templates" => ::core::result::Result::Ok(__Field::__F1),
-                            "archetypes" => ::core::result::Result::Ok(__Field::__F2),
-                            "categories" => ::core::result::Result::Ok(__Field::__F3),
-                            "sensitivities" => ::core::result::Result::Ok(__Field::__F4),
-                            "confidentialities" => ::core::result::Result::Ok(__Field::__F5),
-                            "origins" => ::core::result::Result::Ok(__Field::__F6),
-                            "episodes" => ::core::result::Result::Ok(__Field::__F7),
-                            "recorded" => ::core::result::Result::Ok(__Field::__F8),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_DATA_SCOPE",
-                                    __FIELDS,
-                                ),
-                            ),
-                        }
-                    }
-                }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-            }
-        }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value =
-                crate::draft::access_control::access_control::access_data_scope::AccessDataScope;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_DATA_SCOPE` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<_> = None;
-                let mut __s1: ::core::option::Option<_> = None;
-                let mut __s2: ::core::option::Option<_> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<_> = None;
-                let mut __s5: ::core::option::Option<_> = None;
-                let mut __s6: ::core::option::Option<_> = None;
-                let mut __s7: ::core::option::Option<_> = None;
-                let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_DATA_SCOPE"),
-                            )?;
-                        }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("objects"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("templates"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetypes"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("categories"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("sensitivities"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("confidentialities"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("origins"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F7 => {
-                            if __s7.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("episodes"),
-                                );
-                            }
-                            __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F8 => {
-                            if __s8.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("recorded"),
-                                );
-                            }
-                            __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                    }
-                }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_data_scope::AccessDataScope {
-objects: __s0,
-templates: __s1,
-archetypes: __s2,
-categories: __s3,
-sensitivities: __s4,
-confidentialities: __s5,
-origins: __s6,
-episodes: __s7,
-recorded: __s8.flatten(),
-})
-            }
-        }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_DATA_SCOPE",
-            __FIELDS,
-            __Visitor,
-        )
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetypes",
+        "categories",
+        "confidentialities",
+        "episodes",
+        "objects",
+        "origins",
+        "recorded",
+        "sensitivities",
+        "templates",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "objects" => ::core::result::Result::Ok(__Field::__F0),
+                        "templates" => ::core::result::Result::Ok(__Field::__F1),
+                        "archetypes" => ::core::result::Result::Ok(__Field::__F2),
+                        "categories" => ::core::result::Result::Ok(__Field::__F3),
+                        "sensitivities" => ::core::result::Result::Ok(__Field::__F4),
+                        "confidentialities" => ::core::result::Result::Ok(__Field::__F5),
+                        "origins" => ::core::result::Result::Ok(__Field::__F6),
+                        "episodes" => ::core::result::Result::Ok(__Field::__F7),
+                        "recorded" => ::core::result::Result::Ok(__Field::__F8),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_DATA_SCOPE",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::access_control::access_data_scope::AccessDataScope;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_DATA_SCOPE` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<_> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            let mut __s2: ::core::option::Option<_> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<_> = None;
+            let mut __s5: ::core::option::Option<_> = None;
+            let mut __s6: ::core::option::Option<_> = None;
+            let mut __s7: ::core::option::Option<_> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_DATA_SCOPE"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("objects"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("templates"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetypes"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("categories"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("sensitivities"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("confidentialities"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("origins"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("episodes"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("recorded"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::access_control::access_control::access_data_scope::AccessDataScope {
+                    objects: __s0,
+                    templates: __s1,
+                    archetypes: __s2,
+                    categories: __s3,
+                    sensitivities: __s4,
+                    confidentialities: __s5,
+                    origins: __s6,
+                    episodes: __s7,
+                    recorded: __s8.flatten(),
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_data_scope::AccessDataScope
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_DATA_SCOPE",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_data_scope::AccessDataScope
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_DATA_SCOPE", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_DATA_SCOPE",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_directive::AccessDirective
@@ -1118,363 +1168,392 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_directive::AccessDirective
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "applies_to",
-            "archetype_details",
-            "archetype_node_id",
-            "data",
-            "details",
-            "effect",
-            "emergency_override",
-            "evidence",
-            "exceptions",
-            "feeder_audit",
-            "identifiers",
-            "instructed",
-            "instructed_by",
-            "kind",
-            "legal_grounds",
-            "links",
-            "name",
-            "operations",
-            "purposes",
-            "time_validity",
-            "uid",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-            __F7,
-            __F8,
-            __F9,
-            __F10,
-            __F11,
-            __F12,
-            __F13,
-            __F14,
-            __F15,
-            __F16,
-            __F17,
-            __F18,
-            __F19,
-            __F20,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "kind" => ::core::result::Result::Ok(__Field::__F6),
-                            "effect" => ::core::result::Result::Ok(__Field::__F7),
-                            "applies_to" => ::core::result::Result::Ok(__Field::__F8),
-                            "operations" => ::core::result::Result::Ok(__Field::__F9),
-                            "purposes" => ::core::result::Result::Ok(__Field::__F10),
-                            "data" => ::core::result::Result::Ok(__Field::__F11),
-                            "time_validity" => ::core::result::Result::Ok(__Field::__F12),
-                            "emergency_override" => ::core::result::Result::Ok(__Field::__F13),
-                            "exceptions" => ::core::result::Result::Ok(__Field::__F14),
-                            "instructed_by" => ::core::result::Result::Ok(__Field::__F15),
-                            "instructed" => ::core::result::Result::Ok(__Field::__F16),
-                            "legal_grounds" => ::core::result::Result::Ok(__Field::__F17),
-                            "evidence" => ::core::result::Result::Ok(__Field::__F18),
-                            "identifiers" => ::core::result::Result::Ok(__Field::__F19),
-                            "details" => ::core::result::Result::Ok(__Field::__F20),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_DIRECTIVE",
-                                    __FIELDS,
-                                ),
-                            ),
-                        }
-                    }
-                }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-            }
-        }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value =
-                crate::draft::access_control::access_control::access_directive::AccessDirective;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_DIRECTIVE` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s8: ::core::option::Option<_> = None;
-                let mut __s9: ::core::option::Option<_> = None;
-                let mut __s10: ::core::option::Option<_> = None;
-                let mut __s11: ::core::option::Option<_> = None;
-                let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s14: ::core::option::Option<_> = None;
-                let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s17: ::core::option::Option<_> = None;
-                let mut __s18: ::core::option::Option<_> = None;
-                let mut __s19: ::core::option::Option<_> = None;
-                let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_DIRECTIVE"),
-                            )?;
-                        }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("kind"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F7 => {
-                            if __s7.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("effect"),
-                                );
-                            }
-                            __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F8 => {
-                            if __s8.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("applies_to"),
-                                );
-                            }
-                            __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F9 => {
-                            if __s9.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("operations"),
-                                );
-                            }
-                            __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F10 => {
-                            if __s10.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("purposes"),
-                                );
-                            }
-                            __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F11 => {
-                            if __s11.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("data"),
-                                );
-                            }
-                            __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F12 => {
-                            if __s12.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("time_validity"),
-                                );
-                            }
-                            __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F13 => {
-                            if __s13.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("emergency_override"),
-                                );
-                            }
-                            __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F14 => {
-                            if __s14.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("exceptions"),
-                                );
-                            }
-                            __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F15 => {
-                            if __s15.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("instructed_by"),
-                                );
-                            }
-                            __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F16 => {
-                            if __s16.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("instructed"),
-                                );
-                            }
-                            __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F17 => {
-                            if __s17.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("legal_grounds"),
-                                );
-                            }
-                            __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F18 => {
-                            if __s18.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("evidence"),
-                                );
-                            }
-                            __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F19 => {
-                            if __s19.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("identifiers"),
-                                );
-                            }
-                            __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F20 => {
-                            if __s20.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("details"),
-                                );
-                            }
-                            __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                    }
-                }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_directive::AccessDirective {
-name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
-archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
-uid: __s2.flatten(),
-links: __s3,
-archetype_details: __s4.flatten(),
-feeder_audit: __s5.flatten(),
-kind: __s6.flatten().ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
-effect: __s7.flatten().ok_or_else(|| ::serde::de::Error::missing_field("effect"))?,
-applies_to: __s8,
-operations: __s9,
-purposes: __s10,
-data: __s11,
-time_validity: __s12.flatten(),
-emergency_override: __s13.flatten().ok_or_else(|| ::serde::de::Error::missing_field("emergency_override"))?,
-exceptions: __s14,
-instructed_by: __s15.flatten(),
-instructed: __s16.flatten(),
-legal_grounds: __s17,
-evidence: __s18,
-identifiers: __s19,
-details: __s20.flatten(),
-})
-            }
-        }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_DIRECTIVE",
-            __FIELDS,
-            __Visitor,
-        )
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "applies_to",
+        "archetype_details",
+        "archetype_node_id",
+        "data",
+        "details",
+        "effect",
+        "emergency_override",
+        "evidence",
+        "exceptions",
+        "feeder_audit",
+        "identifiers",
+        "instructed",
+        "instructed_by",
+        "kind",
+        "legal_grounds",
+        "links",
+        "name",
+        "operations",
+        "purposes",
+        "time_validity",
+        "uid",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+        __F11,
+        __F12,
+        __F13,
+        __F14,
+        __F15,
+        __F16,
+        __F17,
+        __F18,
+        __F19,
+        __F20,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "kind" => ::core::result::Result::Ok(__Field::__F6),
+                        "effect" => ::core::result::Result::Ok(__Field::__F7),
+                        "applies_to" => ::core::result::Result::Ok(__Field::__F8),
+                        "operations" => ::core::result::Result::Ok(__Field::__F9),
+                        "purposes" => ::core::result::Result::Ok(__Field::__F10),
+                        "data" => ::core::result::Result::Ok(__Field::__F11),
+                        "time_validity" => ::core::result::Result::Ok(__Field::__F12),
+                        "emergency_override" => ::core::result::Result::Ok(__Field::__F13),
+                        "exceptions" => ::core::result::Result::Ok(__Field::__F14),
+                        "instructed_by" => ::core::result::Result::Ok(__Field::__F15),
+                        "instructed" => ::core::result::Result::Ok(__Field::__F16),
+                        "legal_grounds" => ::core::result::Result::Ok(__Field::__F17),
+                        "evidence" => ::core::result::Result::Ok(__Field::__F18),
+                        "identifiers" => ::core::result::Result::Ok(__Field::__F19),
+                        "details" => ::core::result::Result::Ok(__Field::__F20),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_DIRECTIVE",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::access_control::access_directive::AccessDirective;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_DIRECTIVE` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<_> = None;
+            let mut __s9: ::core::option::Option<_> = None;
+            let mut __s10: ::core::option::Option<_> = None;
+            let mut __s11: ::core::option::Option<_> = None;
+            let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s14: ::core::option::Option<_> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s17: ::core::option::Option<_> = None;
+            let mut __s18: ::core::option::Option<_> = None;
+            let mut __s19: ::core::option::Option<_> = None;
+            let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_DIRECTIVE"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("kind"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("effect"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("applies_to"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("operations"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("purposes"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("data"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F12 => {
+                        if __s12.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_validity"),
+                            );
+                        }
+                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F13 => {
+                        if __s13.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("emergency_override"),
+                            );
+                        }
+                        __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F14 => {
+                        if __s14.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("exceptions"),
+                            );
+                        }
+                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F15 => {
+                        if __s15.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("instructed_by"),
+                            );
+                        }
+                        __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F16 => {
+                        if __s16.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("instructed"),
+                            );
+                        }
+                        __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F17 => {
+                        if __s17.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("legal_grounds"),
+                            );
+                        }
+                        __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F18 => {
+                        if __s18.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("evidence"),
+                            );
+                        }
+                        __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F19 => {
+                        if __s19.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("identifiers"),
+                            );
+                        }
+                        __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F20 => {
+                        if __s20.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("details"),
+                            );
+                        }
+                        __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::access_control::access_control::access_directive::AccessDirective {
+                    name: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
+                    archetype_node_id: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
+                    uid: __s2.flatten(),
+                    links: __s3,
+                    archetype_details: __s4.flatten(),
+                    feeder_audit: __s5.flatten(),
+                    kind: __s6
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
+                    effect: __s7
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("effect"))?,
+                    applies_to: __s8,
+                    operations: __s9,
+                    purposes: __s10,
+                    data: __s11,
+                    time_validity: __s12.flatten(),
+                    emergency_override: __s13
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("emergency_override"))?,
+                    exceptions: __s14,
+                    instructed_by: __s15.flatten(),
+                    instructed: __s16.flatten(),
+                    legal_grounds: __s17,
+                    evidence: __s18,
+                    identifiers: __s19,
+                    details: __s20.flatten(),
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_directive::AccessDirective
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_DIRECTIVE",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_directive::AccessDirective
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_DIRECTIVE", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_DIRECTIVE",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize for crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings {
 fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
@@ -1496,83 +1575,146 @@ if let Some(__v) = &self.labels && !__v.is_empty() { ::serde::ser::SerializeStru
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["default_access", "directives", "exclusions", "gate_keepers", "labels", "marking"];
-enum __Field { __Type, __F0, __F1, __F2, __F3, __F4, __F5, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"marking" => ::core::result::Result::Ok(__Field::__F0),
-"exclusions" => ::core::result::Result::Ok(__Field::__F1),
-"default_access" => ::core::result::Result::Ok(__Field::__F2),
-"gate_keepers" => ::core::result::Result::Ok(__Field::__F3),
-"directives" => ::core::result::Result::Ok(__Field::__F4),
-"labels" => ::core::result::Result::Ok(__Field::__F5),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "ACCESS_DIRECTIVE_SETTINGS", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `ACCESS_DIRECTIVE_SETTINGS` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s1: ::core::option::Option<_> = None;
-let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s3: ::core::option::Option<_> = None;
-let mut __s4: ::core::option::Option<_> = None;
-let mut __s5: ::core::option::Option<_> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("ACCESS_DIRECTIVE_SETTINGS"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("marking")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("exclusions")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F2 => {
-if __s2.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("default_access")); }
-__s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F3 => {
-if __s3.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("gate_keepers")); }
-__s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F4 => {
-if __s4.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("directives")); }
-__s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F5 => {
-if __s5.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("labels")); }
-__s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings {
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "default_access",
+        "directives",
+        "exclusions",
+        "gate_keepers",
+        "labels",
+        "marking",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "marking" => ::core::result::Result::Ok(__Field::__F0),
+                        "exclusions" => ::core::result::Result::Ok(__Field::__F1),
+                        "default_access" => ::core::result::Result::Ok(__Field::__F2),
+                        "gate_keepers" => ::core::result::Result::Ok(__Field::__F3),
+                        "directives" => ::core::result::Result::Ok(__Field::__F4),
+                        "labels" => ::core::result::Result::Ok(__Field::__F5),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_DIRECTIVE_SETTINGS",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_DIRECTIVE_SETTINGS` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<_> = None;
+            let mut __s5: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType(
+                                "ACCESS_DIRECTIVE_SETTINGS",
+                            ),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("marking"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("exclusions"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("default_access"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("gate_keepers"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("directives"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("labels"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings {
 marking: __s0.flatten(),
 exclusions: __s1,
 default_access: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("default_access"))?,
@@ -1580,11 +1722,20 @@ gate_keepers: __s3,
 directives: __s4,
 labels: __s5,
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_DIRECTIVE_SETTINGS", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_DIRECTIVE_SETTINGS", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_DIRECTIVE_SETTINGS", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "ACCESS_DIRECTIVE_SETTINGS", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_justification::AccessJustification
@@ -1611,124 +1762,142 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_justification::AccessJustification
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &["applies_to", "emergency", "purposes"];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "purposes" => ::core::result::Result::Ok(__Field::__F0),
-                            "applies_to" => ::core::result::Result::Ok(__Field::__F1),
-                            "emergency" => ::core::result::Result::Ok(__Field::__F2),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_JUSTIFICATION",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &["applies_to", "emergency", "purposes"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "purposes" => ::core::result::Result::Ok(__Field::__F0),
+                        "applies_to" => ::core::result::Result::Ok(__Field::__F1),
+                        "emergency" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_JUSTIFICATION",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_justification::AccessJustification;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_JUSTIFICATION` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<_> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_JUSTIFICATION"),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::access_control::access_justification::AccessJustification;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_JUSTIFICATION` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("purposes"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_JUSTIFICATION"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("purposes"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("applies_to"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("applies_to"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("emergency"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("emergency"),
+                            );
                         }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_justification::AccessJustification {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_justification::AccessJustification {
 purposes: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("purposes"))?,
 applies_to: __s1,
 emergency: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("emergency"))?,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_JUSTIFICATION",
-            __FIELDS,
-            __Visitor,
-        )
     }
-}
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_justification::AccessJustification
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_JUSTIFICATION",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_justification::AccessJustification
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_JUSTIFICATION", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_JUSTIFICATION",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_label::AccessLabel
@@ -1769,140 +1938,157 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_label::AccessLabel
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &["confidentiality", "reason", "sensitivities", "target"];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "target" => ::core::result::Result::Ok(__Field::__F0),
-                            "sensitivities" => ::core::result::Result::Ok(__Field::__F1),
-                            "confidentiality" => ::core::result::Result::Ok(__Field::__F2),
-                            "reason" => ::core::result::Result::Ok(__Field::__F3),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_LABEL",
-                                    __FIELDS,
-                                ),
-                            ),
-                        }
-                    }
-                }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-            }
-        }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_label::AccessLabel;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_LABEL` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<_> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_LABEL"),
-                            )?;
-                        }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("target"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("sensitivities"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("confidentiality"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("reason"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                    }
-                }
-                ::core::result::Result::Ok(
-                    crate::draft::access_control::access_control::access_label::AccessLabel {
-                        target: __s0
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("target"))?,
-                        sensitivities: __s1,
-                        confidentiality: __s2.flatten(),
-                        reason: __s3.flatten(),
-                    },
-                )
-            }
-        }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_LABEL",
-            __FIELDS,
-            __Visitor,
-        )
+const _: () = {
+    const __FIELDS: &[&str] = &["confidentiality", "reason", "sensitivities", "target"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "target" => ::core::result::Result::Ok(__Field::__F0),
+                        "sensitivities" => ::core::result::Result::Ok(__Field::__F1),
+                        "confidentiality" => ::core::result::Result::Ok(__Field::__F2),
+                        "reason" => ::core::result::Result::Ok(__Field::__F3),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_LABEL",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_label::AccessLabel;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_LABEL` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_LABEL"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("target"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("sensitivities"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("confidentiality"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("reason"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::access_control::access_control::access_label::AccessLabel {
+                    target: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("target"))?,
+                    sensitivities: __s1,
+                    confidentiality: __s2.flatten(),
+                    reason: __s3.flatten(),
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_label::AccessLabel
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_LABEL",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_label::AccessLabel
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_LABEL", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_LABEL",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction
@@ -1966,188 +2152,180 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "accessor_kinds",
-            "archetype_details",
-            "archetype_node_id",
-            "feeder_audit",
-            "legal_grounds",
-            "links",
-            "name",
-            "uid",
-            "withheld",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-            __F7,
-            __F8,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "accessor_kinds" => ::core::result::Result::Ok(__Field::__F6),
-                            "withheld" => ::core::result::Result::Ok(__Field::__F7),
-                            "legal_grounds" => ::core::result::Result::Ok(__Field::__F8),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_LOG_RESTRICTION",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "accessor_kinds",
+        "archetype_details",
+        "archetype_node_id",
+        "feeder_audit",
+        "legal_grounds",
+        "links",
+        "name",
+        "uid",
+        "withheld",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "accessor_kinds" => ::core::result::Result::Ok(__Field::__F6),
+                        "withheld" => ::core::result::Result::Ok(__Field::__F7),
+                        "legal_grounds" => ::core::result::Result::Ok(__Field::__F8),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_LOG_RESTRICTION",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_LOG_RESTRICTION` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType(
-                                    "ACCESS_LOG_RESTRICTION",
-                                ),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_LOG_RESTRICTION` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_LOG_RESTRICTION"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
                         }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
                         }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
                         }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
                         }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("accessor_kinds"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("accessor_kinds"),
+                            );
                         }
-                        __Field::__F7 => {
-                            if __s7.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("withheld"),
-                                );
-                            }
-                            __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("withheld"),
+                            );
                         }
-                        __Field::__F8 => {
-                            if __s8.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("legal_grounds"),
-                                );
-                            }
-                            __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("legal_grounds"),
+                            );
                         }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction {
 name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
 archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
 uid: __s2.flatten(),
@@ -2158,16 +2336,20 @@ accessor_kinds: __s6.flatten().ok_or_else(|| ::serde::de::Error::missing_field("
 withheld: __s7.flatten().ok_or_else(|| ::serde::de::Error::missing_field("withheld"))?,
 legal_grounds: __s8.flatten().ok_or_else(|| ::serde::de::Error::missing_field("legal_grounds"))?,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_LOG_RESTRICTION",
-            __FIELDS,
-            __Visitor,
-        )
     }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_LOG_RESTRICTION", __FIELDS, __Visitor { __tagged: false, })
 }
+}
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::access_log_restriction::AccessLogRestriction {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_LOG_RESTRICTION", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "ACCESS_LOG_RESTRICTION", __FIELDS, __Visitor { __tagged: true, })
+}
+}
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_log_retention::AccessLogRetention
@@ -2239,198 +2421,193 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_log_retention::AccessLogRetention
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "archetype_details",
-            "archetype_node_id",
-            "ceilings",
-            "feeder_audit",
-            "floors",
-            "in_union",
-            "links",
-            "name",
-            "period",
-            "uid",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-            __F7,
-            __F8,
-            __F9,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "in_union" => ::core::result::Result::Ok(__Field::__F6),
-                            "period" => ::core::result::Result::Ok(__Field::__F7),
-                            "floors" => ::core::result::Result::Ok(__Field::__F8),
-                            "ceilings" => ::core::result::Result::Ok(__Field::__F9),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_LOG_RETENTION",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "ceilings",
+        "feeder_audit",
+        "floors",
+        "in_union",
+        "links",
+        "name",
+        "period",
+        "uid",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "in_union" => ::core::result::Result::Ok(__Field::__F6),
+                        "period" => ::core::result::Result::Ok(__Field::__F7),
+                        "floors" => ::core::result::Result::Ok(__Field::__F8),
+                        "ceilings" => ::core::result::Result::Ok(__Field::__F9),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_LOG_RETENTION",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_log_retention::AccessLogRetention;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_LOG_RETENTION` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s8: ::core::option::Option<_> = None;
-                let mut __s9: ::core::option::Option<_> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_LOG_RETENTION"),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::access_control::access_log_retention::AccessLogRetention;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_LOG_RETENTION` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<_> = None;
+            let mut __s9: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_LOG_RETENTION"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
                         }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
                         }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
                         }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
                         }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("in_union"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("in_union"),
+                            );
                         }
-                        __Field::__F7 => {
-                            if __s7.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("period"),
-                                );
-                            }
-                            __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("period"),
+                            );
                         }
-                        __Field::__F8 => {
-                            if __s8.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("floors"),
-                                );
-                            }
-                            __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("floors"),
+                            );
                         }
-                        __Field::__F9 => {
-                            if __s9.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("ceilings"),
-                                );
-                            }
-                            __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("ceilings"),
+                            );
                         }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_log_retention::AccessLogRetention {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_log_retention::AccessLogRetention {
 name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
 archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
 uid: __s2.flatten(),
@@ -2442,16 +2619,39 @@ period: __s7.flatten(),
 floors: __s8,
 ceilings: __s9,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_LOG_RETENTION",
-            __FIELDS,
-            __Visitor,
-        )
     }
-}
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_log_retention::AccessLogRetention
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_LOG_RETENTION",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_log_retention::AccessLogRetention
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_LOG_RETENTION", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_LOG_RETENTION",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_policy::AccessPolicy
@@ -2710,486 +2910,495 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_policy::AccessPolicy
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "archetype_details",
-            "archetype_node_id",
-            "attested_care",
-            "care_purposes",
-            "care_relationship_required",
-            "caseload",
-            "catalogue",
-            "classifications",
-            "concealed_confidentialities",
-            "conflict_rules",
-            "controller",
-            "details",
-            "episode_shared",
-            "feeder_audit",
-            "justifications",
-            "links",
-            "log_restrictions",
-            "log_retention",
-            "name",
-            "purpose_required",
-            "relationship_grace",
-            "relationship_validity",
-            "relationship_writers",
-            "rules",
-            "self_declared_care",
-            "team_targets",
-            "time_zone",
-            "uid",
-            "value_sets",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-            __F7,
-            __F8,
-            __F9,
-            __F10,
-            __F11,
-            __F12,
-            __F13,
-            __F14,
-            __F15,
-            __F16,
-            __F17,
-            __F18,
-            __F19,
-            __F20,
-            __F21,
-            __F22,
-            __F23,
-            __F24,
-            __F25,
-            __F26,
-            __F27,
-            __F28,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "controller" => ::core::result::Result::Ok(__Field::__F6),
-                            "classifications" => ::core::result::Result::Ok(__Field::__F7),
-                            "care_relationship_required" => {
-                                ::core::result::Result::Ok(__Field::__F8)
-                            }
-                            "relationship_grace" => ::core::result::Result::Ok(__Field::__F9),
-                            "time_zone" => ::core::result::Result::Ok(__Field::__F10),
-                            "care_purposes" => ::core::result::Result::Ok(__Field::__F11),
-                            "relationship_validity" => ::core::result::Result::Ok(__Field::__F12),
-                            "relationship_writers" => ::core::result::Result::Ok(__Field::__F13),
-                            "team_targets" => ::core::result::Result::Ok(__Field::__F14),
-                            "self_declared_care" => ::core::result::Result::Ok(__Field::__F15),
-                            "attested_care" => ::core::result::Result::Ok(__Field::__F16),
-                            "caseload" => ::core::result::Result::Ok(__Field::__F17),
-                            "episode_shared" => ::core::result::Result::Ok(__Field::__F18),
-                            "conflict_rules" => ::core::result::Result::Ok(__Field::__F19),
-                            "justifications" => ::core::result::Result::Ok(__Field::__F20),
-                            "concealed_confidentialities" => {
-                                ::core::result::Result::Ok(__Field::__F21)
-                            }
-                            "value_sets" => ::core::result::Result::Ok(__Field::__F22),
-                            "purpose_required" => ::core::result::Result::Ok(__Field::__F23),
-                            "rules" => ::core::result::Result::Ok(__Field::__F24),
-                            "catalogue" => ::core::result::Result::Ok(__Field::__F25),
-                            "log_restrictions" => ::core::result::Result::Ok(__Field::__F26),
-                            "log_retention" => ::core::result::Result::Ok(__Field::__F27),
-                            "details" => ::core::result::Result::Ok(__Field::__F28),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_POLICY",
-                                    __FIELDS,
-                                ),
-                            ),
-                        }
-                    }
-                }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-            }
-        }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_policy::AccessPolicy;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_POLICY` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s7: ::core::option::Option<_> = None;
-                let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s11: ::core::option::Option<_> = None;
-                let mut __s12: ::core::option::Option<_> = None;
-                let mut __s13: ::core::option::Option<_> = None;
-                let mut __s14: ::core::option::Option<_> = None;
-                let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s16: ::core::option::Option<_> = None;
-                let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s18: ::core::option::Option<_> = None;
-                let mut __s19: ::core::option::Option<_> = None;
-                let mut __s20: ::core::option::Option<_> = None;
-                let mut __s21: ::core::option::Option<_> = None;
-                let mut __s22: ::core::option::Option<_> = None;
-                let mut __s23: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s24: ::core::option::Option<_> = None;
-                let mut __s25: ::core::option::Option<_> = None;
-                let mut __s26: ::core::option::Option<_> = None;
-                let mut __s27: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s28: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_POLICY"),
-                            )?;
-                        }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("controller"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F7 => {
-                            if __s7.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("classifications"),
-                                );
-                            }
-                            __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F8 => {
-                            if __s8.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field(
-                                        "care_relationship_required",
-                                    ),
-                                );
-                            }
-                            __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F9 => {
-                            if __s9.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("relationship_grace"),
-                                );
-                            }
-                            __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F10 => {
-                            if __s10.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("time_zone"),
-                                );
-                            }
-                            __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F11 => {
-                            if __s11.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("care_purposes"),
-                                );
-                            }
-                            __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F12 => {
-                            if __s12.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("relationship_validity"),
-                                );
-                            }
-                            __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F13 => {
-                            if __s13.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("relationship_writers"),
-                                );
-                            }
-                            __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F14 => {
-                            if __s14.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("team_targets"),
-                                );
-                            }
-                            __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F15 => {
-                            if __s15.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("self_declared_care"),
-                                );
-                            }
-                            __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F16 => {
-                            if __s16.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("attested_care"),
-                                );
-                            }
-                            __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F17 => {
-                            if __s17.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("caseload"),
-                                );
-                            }
-                            __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F18 => {
-                            if __s18.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("episode_shared"),
-                                );
-                            }
-                            __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F19 => {
-                            if __s19.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("conflict_rules"),
-                                );
-                            }
-                            __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F20 => {
-                            if __s20.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("justifications"),
-                                );
-                            }
-                            __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F21 => {
-                            if __s21.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field(
-                                        "concealed_confidentialities",
-                                    ),
-                                );
-                            }
-                            __s21 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F22 => {
-                            if __s22.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("value_sets"),
-                                );
-                            }
-                            __s22 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F23 => {
-                            if __s23.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("purpose_required"),
-                                );
-                            }
-                            __s23 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F24 => {
-                            if __s24.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("rules"),
-                                );
-                            }
-                            __s24 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F25 => {
-                            if __s25.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("catalogue"),
-                                );
-                            }
-                            __s25 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F26 => {
-                            if __s26.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("log_restrictions"),
-                                );
-                            }
-                            __s26 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F27 => {
-                            if __s27.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("log_retention"),
-                                );
-                            }
-                            __s27 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F28 => {
-                            if __s28.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("details"),
-                                );
-                            }
-                            __s28 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                    }
-                }
-                ::core::result::Result::Ok(
-                    crate::draft::access_control::access_control::access_policy::AccessPolicy {
-                        name: __s0
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
-                        archetype_node_id: __s1.flatten().ok_or_else(|| {
-                            ::serde::de::Error::missing_field("archetype_node_id")
-                        })?,
-                        uid: __s2.flatten(),
-                        links: __s3,
-                        archetype_details: __s4.flatten(),
-                        feeder_audit: __s5.flatten(),
-                        controller: __s6
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("controller"))?,
-                        classifications: __s7,
-                        care_relationship_required: __s8.flatten().ok_or_else(|| {
-                            ::serde::de::Error::missing_field("care_relationship_required")
-                        })?,
-                        relationship_grace: __s9.flatten(),
-                        time_zone: __s10.flatten(),
-                        care_purposes: __s11,
-                        relationship_validity: __s12,
-                        relationship_writers: __s13,
-                        team_targets: __s14,
-                        self_declared_care: __s15.flatten(),
-                        attested_care: __s16,
-                        caseload: __s17.flatten(),
-                        episode_shared: __s18,
-                        conflict_rules: __s19,
-                        justifications: __s20,
-                        concealed_confidentialities: __s21,
-                        value_sets: __s22,
-                        purpose_required: __s23
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("purpose_required"))?,
-                        rules: __s24,
-                        catalogue: __s25,
-                        log_restrictions: __s26,
-                        log_retention: __s27.flatten(),
-                        details: __s28.flatten(),
-                    },
-                )
-            }
-        }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_POLICY",
-            __FIELDS,
-            __Visitor,
-        )
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "attested_care",
+        "care_purposes",
+        "care_relationship_required",
+        "caseload",
+        "catalogue",
+        "classifications",
+        "concealed_confidentialities",
+        "conflict_rules",
+        "controller",
+        "details",
+        "episode_shared",
+        "feeder_audit",
+        "justifications",
+        "links",
+        "log_restrictions",
+        "log_retention",
+        "name",
+        "purpose_required",
+        "relationship_grace",
+        "relationship_validity",
+        "relationship_writers",
+        "rules",
+        "self_declared_care",
+        "team_targets",
+        "time_zone",
+        "uid",
+        "value_sets",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+        __F11,
+        __F12,
+        __F13,
+        __F14,
+        __F15,
+        __F16,
+        __F17,
+        __F18,
+        __F19,
+        __F20,
+        __F21,
+        __F22,
+        __F23,
+        __F24,
+        __F25,
+        __F26,
+        __F27,
+        __F28,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "controller" => ::core::result::Result::Ok(__Field::__F6),
+                        "classifications" => ::core::result::Result::Ok(__Field::__F7),
+                        "care_relationship_required" => ::core::result::Result::Ok(__Field::__F8),
+                        "relationship_grace" => ::core::result::Result::Ok(__Field::__F9),
+                        "time_zone" => ::core::result::Result::Ok(__Field::__F10),
+                        "care_purposes" => ::core::result::Result::Ok(__Field::__F11),
+                        "relationship_validity" => ::core::result::Result::Ok(__Field::__F12),
+                        "relationship_writers" => ::core::result::Result::Ok(__Field::__F13),
+                        "team_targets" => ::core::result::Result::Ok(__Field::__F14),
+                        "self_declared_care" => ::core::result::Result::Ok(__Field::__F15),
+                        "attested_care" => ::core::result::Result::Ok(__Field::__F16),
+                        "caseload" => ::core::result::Result::Ok(__Field::__F17),
+                        "episode_shared" => ::core::result::Result::Ok(__Field::__F18),
+                        "conflict_rules" => ::core::result::Result::Ok(__Field::__F19),
+                        "justifications" => ::core::result::Result::Ok(__Field::__F20),
+                        "concealed_confidentialities" => ::core::result::Result::Ok(__Field::__F21),
+                        "value_sets" => ::core::result::Result::Ok(__Field::__F22),
+                        "purpose_required" => ::core::result::Result::Ok(__Field::__F23),
+                        "rules" => ::core::result::Result::Ok(__Field::__F24),
+                        "catalogue" => ::core::result::Result::Ok(__Field::__F25),
+                        "log_restrictions" => ::core::result::Result::Ok(__Field::__F26),
+                        "log_retention" => ::core::result::Result::Ok(__Field::__F27),
+                        "details" => ::core::result::Result::Ok(__Field::__F28),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_POLICY",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_policy::AccessPolicy;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_POLICY` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<_> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<_> = None;
+            let mut __s12: ::core::option::Option<_> = None;
+            let mut __s13: ::core::option::Option<_> = None;
+            let mut __s14: ::core::option::Option<_> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s16: ::core::option::Option<_> = None;
+            let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s18: ::core::option::Option<_> = None;
+            let mut __s19: ::core::option::Option<_> = None;
+            let mut __s20: ::core::option::Option<_> = None;
+            let mut __s21: ::core::option::Option<_> = None;
+            let mut __s22: ::core::option::Option<_> = None;
+            let mut __s23: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s24: ::core::option::Option<_> = None;
+            let mut __s25: ::core::option::Option<_> = None;
+            let mut __s26: ::core::option::Option<_> = None;
+            let mut __s27: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s28: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_POLICY"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("controller"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("classifications"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("care_relationship_required"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("relationship_grace"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_zone"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("care_purposes"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F12 => {
+                        if __s12.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("relationship_validity"),
+                            );
+                        }
+                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F13 => {
+                        if __s13.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("relationship_writers"),
+                            );
+                        }
+                        __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F14 => {
+                        if __s14.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("team_targets"),
+                            );
+                        }
+                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F15 => {
+                        if __s15.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("self_declared_care"),
+                            );
+                        }
+                        __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F16 => {
+                        if __s16.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("attested_care"),
+                            );
+                        }
+                        __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F17 => {
+                        if __s17.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("caseload"),
+                            );
+                        }
+                        __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F18 => {
+                        if __s18.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("episode_shared"),
+                            );
+                        }
+                        __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F19 => {
+                        if __s19.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("conflict_rules"),
+                            );
+                        }
+                        __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F20 => {
+                        if __s20.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("justifications"),
+                            );
+                        }
+                        __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F21 => {
+                        if __s21.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("concealed_confidentialities"),
+                            );
+                        }
+                        __s21 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F22 => {
+                        if __s22.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("value_sets"),
+                            );
+                        }
+                        __s22 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F23 => {
+                        if __s23.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("purpose_required"),
+                            );
+                        }
+                        __s23 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F24 => {
+                        if __s24.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("rules"),
+                            );
+                        }
+                        __s24 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F25 => {
+                        if __s25.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("catalogue"),
+                            );
+                        }
+                        __s25 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F26 => {
+                        if __s26.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("log_restrictions"),
+                            );
+                        }
+                        __s26 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F27 => {
+                        if __s27.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("log_retention"),
+                            );
+                        }
+                        __s27 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F28 => {
+                        if __s28.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("details"),
+                            );
+                        }
+                        __s28 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::access_control::access_control::access_policy::AccessPolicy {
+                    name: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
+                    archetype_node_id: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
+                    uid: __s2.flatten(),
+                    links: __s3,
+                    archetype_details: __s4.flatten(),
+                    feeder_audit: __s5.flatten(),
+                    controller: __s6
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("controller"))?,
+                    classifications: __s7,
+                    care_relationship_required: __s8.flatten().ok_or_else(|| {
+                        ::serde::de::Error::missing_field("care_relationship_required")
+                    })?,
+                    relationship_grace: __s9.flatten(),
+                    time_zone: __s10.flatten(),
+                    care_purposes: __s11,
+                    relationship_validity: __s12,
+                    relationship_writers: __s13,
+                    team_targets: __s14,
+                    self_declared_care: __s15.flatten(),
+                    attested_care: __s16,
+                    caseload: __s17.flatten(),
+                    episode_shared: __s18,
+                    conflict_rules: __s19,
+                    justifications: __s20,
+                    concealed_confidentialities: __s21,
+                    value_sets: __s22,
+                    purpose_required: __s23
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("purpose_required"))?,
+                    rules: __s24,
+                    catalogue: __s25,
+                    log_restrictions: __s26,
+                    log_retention: __s27.flatten(),
+                    details: __s28.flatten(),
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_policy::AccessPolicy
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_POLICY",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_policy::AccessPolicy
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_POLICY", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_POLICY",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize for crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity {
 fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
@@ -3210,88 +3419,154 @@ if let Some(__v) = &self.episode_required { ::serde::ser::SerializeStruct::seria
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["default_period", "episode_required", "max_period", "organisation_types", "roles"];
-enum __Field { __Type, __F0, __F1, __F2, __F3, __F4, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"roles" => ::core::result::Result::Ok(__Field::__F0),
-"organisation_types" => ::core::result::Result::Ok(__Field::__F1),
-"default_period" => ::core::result::Result::Ok(__Field::__F2),
-"max_period" => ::core::result::Result::Ok(__Field::__F3),
-"episode_required" => ::core::result::Result::Ok(__Field::__F4),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "ACCESS_RELATIONSHIP_VALIDITY", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `ACCESS_RELATIONSHIP_VALIDITY` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<_> = None;
-let mut __s1: ::core::option::Option<_> = None;
-let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("ACCESS_RELATIONSHIP_VALIDITY"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("roles")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("organisation_types")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F2 => {
-if __s2.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("default_period")); }
-__s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F3 => {
-if __s3.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("max_period")); }
-__s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F4 => {
-if __s4.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("episode_required")); }
-__s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity {
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "default_period",
+        "episode_required",
+        "max_period",
+        "organisation_types",
+        "roles",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "roles" => ::core::result::Result::Ok(__Field::__F0),
+                        "organisation_types" => ::core::result::Result::Ok(__Field::__F1),
+                        "default_period" => ::core::result::Result::Ok(__Field::__F2),
+                        "max_period" => ::core::result::Result::Ok(__Field::__F3),
+                        "episode_required" => ::core::result::Result::Ok(__Field::__F4),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_RELATIONSHIP_VALIDITY",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_RELATIONSHIP_VALIDITY` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<_> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType(
+                                "ACCESS_RELATIONSHIP_VALIDITY",
+                            ),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("roles"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("organisation_types"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("default_period"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("max_period"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("episode_required"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity {
 roles: __s0,
 organisation_types: __s1,
 default_period: __s2.flatten(),
 max_period: __s3.flatten(),
 episode_required: __s4.flatten(),
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_RELATIONSHIP_VALIDITY", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_RELATIONSHIP_VALIDITY", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::access_relationship_validity::AccessRelationshipValidity {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_RELATIONSHIP_VALIDITY", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "ACCESS_RELATIONSHIP_VALIDITY", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
 
 impl ::serde::Serialize for crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter {
 fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
@@ -3304,67 +3579,112 @@ let mut __st = ::serde::Serializer::serialize_struct(__serializer, "ACCESS_RELAT
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["applies_to", "confidentialities"];
-enum __Field { __Type, __F0, __F1, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"applies_to" => ::core::result::Result::Ok(__Field::__F0),
-"confidentialities" => ::core::result::Result::Ok(__Field::__F1),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "ACCESS_RELATIONSHIP_WRITER", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `ACCESS_RELATIONSHIP_WRITER` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("ACCESS_RELATIONSHIP_WRITER"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("applies_to")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("confidentialities")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter {
+const _: () = {
+    const __FIELDS: &[&str] = &["applies_to", "confidentialities"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "applies_to" => ::core::result::Result::Ok(__Field::__F0),
+                        "confidentialities" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_RELATIONSHIP_WRITER",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_RELATIONSHIP_WRITER` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType(
+                                "ACCESS_RELATIONSHIP_WRITER",
+                            ),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("applies_to"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("confidentialities"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter {
 applies_to: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("applies_to"))?,
 confidentialities: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("confidentialities"))?,
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_RELATIONSHIP_WRITER", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_RELATIONSHIP_WRITER", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_RELATIONSHIP_WRITER", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "ACCESS_RELATIONSHIP_WRITER", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound
@@ -3387,114 +3707,110 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &["ground", "period"];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "period" => ::core::result::Result::Ok(__Field::__F0),
-                            "ground" => ::core::result::Result::Ok(__Field::__F1),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_RETENTION_BOUND",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &["ground", "period"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "period" => ::core::result::Result::Ok(__Field::__F0),
+                        "ground" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_RETENTION_BOUND",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_RETENTION_BOUND` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType(
-                                    "ACCESS_RETENTION_BOUND",
-                                ),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_RETENTION_BOUND` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("period"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_RETENTION_BOUND"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("period"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("ground"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("ground"),
+                            );
                         }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound {
 period: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("period"))?,
 ground: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("ground"))?,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_RETENTION_BOUND",
-            __FIELDS,
-            __Visitor,
-        )
     }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "ACCESS_RETENTION_BOUND", __FIELDS, __Visitor { __tagged: false, })
 }
+}
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::access_retention_bound::AccessRetentionBound {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_RETENTION_BOUND", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "ACCESS_RETENTION_BOUND", __FIELDS, __Visitor { __tagged: true, })
+}
+}
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::access_control::access_value_set::AccessValueSet
@@ -3513,113 +3829,135 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::access_value_set::AccessValueSet
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &["binding", "value_set"];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "binding" => ::core::result::Result::Ok(__Field::__F0),
-                            "value_set" => ::core::result::Result::Ok(__Field::__F1),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "ACCESS_VALUE_SET",
-                                    __FIELDS,
-                                ),
-                            ),
-                        }
-                    }
-                }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-            }
-        }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value =
-                crate::draft::access_control::access_control::access_value_set::AccessValueSet;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `ACCESS_VALUE_SET` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("ACCESS_VALUE_SET"),
-                            )?;
-                        }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("binding"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("value_set"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                    }
-                }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::access_value_set::AccessValueSet {
-binding: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("binding"))?,
-value_set: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("value_set"))?,
-})
-            }
-        }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "ACCESS_VALUE_SET",
-            __FIELDS,
-            __Visitor,
-        )
+const _: () = {
+    const __FIELDS: &[&str] = &["binding", "value_set"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "binding" => ::core::result::Result::Ok(__Field::__F0),
+                        "value_set" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ACCESS_VALUE_SET",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::access_value_set::AccessValueSet;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ACCESS_VALUE_SET` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ACCESS_VALUE_SET"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("binding"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("value_set"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::access_control::access_control::access_value_set::AccessValueSet {
+                    binding: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("binding"))?,
+                    value_set: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("value_set"))?,
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::access_control::access_value_set::AccessValueSet
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ACCESS_VALUE_SET",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::access_control::access_value_set::AccessValueSet
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ACCESS_VALUE_SET", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ACCESS_VALUE_SET",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize for crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking {
 fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
@@ -3635,81 +3973,134 @@ if let Some(__v) = &self.reason { ::serde::ser::SerializeStruct::serialize_field
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["confidentiality", "reason", "set_at", "set_by"];
-enum __Field { __Type, __F0, __F1, __F2, __F3, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"confidentiality" => ::core::result::Result::Ok(__Field::__F0),
-"set_by" => ::core::result::Result::Ok(__Field::__F1),
-"set_at" => ::core::result::Result::Ok(__Field::__F2),
-"reason" => ::core::result::Result::Ok(__Field::__F3),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "CONFIDENTIALITY_MARKING", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `CONFIDENTIALITY_MARKING` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("CONFIDENTIALITY_MARKING"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("confidentiality")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("set_by")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F2 => {
-if __s2.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("set_at")); }
-__s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F3 => {
-if __s3.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("reason")); }
-__s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking {
+const _: () = {
+    const __FIELDS: &[&str] = &["confidentiality", "reason", "set_at", "set_by"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "confidentiality" => ::core::result::Result::Ok(__Field::__F0),
+                        "set_by" => ::core::result::Result::Ok(__Field::__F1),
+                        "set_at" => ::core::result::Result::Ok(__Field::__F2),
+                        "reason" => ::core::result::Result::Ok(__Field::__F3),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "CONFIDENTIALITY_MARKING",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `CONFIDENTIALITY_MARKING` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("CONFIDENTIALITY_MARKING"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("confidentiality"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("set_by"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("set_at"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("reason"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking {
 confidentiality: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("confidentiality"))?,
 set_by: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("set_by"))?,
 set_at: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("set_at"))?,
 reason: __s3.flatten(),
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "CONFIDENTIALITY_MARKING", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "CONFIDENTIALITY_MARKING", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("CONFIDENTIALITY_MARKING", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "CONFIDENTIALITY_MARKING", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
 
 impl ::serde::Serialize for crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData {
 fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
@@ -3724,67 +4115,110 @@ if let Some(__v) = &self.exclusions && !__v.is_empty() { ::serde::ser::Serialize
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["exclusions", "marking"];
-enum __Field { __Type, __F0, __F1, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"marking" => ::core::result::Result::Ok(__Field::__F0),
-"exclusions" => ::core::result::Result::Ok(__Field::__F1),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "CONFIDENTIALITY_SETTINGS", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `CONFIDENTIALITY_SETTINGS` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s1: ::core::option::Option<_> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("CONFIDENTIALITY_SETTINGS"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("marking")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("exclusions")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData {
+const _: () = {
+    const __FIELDS: &[&str] = &["exclusions", "marking"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "marking" => ::core::result::Result::Ok(__Field::__F0),
+                        "exclusions" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "CONFIDENTIALITY_SETTINGS",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `CONFIDENTIALITY_SETTINGS` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("CONFIDENTIALITY_SETTINGS"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("marking"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("exclusions"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData {
 marking: __s0.flatten(),
 exclusions: __s1,
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "CONFIDENTIALITY_SETTINGS", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "CONFIDENTIALITY_SETTINGS", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettingsData {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("CONFIDENTIALITY_SETTINGS", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "CONFIDENTIALITY_SETTINGS", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
 
 impl ::serde::Serialize for crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings {
 fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> { match self {
@@ -3795,7 +4229,7 @@ crate::draft::access_control::access_control::confidentiality_settings::Confiden
 
 impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings {
 fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __TAGS: &[&str] = &["ACCESS_DIRECTIVE_SETTINGS", "CONFIDENTIALITY_SETTINGS"];
+enum __Arm { __A0, __A1, }
 struct __Visitor;
 impl<'de> ::serde::de::Visitor<'de> for __Visitor {
 type Value = crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings;
@@ -3803,17 +4237,23 @@ fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result
 __f.write_str("an openEHR `CONFIDENTIALITY_SETTINGS` object")
 }
 fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_tag(&mut __map, __TAGS)?;
+let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(&mut __map, |__v: &str| match __v {
+"ACCESS_DIRECTIVE_SETTINGS" => ::core::option::Option::Some(__Arm::__A0),
+"CONFIDENTIALITY_SETTINGS" => ::core::option::Option::Some(__Arm::__A1),
+_ => ::core::option::Option::None,
+})?;
 match __tag {
-Some(::openehr_base::serde_support::TagMatch::Known(__t)) => {
-let __rest = ::openehr_base::serde_support::TaggedRest::new(Some(__t), __buffered, __map);
-match __t {
-"ACCESS_DIRECTIVE_SETTINGS" => ::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings::AccessDirectiveSettings(::serde::Deserialize::deserialize(__rest)?)),
-"CONFIDENTIALITY_SETTINGS" => ::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings::ConfidentialitySettings(::serde::Deserialize::deserialize(__rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("CONFIDENTIALITY_SETTINGS", __other, "ACCESS_DIRECTIVE_SETTINGS, CONFIDENTIALITY_SETTINGS")),
+Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+__Arm::__A0 => {
+let __rest = ::openehr_base::serde_support::TaggedRest::new(Some("ACCESS_DIRECTIVE_SETTINGS"), __buffered, __map);
+::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings::AccessDirectiveSettings(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_DIRECTIVE_SETTINGS", __rest)?))
 }
+__Arm::__A1 => {
+let __rest = ::openehr_base::serde_support::TaggedRest::new(Some("CONFIDENTIALITY_SETTINGS"), __buffered, __map);
+::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings::ConfidentialitySettings(::openehr_base::serde_support::FromTagged::from_tagged("CONFIDENTIALITY_SETTINGS", __rest)?))
 }
-Some(::openehr_base::serde_support::TagMatch::Unknown(__other)) => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("CONFIDENTIALITY_SETTINGS", &__other, "ACCESS_DIRECTIVE_SETTINGS, CONFIDENTIALITY_SETTINGS")),
+},
+Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("CONFIDENTIALITY_SETTINGS", &__other, "ACCESS_DIRECTIVE_SETTINGS, CONFIDENTIALITY_SETTINGS")),
 None => {
 let __rest = ::openehr_base::serde_support::TaggedRest::new(None, __buffered, __map);
 ::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings::ConfidentialitySettings(::serde::Deserialize::deserialize(__rest)?))
@@ -3822,6 +4262,16 @@ let __rest = ::openehr_base::serde_support::TaggedRest::new(None, __buffered, __
 }
 }
 ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+}
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+match __t {
+"ACCESS_DIRECTIVE_SETTINGS" => ::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings::AccessDirectiveSettings(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"CONFIDENTIALITY_SETTINGS" => ::core::result::Result::Ok(crate::draft::access_control::access_control::confidentiality_settings::ConfidentialitySettings::ConfidentialitySettings(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("CONFIDENTIALITY_SETTINGS", __other, "ACCESS_DIRECTIVE_SETTINGS, CONFIDENTIALITY_SETTINGS")),
+}
 }
 }
 
@@ -3912,263 +4362,283 @@ impl ::serde::Serialize for crate::draft::access_control::ehr_extract::common::e
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::ehr_extract::common::extract::Extract
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "archetype_details",
-            "archetype_node_id",
-            "chapters",
-            "feeder_audit",
-            "links",
-            "name",
-            "participations",
-            "request_id",
-            "sequence_nr",
-            "specification",
-            "system_id",
-            "time_created",
-            "uid",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-            __F7,
-            __F8,
-            __F9,
-            __F10,
-            __F11,
-            __F12,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "chapters" => ::core::result::Result::Ok(__Field::__F6),
-                            "specification" => ::core::result::Result::Ok(__Field::__F7),
-                            "request_id" => ::core::result::Result::Ok(__Field::__F8),
-                            "time_created" => ::core::result::Result::Ok(__Field::__F9),
-                            "system_id" => ::core::result::Result::Ok(__Field::__F10),
-                            "sequence_nr" => ::core::result::Result::Ok(__Field::__F11),
-                            "participations" => ::core::result::Result::Ok(__Field::__F12),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v, "EXTRACT", __FIELDS,
-                                ),
-                            ),
-                        }
-                    }
-                }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-            }
-        }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::ehr_extract::common::extract::Extract;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `EXTRACT` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<_> = None;
-                let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s12: ::core::option::Option<_> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("EXTRACT"),
-                            )?;
-                        }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("chapters"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F7 => {
-                            if __s7.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("specification"),
-                                );
-                            }
-                            __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F8 => {
-                            if __s8.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("request_id"),
-                                );
-                            }
-                            __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F9 => {
-                            if __s9.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("time_created"),
-                                );
-                            }
-                            __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F10 => {
-                            if __s10.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("system_id"),
-                                );
-                            }
-                            __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F11 => {
-                            if __s11.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("sequence_nr"),
-                                );
-                            }
-                            __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F12 => {
-                            if __s12.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("participations"),
-                                );
-                            }
-                            __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                    }
-                }
-                ::core::result::Result::Ok(
-                    crate::draft::access_control::ehr_extract::common::extract::Extract {
-                        name: __s0
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
-                        archetype_node_id: __s1.flatten().ok_or_else(|| {
-                            ::serde::de::Error::missing_field("archetype_node_id")
-                        })?,
-                        uid: __s2.flatten(),
-                        links: __s3,
-                        archetype_details: __s4.flatten(),
-                        feeder_audit: __s5.flatten(),
-                        chapters: __s6,
-                        specification: __s7.flatten(),
-                        request_id: __s8.flatten(),
-                        time_created: __s9
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("time_created"))?,
-                        system_id: __s10
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("system_id"))?,
-                        sequence_nr: __s11
-                            .flatten()
-                            .ok_or_else(|| ::serde::de::Error::missing_field("sequence_nr"))?,
-                        participations: __s12,
-                    },
-                )
-            }
-        }
-        ::serde::Deserializer::deserialize_struct(__deserializer, "EXTRACT", __FIELDS, __Visitor)
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "chapters",
+        "feeder_audit",
+        "links",
+        "name",
+        "participations",
+        "request_id",
+        "sequence_nr",
+        "specification",
+        "system_id",
+        "time_created",
+        "uid",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+        __F11,
+        __F12,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "chapters" => ::core::result::Result::Ok(__Field::__F6),
+                        "specification" => ::core::result::Result::Ok(__Field::__F7),
+                        "request_id" => ::core::result::Result::Ok(__Field::__F8),
+                        "time_created" => ::core::result::Result::Ok(__Field::__F9),
+                        "system_id" => ::core::result::Result::Ok(__Field::__F10),
+                        "sequence_nr" => ::core::result::Result::Ok(__Field::__F11),
+                        "participations" => ::core::result::Result::Ok(__Field::__F12),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(__v, "EXTRACT", __FIELDS),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::ehr_extract::common::extract::Extract;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `EXTRACT` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<_> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s12: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("EXTRACT"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("chapters"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("specification"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("request_id"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_created"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("system_id"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("sequence_nr"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F12 => {
+                        if __s12.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("participations"),
+                            );
+                        }
+                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::access_control::ehr_extract::common::extract::Extract {
+                    name: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
+                    archetype_node_id: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
+                    uid: __s2.flatten(),
+                    links: __s3,
+                    archetype_details: __s4.flatten(),
+                    feeder_audit: __s5.flatten(),
+                    chapters: __s6,
+                    specification: __s7.flatten(),
+                    request_id: __s8.flatten(),
+                    time_created: __s9
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("time_created"))?,
+                    system_id: __s10
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("system_id"))?,
+                    sequence_nr: __s11
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("sequence_nr"))?,
+                    participations: __s12,
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::ehr_extract::common::extract::Extract
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "EXTRACT",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::ehr_extract::common::extract::Extract
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("EXTRACT", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "EXTRACT",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData
@@ -4224,162 +4694,157 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "archetype_details",
-            "archetype_node_id",
-            "feeder_audit",
-            "items",
-            "links",
-            "name",
-            "uid",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "items" => ::core::result::Result::Ok(__Field::__F6),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "EXTRACT_CHAPTER",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "feeder_audit",
+        "items",
+        "links",
+        "name",
+        "uid",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "items" => ::core::result::Result::Ok(__Field::__F6),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "EXTRACT_CHAPTER",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `EXTRACT_CHAPTER` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<_> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("EXTRACT_CHAPTER"),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `EXTRACT_CHAPTER` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("EXTRACT_CHAPTER"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
                         }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
                         }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
                         }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
                         }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("items"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("items"),
+                            );
                         }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData {
 name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
 archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
 uid: __s2.flatten(),
@@ -4388,16 +4853,39 @@ archetype_details: __s4.flatten(),
 feeder_audit: __s5.flatten(),
 items: __s6,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "EXTRACT_CHAPTER",
-            __FIELDS,
-            __Visitor,
-        )
     }
-}
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "EXTRACT_CHAPTER",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapterData
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("EXTRACT_CHAPTER", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "EXTRACT_CHAPTER",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter
@@ -4419,7 +4907,10 @@ impl<'de> ::serde::Deserialize<'de>
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
     ) -> ::core::result::Result<Self, __D::Error> {
-        const __TAGS: &[&str] = &["EXTRACT_CHAPTER", "EXTRACT_ENTITY_CHAPTER"];
+        enum __Arm {
+            __A0,
+            __A1,
+        }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
             type Value =
@@ -4431,22 +4922,34 @@ impl<'de> ::serde::Deserialize<'de>
                 self,
                 mut __map: __A,
             ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let (__tag, __buffered) =
-                    ::openehr_base::serde_support::read_slot_tag(&mut __map, __TAGS)?;
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "EXTRACT_CHAPTER" => ::core::option::Option::Some(__Arm::__A0),
+                        "EXTRACT_ENTITY_CHAPTER" => ::core::option::Option::Some(__Arm::__A1),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
                 match __tag {
-                    Some(::openehr_base::serde_support::TagMatch::Known(__t)) => {
-                        let __rest = ::openehr_base::serde_support::TaggedRest::new(
-                            Some(__t),
-                            __buffered,
-                            __map,
-                        );
-                        match __t {
-"EXTRACT_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter::ExtractChapter(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_ENTITY_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter::ExtractEntityChapter(::serde::Deserialize::deserialize(__rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXTRACT_CHAPTER", __other, "EXTRACT_CHAPTER, EXTRACT_ENTITY_CHAPTER")),
-}
-                    }
-                    Some(::openehr_base::serde_support::TagMatch::Unknown(__other)) => {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_CHAPTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_CHAPTER", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_ENTITY_CHAPTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter::ExtractEntityChapter(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_ENTITY_CHAPTER", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "EXTRACT_CHAPTER",
                             &__other,
@@ -4462,6 +4965,21 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
             }
         }
         ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"EXTRACT_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_ENTITY_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_chapter::ExtractChapter::ExtractEntityChapter(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXTRACT_CHAPTER", __other, "EXTRACT_CHAPTER, EXTRACT_ENTITY_CHAPTER")),
+}
     }
 }
 
@@ -4485,7 +5003,10 @@ impl<'de> ::serde::Deserialize<'de>
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
     ) -> ::core::result::Result<Self, __D::Error> {
-        const __TAGS: &[&str] = &["GENERIC_CONTENT_ITEM", "OPENEHR_CONTENT_ITEM"];
+        enum __Arm {
+            __A0,
+            __A1,
+        }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
             type Value = crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem;
@@ -4496,22 +5017,34 @@ impl<'de> ::serde::Deserialize<'de>
                 self,
                 mut __map: __A,
             ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let (__tag, __buffered) =
-                    ::openehr_base::serde_support::read_slot_tag(&mut __map, __TAGS)?;
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "GENERIC_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A0),
+                        "OPENEHR_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A1),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
                 match __tag {
-                    Some(::openehr_base::serde_support::TagMatch::Known(__t)) => {
-                        let __rest = ::openehr_base::serde_support::TaggedRest::new(
-                            Some(__t),
-                            __buffered,
-                            __map,
-                        );
-                        match __t {
-"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem::GenericContentItem(::serde::Deserialize::deserialize(__rest)?)),
-"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem::OpenehrContentItem(::serde::Deserialize::deserialize(__rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXTRACT_CONTENT_ITEM", __other, "GENERIC_CONTENT_ITEM, OPENEHR_CONTENT_ITEM")),
-}
-                    }
-                    Some(::openehr_base::serde_support::TagMatch::Unknown(__other)) => {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GENERIC_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged("GENERIC_CONTENT_ITEM", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("OPENEHR_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged("OPENEHR_CONTENT_ITEM", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "EXTRACT_CONTENT_ITEM",
                             &__other,
@@ -4528,6 +5061,21 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
             }
         }
         ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_content_item::ExtractContentItem::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXTRACT_CONTENT_ITEM", __other, "GENERIC_CONTENT_ITEM, OPENEHR_CONTENT_ITEM")),
+}
     }
 }
 
@@ -4553,95 +5101,168 @@ if let Some(__v) = &self.items && !__v.is_empty() { ::serde::ser::SerializeStruc
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::ehr_extract::common::extract_entity_chapter::ExtractEntityChapter {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["archetype_details", "archetype_node_id", "extract_id_key", "feeder_audit", "items", "links", "name", "uid"];
-enum __Field { __Type, __F0, __F1, __F2, __F3, __F4, __F5, __F6, __F7, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"name" => ::core::result::Result::Ok(__Field::__F0),
-"archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-"uid" => ::core::result::Result::Ok(__Field::__F2),
-"links" => ::core::result::Result::Ok(__Field::__F3),
-"archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-"feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-"items" => ::core::result::Result::Ok(__Field::__F6),
-"extract_id_key" => ::core::result::Result::Ok(__Field::__F7),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "EXTRACT_ENTITY_CHAPTER", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::ehr_extract::common::extract_entity_chapter::ExtractEntityChapter;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `EXTRACT_ENTITY_CHAPTER` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s3: ::core::option::Option<_> = None;
-let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s6: ::core::option::Option<_> = None;
-let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("EXTRACT_ENTITY_CHAPTER"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("name")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("archetype_node_id")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F2 => {
-if __s2.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("uid")); }
-__s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F3 => {
-if __s3.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("links")); }
-__s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F4 => {
-if __s4.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("archetype_details")); }
-__s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F5 => {
-if __s5.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("feeder_audit")); }
-__s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F6 => {
-if __s6.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("items")); }
-__s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F7 => {
-if __s7.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("extract_id_key")); }
-__s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_entity_chapter::ExtractEntityChapter {
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "extract_id_key",
+        "feeder_audit",
+        "items",
+        "links",
+        "name",
+        "uid",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "items" => ::core::result::Result::Ok(__Field::__F6),
+                        "extract_id_key" => ::core::result::Result::Ok(__Field::__F7),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "EXTRACT_ENTITY_CHAPTER",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::ehr_extract::common::extract_entity_chapter::ExtractEntityChapter;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `EXTRACT_ENTITY_CHAPTER` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<_> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("EXTRACT_ENTITY_CHAPTER"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("items"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("extract_id_key"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_entity_chapter::ExtractEntityChapter {
 name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
 archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
 uid: __s2.flatten(),
@@ -4651,11 +5272,20 @@ feeder_audit: __s5.flatten(),
 items: __s6,
 extract_id_key: __s7.flatten().ok_or_else(|| ::serde::de::Error::missing_field("extract_id_key"))?,
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::ehr_extract::common::extract_entity_chapter::ExtractEntityChapter {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "EXTRACT_ENTITY_CHAPTER", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "EXTRACT_ENTITY_CHAPTER", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::ehr_extract::common::extract_entity_chapter::ExtractEntityChapter {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("EXTRACT_ENTITY_CHAPTER", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "EXTRACT_ENTITY_CHAPTER", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder
@@ -4711,181 +5341,204 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &[
-            "archetype_details",
-            "archetype_node_id",
-            "feeder_audit",
-            "items",
-            "links",
-            "name",
-            "uid",
-        ];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-            __F3,
-            __F4,
-            __F5,
-            __F6,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "name" => ::core::result::Result::Ok(__Field::__F0),
-                            "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "uid" => ::core::result::Result::Ok(__Field::__F2),
-                            "links" => ::core::result::Result::Ok(__Field::__F3),
-                            "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-                            "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-                            "items" => ::core::result::Result::Ok(__Field::__F6),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "EXTRACT_FOLDER",
-                                    __FIELDS,
-                                ),
-                            ),
-                        }
-                    }
-                }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-            }
-        }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value =
-                crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `EXTRACT_FOLDER` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s3: ::core::option::Option<_> = None;
-                let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s6: ::core::option::Option<_> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("EXTRACT_FOLDER"),
-                            )?;
-                        }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("name"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_node_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F3 => {
-                            if __s3.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("links"),
-                                );
-                            }
-                            __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F4 => {
-                            if __s4.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("archetype_details"),
-                                );
-                            }
-                            __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F5 => {
-                            if __s5.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("feeder_audit"),
-                                );
-                            }
-                            __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                        __Field::__F6 => {
-                            if __s6.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("items"),
-                                );
-                            }
-                            __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                        }
-                    }
-                }
-                ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder {
-name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
-archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
-uid: __s2.flatten(),
-links: __s3,
-archetype_details: __s4.flatten(),
-feeder_audit: __s5.flatten(),
-items: __s6,
-})
-            }
-        }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "EXTRACT_FOLDER",
-            __FIELDS,
-            __Visitor,
-        )
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "feeder_audit",
+        "items",
+        "links",
+        "name",
+        "uid",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "items" => ::core::result::Result::Ok(__Field::__F6),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "EXTRACT_FOLDER",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value =
+            crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `EXTRACT_FOLDER` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("EXTRACT_FOLDER"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("items"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder {
+                    name: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
+                    archetype_node_id: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
+                    uid: __s2.flatten(),
+                    links: __s3,
+                    archetype_details: __s4.flatten(),
+                    feeder_audit: __s5.flatten(),
+                    items: __s6,
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "EXTRACT_FOLDER",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::access_control::ehr_extract::common::extract_folder::ExtractFolder
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("EXTRACT_FOLDER", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "EXTRACT_FOLDER",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem
@@ -4908,11 +5561,11 @@ impl<'de> ::serde::Deserialize<'de>
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
     ) -> ::core::result::Result<Self, __D::Error> {
-        const __TAGS: &[&str] = &[
-            "EXTRACT_FOLDER",
-            "GENERIC_CONTENT_ITEM",
-            "OPENEHR_CONTENT_ITEM",
-        ];
+        enum __Arm {
+            __A0,
+            __A1,
+            __A2,
+        }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
             type Value =
@@ -4924,23 +5577,43 @@ impl<'de> ::serde::Deserialize<'de>
                 self,
                 mut __map: __A,
             ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let (__tag, __buffered) =
-                    ::openehr_base::serde_support::read_slot_tag(&mut __map, __TAGS)?;
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "EXTRACT_FOLDER" => ::core::option::Option::Some(__Arm::__A0),
+                        "GENERIC_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A1),
+                        "OPENEHR_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A2),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
                 match __tag {
-                    Some(::openehr_base::serde_support::TagMatch::Known(__t)) => {
-                        let __rest = ::openehr_base::serde_support::TaggedRest::new(
-                            Some(__t),
-                            __buffered,
-                            __map,
-                        );
-                        match __t {
-"EXTRACT_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::ExtractFolder(::serde::Deserialize::deserialize(__rest)?)),
-"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::GenericContentItem(::serde::Deserialize::deserialize(__rest)?)),
-"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::OpenehrContentItem(::serde::Deserialize::deserialize(__rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXTRACT_ITEM", __other, "EXTRACT_FOLDER, GENERIC_CONTENT_ITEM, OPENEHR_CONTENT_ITEM")),
-}
-                    }
-                    Some(::openehr_base::serde_support::TagMatch::Unknown(__other)) => {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_FOLDER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::ExtractFolder(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_FOLDER", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GENERIC_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged("GENERIC_CONTENT_ITEM", __rest)?))
+                        }
+                        __Arm::__A2 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("OPENEHR_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged("OPENEHR_CONTENT_ITEM", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "EXTRACT_ITEM",
                             &__other,
@@ -4957,6 +5630,22 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
             }
         }
         ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"EXTRACT_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::ExtractFolder(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::common::extract_item::ExtractItem::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXTRACT_ITEM", __other, "EXTRACT_FOLDER, GENERIC_CONTENT_ITEM, OPENEHR_CONTENT_ITEM")),
+}
     }
 }
 
@@ -5008,173 +5697,324 @@ if let Some(__v) = &self.other_details { ::serde::ser::SerializeStruct::serializ
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::ehr_extract::generic_extract::generic_content_item::GenericContentItem {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["archetype_details", "archetype_node_id", "author", "authorisation_time", "authoriser", "creation_time", "feeder_audit", "is_changed", "is_masked", "is_primary", "item", "item_status", "item_type", "item_type_version", "links", "name", "other_details", "system_id", "uid", "version_id", "version_set_id"];
-enum __Field { __Type, __F0, __F1, __F2, __F3, __F4, __F5, __F6, __F7, __F8, __F9, __F10, __F11, __F12, __F13, __F14, __F15, __F16, __F17, __F18, __F19, __F20, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"name" => ::core::result::Result::Ok(__Field::__F0),
-"archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
-"uid" => ::core::result::Result::Ok(__Field::__F2),
-"links" => ::core::result::Result::Ok(__Field::__F3),
-"archetype_details" => ::core::result::Result::Ok(__Field::__F4),
-"feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
-"is_primary" => ::core::result::Result::Ok(__Field::__F6),
-"is_changed" => ::core::result::Result::Ok(__Field::__F7),
-"is_masked" => ::core::result::Result::Ok(__Field::__F8),
-"item" => ::core::result::Result::Ok(__Field::__F9),
-"item_type" => ::core::result::Result::Ok(__Field::__F10),
-"item_type_version" => ::core::result::Result::Ok(__Field::__F11),
-"author" => ::core::result::Result::Ok(__Field::__F12),
-"creation_time" => ::core::result::Result::Ok(__Field::__F13),
-"authoriser" => ::core::result::Result::Ok(__Field::__F14),
-"authorisation_time" => ::core::result::Result::Ok(__Field::__F15),
-"item_status" => ::core::result::Result::Ok(__Field::__F16),
-"version_id" => ::core::result::Result::Ok(__Field::__F17),
-"version_set_id" => ::core::result::Result::Ok(__Field::__F18),
-"system_id" => ::core::result::Result::Ok(__Field::__F19),
-"other_details" => ::core::result::Result::Ok(__Field::__F20),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "GENERIC_CONTENT_ITEM", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::ehr_extract::generic_extract::generic_content_item::GenericContentItem;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `GENERIC_CONTENT_ITEM` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s3: ::core::option::Option<_> = None;
-let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s18: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s19: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("GENERIC_CONTENT_ITEM"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("name")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("archetype_node_id")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F2 => {
-if __s2.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("uid")); }
-__s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F3 => {
-if __s3.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("links")); }
-__s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F4 => {
-if __s4.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("archetype_details")); }
-__s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F5 => {
-if __s5.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("feeder_audit")); }
-__s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F6 => {
-if __s6.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("is_primary")); }
-__s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F7 => {
-if __s7.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("is_changed")); }
-__s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F8 => {
-if __s8.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("is_masked")); }
-__s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F9 => {
-if __s9.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("item")); }
-__s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F10 => {
-if __s10.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("item_type")); }
-__s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F11 => {
-if __s11.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("item_type_version")); }
-__s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F12 => {
-if __s12.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("author")); }
-__s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F13 => {
-if __s13.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("creation_time")); }
-__s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F14 => {
-if __s14.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("authoriser")); }
-__s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F15 => {
-if __s15.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("authorisation_time")); }
-__s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F16 => {
-if __s16.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("item_status")); }
-__s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F17 => {
-if __s17.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("version_id")); }
-__s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F18 => {
-if __s18.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("version_set_id")); }
-__s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F19 => {
-if __s19.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("system_id")); }
-__s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F20 => {
-if __s20.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("other_details")); }
-__s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::ehr_extract::generic_extract::generic_content_item::GenericContentItem {
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "archetype_details",
+        "archetype_node_id",
+        "author",
+        "authorisation_time",
+        "authoriser",
+        "creation_time",
+        "feeder_audit",
+        "is_changed",
+        "is_masked",
+        "is_primary",
+        "item",
+        "item_status",
+        "item_type",
+        "item_type_version",
+        "links",
+        "name",
+        "other_details",
+        "system_id",
+        "uid",
+        "version_id",
+        "version_set_id",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+        __F11,
+        __F12,
+        __F13,
+        __F14,
+        __F15,
+        __F16,
+        __F17,
+        __F18,
+        __F19,
+        __F20,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "uid" => ::core::result::Result::Ok(__Field::__F2),
+                        "links" => ::core::result::Result::Ok(__Field::__F3),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F4),
+                        "feeder_audit" => ::core::result::Result::Ok(__Field::__F5),
+                        "is_primary" => ::core::result::Result::Ok(__Field::__F6),
+                        "is_changed" => ::core::result::Result::Ok(__Field::__F7),
+                        "is_masked" => ::core::result::Result::Ok(__Field::__F8),
+                        "item" => ::core::result::Result::Ok(__Field::__F9),
+                        "item_type" => ::core::result::Result::Ok(__Field::__F10),
+                        "item_type_version" => ::core::result::Result::Ok(__Field::__F11),
+                        "author" => ::core::result::Result::Ok(__Field::__F12),
+                        "creation_time" => ::core::result::Result::Ok(__Field::__F13),
+                        "authoriser" => ::core::result::Result::Ok(__Field::__F14),
+                        "authorisation_time" => ::core::result::Result::Ok(__Field::__F15),
+                        "item_status" => ::core::result::Result::Ok(__Field::__F16),
+                        "version_id" => ::core::result::Result::Ok(__Field::__F17),
+                        "version_set_id" => ::core::result::Result::Ok(__Field::__F18),
+                        "system_id" => ::core::result::Result::Ok(__Field::__F19),
+                        "other_details" => ::core::result::Result::Ok(__Field::__F20),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "GENERIC_CONTENT_ITEM",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::ehr_extract::generic_extract::generic_content_item::GenericContentItem;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `GENERIC_CONTENT_ITEM` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s18: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s19: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("GENERIC_CONTENT_ITEM"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("archetype_details"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("feeder_audit"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("is_primary"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("is_changed"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("is_masked"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("item"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("item_type"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("item_type_version"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F12 => {
+                        if __s12.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("author"),
+                            );
+                        }
+                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F13 => {
+                        if __s13.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("creation_time"),
+                            );
+                        }
+                        __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F14 => {
+                        if __s14.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("authoriser"),
+                            );
+                        }
+                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F15 => {
+                        if __s15.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("authorisation_time"),
+                            );
+                        }
+                        __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F16 => {
+                        if __s16.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("item_status"),
+                            );
+                        }
+                        __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F17 => {
+                        if __s17.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("version_id"),
+                            );
+                        }
+                        __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F18 => {
+                        if __s18.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("version_set_id"),
+                            );
+                        }
+                        __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F19 => {
+                        if __s19.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("system_id"),
+                            );
+                        }
+                        __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F20 => {
+                        if __s20.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("other_details"),
+                            );
+                        }
+                        __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::ehr_extract::generic_extract::generic_content_item::GenericContentItem {
 name: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
 archetype_node_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
 uid: __s2.flatten(),
@@ -5197,11 +6037,20 @@ version_set_id: __s18.flatten(),
 system_id: __s19.flatten(),
 other_details: __s20.flatten(),
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::ehr_extract::generic_extract::generic_content_item::GenericContentItem {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "GENERIC_CONTENT_ITEM", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "GENERIC_CONTENT_ITEM", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::ehr_extract::generic_extract::generic_content_item::GenericContentItem {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("GENERIC_CONTENT_ITEM", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "GENERIC_CONTENT_ITEM", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
 
 impl ::serde::Serialize for crate::draft::access_control::common::archetyped::locatable::Locatable {
     fn serialize<__S: ::serde::Serializer>(
@@ -5262,52 +6111,52 @@ impl<'de> ::serde::Deserialize<'de>
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
     ) -> ::core::result::Result<Self, __D::Error> {
-        const __TAGS: &[&str] = &[
-            "ACCESS_CLASSIFICATION",
-            "ACCESS_DIRECTIVE",
-            "ACCESS_LOG_RESTRICTION",
-            "ACCESS_LOG_RETENTION",
-            "ACCESS_POLICY",
-            "ACTION",
-            "ACTIVITY",
-            "ADDRESS",
-            "ADMIN_ENTRY",
-            "AGENT",
-            "CAPABILITY",
-            "CLUSTER",
-            "COMPOSITION",
-            "CONTACT",
-            "EHR_ACCESS",
-            "EHR_STATUS",
-            "ELEMENT",
-            "EVALUATION",
-            "EXTRACT",
-            "EXTRACT_ACTION_REQUEST",
-            "EXTRACT_CHAPTER",
-            "EXTRACT_ENTITY_CHAPTER",
-            "EXTRACT_FOLDER",
-            "EXTRACT_REQUEST",
-            "FOLDER",
-            "GENERIC_CONTENT_ITEM",
-            "GENERIC_ENTRY",
-            "GROUP",
-            "HISTORY",
-            "INSTRUCTION",
-            "INTERVAL_EVENT",
-            "ITEM_LIST",
-            "ITEM_SINGLE",
-            "ITEM_TABLE",
-            "ITEM_TREE",
-            "OBSERVATION",
-            "OPENEHR_CONTENT_ITEM",
-            "ORGANISATION",
-            "PARTY_IDENTITY",
-            "PARTY_RELATIONSHIP",
-            "PERSON",
-            "POINT_EVENT",
-            "ROLE",
-            "SECTION",
-        ];
+        enum __Arm {
+            __A0,
+            __A1,
+            __A2,
+            __A3,
+            __A4,
+            __A5,
+            __A6,
+            __A7,
+            __A8,
+            __A9,
+            __A10,
+            __A11,
+            __A12,
+            __A13,
+            __A14,
+            __A15,
+            __A16,
+            __A17,
+            __A18,
+            __A19,
+            __A20,
+            __A21,
+            __A22,
+            __A23,
+            __A24,
+            __A25,
+            __A26,
+            __A27,
+            __A28,
+            __A29,
+            __A30,
+            __A31,
+            __A32,
+            __A33,
+            __A34,
+            __A35,
+            __A36,
+            __A37,
+            __A38,
+            __A39,
+            __A40,
+            __A41,
+            __A42,
+            __A43,
+        }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
             type Value = crate::draft::access_control::common::archetyped::locatable::Locatable;
@@ -5318,64 +6167,412 @@ impl<'de> ::serde::Deserialize<'de>
                 self,
                 mut __map: __A,
             ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let (__tag, __buffered) =
-                    ::openehr_base::serde_support::read_slot_tag(&mut __map, __TAGS)?;
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "ACCESS_CLASSIFICATION" => ::core::option::Option::Some(__Arm::__A0),
+                        "ACCESS_DIRECTIVE" => ::core::option::Option::Some(__Arm::__A1),
+                        "ACCESS_LOG_RESTRICTION" => ::core::option::Option::Some(__Arm::__A2),
+                        "ACCESS_LOG_RETENTION" => ::core::option::Option::Some(__Arm::__A3),
+                        "ACCESS_POLICY" => ::core::option::Option::Some(__Arm::__A4),
+                        "ACTION" => ::core::option::Option::Some(__Arm::__A5),
+                        "ACTIVITY" => ::core::option::Option::Some(__Arm::__A6),
+                        "ADDRESS" => ::core::option::Option::Some(__Arm::__A7),
+                        "ADMIN_ENTRY" => ::core::option::Option::Some(__Arm::__A8),
+                        "AGENT" => ::core::option::Option::Some(__Arm::__A9),
+                        "CAPABILITY" => ::core::option::Option::Some(__Arm::__A10),
+                        "CLUSTER" => ::core::option::Option::Some(__Arm::__A11),
+                        "COMPOSITION" => ::core::option::Option::Some(__Arm::__A12),
+                        "CONTACT" => ::core::option::Option::Some(__Arm::__A13),
+                        "EHR_ACCESS" => ::core::option::Option::Some(__Arm::__A14),
+                        "EHR_STATUS" => ::core::option::Option::Some(__Arm::__A15),
+                        "ELEMENT" => ::core::option::Option::Some(__Arm::__A16),
+                        "EVALUATION" => ::core::option::Option::Some(__Arm::__A17),
+                        "EXTRACT" => ::core::option::Option::Some(__Arm::__A18),
+                        "EXTRACT_ACTION_REQUEST" => ::core::option::Option::Some(__Arm::__A19),
+                        "EXTRACT_CHAPTER" => ::core::option::Option::Some(__Arm::__A20),
+                        "EXTRACT_ENTITY_CHAPTER" => ::core::option::Option::Some(__Arm::__A21),
+                        "EXTRACT_FOLDER" => ::core::option::Option::Some(__Arm::__A22),
+                        "EXTRACT_REQUEST" => ::core::option::Option::Some(__Arm::__A23),
+                        "FOLDER" => ::core::option::Option::Some(__Arm::__A24),
+                        "GENERIC_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A25),
+                        "GENERIC_ENTRY" => ::core::option::Option::Some(__Arm::__A26),
+                        "GROUP" => ::core::option::Option::Some(__Arm::__A27),
+                        "HISTORY" => ::core::option::Option::Some(__Arm::__A28),
+                        "INSTRUCTION" => ::core::option::Option::Some(__Arm::__A29),
+                        "INTERVAL_EVENT" => ::core::option::Option::Some(__Arm::__A30),
+                        "ITEM_LIST" => ::core::option::Option::Some(__Arm::__A31),
+                        "ITEM_SINGLE" => ::core::option::Option::Some(__Arm::__A32),
+                        "ITEM_TABLE" => ::core::option::Option::Some(__Arm::__A33),
+                        "ITEM_TREE" => ::core::option::Option::Some(__Arm::__A34),
+                        "OBSERVATION" => ::core::option::Option::Some(__Arm::__A35),
+                        "OPENEHR_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A36),
+                        "ORGANISATION" => ::core::option::Option::Some(__Arm::__A37),
+                        "PARTY_IDENTITY" => ::core::option::Option::Some(__Arm::__A38),
+                        "PARTY_RELATIONSHIP" => ::core::option::Option::Some(__Arm::__A39),
+                        "PERSON" => ::core::option::Option::Some(__Arm::__A40),
+                        "POINT_EVENT" => ::core::option::Option::Some(__Arm::__A41),
+                        "ROLE" => ::core::option::Option::Some(__Arm::__A42),
+                        "SECTION" => ::core::option::Option::Some(__Arm::__A43),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
                 match __tag {
-                    Some(::openehr_base::serde_support::TagMatch::Known(__t)) => {
-                        let __rest = ::openehr_base::serde_support::TaggedRest::new(
-                            Some(__t),
-                            __buffered,
-                            __map,
-                        );
-                        match __t {
-"ACCESS_CLASSIFICATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessClassification(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_DIRECTIVE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessDirective(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_LOG_RESTRICTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessLogRestriction(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_LOG_RETENTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessLogRetention(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_POLICY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessPolicy(::serde::Deserialize::deserialize(__rest)?)),
-"ACTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Action(::serde::Deserialize::deserialize(__rest)?)),
-"ACTIVITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Activity(::serde::Deserialize::deserialize(__rest)?)),
-"ADDRESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Address(::serde::Deserialize::deserialize(__rest)?)),
-"ADMIN_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AdminEntry(::serde::Deserialize::deserialize(__rest)?)),
-"AGENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Agent(::serde::Deserialize::deserialize(__rest)?)),
-"CAPABILITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Capability(::serde::Deserialize::deserialize(__rest)?)),
-"CLUSTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Cluster(::serde::Deserialize::deserialize(__rest)?)),
-"COMPOSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Composition(::serde::Deserialize::deserialize(__rest)?)),
-"CONTACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Contact(::serde::Deserialize::deserialize(__rest)?)),
-"EHR_ACCESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::EhrAccess(::serde::Deserialize::deserialize(__rest)?)),
-"EHR_STATUS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::EhrStatus(::serde::Deserialize::deserialize(__rest)?)),
-"ELEMENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Element(::serde::Deserialize::deserialize(__rest)?)),
-"EVALUATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Evaluation(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Extract(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_ACTION_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractActionRequest(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractChapter(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_ENTITY_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractChapter(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractFolder(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractRequest(::serde::Deserialize::deserialize(__rest)?)),
-"FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Folder(::serde::Deserialize::deserialize(__rest)?)),
-"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::GenericContentItem(::serde::Deserialize::deserialize(__rest)?)),
-"GENERIC_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::GenericEntry(::serde::Deserialize::deserialize(__rest)?)),
-"GROUP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Group(::serde::Deserialize::deserialize(__rest)?)),
-"HISTORY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::History(::serde::Deserialize::deserialize(__rest)?)),
-"INSTRUCTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Instruction(::serde::Deserialize::deserialize(__rest)?)),
-"INTERVAL_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::IntervalEvent(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_LIST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemList(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_SINGLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemSingle(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_TABLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemTable(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_TREE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemTree(::serde::Deserialize::deserialize(__rest)?)),
-"OBSERVATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Observation(::serde::Deserialize::deserialize(__rest)?)),
-"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::OpenehrContentItem(::serde::Deserialize::deserialize(__rest)?)),
-"ORGANISATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Organisation(::serde::Deserialize::deserialize(__rest)?)),
-"PARTY_IDENTITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PartyIdentity(::serde::Deserialize::deserialize(__rest)?)),
-"PARTY_RELATIONSHIP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PartyRelationship(::serde::Deserialize::deserialize(__rest)?)),
-"PERSON" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Person(::serde::Deserialize::deserialize(__rest)?)),
-"POINT_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PointEvent(::serde::Deserialize::deserialize(__rest)?)),
-"ROLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Role(::serde::Deserialize::deserialize(__rest)?)),
-"SECTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Section(::serde::Deserialize::deserialize(__rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("LOCATABLE", __other, "ACCESS_CLASSIFICATION, ACCESS_DIRECTIVE, ACCESS_LOG_RESTRICTION, ACCESS_LOG_RETENTION, ACCESS_POLICY, ACTION, ACTIVITY, ADDRESS, ADMIN_ENTRY, AGENT, CAPABILITY, CLUSTER, COMPOSITION, CONTACT, EHR_ACCESS, EHR_STATUS, ELEMENT, EVALUATION, EXTRACT, EXTRACT_ACTION_REQUEST, EXTRACT_CHAPTER, EXTRACT_ENTITY_CHAPTER, EXTRACT_FOLDER, EXTRACT_REQUEST, FOLDER, GENERIC_CONTENT_ITEM, GENERIC_ENTRY, GROUP, HISTORY, INSTRUCTION, INTERVAL_EVENT, ITEM_LIST, ITEM_SINGLE, ITEM_TABLE, ITEM_TREE, OBSERVATION, OPENEHR_CONTENT_ITEM, ORGANISATION, PARTY_IDENTITY, PARTY_RELATIONSHIP, PERSON, POINT_EVENT, ROLE, SECTION")),
-}
-                    }
-                    Some(::openehr_base::serde_support::TagMatch::Unknown(__other)) => {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_CLASSIFICATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessClassification(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_CLASSIFICATION", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_DIRECTIVE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessDirective(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_DIRECTIVE", __rest)?))
+                        }
+                        __Arm::__A2 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_LOG_RESTRICTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessLogRestriction(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_LOG_RESTRICTION", __rest)?))
+                        }
+                        __Arm::__A3 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_LOG_RETENTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessLogRetention(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_LOG_RETENTION", __rest)?))
+                        }
+                        __Arm::__A4 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_POLICY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessPolicy(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_POLICY", __rest)?))
+                        }
+                        __Arm::__A5 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Action(::openehr_base::serde_support::FromTagged::from_tagged("ACTION", __rest)?))
+                        }
+                        __Arm::__A6 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACTIVITY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Activity(::openehr_base::serde_support::FromTagged::from_tagged("ACTIVITY", __rest)?))
+                        }
+                        __Arm::__A7 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ADDRESS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Address(::openehr_base::serde_support::FromTagged::from_tagged("ADDRESS", __rest)?))
+                        }
+                        __Arm::__A8 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ADMIN_ENTRY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AdminEntry(::openehr_base::serde_support::FromTagged::from_tagged("ADMIN_ENTRY", __rest)?))
+                        }
+                        __Arm::__A9 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("AGENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Agent(::openehr_base::serde_support::FromTagged::from_tagged("AGENT", __rest)?))
+                        }
+                        __Arm::__A10 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("CAPABILITY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Capability(::openehr_base::serde_support::FromTagged::from_tagged("CAPABILITY", __rest)?))
+                        }
+                        __Arm::__A11 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("CLUSTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Cluster(::openehr_base::serde_support::FromTagged::from_tagged("CLUSTER", __rest)?))
+                        }
+                        __Arm::__A12 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("COMPOSITION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Composition(::openehr_base::serde_support::FromTagged::from_tagged("COMPOSITION", __rest)?))
+                        }
+                        __Arm::__A13 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("CONTACT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Contact(::openehr_base::serde_support::FromTagged::from_tagged("CONTACT", __rest)?))
+                        }
+                        __Arm::__A14 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EHR_ACCESS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::EhrAccess(::openehr_base::serde_support::FromTagged::from_tagged("EHR_ACCESS", __rest)?))
+                        }
+                        __Arm::__A15 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EHR_STATUS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::EhrStatus(::openehr_base::serde_support::FromTagged::from_tagged("EHR_STATUS", __rest)?))
+                        }
+                        __Arm::__A16 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ELEMENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Element(::openehr_base::serde_support::FromTagged::from_tagged("ELEMENT", __rest)?))
+                        }
+                        __Arm::__A17 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EVALUATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Evaluation(::openehr_base::serde_support::FromTagged::from_tagged("EVALUATION", __rest)?))
+                        }
+                        __Arm::__A18 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Extract(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT", __rest)?))
+                        }
+                        __Arm::__A19 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_ACTION_REQUEST"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractActionRequest(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_ACTION_REQUEST", __rest)?))
+                        }
+                        __Arm::__A20 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_CHAPTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_CHAPTER", __rest)?))
+                        }
+                        __Arm::__A21 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_ENTITY_CHAPTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_ENTITY_CHAPTER", __rest)?))
+                        }
+                        __Arm::__A22 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_FOLDER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractFolder(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_FOLDER", __rest)?))
+                        }
+                        __Arm::__A23 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_REQUEST"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractRequest(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_REQUEST", __rest)?))
+                        }
+                        __Arm::__A24 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("FOLDER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Folder(::openehr_base::serde_support::FromTagged::from_tagged("FOLDER", __rest)?))
+                        }
+                        __Arm::__A25 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GENERIC_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged("GENERIC_CONTENT_ITEM", __rest)?))
+                        }
+                        __Arm::__A26 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GENERIC_ENTRY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::GenericEntry(::openehr_base::serde_support::FromTagged::from_tagged("GENERIC_ENTRY", __rest)?))
+                        }
+                        __Arm::__A27 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GROUP"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Group(::openehr_base::serde_support::FromTagged::from_tagged("GROUP", __rest)?))
+                        }
+                        __Arm::__A28 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("HISTORY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::History(::openehr_base::serde_support::FromTagged::from_tagged("HISTORY", __rest)?))
+                        }
+                        __Arm::__A29 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("INSTRUCTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Instruction(::openehr_base::serde_support::FromTagged::from_tagged("INSTRUCTION", __rest)?))
+                        }
+                        __Arm::__A30 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("INTERVAL_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::IntervalEvent(::openehr_base::serde_support::FromTagged::from_tagged("INTERVAL_EVENT", __rest)?))
+                        }
+                        __Arm::__A31 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_LIST"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemList(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_LIST", __rest)?))
+                        }
+                        __Arm::__A32 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_SINGLE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemSingle(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_SINGLE", __rest)?))
+                        }
+                        __Arm::__A33 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_TABLE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemTable(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_TABLE", __rest)?))
+                        }
+                        __Arm::__A34 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_TREE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemTree(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_TREE", __rest)?))
+                        }
+                        __Arm::__A35 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("OBSERVATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Observation(::openehr_base::serde_support::FromTagged::from_tagged("OBSERVATION", __rest)?))
+                        }
+                        __Arm::__A36 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("OPENEHR_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged("OPENEHR_CONTENT_ITEM", __rest)?))
+                        }
+                        __Arm::__A37 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ORGANISATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Organisation(::openehr_base::serde_support::FromTagged::from_tagged("ORGANISATION", __rest)?))
+                        }
+                        __Arm::__A38 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("PARTY_IDENTITY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PartyIdentity(::openehr_base::serde_support::FromTagged::from_tagged("PARTY_IDENTITY", __rest)?))
+                        }
+                        __Arm::__A39 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("PARTY_RELATIONSHIP"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PartyRelationship(::openehr_base::serde_support::FromTagged::from_tagged("PARTY_RELATIONSHIP", __rest)?))
+                        }
+                        __Arm::__A40 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("PERSON"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Person(::openehr_base::serde_support::FromTagged::from_tagged("PERSON", __rest)?))
+                        }
+                        __Arm::__A41 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("POINT_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PointEvent(::openehr_base::serde_support::FromTagged::from_tagged("POINT_EVENT", __rest)?))
+                        }
+                        __Arm::__A42 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ROLE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Role(::openehr_base::serde_support::FromTagged::from_tagged("ROLE", __rest)?))
+                        }
+                        __Arm::__A43 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("SECTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Section(::openehr_base::serde_support::FromTagged::from_tagged("SECTION", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "LOCATABLE",
                             &__other,
@@ -5392,6 +6589,63 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
             }
         }
         ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::access_control::common::archetyped::locatable::Locatable
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"ACCESS_CLASSIFICATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessClassification(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_DIRECTIVE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessDirective(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_LOG_RESTRICTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessLogRestriction(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_LOG_RETENTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessLogRetention(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_POLICY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AccessPolicy(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Action(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACTIVITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Activity(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ADDRESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Address(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ADMIN_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::AdminEntry(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"AGENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Agent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"CAPABILITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Capability(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"CLUSTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Cluster(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"COMPOSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Composition(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"CONTACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Contact(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EHR_ACCESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::EhrAccess(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EHR_STATUS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::EhrStatus(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ELEMENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Element(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EVALUATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Evaluation(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Extract(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_ACTION_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractActionRequest(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_ENTITY_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractFolder(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ExtractRequest(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Folder(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"GENERIC_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::GenericEntry(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"GROUP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Group(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"HISTORY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::History(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"INSTRUCTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Instruction(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"INTERVAL_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::IntervalEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_LIST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemList(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_SINGLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemSingle(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_TABLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemTable(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_TREE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::ItemTree(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"OBSERVATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Observation(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ORGANISATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Organisation(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"PARTY_IDENTITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PartyIdentity(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"PARTY_RELATIONSHIP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PartyRelationship(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"PERSON" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Person(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"POINT_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::PointEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ROLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Role(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"SECTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::locatable::Locatable::Section(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("LOCATABLE", __other, "ACCESS_CLASSIFICATION, ACCESS_DIRECTIVE, ACCESS_LOG_RESTRICTION, ACCESS_LOG_RETENTION, ACCESS_POLICY, ACTION, ACTIVITY, ADDRESS, ADMIN_ENTRY, AGENT, CAPABILITY, CLUSTER, COMPOSITION, CONTACT, EHR_ACCESS, EHR_STATUS, ELEMENT, EVALUATION, EXTRACT, EXTRACT_ACTION_REQUEST, EXTRACT_CHAPTER, EXTRACT_ENTITY_CHAPTER, EXTRACT_FOLDER, EXTRACT_REQUEST, FOLDER, GENERIC_CONTENT_ITEM, GENERIC_ENTRY, GROUP, HISTORY, INSTRUCTION, INTERVAL_EVENT, ITEM_LIST, ITEM_SINGLE, ITEM_TABLE, ITEM_TREE, OBSERVATION, OPENEHR_CONTENT_ITEM, ORGANISATION, PARTY_IDENTITY, PARTY_RELATIONSHIP, PERSON, POINT_EVENT, ROLE, SECTION")),
+}
     }
 }
 
@@ -5457,55 +6711,55 @@ impl<'de> ::serde::Deserialize<'de>
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
     ) -> ::core::result::Result<Self, __D::Error> {
-        const __TAGS: &[&str] = &[
-            "ACCESS_CLASSIFICATION",
-            "ACCESS_DIRECTIVE",
-            "ACCESS_LOG_RESTRICTION",
-            "ACCESS_LOG_RETENTION",
-            "ACCESS_POLICY",
-            "ACTION",
-            "ACTIVITY",
-            "ADDRESS",
-            "ADMIN_ENTRY",
-            "AGENT",
-            "CAPABILITY",
-            "CLUSTER",
-            "COMPOSITION",
-            "CONTACT",
-            "EHR_ACCESS",
-            "EHR_STATUS",
-            "ELEMENT",
-            "EVALUATION",
-            "EVENT_CONTEXT",
-            "EXTRACT",
-            "EXTRACT_ACTION_REQUEST",
-            "EXTRACT_CHAPTER",
-            "EXTRACT_ENTITY_CHAPTER",
-            "EXTRACT_FOLDER",
-            "EXTRACT_REQUEST",
-            "FOLDER",
-            "GENERIC_CONTENT_ITEM",
-            "GENERIC_ENTRY",
-            "GROUP",
-            "HISTORY",
-            "INSTRUCTION",
-            "INSTRUCTION_DETAILS",
-            "INTERVAL_EVENT",
-            "ISM_TRANSITION",
-            "ITEM_LIST",
-            "ITEM_SINGLE",
-            "ITEM_TABLE",
-            "ITEM_TREE",
-            "OBSERVATION",
-            "OPENEHR_CONTENT_ITEM",
-            "ORGANISATION",
-            "PARTY_IDENTITY",
-            "PARTY_RELATIONSHIP",
-            "PERSON",
-            "POINT_EVENT",
-            "ROLE",
-            "SECTION",
-        ];
+        enum __Arm {
+            __A0,
+            __A1,
+            __A2,
+            __A3,
+            __A4,
+            __A5,
+            __A6,
+            __A7,
+            __A8,
+            __A9,
+            __A10,
+            __A11,
+            __A12,
+            __A13,
+            __A14,
+            __A15,
+            __A16,
+            __A17,
+            __A18,
+            __A19,
+            __A20,
+            __A21,
+            __A22,
+            __A23,
+            __A24,
+            __A25,
+            __A26,
+            __A27,
+            __A28,
+            __A29,
+            __A30,
+            __A31,
+            __A32,
+            __A33,
+            __A34,
+            __A35,
+            __A36,
+            __A37,
+            __A38,
+            __A39,
+            __A40,
+            __A41,
+            __A42,
+            __A43,
+            __A44,
+            __A45,
+            __A46,
+        }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
             type Value = crate::draft::access_control::common::archetyped::pathable::Pathable;
@@ -5516,67 +6770,439 @@ impl<'de> ::serde::Deserialize<'de>
                 self,
                 mut __map: __A,
             ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let (__tag, __buffered) =
-                    ::openehr_base::serde_support::read_slot_tag(&mut __map, __TAGS)?;
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "ACCESS_CLASSIFICATION" => ::core::option::Option::Some(__Arm::__A0),
+                        "ACCESS_DIRECTIVE" => ::core::option::Option::Some(__Arm::__A1),
+                        "ACCESS_LOG_RESTRICTION" => ::core::option::Option::Some(__Arm::__A2),
+                        "ACCESS_LOG_RETENTION" => ::core::option::Option::Some(__Arm::__A3),
+                        "ACCESS_POLICY" => ::core::option::Option::Some(__Arm::__A4),
+                        "ACTION" => ::core::option::Option::Some(__Arm::__A5),
+                        "ACTIVITY" => ::core::option::Option::Some(__Arm::__A6),
+                        "ADDRESS" => ::core::option::Option::Some(__Arm::__A7),
+                        "ADMIN_ENTRY" => ::core::option::Option::Some(__Arm::__A8),
+                        "AGENT" => ::core::option::Option::Some(__Arm::__A9),
+                        "CAPABILITY" => ::core::option::Option::Some(__Arm::__A10),
+                        "CLUSTER" => ::core::option::Option::Some(__Arm::__A11),
+                        "COMPOSITION" => ::core::option::Option::Some(__Arm::__A12),
+                        "CONTACT" => ::core::option::Option::Some(__Arm::__A13),
+                        "EHR_ACCESS" => ::core::option::Option::Some(__Arm::__A14),
+                        "EHR_STATUS" => ::core::option::Option::Some(__Arm::__A15),
+                        "ELEMENT" => ::core::option::Option::Some(__Arm::__A16),
+                        "EVALUATION" => ::core::option::Option::Some(__Arm::__A17),
+                        "EVENT_CONTEXT" => ::core::option::Option::Some(__Arm::__A18),
+                        "EXTRACT" => ::core::option::Option::Some(__Arm::__A19),
+                        "EXTRACT_ACTION_REQUEST" => ::core::option::Option::Some(__Arm::__A20),
+                        "EXTRACT_CHAPTER" => ::core::option::Option::Some(__Arm::__A21),
+                        "EXTRACT_ENTITY_CHAPTER" => ::core::option::Option::Some(__Arm::__A22),
+                        "EXTRACT_FOLDER" => ::core::option::Option::Some(__Arm::__A23),
+                        "EXTRACT_REQUEST" => ::core::option::Option::Some(__Arm::__A24),
+                        "FOLDER" => ::core::option::Option::Some(__Arm::__A25),
+                        "GENERIC_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A26),
+                        "GENERIC_ENTRY" => ::core::option::Option::Some(__Arm::__A27),
+                        "GROUP" => ::core::option::Option::Some(__Arm::__A28),
+                        "HISTORY" => ::core::option::Option::Some(__Arm::__A29),
+                        "INSTRUCTION" => ::core::option::Option::Some(__Arm::__A30),
+                        "INSTRUCTION_DETAILS" => ::core::option::Option::Some(__Arm::__A31),
+                        "INTERVAL_EVENT" => ::core::option::Option::Some(__Arm::__A32),
+                        "ISM_TRANSITION" => ::core::option::Option::Some(__Arm::__A33),
+                        "ITEM_LIST" => ::core::option::Option::Some(__Arm::__A34),
+                        "ITEM_SINGLE" => ::core::option::Option::Some(__Arm::__A35),
+                        "ITEM_TABLE" => ::core::option::Option::Some(__Arm::__A36),
+                        "ITEM_TREE" => ::core::option::Option::Some(__Arm::__A37),
+                        "OBSERVATION" => ::core::option::Option::Some(__Arm::__A38),
+                        "OPENEHR_CONTENT_ITEM" => ::core::option::Option::Some(__Arm::__A39),
+                        "ORGANISATION" => ::core::option::Option::Some(__Arm::__A40),
+                        "PARTY_IDENTITY" => ::core::option::Option::Some(__Arm::__A41),
+                        "PARTY_RELATIONSHIP" => ::core::option::Option::Some(__Arm::__A42),
+                        "PERSON" => ::core::option::Option::Some(__Arm::__A43),
+                        "POINT_EVENT" => ::core::option::Option::Some(__Arm::__A44),
+                        "ROLE" => ::core::option::Option::Some(__Arm::__A45),
+                        "SECTION" => ::core::option::Option::Some(__Arm::__A46),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
                 match __tag {
-                    Some(::openehr_base::serde_support::TagMatch::Known(__t)) => {
-                        let __rest = ::openehr_base::serde_support::TaggedRest::new(
-                            Some(__t),
-                            __buffered,
-                            __map,
-                        );
-                        match __t {
-"ACCESS_CLASSIFICATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessClassification(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_DIRECTIVE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessDirective(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_LOG_RESTRICTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessLogRestriction(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_LOG_RETENTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessLogRetention(::serde::Deserialize::deserialize(__rest)?)),
-"ACCESS_POLICY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessPolicy(::serde::Deserialize::deserialize(__rest)?)),
-"ACTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Action(::serde::Deserialize::deserialize(__rest)?)),
-"ACTIVITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Activity(::serde::Deserialize::deserialize(__rest)?)),
-"ADDRESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Address(::serde::Deserialize::deserialize(__rest)?)),
-"ADMIN_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AdminEntry(::serde::Deserialize::deserialize(__rest)?)),
-"AGENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Agent(::serde::Deserialize::deserialize(__rest)?)),
-"CAPABILITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Capability(::serde::Deserialize::deserialize(__rest)?)),
-"CLUSTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Cluster(::serde::Deserialize::deserialize(__rest)?)),
-"COMPOSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Composition(::serde::Deserialize::deserialize(__rest)?)),
-"CONTACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Contact(::serde::Deserialize::deserialize(__rest)?)),
-"EHR_ACCESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EhrAccess(::serde::Deserialize::deserialize(__rest)?)),
-"EHR_STATUS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EhrStatus(::serde::Deserialize::deserialize(__rest)?)),
-"ELEMENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Element(::serde::Deserialize::deserialize(__rest)?)),
-"EVALUATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Evaluation(::serde::Deserialize::deserialize(__rest)?)),
-"EVENT_CONTEXT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EventContext(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Extract(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_ACTION_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractActionRequest(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractChapter(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_ENTITY_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractChapter(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractFolder(::serde::Deserialize::deserialize(__rest)?)),
-"EXTRACT_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractRequest(::serde::Deserialize::deserialize(__rest)?)),
-"FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Folder(::serde::Deserialize::deserialize(__rest)?)),
-"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::GenericContentItem(::serde::Deserialize::deserialize(__rest)?)),
-"GENERIC_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::GenericEntry(::serde::Deserialize::deserialize(__rest)?)),
-"GROUP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Group(::serde::Deserialize::deserialize(__rest)?)),
-"HISTORY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::History(::serde::Deserialize::deserialize(__rest)?)),
-"INSTRUCTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Instruction(::serde::Deserialize::deserialize(__rest)?)),
-"INSTRUCTION_DETAILS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::InstructionDetails(::serde::Deserialize::deserialize(__rest)?)),
-"INTERVAL_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::IntervalEvent(::serde::Deserialize::deserialize(__rest)?)),
-"ISM_TRANSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::IsmTransition(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_LIST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemList(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_SINGLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemSingle(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_TABLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemTable(::serde::Deserialize::deserialize(__rest)?)),
-"ITEM_TREE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemTree(::serde::Deserialize::deserialize(__rest)?)),
-"OBSERVATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Observation(::serde::Deserialize::deserialize(__rest)?)),
-"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::OpenehrContentItem(::serde::Deserialize::deserialize(__rest)?)),
-"ORGANISATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Organisation(::serde::Deserialize::deserialize(__rest)?)),
-"PARTY_IDENTITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PartyIdentity(::serde::Deserialize::deserialize(__rest)?)),
-"PARTY_RELATIONSHIP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PartyRelationship(::serde::Deserialize::deserialize(__rest)?)),
-"PERSON" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Person(::serde::Deserialize::deserialize(__rest)?)),
-"POINT_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PointEvent(::serde::Deserialize::deserialize(__rest)?)),
-"ROLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Role(::serde::Deserialize::deserialize(__rest)?)),
-"SECTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Section(::serde::Deserialize::deserialize(__rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("PATHABLE", __other, "ACCESS_CLASSIFICATION, ACCESS_DIRECTIVE, ACCESS_LOG_RESTRICTION, ACCESS_LOG_RETENTION, ACCESS_POLICY, ACTION, ACTIVITY, ADDRESS, ADMIN_ENTRY, AGENT, CAPABILITY, CLUSTER, COMPOSITION, CONTACT, EHR_ACCESS, EHR_STATUS, ELEMENT, EVALUATION, EVENT_CONTEXT, EXTRACT, EXTRACT_ACTION_REQUEST, EXTRACT_CHAPTER, EXTRACT_ENTITY_CHAPTER, EXTRACT_FOLDER, EXTRACT_REQUEST, FOLDER, GENERIC_CONTENT_ITEM, GENERIC_ENTRY, GROUP, HISTORY, INSTRUCTION, INSTRUCTION_DETAILS, INTERVAL_EVENT, ISM_TRANSITION, ITEM_LIST, ITEM_SINGLE, ITEM_TABLE, ITEM_TREE, OBSERVATION, OPENEHR_CONTENT_ITEM, ORGANISATION, PARTY_IDENTITY, PARTY_RELATIONSHIP, PERSON, POINT_EVENT, ROLE, SECTION")),
-}
-                    }
-                    Some(::openehr_base::serde_support::TagMatch::Unknown(__other)) => {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_CLASSIFICATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessClassification(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_CLASSIFICATION", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_DIRECTIVE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessDirective(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_DIRECTIVE", __rest)?))
+                        }
+                        __Arm::__A2 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_LOG_RESTRICTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessLogRestriction(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_LOG_RESTRICTION", __rest)?))
+                        }
+                        __Arm::__A3 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_LOG_RETENTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessLogRetention(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_LOG_RETENTION", __rest)?))
+                        }
+                        __Arm::__A4 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACCESS_POLICY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessPolicy(::openehr_base::serde_support::FromTagged::from_tagged("ACCESS_POLICY", __rest)?))
+                        }
+                        __Arm::__A5 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Action(::openehr_base::serde_support::FromTagged::from_tagged("ACTION", __rest)?))
+                        }
+                        __Arm::__A6 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ACTIVITY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Activity(::openehr_base::serde_support::FromTagged::from_tagged("ACTIVITY", __rest)?))
+                        }
+                        __Arm::__A7 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ADDRESS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Address(::openehr_base::serde_support::FromTagged::from_tagged("ADDRESS", __rest)?))
+                        }
+                        __Arm::__A8 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ADMIN_ENTRY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AdminEntry(::openehr_base::serde_support::FromTagged::from_tagged("ADMIN_ENTRY", __rest)?))
+                        }
+                        __Arm::__A9 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("AGENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Agent(::openehr_base::serde_support::FromTagged::from_tagged("AGENT", __rest)?))
+                        }
+                        __Arm::__A10 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("CAPABILITY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Capability(::openehr_base::serde_support::FromTagged::from_tagged("CAPABILITY", __rest)?))
+                        }
+                        __Arm::__A11 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("CLUSTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Cluster(::openehr_base::serde_support::FromTagged::from_tagged("CLUSTER", __rest)?))
+                        }
+                        __Arm::__A12 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("COMPOSITION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Composition(::openehr_base::serde_support::FromTagged::from_tagged("COMPOSITION", __rest)?))
+                        }
+                        __Arm::__A13 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("CONTACT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Contact(::openehr_base::serde_support::FromTagged::from_tagged("CONTACT", __rest)?))
+                        }
+                        __Arm::__A14 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EHR_ACCESS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EhrAccess(::openehr_base::serde_support::FromTagged::from_tagged("EHR_ACCESS", __rest)?))
+                        }
+                        __Arm::__A15 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EHR_STATUS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EhrStatus(::openehr_base::serde_support::FromTagged::from_tagged("EHR_STATUS", __rest)?))
+                        }
+                        __Arm::__A16 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ELEMENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Element(::openehr_base::serde_support::FromTagged::from_tagged("ELEMENT", __rest)?))
+                        }
+                        __Arm::__A17 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EVALUATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Evaluation(::openehr_base::serde_support::FromTagged::from_tagged("EVALUATION", __rest)?))
+                        }
+                        __Arm::__A18 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EVENT_CONTEXT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EventContext(::openehr_base::serde_support::FromTagged::from_tagged("EVENT_CONTEXT", __rest)?))
+                        }
+                        __Arm::__A19 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Extract(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT", __rest)?))
+                        }
+                        __Arm::__A20 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_ACTION_REQUEST"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractActionRequest(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_ACTION_REQUEST", __rest)?))
+                        }
+                        __Arm::__A21 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_CHAPTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_CHAPTER", __rest)?))
+                        }
+                        __Arm::__A22 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_ENTITY_CHAPTER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_ENTITY_CHAPTER", __rest)?))
+                        }
+                        __Arm::__A23 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_FOLDER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractFolder(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_FOLDER", __rest)?))
+                        }
+                        __Arm::__A24 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXTRACT_REQUEST"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractRequest(::openehr_base::serde_support::FromTagged::from_tagged("EXTRACT_REQUEST", __rest)?))
+                        }
+                        __Arm::__A25 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("FOLDER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Folder(::openehr_base::serde_support::FromTagged::from_tagged("FOLDER", __rest)?))
+                        }
+                        __Arm::__A26 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GENERIC_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged("GENERIC_CONTENT_ITEM", __rest)?))
+                        }
+                        __Arm::__A27 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GENERIC_ENTRY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::GenericEntry(::openehr_base::serde_support::FromTagged::from_tagged("GENERIC_ENTRY", __rest)?))
+                        }
+                        __Arm::__A28 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("GROUP"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Group(::openehr_base::serde_support::FromTagged::from_tagged("GROUP", __rest)?))
+                        }
+                        __Arm::__A29 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("HISTORY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::History(::openehr_base::serde_support::FromTagged::from_tagged("HISTORY", __rest)?))
+                        }
+                        __Arm::__A30 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("INSTRUCTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Instruction(::openehr_base::serde_support::FromTagged::from_tagged("INSTRUCTION", __rest)?))
+                        }
+                        __Arm::__A31 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("INSTRUCTION_DETAILS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::InstructionDetails(::openehr_base::serde_support::FromTagged::from_tagged("INSTRUCTION_DETAILS", __rest)?))
+                        }
+                        __Arm::__A32 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("INTERVAL_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::IntervalEvent(::openehr_base::serde_support::FromTagged::from_tagged("INTERVAL_EVENT", __rest)?))
+                        }
+                        __Arm::__A33 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ISM_TRANSITION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::IsmTransition(::openehr_base::serde_support::FromTagged::from_tagged("ISM_TRANSITION", __rest)?))
+                        }
+                        __Arm::__A34 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_LIST"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemList(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_LIST", __rest)?))
+                        }
+                        __Arm::__A35 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_SINGLE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemSingle(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_SINGLE", __rest)?))
+                        }
+                        __Arm::__A36 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_TABLE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemTable(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_TABLE", __rest)?))
+                        }
+                        __Arm::__A37 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_TREE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemTree(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_TREE", __rest)?))
+                        }
+                        __Arm::__A38 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("OBSERVATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Observation(::openehr_base::serde_support::FromTagged::from_tagged("OBSERVATION", __rest)?))
+                        }
+                        __Arm::__A39 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("OPENEHR_CONTENT_ITEM"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged("OPENEHR_CONTENT_ITEM", __rest)?))
+                        }
+                        __Arm::__A40 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ORGANISATION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Organisation(::openehr_base::serde_support::FromTagged::from_tagged("ORGANISATION", __rest)?))
+                        }
+                        __Arm::__A41 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("PARTY_IDENTITY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PartyIdentity(::openehr_base::serde_support::FromTagged::from_tagged("PARTY_IDENTITY", __rest)?))
+                        }
+                        __Arm::__A42 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("PARTY_RELATIONSHIP"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PartyRelationship(::openehr_base::serde_support::FromTagged::from_tagged("PARTY_RELATIONSHIP", __rest)?))
+                        }
+                        __Arm::__A43 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("PERSON"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Person(::openehr_base::serde_support::FromTagged::from_tagged("PERSON", __rest)?))
+                        }
+                        __Arm::__A44 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("POINT_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PointEvent(::openehr_base::serde_support::FromTagged::from_tagged("POINT_EVENT", __rest)?))
+                        }
+                        __Arm::__A45 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ROLE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Role(::openehr_base::serde_support::FromTagged::from_tagged("ROLE", __rest)?))
+                        }
+                        __Arm::__A46 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("SECTION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Section(::openehr_base::serde_support::FromTagged::from_tagged("SECTION", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "PATHABLE",
                             &__other,
@@ -5593,6 +7219,66 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
             }
         }
         ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::access_control::common::archetyped::pathable::Pathable
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"ACCESS_CLASSIFICATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessClassification(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_DIRECTIVE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessDirective(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_LOG_RESTRICTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessLogRestriction(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_LOG_RETENTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessLogRetention(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACCESS_POLICY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AccessPolicy(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Action(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ACTIVITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Activity(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ADDRESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Address(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ADMIN_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::AdminEntry(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"AGENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Agent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"CAPABILITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Capability(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"CLUSTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Cluster(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"COMPOSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Composition(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"CONTACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Contact(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EHR_ACCESS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EhrAccess(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EHR_STATUS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EhrStatus(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ELEMENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Element(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EVALUATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Evaluation(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EVENT_CONTEXT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::EventContext(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Extract(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_ACTION_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractActionRequest(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_ENTITY_CHAPTER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractChapter(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractFolder(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"EXTRACT_REQUEST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ExtractRequest(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Folder(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"GENERIC_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::GenericContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"GENERIC_ENTRY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::GenericEntry(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"GROUP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Group(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"HISTORY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::History(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"INSTRUCTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Instruction(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"INSTRUCTION_DETAILS" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::InstructionDetails(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"INTERVAL_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::IntervalEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ISM_TRANSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::IsmTransition(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_LIST" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemList(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_SINGLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemSingle(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_TABLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemTable(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_TREE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::ItemTree(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"OBSERVATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Observation(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"OPENEHR_CONTENT_ITEM" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::OpenehrContentItem(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ORGANISATION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Organisation(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"PARTY_IDENTITY" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PartyIdentity(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"PARTY_RELATIONSHIP" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PartyRelationship(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"PERSON" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Person(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"POINT_EVENT" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::PointEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ROLE" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Role(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"SECTION" => ::core::result::Result::Ok(crate::draft::access_control::common::archetyped::pathable::Pathable::Section(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("PATHABLE", __other, "ACCESS_CLASSIFICATION, ACCESS_DIRECTIVE, ACCESS_LOG_RESTRICTION, ACCESS_LOG_RETENTION, ACCESS_POLICY, ACTION, ACTIVITY, ADDRESS, ADMIN_ENTRY, AGENT, CAPABILITY, CLUSTER, COMPOSITION, CONTACT, EHR_ACCESS, EHR_STATUS, ELEMENT, EVALUATION, EVENT_CONTEXT, EXTRACT, EXTRACT_ACTION_REQUEST, EXTRACT_CHAPTER, EXTRACT_ENTITY_CHAPTER, EXTRACT_FOLDER, EXTRACT_REQUEST, FOLDER, GENERIC_CONTENT_ITEM, GENERIC_ENTRY, GROUP, HISTORY, INSTRUCTION, INSTRUCTION_DETAILS, INTERVAL_EVENT, ISM_TRANSITION, ITEM_LIST, ITEM_SINGLE, ITEM_TABLE, ITEM_TREE, OBSERVATION, OPENEHR_CONTENT_ITEM, ORGANISATION, PARTY_IDENTITY, PARTY_RELATIONSHIP, PERSON, POINT_EVENT, ROLE, SECTION")),
+}
     }
 }
 
@@ -5622,126 +7308,122 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &["owner_id", "time_created", "uid"];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "uid" => ::core::result::Result::Ok(__Field::__F0),
-                            "owner_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "time_created" => ::core::result::Result::Ok(__Field::__F2),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "VERSIONED_ACCESS_POLICY",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &["owner_id", "time_created", "uid"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "owner_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "time_created" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "VERSIONED_ACCESS_POLICY",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `VERSIONED_ACCESS_POLICY` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType(
-                                    "VERSIONED_ACCESS_POLICY",
-                                ),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `VERSIONED_ACCESS_POLICY` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("VERSIONED_ACCESS_POLICY"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("owner_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("owner_id"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("time_created"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_created"),
+                            );
                         }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy {
 uid: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
 owner_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("owner_id"))?,
 time_created: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("time_created"))?,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "VERSIONED_ACCESS_POLICY",
-            __FIELDS,
-            __Visitor,
-        )
     }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "VERSIONED_ACCESS_POLICY", __FIELDS, __Visitor { __tagged: false, })
 }
+}
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("VERSIONED_ACCESS_POLICY", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "VERSIONED_ACCESS_POLICY", __FIELDS, __Visitor { __tagged: true, })
+}
+}
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData
@@ -5765,124 +7447,122 @@ impl ::serde::Serialize
     }
 }
 
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        const __FIELDS: &[&str] = &["owner_id", "time_created", "uid"];
-        enum __Field {
-            __Type,
-            __F0,
-            __F1,
-            __F2,
-        }
-        impl<'de> ::serde::Deserialize<'de> for __Field {
-            fn deserialize<__D: ::serde::Deserializer<'de>>(
-                __deserializer: __D,
-            ) -> ::core::result::Result<Self, __D::Error> {
-                struct __KeyVisitor;
-                impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                    type Value = __Field;
-                    fn expecting(
-                        &self,
-                        __f: &mut ::core::fmt::Formatter<'_>,
-                    ) -> ::core::fmt::Result {
-                        __f.write_str("an object member name")
-                    }
-                    fn visit_str<__E: ::serde::de::Error>(
-                        self,
-                        __v: &str,
-                    ) -> ::core::result::Result<__Field, __E> {
-                        match __v {
-                            "_type" => ::core::result::Result::Ok(__Field::__Type),
-                            "uid" => ::core::result::Result::Ok(__Field::__F0),
-                            "owner_id" => ::core::result::Result::Ok(__Field::__F1),
-                            "time_created" => ::core::result::Result::Ok(__Field::__F2),
-                            _ => ::core::result::Result::Err(
-                                ::openehr_base::serde_support::unknown_field(
-                                    __v,
-                                    "VERSIONED_OBJECT",
-                                    __FIELDS,
-                                ),
+const _: () = {
+    const __FIELDS: &[&str] = &["owner_id", "time_created", "uid"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "owner_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "time_created" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "VERSIONED_OBJECT",
+                                __FIELDS,
                             ),
-                        }
+                        ),
                     }
                 }
-                ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
             }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        struct __Visitor;
-        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-            type Value = crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("an openEHR `VERSIONED_OBJECT` object")
-            }
-            #[inline(never)]
-            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-                self,
-                mut __map: __A,
-            ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let mut __seen_type = false;
-                let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-                let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-                while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                    match __key {
-                        __Field::__Type => {
-                            if __seen_type {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("_type"),
-                                );
-                            }
-                            __seen_type = true;
-                            ::serde::de::MapAccess::next_value_seed(
-                                &mut __map,
-                                ::openehr_base::serde_support::ExpectedType("VERSIONED_OBJECT"),
-                            )?;
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `VERSIONED_OBJECT` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
                         }
-                        __Field::__F0 => {
-                            if __s0.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("uid"),
-                                );
-                            }
-                            __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("VERSIONED_OBJECT"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
                         }
-                        __Field::__F1 => {
-                            if __s1.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("owner_id"),
-                                );
-                            }
-                            __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("owner_id"),
+                            );
                         }
-                        __Field::__F2 => {
-                            if __s2.is_some() {
-                                return ::core::result::Result::Err(
-                                    ::serde::de::Error::duplicate_field("time_created"),
-                                );
-                            }
-                            __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_created"),
+                            );
                         }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
-                ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData {
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData {
 uid: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
 owner_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("owner_id"))?,
 time_created: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("time_created"))?,
 })
-            }
         }
-        ::serde::Deserializer::deserialize_struct(
-            __deserializer,
-            "VERSIONED_OBJECT",
-            __FIELDS,
-            __Visitor,
-        )
     }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "VERSIONED_OBJECT", __FIELDS, __Visitor { __tagged: false, })
 }
+}
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::common::change_control::versioned_object::VersionedObjectData {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("VERSIONED_OBJECT", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "VERSIONED_OBJECT", __FIELDS, __Visitor { __tagged: true, })
+}
+}
+};
 
 impl ::serde::Serialize
     for crate::draft::access_control::common::change_control::versioned_object::VersionedObject
@@ -5910,16 +7590,16 @@ impl<'de> ::serde::Deserialize<'de>
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
     ) -> ::core::result::Result<Self, __D::Error> {
-        const __TAGS: &[&str] = &[
-            "VERSIONED_ACCESS_POLICY",
-            "VERSIONED_COMPOSITION",
-            "VERSIONED_EHR_ACCESS",
-            "VERSIONED_EHR_STATUS",
-            "VERSIONED_FOLDER",
-            "VERSIONED_OBJECT",
-            "VERSIONED_PARTY",
-            "VERSIONED_PARTY_RELATIONSHIP",
-        ];
+        enum __Arm {
+            __A0,
+            __A1,
+            __A2,
+            __A3,
+            __A4,
+            __A5,
+            __A6,
+            __A7,
+        }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
             type Value = crate::draft::access_control::common::change_control::versioned_object::VersionedObject;
@@ -5930,28 +7610,88 @@ impl<'de> ::serde::Deserialize<'de>
                 self,
                 mut __map: __A,
             ) -> ::core::result::Result<Self::Value, __A::Error> {
-                let (__tag, __buffered) =
-                    ::openehr_base::serde_support::read_slot_tag(&mut __map, __TAGS)?;
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "VERSIONED_ACCESS_POLICY" => ::core::option::Option::Some(__Arm::__A0),
+                        "VERSIONED_COMPOSITION" => ::core::option::Option::Some(__Arm::__A1),
+                        "VERSIONED_EHR_ACCESS" => ::core::option::Option::Some(__Arm::__A2),
+                        "VERSIONED_EHR_STATUS" => ::core::option::Option::Some(__Arm::__A3),
+                        "VERSIONED_FOLDER" => ::core::option::Option::Some(__Arm::__A4),
+                        "VERSIONED_OBJECT" => ::core::option::Option::Some(__Arm::__A5),
+                        "VERSIONED_PARTY" => ::core::option::Option::Some(__Arm::__A6),
+                        "VERSIONED_PARTY_RELATIONSHIP" => ::core::option::Option::Some(__Arm::__A7),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
                 match __tag {
-                    Some(::openehr_base::serde_support::TagMatch::Known(__t)) => {
-                        let __rest = ::openehr_base::serde_support::TaggedRest::new(
-                            Some(__t),
-                            __buffered,
-                            __map,
-                        );
-                        match __t {
-"VERSIONED_ACCESS_POLICY" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedAccessPolicy(::serde::Deserialize::deserialize(__rest)?)),
-"VERSIONED_COMPOSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedComposition(::serde::Deserialize::deserialize(__rest)?)),
-"VERSIONED_EHR_ACCESS" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedEhrAccess(::serde::Deserialize::deserialize(__rest)?)),
-"VERSIONED_EHR_STATUS" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedEhrStatus(::serde::Deserialize::deserialize(__rest)?)),
-"VERSIONED_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedFolder(::serde::Deserialize::deserialize(__rest)?)),
-"VERSIONED_OBJECT" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedObject(::serde::Deserialize::deserialize(__rest)?)),
-"VERSIONED_PARTY" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedParty(::serde::Deserialize::deserialize(__rest)?)),
-"VERSIONED_PARTY_RELATIONSHIP" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedPartyRelationship(::serde::Deserialize::deserialize(__rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("VERSIONED_OBJECT", __other, "VERSIONED_ACCESS_POLICY, VERSIONED_COMPOSITION, VERSIONED_EHR_ACCESS, VERSIONED_EHR_STATUS, VERSIONED_FOLDER, VERSIONED_OBJECT, VERSIONED_PARTY, VERSIONED_PARTY_RELATIONSHIP")),
-}
-                    }
-                    Some(::openehr_base::serde_support::TagMatch::Unknown(__other)) => {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_ACCESS_POLICY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedAccessPolicy(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_ACCESS_POLICY", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_COMPOSITION"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedComposition(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_COMPOSITION", __rest)?))
+                        }
+                        __Arm::__A2 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_EHR_ACCESS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedEhrAccess(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_EHR_ACCESS", __rest)?))
+                        }
+                        __Arm::__A3 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_EHR_STATUS"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedEhrStatus(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_EHR_STATUS", __rest)?))
+                        }
+                        __Arm::__A4 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_FOLDER"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedFolder(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_FOLDER", __rest)?))
+                        }
+                        __Arm::__A5 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_OBJECT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedObject(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_OBJECT", __rest)?))
+                        }
+                        __Arm::__A6 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_PARTY"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedParty(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_PARTY", __rest)?))
+                        }
+                        __Arm::__A7 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("VERSIONED_PARTY_RELATIONSHIP"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedPartyRelationship(::openehr_base::serde_support::FromTagged::from_tagged("VERSIONED_PARTY_RELATIONSHIP", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "VERSIONED_OBJECT",
                             &__other,
@@ -5970,6 +7710,27 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
     }
 }
 
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::access_control::common::change_control::versioned_object::VersionedObject
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"VERSIONED_ACCESS_POLICY" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedAccessPolicy(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"VERSIONED_COMPOSITION" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedComposition(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"VERSIONED_EHR_ACCESS" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedEhrAccess(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"VERSIONED_EHR_STATUS" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedEhrStatus(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"VERSIONED_FOLDER" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedFolder(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"VERSIONED_OBJECT" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedObject(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"VERSIONED_PARTY" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedParty(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"VERSIONED_PARTY_RELATIONSHIP" => ::core::result::Result::Ok(crate::draft::access_control::common::change_control::versioned_object::VersionedObject::VersionedPartyRelationship(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("VERSIONED_OBJECT", __other, "VERSIONED_ACCESS_POLICY, VERSIONED_COMPOSITION, VERSIONED_EHR_ACCESS, VERSIONED_EHR_STATUS, VERSIONED_FOLDER, VERSIONED_OBJECT, VERSIONED_PARTY, VERSIONED_PARTY_RELATIONSHIP")),
+}
+    }
+}
+
 impl ::serde::Serialize for crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship {
 fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
 let mut __n = 4usize;
@@ -5982,71 +7743,121 @@ let mut __st = ::serde::Serializer::serialize_struct(__serializer, "VERSIONED_PA
 }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-const __FIELDS: &[&str] = &["owner_id", "time_created", "uid"];
-enum __Field { __Type, __F0, __F1, __F2, }
-impl<'de> ::serde::Deserialize<'de> for __Field {
-fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
-struct __KeyVisitor;
-impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-type Value = __Field;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an object member name")
-}
-fn visit_str<__E: ::serde::de::Error>(self, __v: &str) -> ::core::result::Result<__Field, __E> {
-match __v {
-"_type" => ::core::result::Result::Ok(__Field::__Type),
-"uid" => ::core::result::Result::Ok(__Field::__F0),
-"owner_id" => ::core::result::Result::Ok(__Field::__F1),
-"time_created" => ::core::result::Result::Ok(__Field::__F2),
-_ => ::core::result::Result::Err(::openehr_base::serde_support::unknown_field(__v, "VERSIONED_PARTY_RELATIONSHIP", __FIELDS)),
-}
-}
-}
-::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-}
-}
-struct __Visitor;
-impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-type Value = crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship;
-fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-__f.write_str("an openEHR `VERSIONED_PARTY_RELATIONSHIP` object")
-}
-#[inline(never)]
-fn visit_map<__A: ::serde::de::MapAccess<'de>>(self, mut __map: __A) -> ::core::result::Result<Self::Value, __A::Error> {
-let mut __seen_type = false;
-let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
- match __key {
-__Field::__Type => {
-if __seen_type { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("_type")); }
-__seen_type = true;
-::serde::de::MapAccess::next_value_seed(&mut __map, ::openehr_base::serde_support::ExpectedType("VERSIONED_PARTY_RELATIONSHIP"))?;
-}
-__Field::__F0 => {
-if __s0.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("uid")); }
-__s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F1 => {
-if __s1.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("owner_id")); }
-__s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-__Field::__F2 => {
-if __s2.is_some() { return ::core::result::Result::Err(::serde::de::Error::duplicate_field("time_created")); }
-__s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-}
-}
-}
-::core::result::Result::Ok(crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship {
+const _: () = {
+    const __FIELDS: &[&str] = &["owner_id", "time_created", "uid"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "owner_id" => ::core::result::Result::Ok(__Field::__F1),
+                        "time_created" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "VERSIONED_PARTY_RELATIONSHIP",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `VERSIONED_PARTY_RELATIONSHIP` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType(
+                                "VERSIONED_PARTY_RELATIONSHIP",
+                            ),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("owner_id"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_created"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship {
 uid: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
 owner_id: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("owner_id"))?,
 time_created: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("time_created"))?,
 })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "VERSIONED_PARTY_RELATIONSHIP", __FIELDS, __Visitor { __tagged: false, })
 }
 }
-::serde::Deserializer::deserialize_struct(__deserializer, "VERSIONED_PARTY_RELATIONSHIP", __FIELDS, __Visitor)
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::access_control::access_control::versioned_party_relationship::VersionedPartyRelationship {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("VERSIONED_PARTY_RELATIONSHIP", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "VERSIONED_PARTY_RELATIONSHIP", __FIELDS, __Visitor { __tagged: true, })
 }
 }
+};
