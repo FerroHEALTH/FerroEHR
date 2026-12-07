@@ -1104,21 +1104,18 @@ async fn a_representative_reports_only_its_live_subjects() {
         representation(REPRESENTATION, (vo, former), "GUARD", None)["archetype_details"].clone();
     commit_relationship(&svc, &plain).await;
     // NOTE: draft access control package, The Relationship Store: a representation held in
-    // its source's relationships is refused, naming the resource that holds it.
+    // its source's relationships is stored as one of its own, and an ended one reports nothing.
     let mut inline = body.clone();
-    inline["relationships"] = json!([representation(REPRESENTATION, (vo, subject), "GUARD", None)]);
-    let refused = Box::pin(svc.party_update(
+    let ended = Some(interval(Some("2021-01-01"), Some("2024-12-31")));
+    inline["relationships"] = json!([representation(REPRESENTATION, (vo, former), "GUARD", ended)]);
+    Box::pin(svc.party_update(
         PartyKind::Person,
         object(vo.to_string()),
         if_match(&uid),
         version(&inline, "532", Some(&uid)),
     ))
     .await
-    .expect_err("an inline representation is refused");
-    assert!(
-        format!("{refused:?}").contains("/demographic/party_relationship"),
-        "{refused:?}"
-    );
+    .expect("an inline representation commits as one of its own");
 
     let found = lookup(&svc, value).await;
     let Lookup::Parties(records) = &found else {

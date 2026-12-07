@@ -18,6 +18,7 @@
 
 use std::borrow::Cow;
 
+use openehr_base::containers::NonEmptyVec;
 use openehr_base::prelude::{ObjectVersionId, UidBasedId};
 use openehr_its::json::JsonParseError;
 use openehr_rm::prelude::{
@@ -251,6 +252,46 @@ impl Body {
             Body::EhrAccess(rm) => rm.uid = stamped,
             Body::Folder(rm) => rm.uid = stamped,
             Body::PartyRelationship(rm) => rm.uid = stamped,
+        }
+    }
+
+    /// Takes the relationships at `ordinals` out of a party body's
+    /// `relationships`, leaving the list absent when none is left; every
+    /// other body is left as it is.
+    pub(crate) fn drop_relationships(&mut self, ordinals: &[usize]) {
+        if ordinals.is_empty() {
+            return;
+        }
+        match self {
+            Body::Party(party) => each_party!(party.as_mut(), p => {
+                let kept: Vec<PartyRelationship> = p
+                    .relationships
+                    .take()
+                    .map(Vec::from)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(ordinal, _)| !ordinals.contains(ordinal))
+                    .map(|(_, relationship)| relationship)
+                    .collect();
+                // NOTE: an empty list is the legitimate absence of `relationships` (0..1 of 1..*).
+                p.relationships = NonEmptyVec::try_from(kept).ok();
+            }),
+            Body::Canonical(Value::Object(view)) => {
+                let Some(Value::Array(held)) = view.get_mut("relationships") else {
+                    return;
+                };
+                let mut ordinal = 0;
+                held.retain(|_| {
+                    let kept = !ordinals.contains(&ordinal);
+                    ordinal += 1;
+                    kept
+                });
+                if held.is_empty() {
+                    view.remove("relationships");
+                }
+            }
+            _ => {}
         }
     }
 

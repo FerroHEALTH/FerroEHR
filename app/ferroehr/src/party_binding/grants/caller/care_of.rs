@@ -207,15 +207,6 @@ pub(crate) fn read<'a, T: Tree<'a>>(body: T, facts: &mut GrantFacts) {
     );
 }
 
-/// Why a care relationship held in `relationships[ordinal]` of a party is
-/// refused: the single relationship is the stored unit.
-pub(crate) fn held_inline(ordinal: usize) -> String {
-    format!(
-        "relationships[{ordinal}]: a care relationship (under_care_of) is a PARTY_RELATIONSHIP of \
-         its own, never one of its source's relationships: write it at {RESOURCE}"
-    )
-}
-
 /// The `value` of the first `ELEMENT` in the `details` of `body` whose
 /// `name` is the access terminology's `code`.
 pub(crate) fn named_element<'a, T: Tree<'a>>(body: T, code: &str) -> Option<T> {

@@ -174,6 +174,31 @@ impl std::fmt::Display for Violation {
     }
 }
 
+/// The member of a change set a refusal is about ([`ServiceError::for_member`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Member {
+    /// `versions[i]` of a CONTRIBUTION.
+    Version(usize),
+    /// `relationships[i]` of a party a party write stores as relationships of
+    /// their own.
+    Relationship(usize),
+}
+
+impl From<usize> for Member {
+    fn from(index: usize) -> Self {
+        Self::Version(index)
+    }
+}
+
+impl std::fmt::Display for Member {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Version(index) => write!(f, "versions[{index}]"),
+            Self::Relationship(ordinal) => write!(f, "relationships[{ordinal}]"),
+        }
+    }
+}
+
 /// Service-layer error, mapped to the ITS-REST wire error at the protocol
 /// boundary so the REST layer stays free of persistence concerns.
 ///
@@ -466,16 +491,23 @@ impl ServiceError {
         }
     }
 
-    /// Attribute a per-member refusal to its CONTRIBUTION version member.
+    /// Attribute a per-member refusal to the `member` of a change set it is
+    /// about: a CONTRIBUTION's version member, or a relationship a party write
+    /// stores as a relationship of its own.
     ///
-    /// The commit route's whole purpose is a multi-member change set, so a
-    /// member-scoped refusal names `versions[index]` the way the declared-key
-    /// check always has: status rows prefix the message, violation
-    /// rows prefix the path, validation rows prefix each violation's path.
-    /// Rows that are never member-scoped pass through unchanged.
+    /// A change set holds several members, so a member-scoped refusal names
+    /// the member the way the declared-key check always has: status rows
+    /// prefix the message, violation rows prefix the path, validation rows
+    /// prefix each violation's path. Rows that are never member-scoped pass
+    /// through unchanged.
     #[must_use]
-    pub(crate) fn for_version_member(self, index: usize) -> Self {
-        let prefix = |message: &mut String| *message = format!("versions[{index}]: {message}");
+    pub(crate) fn for_member(self, member: impl Into<Member>) -> Self {
+        let member = member.into();
+        let prefix = |message: &mut String| *message = format!("{member}: {message}");
+        let path = |path: Option<String>| match path {
+            Some(path) if !path.is_empty() => format!("{member}/{path}"),
+            _ => member.to_string(),
+        };
         match self {
             ServiceError::NotFound(mut err) => {
                 prefix(&mut err.message);
@@ -497,19 +529,12 @@ impl ServiceError {
                 kind,
                 mut violation,
             } => {
-                violation.path = Some(match violation.path.take() {
-                    Some(path) => format!("versions[{index}]/{path}"),
-                    None => format!("versions[{index}]"),
-                });
+                violation.path = Some(path(violation.path.take()));
                 ServiceError::Unprocessable { kind, violation }
             }
             ServiceError::ValidationFailed(mut violations) => {
                 for violation in &mut violations {
-                    violation.path = if violation.path.is_empty() {
-                        format!("versions[{index}]")
-                    } else {
-                        format!("versions[{index}]/{}", violation.path)
-                    };
+                    violation.path = path(Some(std::mem::take(&mut violation.path)));
                 }
                 ServiceError::ValidationFailed(violations)
             }

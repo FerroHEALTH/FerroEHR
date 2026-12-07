@@ -85,8 +85,7 @@ impl FerroEhrService {
         for (index, party) in parties.into_iter().enumerate() {
             let kind = support::kind_of(party.kind);
             let incomplete = party.lifecycle_state.as_deref() == Some(lifecycle::state::INCOMPLETE);
-            let body =
-                decoded(kind, party.body, incomplete).map_err(|e| e.for_version_member(index))?;
+            let body = decoded(kind, party.body, incomplete).map_err(|e| e.for_member(index))?;
             self.demographic_body_check(
                 kind,
                 &body,
@@ -94,7 +93,7 @@ impl FerroEhrService {
                 Some(Container::New(party.id.id())),
             )
             .await
-            .map_err(|e| e.for_version_member(index))?;
+            .map_err(|e| e.for_member(index))?;
             let envelope = WriteEnvelope {
                 lifecycle_state: party.lifecycle_state,
                 ..WriteEnvelope::default()

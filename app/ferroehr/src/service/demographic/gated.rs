@@ -20,6 +20,7 @@ use crate::service::version_update::WriteRequest;
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Prior, Target};
 use crate::storage::version_repo::guarded::{Guard, PartySync};
+use crate::storage::version_repo::placement::TipRow;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
@@ -126,18 +127,7 @@ impl FerroEhrService {
                     let (target, prior, revisions) =
                         judged(conn, (kind, vo_id), precondition).await?;
                     self.ensure_party_gate_policy_held().await?;
-                    let tip = target
-                        .placement
-                        .tip
-                        .as_ref()
-                        .ok_or_else(|| missing(kind, vo_id))?;
-                    precondition.check_tree(tip)?;
-                    if tip.lifecycle_state == DELETED {
-                        return Err(ServiceError::not_found(
-                            Missing::VersionedObject,
-                            format!("{} {vo_id} is deleted", kind.as_str()),
-                        ));
-                    }
+                    live_tip(&target, (kind, vo_id), precondition)?;
                     if let Some(error) = first_attempt(unchecked) {
                         return Err(error);
                     }
@@ -160,6 +150,29 @@ impl FerroEhrService {
             }))
             .await??;
         Ok((committed, served))
+    }
+
+    /// The tip of the demographic object `vo_id` of `kind` an update under
+    /// `precondition` follows, judged on one gate read as
+    /// [`Self::commit_direct_update`] judges it: a missing object or one of
+    /// another kind is `404`, then the precondition, then a deleted tip is
+    /// `404`.
+    ///
+    /// # Errors
+    /// The refusals in that order, and the read's storage error.
+    pub(super) async fn update_tip(
+        &self,
+        (kind, vo_id): (Kind, VoId),
+        precondition: &Precondition,
+    ) -> Result<TipRow, ServiceError> {
+        let (target, ..) = self
+            .on_party_pool(async {
+                let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+                judged(&mut conn, (kind, vo_id), precondition).await
+            })
+            .await??;
+        self.ensure_party_gate_policy_held().await?;
+        live_tip(&target, (kind, vo_id), precondition).cloned()
     }
 
     /// Commits the logical delete of the demographic object `vo_id` of
@@ -291,6 +304,32 @@ fn addressed(target: Option<Target>, kind: Kind, vo_id: VoId) -> Result<Target, 
                 .is_some_and(|tip| tip.ehr_id.is_none() && tip.kind == kind.as_str())
         })
         .ok_or_else(|| missing(kind, vo_id))
+}
+
+/// The tip of `target`, the object `vo_id` of `kind`, an update under
+/// `precondition` follows.
+///
+/// # Errors
+/// [`ServiceError::NotFound`] when the object holds no version or its tip is
+/// deleted, and the precondition's refusal.
+fn live_tip<'t>(
+    target: &'t Target,
+    (kind, vo_id): (Kind, VoId),
+    precondition: &Precondition,
+) -> Result<&'t TipRow, ServiceError> {
+    let tip = target
+        .placement
+        .tip
+        .as_ref()
+        .ok_or_else(|| missing(kind, vo_id))?;
+    precondition.check_tree(tip)?;
+    if tip.lifecycle_state == DELETED {
+        return Err(ServiceError::not_found(
+            Missing::VersionedObject,
+            format!("{} {vo_id} is deleted", kind.as_str()),
+        ));
+    }
+    Ok(tip)
 }
 
 /// The `404` of a direct write whose target is no object of `kind`.

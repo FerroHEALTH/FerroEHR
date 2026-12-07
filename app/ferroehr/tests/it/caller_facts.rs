@@ -726,10 +726,10 @@ async fn a_relationship_coded_with_the_hl7_member_code_takes_no_access_meaning()
 
 /// The single relationship is the stored unit (draft access control
 /// package, The Relationship Store): a care relationship held in a
-/// `PERSON`'s relationships is refused `422`, naming the resource that holds
-/// it, and one of its own without a role or a provider, with a role of
-/// another code system than `HL7_ParticipationType` while the policy binds
-/// none, or with a target of no carer kind is refused `422` (#6055).
+/// `PERSON`'s relationships is judged as one of its own (#7191), and one
+/// without a role or a provider, with a role of another code system than
+/// `HL7_ParticipationType` while the policy binds none, or with a target of
+/// no carer kind is refused `422` (#6055).
 #[tokio::test]
 async fn a_care_relationship_is_its_own_with_a_role_and_a_provider() {
     let db = testkit::db().await.expect("testkit database");
@@ -742,23 +742,27 @@ async fn a_care_relationship_is_its_own_with_a_role_and_a_provider() {
     let (patient, uid) = create(&svc, PartyKind::Person, &person("Mr E", &[]))
         .await
         .expect("the patient commits");
+    let valid = care_of(patient, ward, &interval(&day(0), Some(&day(365))));
+    let mut held_without_role = valid.clone();
+    held_without_role["details"]["items"]
+        .as_array_mut()
+        .expect("items")
+        .remove(0);
     let inline = update_as(
         &svc,
         "adt",
         (PartyKind::Person, patient, &uid),
-        &person(
-            "Mr E",
-            &[care_of(patient, ward, &interval(&day(0), Some(&day(365))))],
-        ),
+        &person("Mr E", &[held_without_role]),
     )
     .await
-    .expect_err("a care relationship in a PERSON's relationships is refused");
+    .expect_err("a care relationship in a PERSON's relationships is judged as its own");
     assert!(
-        matches!(inline, ServiceError::Unprocessable { .. })
-            && format!("{inline:?}").contains("/demographic/party_relationship"),
+        matches!(
+            inline,
+            ServiceError::Unprocessable { .. } | ServiceError::ValidationFailed(_)
+        ),
         "{inline:?}"
     );
-    let valid = care_of(patient, ward, &interval(&day(0), Some(&day(365))));
     let mut no_role = valid.clone();
     no_role["details"]["items"]
         .as_array_mut()

@@ -82,6 +82,7 @@ pub mod user_lifecycle;
 pub mod user_roles;
 pub mod user_write;
 
+mod apart;
 mod api;
 mod care_role;
 mod care_visible;
