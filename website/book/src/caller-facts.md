@@ -248,7 +248,9 @@ extensions root (`/ferroehr/rest/extensions/v1`), after the draft access
 control package (ITS-REST Resources, Care Relationships). Each is the
 `under_care_of` `PARTY_RELATIONSHIP` above in a narrower form, so a write
 needs the same `write_care_relationship` grant and commits a version with its
-audit details in a contribution.
+audit details in a contribution. Every write of a relationship of its own, a
+`PUT` that changes nothing in it and a `DELETE` included, needs that grant, on
+these resources and on `/demographic/party_relationship`.
 
 | Resource | What it does |
 | --- | --- |
