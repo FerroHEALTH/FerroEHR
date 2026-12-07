@@ -21,6 +21,8 @@
 )]
 
 use serde_json::Value;
+#[cfg(feature = "multimedia")]
+use std::sync::Arc;
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -39,11 +41,26 @@ impl FerroEhrService {
         let Some(engine) = &self.multimedia else {
             return Ok(());
         };
-        // NOTE: our own design (#5774), an upload waits on the blob store, so the request gives
-        // back the connections it keeps unless the offload is done at once (no value to upload).
-        crate::db::acquire::awaiting(engine.offload(body))
-            .await
-            .map_err(|e| ServiceError::internal("externalize multimedia", e))
+        if !engine
+            .would_offload(body)
+            .map_err(|e| ServiceError::internal("externalize multimedia", e))?
+        {
+            return Ok(());
+        }
+        let owned = std::mem::take(body);
+        let shared = Arc::clone(engine);
+        let (owned, planned) = on_the_pool(move || {
+            let mut owned = owned;
+            let planned = shared.plan(&mut owned);
+            (owned, planned)
+        })
+        .await?;
+        *body = owned;
+        upload(
+            engine,
+            planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
+        )
+        .await
     }
 
     /// The slim twin: externalization is compiled out, so a body is stored as
@@ -83,31 +100,49 @@ impl FerroEhrService {
     pub(crate) async fn externalize_body(&self, body: &mut Body) -> Result<(), ServiceError> {
         match body {
             Body::Canonical(canonical) => self.externalize(canonical).await,
-            typed => match typed.as_rm_mut() {
-                Some(rm) => self.externalize_typed(rm).await,
-                None => Ok(()),
-            },
+            typed => self.externalize_typed(typed).await,
         }
     }
 
-    /// Externalizes every large inline `DV_MULTIMEDIA` of the typed
-    /// RM value `rm` in place, uploading the blobs, before the write that
-    /// stores it takes a connection.
+    /// Externalizes every large inline `DV_MULTIMEDIA` of the typed body in
+    /// place, uploading the blobs, before the write that stores it takes a
+    /// connection.
     ///
     /// # Errors
     /// [`ServiceError`] when an inline value is malformed or an upload fails.
     #[cfg(feature = "multimedia")]
-    pub(crate) async fn externalize_typed(
-        &self,
-        rm: &mut dyn openehr_rm::v1_2::access::RmObject,
-    ) -> Result<(), ServiceError> {
+    async fn externalize_typed(&self, body: &mut Body) -> Result<(), ServiceError> {
         let Some(engine) = &self.multimedia else {
             return Ok(());
         };
-        // NOTE: our own design (#5774), as `externalize`: an upload keeps no connection.
-        crate::db::acquire::awaiting(engine.offload_typed(rm))
-            .await
-            .map_err(|e| ServiceError::internal("externalize multimedia", e))
+        let wanted = match body.as_rm_mut() {
+            Some(rm) => engine
+                .would_offload_typed(rm)
+                .map_err(|e| ServiceError::internal("externalize multimedia", e))?,
+            None => false,
+        };
+        if !wanted {
+            return Ok(());
+        }
+        let owned = std::mem::replace(body, Body::Canonical(Value::Null));
+        let shared = Arc::clone(engine);
+        let (owned, planned) = on_the_pool(move || {
+            let mut owned = owned;
+            let planned = owned.as_rm_mut().map(|rm| shared.plan_typed(rm));
+            (owned, planned)
+        })
+        .await?;
+        *body = owned;
+        match planned {
+            Some(planned) => {
+                upload(
+                    engine,
+                    planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
+                )
+                .await
+            }
+            None => Ok(()),
+        }
     }
 
     /// The slim twin: externalization is compiled out.
@@ -120,12 +155,43 @@ impl FerroEhrService {
         clippy::unused_async_trait_impl,
         reason = "signature parity with the multimedia twin, which awaits"
     )]
-    pub(crate) async fn externalize_typed(
-        &self,
-        _rm: &mut dyn openehr_rm::v1_2::access::RmObject,
-    ) -> Result<(), ServiceError> {
+    async fn externalize_typed(&self, _body: &mut Body) -> Result<(), ServiceError> {
         Ok(())
     }
+}
+
+/// Runs `plan`, the offload's digest of every blob it externalizes, on the
+/// bounded CPU pool, with the request's connections given back first: the
+/// digest reads every byte, which holds a thread for tens of milliseconds at
+/// 32 MiB, and neither it nor the requests beside it need a connection held
+/// through it (#7225). Our own design.
+///
+/// # Errors
+/// [`ServiceError`] when the runtime shuts down first.
+#[cfg(feature = "multimedia")]
+async fn on_the_pool<T: Send + 'static>(
+    plan: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ServiceError> {
+    crate::db::acquire::release_held();
+    crate::cpu_pool::run(plan)
+        .await
+        .map_err(|e| ServiceError::internal("plan the multimedia offload", e))
+}
+
+/// Uploads the blobs `planned` names.
+///
+/// # Errors
+/// [`ServiceError`] when an upload fails.
+#[cfg(feature = "multimedia")]
+async fn upload(
+    engine: &ferroehr_ext::multimedia::MultimediaEngine,
+    planned: ferroehr_ext::multimedia::Planned,
+) -> Result<(), ServiceError> {
+    // NOTE: our own design (#5774), an upload waits on the blob store, so the request gives
+    // back the connections it keeps unless the offload is done at once (no value to upload).
+    crate::db::acquire::awaiting(engine.write(planned))
+        .await
+        .map_err(|e| ServiceError::internal("externalize multimedia", e))
 }
 
 impl FerroEhrService {
@@ -181,5 +247,113 @@ impl FerroEhrService {
     )]
     pub async fn expand_multimedia(&self, body: Value) -> Result<Value, ServiceError> {
         Ok(body)
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "multimedia")]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use ferroehr_ext::multimedia::MultimediaEngine;
+    use ferroehr_ext::multimedia::blob::BlobStore;
+
+    use super::on_the_pool;
+    use crate::cpu_pool::probe::{ereferral_with_blob, small_delay_beside};
+    use crate::versioning::body::Body;
+
+    /// The engine over an in-memory store, with the server's default threshold.
+    fn engine() -> Arc<MultimediaEngine> {
+        Arc::new(MultimediaEngine::from_parts(
+            BlobStore::in_memory("media"),
+            256 * 1024,
+        ))
+    }
+
+    /// A commit body carrying one 32 MiB `DV_MULTIMEDIA` inline, or the
+    /// fixture's decode failure.
+    fn large_body() -> Result<Body, openehr_its::json::JsonParseError> {
+        openehr_its::json::from_canonical_json(&ereferral_with_blob(32 * 1024 * 1024))
+            .map(|composition| Body::Composition(Box::new(composition)))
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_offload_plan_of_a_32_mib_blob_leaves_the_worker_to_small_requests() {
+        let (engine, body) = (engine(), large_body().expect("the fixture should decode"));
+        let (delay, took) = small_delay_beside(async move {
+            let (_body, planned) = on_the_pool(move || {
+                let mut body = body;
+                let planned = body.as_rm_mut().map(|rm| engine.plan_typed(rm));
+                (body, planned)
+            })
+            .await
+            .expect("the pool should answer");
+            let planned = planned
+                .expect("a COMPOSITION is typed")
+                .expect("the plan should hold");
+            assert_eq!(planned.len(), 1, "the one blob is planned");
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            took >= Duration::from_millis(10),
+            "the plan ran for {took:?}"
+        );
+        assert!(
+            delay * 4 < took,
+            "a small request waited {delay:?} while the plan ran for {took:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_expansion_of_a_32_mib_blob_yields_to_small_requests() {
+        let engine = engine();
+        let mut stored: serde_json::Value =
+            serde_json::from_str(&ereferral_with_blob(32 * 1024 * 1024))
+                .expect("the fixture is JSON");
+        engine
+            .offload(&mut stored)
+            .await
+            .expect("the blob should go to the store");
+        let (delay, took) = small_delay_beside(async move {
+            let mut read = stored;
+            engine
+                .expand(&mut read)
+                .await
+                .expect("the blob should come back");
+            let data = read
+                .pointer("/content/3/items/0/data/events/0/data/items/5/value/data")
+                .and_then(serde_json::Value::as_str)
+                .map_or(0, str::len);
+            assert!(data > 32 * 1024 * 1024, "the blob is inline again");
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            took >= Duration::from_millis(10),
+            "the expansion ran for {took:?}"
+        );
+        assert!(
+            delay * 4 < took,
+            "a small request waited {delay:?} while the expansion ran for {took:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_same_plan_on_the_worker_holds_small_requests_for_its_whole_length() {
+        // The control: planned on the worker, the digest holds the one worker.
+        let (engine, mut body) = (engine(), large_body().expect("the fixture should decode"));
+        let (delay, took) = small_delay_beside(async move {
+            tokio::task::yield_now().await;
+            let planned = body.as_rm_mut().map(|rm| engine.plan_typed(rm));
+            assert!(planned.is_some_and(|p| p.is_ok_and(|p| p.len() == 1)));
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            delay * 2 > took,
+            "the inline plan should have held the worker: a small request waited {delay:?} of {took:?}"
+        );
     }
 }
