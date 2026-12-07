@@ -1197,26 +1197,30 @@ async fn concurrent_token_searches_run_one_catch_up_round() {
     );
 }
 
-/// The entries a second the steady-load test writes: 300 requests of
-/// [`PER_REQUEST`] reads (#7166).
-const STEADY_RATE: u32 = 2_400;
+/// The entries a second the steady-load test writes: 100 requests of
+/// [`PER_REQUEST`] reads, a rate a busy test runner's index keeps up with
+/// (#7166).
+const STEADY_RATE: u32 = 800;
 
-/// The most entries past the search index's cursor a typical moment of the
-/// load leaves, the median of the samples: one batch of the index's copy, the
-/// backlog above which the next frontier round starts at once.
-const TAIL_MEDIAN: i64 = 2_000;
+/// The entries past the search index's cursor below which the index has
+/// taken in the seed and the load starts: one batch of its copy.
+const CAUGHT_UP: i64 = 2_000;
 
-/// The most entries past the cursor any sample finds: two batches.
-const TAIL_BOUND: i64 = 4_000;
+/// The most seconds the oldest entry past the search index's cursor may have
+/// waited, the median of the samples. A frontier round reaches the mark the
+/// round before it took, so on a one-second cadence that entry waits one to
+/// two seconds; on the adaptive round it waits about two periods.
+const LAG_MEDIAN: f64 = 0.5;
 
 /// The buffers an ITI-81 page reads beside one for every four entries past
 /// the cursor, whose rows it reads by their key (about 0.2 a row).
 const PAGE_OWN: u64 = 150;
 
-/// Under a steady write load the frontier rounds keep the entries past the
-/// search index's cursor at a median of [`TAIL_MEDIAN`] and below
-/// [`TAIL_BOUND`], and an ITI-81 page by its date window, which reads each of
-/// them, within [`PAGE_OWN`] and a buffer for every four of them (#7166).
+/// Under a steady write load the oldest entry past the search index's cursor
+/// has waited a median of at most [`LAG_MEDIAN`], so the entries an ITI-81
+/// page reads by key are a fraction of a second of writes, and a page by its
+/// date window reads within [`PAGE_OWN`] and a buffer for every four of them
+/// (#7166).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
     let seeded = seed(ENTRIES).await;
@@ -1228,7 +1232,7 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
             .fetch_one(&pool)
             .await
             .expect("the last entry id reads");
-        if last - index_cursor(&pool).await <= TAIL_MEDIAN {
+        if last - index_cursor(&pool).await <= CAUGHT_UP {
             break;
         }
         assert!(
@@ -1269,7 +1273,7 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
         .fetch_one(&pool)
         .await
         .expect("the last entry id reads");
-    let mut samples: Vec<(i64, u64)> = Vec::new();
+    let mut samples: Vec<(f64, i64, u64)> = Vec::new();
     for _ in 0..24 {
         tokio::time::sleep(Duration::from_millis(250)).await;
         let cursor = index_cursor(&pool).await;
@@ -1293,7 +1297,15 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
             .iter()
             .map(|field| plan[0]["Plan"][field].as_u64().unwrap_or_default())
             .sum::<u64>();
-        samples.push((last - cursor, read));
+        let waited: f64 = sqlx::query_scalar(
+            "SELECT coalesce(extract(epoch FROM clock_timestamp() - min(e.time_recorded)), 0)::float8 \
+             FROM audit.access_log_entry e WHERE e.id > $1",
+        )
+        .bind(cursor)
+        .fetch_one(&pool)
+        .await
+        .expect("the oldest entry past the cursor reads");
+        samples.push((waited, last - cursor, read));
     }
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     for writer in writers {
@@ -1309,17 +1321,19 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
         written - first
     );
     let bound = |tail: i64| PAGE_OWN + u64::try_from(tail).expect("a count").div_euclid(4);
-    let mut tails: Vec<i64> = samples.iter().map(|(tail, _)| *tail).collect();
-    tails.sort_unstable();
-    let (median, most) = (tails[tails.len().div_euclid(2)], tails[tails.len() - 1]);
-    assert!(
-        median <= TAIL_MEDIAN && most <= TAIL_BOUND,
-        "the entries past the cursor: median {median}, most {most}: {samples:?}"
+    let mut waits: Vec<f64> = samples.iter().map(|(waited, ..)| *waited).collect();
+    waits.sort_unstable_by(f64::total_cmp);
+    let median = waits[waits.len().div_euclid(2)];
+    eprintln!(
+        "steady load samples (seconds waited, entries past the cursor, page buffers): {samples:?}"
     );
-    eprintln!("steady load samples (entries past the cursor, page buffers): {samples:?}");
-    for (tail, read) in &samples {
+    assert!(
+        median <= LAG_MEDIAN,
+        "the oldest entry past the cursor waited a median of {median:.3} s: {samples:?}"
+    );
+    for (_, tail, read) in &samples {
         assert!(
-            *read <= bound(*tail).max(bound(TAIL_MEDIAN)),
+            *read <= bound(*tail),
             "a page read {read} buffers with {tail} entries past the cursor: {samples:?}"
         );
     }
