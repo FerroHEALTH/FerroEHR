@@ -634,3 +634,45 @@ async fn rounds_over_an_idle_log_take_no_xid() {
     frontier.round(&mut conn).await.expect("a round");
     assert_eq!(frontier.xids_taken(), marked + 1, "a new entry is marked");
 }
+
+/// A paced frontier marks a log that moved a little only once its period
+/// passed, and at once when the access log moved its count of ids, so a
+/// round on a short cadence spends an xid only while entries come in fast
+/// (#7200).
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test moves the frontier on a raw pool connection, outside any request"
+)]
+async fn a_paced_frontier_marks_a_slow_log_once_a_period() {
+    let testdb = testkit::db().await.expect("testkit database");
+    let pool = testdb.pool();
+    let store = AccessLogStore::new(pool.clone());
+    store.append(vec![entry(1)]).await.expect("an entry");
+    let mut frontier = Frontier::paced(std::time::Duration::from_secs(3600), 4);
+    let mut conn = pool.acquire().await.expect("connection");
+    frontier.round(&mut conn).await.expect("a round");
+    assert_eq!(frontier.xids_taken(), 1, "the first round marks the entry");
+    store.append(vec![entry(2)]).await.expect("a later entry");
+    frontier.round(&mut conn).await.expect("a round");
+    assert_eq!(
+        frontier.xids_taken(),
+        1,
+        "one id within the period takes no mark"
+    );
+    store
+        .append((3..7).map(entry).collect())
+        .await
+        .expect("four more entries");
+    frontier.round(&mut conn).await.expect("a round");
+    assert_eq!(
+        frontier.xids_taken(),
+        2,
+        "the access log moved its count of ids: marked at once"
+    );
+    let mut paced = Frontier::paced(std::time::Duration::ZERO, i64::MAX);
+    paced.round(&mut conn).await.expect("a round");
+    store.append(vec![entry(7)]).await.expect("an entry");
+    paced.round(&mut conn).await.expect("a round");
+    assert_eq!(paced.xids_taken(), 2, "a period passed: every round marks");
+}
