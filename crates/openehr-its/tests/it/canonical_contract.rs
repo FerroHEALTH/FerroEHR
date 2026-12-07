@@ -206,3 +206,49 @@ fn open_carrier_refusals_stay_strict() {
         "the refusal names the duplication: {err}"
     );
 }
+
+/// One `ELEMENT` whose `value` slot holds `value`: a `DATA_VALUE` slot whose
+/// `DV_TEXT` arm is itself a slot, so the tag is handed down a nested slot.
+fn element_with(value: &str) -> String {
+    format!(
+        r#"{{"_type":"ELEMENT","name":{{"_type":"DV_TEXT","value":"n"}},"archetype_node_id":"at0001","value":{value}}}"#
+    )
+}
+
+/// A slot nested in a slot reads the object its outer slot matched exactly as
+/// a slot read on its own does: the tag first or later, a repeated `_type`
+/// refused, an unknown one named.
+#[test]
+fn nested_slots_read_like_a_single_slot() {
+    use openehr_rm::prelude::Element;
+
+    let first = from_canonical_json::<Element>(&element_with(
+        r#"{"_type":"DV_CODED_TEXT","value":"x","defining_code":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"local"},"code_string":"at1"}}"#,
+    ))
+    .expect("a coded text in a data value slot reads");
+    let later = from_canonical_json::<Element>(&element_with(
+        r#"{"value":"x","defining_code":{"terminology_id":{"value":"local","_type":"TERMINOLOGY_ID"},"code_string":"at1","_type":"CODE_PHRASE"},"_type":"DV_CODED_TEXT"}"#,
+    ))
+    .expect("the tag after the other members reads");
+    assert_eq!(to_canonical_json(&first), to_canonical_json(&later));
+    assert!(to_canonical_json(&first).contains(r#""value":{"_type":"DV_CODED_TEXT""#));
+
+    for repeated in [
+        r#"{"_type":"DV_TEXT","value":"x","_type":"DV_TEXT"}"#,
+        r#"{"value":"x","_type":"DV_TEXT","_type":"DV_TEXT"}"#,
+    ] {
+        let err = from_canonical_json::<Element>(&element_with(repeated))
+            .expect_err("a repeated `_type` in a nested slot is refused");
+        assert!(
+            err.to_string().contains("duplicate field `_type`"),
+            "the refusal names the repetition: {err}"
+        );
+    }
+
+    let err = from_canonical_json::<Element>(&element_with(r#"{"_type":"DV_NOPE","value":"x"}"#))
+        .expect_err("an unknown `_type` is refused");
+    assert!(
+        err.to_string().contains(r#"unexpected `_type` "DV_NOPE""#),
+        "the refusal names the unknown tag: {err}"
+    );
+}
