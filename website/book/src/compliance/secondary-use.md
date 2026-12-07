@@ -97,7 +97,12 @@ holder and the researcher (EDPB Guidelines 01/2025 on pseudonymisation,
 §§ 116 to 120 and Example 5). FerroEHR gates the data: the marks above decide
 what leaves, the access record says who took it under which permit, and
 [cohort queries](../querying-aql.md#cohort-queries-across-the-pseudonymisation-boundary)
-answer an aggregate question without releasing the rows.
+answer a population question without releasing a party identifier, and
+withhold the rows of a cohort smaller than the configured threshold. That does
+not make what they return anonymous: the EDPB's draft Guidelines 02/2026 on
+anonymisation (the consultation version, para. 77) name data query systems as
+a source from which record-level data can be inferred, so assess anonymity
+before you treat any output as anonymous.
 
 ## What this page does not claim
 
