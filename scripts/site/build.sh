@@ -50,6 +50,7 @@ bash "$ROOT/scripts/render/access-index-bench.sh"
 bash "$ROOT/scripts/render/access-path-bench.sh"
 bash "$ROOT/scripts/render/perf-gate-bench.sh"
 bash "$ROOT/scripts/render/care-caseload-bench.sh"
+bash "$ROOT/scripts/render/multimedia-bench.sh"
 bash "$ROOT/scripts/render/release-benchmark.sh"
 bash "$ROOT/scripts/render/postgres-memory.sh"
 

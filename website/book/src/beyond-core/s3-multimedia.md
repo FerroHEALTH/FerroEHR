@@ -250,3 +250,17 @@ the database.
 > clinical surface, `server.body_limit` everywhere); a
 > composition that exceeds it is refused `413` before offload is ever considered.
 > See [`[server]`](../installation/config-server.md#server).
+
+## What offload costs
+
+The capacity harness ([Capacity](../capacity.md)) measures the blob store
+under `CAPACITY_BLOB=1`: commits that carry one `DV_MULTIMEDIA` of each of
+three sizes in an e-referral composition, reads of each with
+`?expand_multimedia=true`, and the realistic mix with that blob traffic sent
+beside it by a second generator. The record is
+`docs/benchmarks/multimedia/record.json`, written by
+`scripts/perf/capacity.sh blob-record`; its README states the procedure. No
+openEHR specification governs the blob store or its throughput: these are
+FerroEHR's own targets and measurement.
+
+{{#include ../../generated/multimedia-bench.md}}
