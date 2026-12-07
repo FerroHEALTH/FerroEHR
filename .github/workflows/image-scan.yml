@@ -21,9 +21,13 @@
 # brings `.trivyignore.yaml`, `ignore-unfixed` and the HIGH/CRITICAL floor, and
 # `--vex` applies the OpenVEX documents under `security/vex/`.
 #
-# NOTE: the `pkg:oci/…` VEX products match a PUBLISHED reference, so they
-# bind here and in the tag gate's app and viewer scans (scan-and-tag.yml),
-# and not in that gate's `ferroehr-postgres` scan, which uses a local tag.
+# THE REFERENCE (#7143). Every scan here names an image as
+# `ghcr.io/<owner>/<image>@sha256:<index digest>` with `--platform`, the form
+# scan-and-tag.yml and the release record use, and the form
+# scripts/security/scan-images.sh resolves a tag to, so a local scan and this
+# lane count one digest alike. The `pkg:oci/…` VEX products bind to an image
+# trivy read from the registry; a local image has no registry digest, so they
+# do not bind in scan-and-tag.yml's `ferroehr-postgres` scan of a local build.
 #
 # THE RECORD (#4795). Beside that gate the lane runs the release's
 # vulnerability record (scripts/security/vulnerability-record.sh) over the
@@ -113,8 +117,8 @@ jobs:
           total=0
           : > findings.md
           for image in ferroehr ferroehr-postgres ferroehr-viewer; do
-            ref="ghcr.io/${OWNER}/${image}:${SCAN_TAG}"
-            digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+            digest=$(docker buildx imagetools inspect "ghcr.io/${OWNER}/${image}:${SCAN_TAG}" --format '{{.Manifest.Digest}}')
+            ref="ghcr.io/${OWNER}/${image}@${digest}"
             for platform in linux/amd64 linux/arm64; do
               arch=${platform##*/}
               echo "::group::${image} ${platform} (${digest})"
