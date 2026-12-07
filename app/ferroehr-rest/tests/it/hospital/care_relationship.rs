@@ -579,7 +579,7 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
             ("a stale If-Match", &stale),
             ("the current If-Match", &current),
         ] {
-            let answer = call_matching(&world.app, "bakker", ("PUT", uri), version, &changed).await;
+            let answer = put_treating(&world, "bakker", uri, version, &changed).await;
             hidden(&answer, &format!("a PUT on {route} with {precondition}"));
         }
         let deleted = delete_matching(&world, "bakker", delete, &current).await;
@@ -600,7 +600,7 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
 
     // Dr. Jansen reads it and writes no care relationship: the precondition
     // is judged first, then the writer.
-    let refused = call_matching(&world.app, "jansen", ("PUT", &generic), &stale, &changed).await;
+    let refused = put_treating(&world, "jansen", &generic, &stale, &changed).await;
     assert_eq!(
         refused.status,
         StatusCode::PRECONDITION_FAILED,
@@ -611,8 +611,7 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
         current,
         "the refusal names the current version"
     );
-    let unwritten =
-        call_matching(&world.app, "jansen", ("PUT", &generic), &current, &changed).await;
+    let unwritten = put_treating(&world, "jansen", &generic, &current, &changed).await;
     assert_eq!(
         unwritten.status,
         StatusCode::FORBIDDEN,
@@ -635,12 +634,41 @@ fn hidden(answer: &Answer, what: &str) {
     );
 }
 
-/// `DELETE uri` as `caller` with `If-Match` naming `version`.
+/// `PUT uri` of `body` as `caller` declaring treatment, with `If-Match`
+/// naming `version`: a care relationship is read for a care purpose.
+async fn put_treating(
+    world: &World,
+    caller: &str,
+    uri: &str,
+    version: &str,
+    body: &Value,
+) -> Answer {
+    let (status, headers, body) = crate::hospital::world::served(
+        &world.app,
+        crate::common::req("PUT", uri)
+            .auth(crate::hospital::world::credential(caller))
+            .accept("application/json")
+            .header(crate::hospital::world::PURPOSE, "TREAT")
+            .if_match(format!("\"{version}\""))
+            .json(body.to_string())
+            .build(),
+    )
+    .await;
+    Answer {
+        status,
+        headers,
+        body,
+    }
+}
+
+/// `DELETE uri` as `caller` declaring treatment, with `If-Match` naming
+/// `version`.
 async fn delete_matching(world: &World, caller: &str, uri: &str, version: &str) -> Answer {
     let (status, headers, body) = crate::hospital::world::served(
         &world.app,
         crate::common::req("DELETE", uri)
             .auth(crate::hospital::world::credential(caller))
+            .header(crate::hospital::world::PURPOSE, "TREAT")
             .if_match(format!("\"{version}\""))
             .build(),
     )
