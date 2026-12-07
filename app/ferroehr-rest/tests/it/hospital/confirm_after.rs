@@ -30,7 +30,7 @@ use crate::hospital::world::{
 };
 
 /// A meter provider whose access-path instruments land in `exporter`.
-fn instruments() -> (SdkMeterProvider, InMemoryMetricExporter) {
+pub(super) fn instruments() -> (SdkMeterProvider, InMemoryMetricExporter) {
     let exporter = InMemoryMetricExporter::default();
     let provider = SdkMeterProvider::builder()
         .with_reader(PeriodicReader::builder(exporter.clone()).build())
@@ -74,7 +74,7 @@ fn counted(
 }
 
 /// The reads run again (`access_policy_reruns_total`), every operation summed.
-fn reruns(provider: &SdkMeterProvider, exporter: &InMemoryMetricExporter) -> u64 {
+pub(super) fn reruns(provider: &SdkMeterProvider, exporter: &InMemoryMetricExporter) -> u64 {
     provider.force_flush().expect("flush the instruments");
     let finished = exporter.get_finished_metrics().expect("finished metrics");
     let Some(last) = finished.last() else {
@@ -95,7 +95,7 @@ fn reruns(provider: &SdkMeterProvider, exporter: &InMemoryMetricExporter) -> u64
 /// The controller's policy changed through the world's replica, the encounter
 /// classified very restricted, which no rule clears for Dr. Jansen; the new
 /// policy version.
-async fn classify_the_encounter(world: &World) -> String {
+pub(super) async fn classify_the_encounter(world: &World) -> String {
     let uri = format!("{EXT}/admin/access_policy");
     let current = call(&world.app, ROOT, "GET", &uri, None, None).await;
     assert_eq!(
@@ -407,7 +407,7 @@ async fn a_party_commit_decided_on_a_policy_copy_behind_the_store_runs_once_more
 /// The records of the request `request_id` in the system log and the access
 /// log together, as `(store, outcome)`, once one has landed, or none after
 /// ten seconds.
-async fn recorded(world: &World, request_id: &str) -> Vec<(String, i16)> {
+pub(super) async fn recorded(world: &World, request_id: &str) -> Vec<(String, i16)> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let rows: Vec<(String, i16)> = sqlx::query_as(
