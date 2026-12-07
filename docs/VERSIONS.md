@@ -399,3 +399,18 @@ nightly pinned above, and its README's compatibility matrix gives 0.52.x
 |---|---|---|
 | `cargo-semver-checks` | `0.51.0` (crates.io) | `scripts/checks/semver.sh` |
 | `cargo-public-api` | `0.52.0` (crates.io, 2026-05-25) | `scripts/checks/semver.sh`, which installs it with `--install-public-api` |
+
+## Family scripts
+
+Scripts another FerroHEALTH repository owns, vendored here verbatim
+(FerroHEALTH/FerroSYS#584). A row pins a copy to its master: the repository
+that holds the master at the same path, the master commit, and the sha256 of
+the file there. CI runs `scripts/checks/family-scripts.sh --check`, which
+fails when a copy's sha256 differs from its pin. Never fix a copy in place:
+fix the master, then run `scripts/checks/family-scripts.sh` to re-vendor
+every pinned copy and move its pin.
+
+| Script | Master | Pin |
+|---|---|---|
+| `scripts/checks/badge-logos/logo.sh` | `FerroHEALTH/FerroSMART` | commit `5c7cef71ec9705be4501049dbd5ea5f4e0db4783`, sha256 `2591a9c3b767eb1a2aa59ff3f07cb1ba09b5ca11ee951225394609d41fbcf6f9` |
+| `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | commit `e1ed9f3dc4dab97c7030064af57c35cf66e7313a`, sha256 `94962a791c3c1b1dde71e6249faf705405edadc83807da6b783e7242bda8c236` |
