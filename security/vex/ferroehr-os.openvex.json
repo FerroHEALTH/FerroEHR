@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/distroless-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-05T00:00:00Z",
-  "version": 14,
+  "timestamp": "2026-12-07T00:00:00Z",
+  "version": 15,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -872,7 +872,7 @@
           "@id": "pkg:oci/ferroehr",
           "subcomponents": [
             {
-              "@id": "pkg:deb/debian/libc6"
+              "@id": "pkg:deb/debian/libc6@2.41-12%2Bdeb13u4"
             }
           ]
         },
@@ -880,34 +880,14 @@
           "@id": "pkg:oci/ferroehr-viewer",
           "subcomponents": [
             {
-              "@id": "pkg:deb/debian/libc6"
+              "@id": "pkg:deb/debian/libc6@2.41-12%2Bdeb13u4"
             }
           ]
         }
       ],
       "status": "affected",
-      "impact_statement": "Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only ELF executable in each image (no shell, no ldd, no setuid or setgid file). On amd64 and arm64 alike its DT_NEEDED list is libgcc_s.so.1, libm.so.6, libc.so.6 and the dynamic loader, with no RPATH or RUNPATH, and it imports no dlopen. Every libc function it calls, its statically linked C code included, is an undefined dynamic symbol; the one name it resolves at run time through dlsym is __pthread_get_minstack (Rust std). The import table is therefore the complete list of glibc entry points it reaches. Both binaries import getaddrinfo (and __res_init), and every system name lookup they make (the server resolving its PostgreSQL host, either program resolving its OIDC issuer) initialises the glibc stub resolver from /etc/resolv.conf through NSS 'hosts: files dns'. A search domain of roughly 200 characters or more in that file, or in LOCALDOMAIN, aborts the process on the next lookup (GLIBC-SA-2026-0021). The image ships no /etc/resolv.conf: the container runtime writes it, Kubernetes from the node's file and the pod's dnsConfig, so the search list comes from the deployment's DNS configuration. When that configuration takes search domains from DHCP or a VPN server, an attacker on that network can stop the server or the viewer. The fix is in glibc 2.45; Debian trixie has not shipped it (no-dsa) and the distroless base has no newer digest.",
-      "action_statement": "Keep the search list in the container's /etc/resolv.conf under the operator's control: on Kubernetes set the pod's dnsPolicy and dnsConfig (or the kubelet --resolv-conf file) from trusted configuration, and on Docker or Podman pass --dns-search, so no search list arrives from DHCP or a VPN server on an untrusted network. Do not set LOCALDOMAIN in the container environment, and keep every search domain shorter than 200 characters. Upgrade to the FerroEHR release that rebuilds on a distroless cc-debian13 base carrying the fixed glibc once Debian ships it.",
-      "ferroehr:linkage": {
-        "binaries": [
-          "ferroehr",
-          "ferroehr-viewer"
-        ],
-        "needed": [
-          "libc.so.6",
-          "libgcc_s.so.1",
-          "libm.so.6"
-        ],
-        "loader": {
-          "amd64": "ld-linux-x86-64.so.2",
-          "arm64": "ld-linux-aarch64.so.1"
-        },
-        "rpath": false,
-        "forbidden_imports": [
-          "dlmopen",
-          "dlopen"
-        ]
-      }
+      "impact_statement": "The ferroehr and ferroehr-viewer images of FerroEHR 5.7.0, the latest published release, carry libc6 2.41-12+deb13u4, and earlier releases carry older versions of it. Both programs resolve names through getaddrinfo, so a search domain of roughly 200 characters or more in the container's /etc/resolv.conf, or in LOCALDOMAIN, aborts the process on its next lookup (GLIBC-SA-2026-0021), as version 14 of this document argued from their import tables. Debian fixes the finding in glibc 2.41-12+deb13u5 for trixie (https://security-tracker.debian.org/tracker/CVE-2026-8674). The gcr.io/distroless/cc-debian13:nonroot digests of 2026-11-26 and 2026-12-06 carry that version, so the images of every 6.0.0 release candidate and the images built from main no longer report the finding. This statement records that the earlier images ship the vulnerable version and does not argue the finding away.",
+      "action_statement": "Upgrade to FerroEHR 6.0.0 or later, whose ferroehr and ferroehr-viewer images carry libc6 2.41-12+deb13u5 or later. Until then, keep the search list in the container's /etc/resolv.conf under the operator's control: on Kubernetes set the pod's dnsPolicy and dnsConfig from trusted configuration, and on Docker or Podman pass --dns-search, so no search list arrives from DHCP or a VPN server on an untrusted network; do not set LOCALDOMAIN in the container environment."
     },
     {
       "vulnerability": {

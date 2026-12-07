@@ -398,13 +398,19 @@ Debian's security updates applied at build time, minus two things: GnuPG and
 the libraries only it uses (upstream needs it only to import a package signing
 key while building the image), and upstream's `gosu`, a Go binary, which a
 short shell wrapper around util-linux `setpriv` replaces under the same name.
-Every finding that remains is a Debian package with no fix in Debian yet. Six
-are `affected`: three libxml2 findings and two glibc character-converter
-findings, which any database login reaches through PostgreSQL's XML functions,
-and the resolver finding CVE-2026-8674. FerroEHR sends no XML to the database,
-so the action statements come down to giving database logins only to the
-FerroEHR roles and your administrators, and keeping the resolver configuration
-the container receives under your control.
+Seven of its findings are `affected`: three libxml2 findings and two glibc
+character-converter findings, which any database login reaches through
+PostgreSQL's XML functions, the krb5 finding CVE-2026-107778, which a `gss`
+entry in `pg_hba.conf` reaches, and the OpenSSL finding CVE-2026-35190, which
+an `ssl_ciphers` value beginning with a `SUITEB` keyword reaches. FerroEHR
+sends no XML to the database and ships neither setting, so the action
+statements come down to giving database logins only to the FerroEHR roles and
+your administrators, and leaving `pg_hba.conf` and `ssl_ciphers` without those
+entries. The glibc resolver finding CVE-2026-8674 and the JISX0213 converter
+findings CVE-2026-77117 and CVE-2026-80489 are fixed in glibc
+2.41-12+deb13u5, which the images of every 6.0.0 release candidate carry; the
+statements that remain for them name the 5.7.0 images and the upgrade to
+6.0.0.
 
 The Rust document is **generated** from `deny.toml` (the gate that actually
 decides whether a build passes) joined with the published reasoning, and a CI
