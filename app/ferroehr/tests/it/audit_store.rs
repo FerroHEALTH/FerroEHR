@@ -59,6 +59,30 @@ async fn served(store: &AuditStore) -> Vec<serde_json::Value> {
         .collect()
 }
 
+/// The page `filter` finds in `store`, asked again while the search is
+/// refused as behind until [`SETTLED`] passes.
+///
+/// The search index follows the `xmin` of the whole server, so a transaction
+/// another test holds open can keep it behind for longer than one search
+/// waits (#6475).
+async fn answered(
+    store: &AuditStore,
+    filter: &AuditSearchFilter,
+) -> ferroehr::system_log::store::AuditPage {
+    let deadline = std::time::Instant::now() + SETTLED;
+    loop {
+        match store.search(filter).await {
+            Err(ferroehr::system_log::AuditError::IndexBehind(_))
+                if std::time::Instant::now() < deadline => {}
+            answered => break answered.expect("search"),
+        }
+    }
+}
+
+/// How long [`answered`] asks again while other tests' transactions hold
+/// the server's `xmin` back.
+const SETTLED: std::time::Duration = std::time::Duration::from_secs(120);
+
 fn record(event: &AuditEvent, subject: Option<&str>) -> AuditRecord {
     AuditRecord {
         event: event.clone(),
@@ -1231,15 +1255,16 @@ async fn every_search_parameter_matches_what_the_document_says() {
             .filter(|document| criterion.matches(document))
             .map(ToString::to_string)
             .collect();
-        let page = store
-            .search(&AuditSearchFilter {
+        let page = answered(
+            &store,
+            &AuditSearchFilter {
                 count: 1000,
                 criteria: vec![criterion.clone()],
                 total: true,
                 ..AuditSearchFilter::default()
-            })
-            .await
-            .expect("search");
+            },
+        )
+        .await;
         let (total, found) = (page.total.expect("a counted search"), page.documents);
         let mut found: Vec<String> = found
             .iter()
@@ -1428,15 +1453,16 @@ async fn finds_what_the_documents_say(
         .filter(|document| criterion.matches(document))
         .map(ToString::to_string)
         .collect();
-    let page = store
-        .search(&AuditSearchFilter {
+    let page = answered(
+        store,
+        &AuditSearchFilter {
             count: 1000,
             criteria: vec![criterion.clone()],
             total: true,
             ..AuditSearchFilter::default()
-        })
-        .await
-        .expect("search");
+        },
+    )
+    .await;
     let (total, found) = (page.total.expect("a counted search"), page.documents);
     let mut found: Vec<String> = found
         .iter()
