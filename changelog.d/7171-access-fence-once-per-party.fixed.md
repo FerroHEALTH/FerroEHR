@@ -1,0 +1,1 @@
+- A party write that changes many binding rows of one party takes time in proportion to them. The access fence trigger raised the party's fence once for every changed row, each a new version of one row the next had to pass, so 32,768 membership facts of one party took about 20 s. A transaction now raises a party's fence once, and those facts take 0.6 s.
