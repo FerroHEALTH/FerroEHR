@@ -66,6 +66,29 @@ performance page renders them (`scripts/render/release-benchmark.sh`).
   1.48 below the knee; past it, PostgreSQL drops from 4.6 to 3.9 cores while
   the VM kernel's load reaches 31 to 35 on 8 cores.
 
+### Capacity past the knee: the generator's path (#7155)
+
+The drop past the knee is the cost of the host's port forwarder. One session
+on the same host ran the same rc4 image and seeded snapshot twice per rate,
+once with the generator on the host and once with `CAPACITY_GENERATOR=network`,
+the generator in a container on the servers' network with no forwarder
+between. Other workers were running, so the host was not quiet (1-minute
+load 8.6 to 17.7 on 18 cores at the steps), and only the comparison inside
+the session counts. The harness's summary is `capsum-6.0.0-rc4-generators.md`.
+
+| offered rps | answered, generator on the host | answered, generator on the network |
+|---:|---|---|
+| 3,000 | 2,365 | 2,700 |
+| 4,000 | 2,118 (89.6%) | 2,694 (99.8%) |
+| 5,000 | 1,883 (79.6%) | 2,672 (99.0%) |
+
+With the generator on the host, the share past the knee falls as it did in
+the campaign above. With the generator on the network, the mix answers at
+least 95% of its 3,000 figure at 4,000 and 5,000. The server's own CPU is
+1.5 cores in every step. The criterion that the mix holds its throughput
+past the knee is therefore read from steps run with
+`CAPACITY_GENERATOR=network` on this host.
+
 ## main `ef9de89e6a`, 2026-11-26
 
 ### Set-up
