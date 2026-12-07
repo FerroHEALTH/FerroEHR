@@ -82,3 +82,7 @@ externalization; acceptance is the openEHR conformance suite. See
   prints at 100, 1,600 and 50,000 patients per caseload; the book's care
   relationships page includes the table `scripts/render/care-caseload-bench.sh`
   renders from it.
+  `benchmarks/multimedia/record.json` is the blob store measurement
+  `scripts/perf/capacity.sh blob-record` writes; the book's S3 multimedia
+  page includes the tables `scripts/render/multimedia-bench.sh` renders from
+  it.
