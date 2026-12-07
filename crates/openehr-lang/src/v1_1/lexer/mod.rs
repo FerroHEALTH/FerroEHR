@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ONE openEHR lexical layer: a single `logos` token superset read by one
-//! entry point, [`lex`], under the [`Language`] it is given.
+//! The ONE openEHR lexical layer: a single `logos` token superset read by
+//! [`lex`] under the [`Language`] it is given, and by [`lex_adl14_dadl`], the
+//! ODIN reading with the wider time zones of ADL 1.4 dADL.
 //!
 //! - ODIN reserves nothing (`LANG/docs/odin/master03-basics.adoc` §Keywords:
 //!   "ODIN has no keywords of its own"), so the ODIN pass demotes every
@@ -111,6 +112,40 @@ fn retag_odin_value_words_in_key_position(src: &str, spanned: &mut [Spanned]) {
 /// token of `language` (an unrecognised character or an illegal string
 /// escape).
 pub fn lex(language: Language, src: &str) -> Result<Vec<Spanned>, LexError> {
+    lex_reading(language, false, src)
+}
+
+/// Lex an ADL 1.4 dADL section under the ODIN reading.
+///
+/// A time or date/time whose zone is `±hh:mm` or `±hh` reads as one value
+/// (`AM/docs/ADL1.4/master04-dadl.adoc` §Dates and Times, SPECPR-184); the
+/// zone forms are BASE `Iso8601_timezone`'s
+/// (`org.openehr.base.foundation_types.iso8601_timezone.adoc`).
+///
+/// # Errors
+/// As [`lex`] under [`Language::Odin`].
+pub fn lex_adl14_dadl(src: &str) -> Result<Vec<Spanned>, LexError> {
+    lex_reading(Language::Odin, true, src)
+}
+
+/// [`reclassify()`], with the dADL zone tokens read as values only when
+/// `dadl14` is set.
+fn classify(
+    language: Language,
+    dadl14: bool,
+    token: &Token,
+    slice: &str,
+    src: &str,
+    start: usize,
+) -> Option<Token> {
+    match token {
+        Token::Dadl14Time(text) => dadl14.then(|| Token::Iso8601Time(text.clone())),
+        Token::Dadl14DateTime(text) => dadl14.then(|| Token::Iso8601DateTime(text.clone())),
+        _ => reclassify(language, token, slice, src, start),
+    }
+}
+
+fn lex_reading(language: Language, dadl14: bool, src: &str) -> Result<Vec<Spanned>, LexError> {
     let mut out = Vec::new();
     let mut lexer = Token::lexer(src);
     while let Some(result) = lexer.next() {
@@ -123,12 +158,12 @@ pub fn lex(language: Language, src: &str) -> Result<Vec<Spanned>, LexError> {
                 span: span.start..end,
             });
         };
-        match reclassify(language, &produced, text, src, span.start) {
+        match classify(language, dadl14, &produced, text, src, span.start) {
             // The BOM carries no syntax; the readings that tolerate it drop it.
             Some(Token::Bom) => {}
             Some(read) => out.push(Spanned { token: read, span }),
             None => {
-                let resumed = narrow(language, src, span.start, span.end, &mut out)?;
+                let resumed = narrow(language, dadl14, src, span.start, span.end, &mut out)?;
                 lexer = Token::lexer(src);
                 lexer.bump(resumed);
             }
@@ -148,6 +183,7 @@ pub fn lex(language: Language, src: &str) -> Result<Vec<Spanned>, LexError> {
 /// a token of `language` — the position its stand-alone lexer failed at.
 fn narrow(
     language: Language,
+    dadl14: bool,
     src: &str,
     start: usize,
     limit: usize,
@@ -157,7 +193,7 @@ fn narrow(
     while end > start {
         if let Some(produced) = single_token(src, start, end) {
             let text = span_text(src, start..end);
-            if let Some(read) = reclassify(language, &produced, text, src, start) {
+            if let Some(read) = classify(language, dadl14, &produced, text, src, start) {
                 if !matches!(read, Token::Bom) {
                     out.push(Spanned {
                         token: read,

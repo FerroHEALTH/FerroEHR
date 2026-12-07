@@ -203,6 +203,10 @@ pub(super) fn reclassify(
             Language::Bel => (!text.contains('?')).then(|| token.clone()),
         },
         Token::Iso8601Duration(_) => Some(token.clone()),
+        // Only the ADL 1.4 dADL reading takes these, before this table
+        // (`super::classify`); every other reading narrows to the zone-less
+        // value and reads the zone as before.
+        Token::Dadl14Time(_) | Token::Dadl14DateTime(_) => None,
 
         // ── composed primitives ──
         // `CONTAINED_REGEXP` is a cADL/BEL constraint form; ODIN has no `{`.

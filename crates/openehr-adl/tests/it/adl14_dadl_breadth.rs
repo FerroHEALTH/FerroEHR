@@ -41,6 +41,10 @@ const FIXTURES: &[(&str, Expect)] = &[
         Expect::Pass,
     ),
     (
+        "openEHR-EHR-OBSERVATION.dadl_timezones.v1.adl",
+        Expect::Pass,
+    ),
+    (
         "openEHR-EHR-OBSERVATION.SDINV_duplicate_sibling_attribute.v1.adl",
         Expect::Refuse(SyntaxErrorCode::Sdinv),
     ),
@@ -270,5 +274,109 @@ fn revision_history_section_is_read_and_preserved() {
     assert_eq!(
         first.get("time_committed"),
         Some(&OdinValue::DateTime("2004-11-02T09:31:04+1000".to_owned()))
+    );
+}
+
+/// Every time zone form `ADL1.4/master04-dadl.adoc` §Dates and Times gives a
+/// dADL date/time (`Z`, `±hh:mm`, `±hhmm`, `±hh`; SPECPR-184) reads as one
+/// value carrying its zone verbatim, the forms of BASE `Iso8601_timezone`
+/// (`org.openehr.base.foundation_types.iso8601_timezone.adoc`).
+#[test]
+fn every_dadl_time_zone_form_reads_as_one_date_time() {
+    let src = read("openEHR-EHR-OBSERVATION.dadl_timezones.v1.adl");
+    let art = parse_source(&src, Dialect::Adl14).expect("the time zone fixture parses");
+    let Some(OdinValue::Object(section)) = art.revision_history.as_ref() else {
+        panic!("expected an object revision_history section");
+    };
+    let OdinValue::KeyedList(revisions) = section.get("revision_history").expect("revisions")
+    else {
+        panic!("expected keyed revisions");
+    };
+    let committed = |revision: &str| -> &OdinValue {
+        let (_, entry) = revisions
+            .iter()
+            .find(|(k, _)| matches!(k, OdinKey::String(s) if s == revision))
+            .unwrap_or_else(|| panic!("revision {revision:?} missing"));
+        let OdinValue::Object(fields) = entry else {
+            panic!("revision {revision:?} is not an object");
+        };
+        fields.get("time_committed").expect("time_committed")
+    };
+    for (revision, written) in [
+        ("1.0", "2026-12-07T10:15:30+01:00"),
+        ("1.1", "2026-12-07T10:15:30,25-05:30"),
+        ("1.2", "2026-12-07T10:15:30+01"),
+        ("1.3", "2026-12-07T10:15:30-0530"),
+        ("1.4", "2026-12-07T10:15:30.5Z"),
+    ] {
+        assert_eq!(
+            committed(revision),
+            &OdinValue::DateTime(written.to_owned()),
+            "revision {revision}"
+        );
+    }
+}
+
+/// An ADL 2 artefact whose description carries a date/time.
+fn adl2_with_date_time(value: &str) -> String {
+    format!(
+        r#"archetype (adl_version=2.4.0; rm_release=1.1.0)
+	openEHR-EHR-OBSERVATION.dadl_zone.v1.0.0
+
+language
+	original_language = <[ISO_639-1::en]>
+
+description
+	original_author = <
+		["name"] = <"FerroEHR">
+	>
+	details = <
+		["en"] = <
+			language = <[ISO_639-1::en]>
+			purpose = <"An ODIN date/time in an ADL 2 description">
+		>
+	>
+	lifecycle_state = <"unmanaged">
+	other_details = <
+		["recorded"] = <{value}>
+	>
+
+definition
+	OBSERVATION[id1] matches {{*}}
+
+terminology
+	term_definitions = <
+		["en"] = <
+			["id1"] = <
+				text = <"Observation">
+				description = <"An observation">
+			>
+		>
+	>
+"#
+    )
+}
+
+/// ADL 2 sections stay ODIN, whose grammar SPECPR-184 left alone: a zone
+/// written `±hh:mm` or `±hh` is refused as before, and `±hhmm` still reads.
+#[test]
+fn adl2_odin_keeps_its_time_zone_form() {
+    for widened in ["2026-12-07T10:15:30+01:00", "2026-12-07T10:15:30+01"] {
+        let errors = parse_source(&adl2_with_date_time(widened), Dialect::Adl2)
+            .expect_err(&format!("{widened}: ADL 2 ODIN refuses the dADL-only zone"));
+        assert!(
+            errors.iter().any(|e| e.code == SyntaxErrorCode::Sdinv),
+            "{widened}: {errors:?}"
+        );
+    }
+    let art = parse_source(
+        &adl2_with_date_time("2026-12-07T10:15:30+0100"),
+        Dialect::Adl2,
+    )
+    .expect("the compact zone reads in ADL 2");
+    let rendered = format!("{:?}", art.description);
+    assert!(
+        rendered.contains("DateTime(\"2026-12-07T10:15:30+0100\")"),
+        "{rendered}"
     );
 }
