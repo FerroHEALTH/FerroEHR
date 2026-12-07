@@ -27,6 +27,9 @@ multimedia = ["dep:ferroehr-ext", "ferroehr-ext/multimedia"]
 # (#6321): only ferroehr-rest's tests turn it on, so a server build carries
 # no stage mark.
 stage-cpu = []
+# The probe of `cpu_pool` that the isolation tests of the crates above measure
+# a small request with (#7225); no server build turns it on.
+test-probe = []
 # `schemars::JsonSchema` on the configuration tree and every type it reaches,
 # which tools/config-reference renders into the reference page and the default
 # ferroehr.toml (#5316). No server build turns it on.

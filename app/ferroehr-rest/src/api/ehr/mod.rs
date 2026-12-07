@@ -191,9 +191,34 @@ pub(super) async fn expand_read_if_requested(
         ))
     })?;
     Ok(RawServiceResponse {
-        body: ReadBody::Value(state.backend().expand_multimedia(value).await?),
+        body: encoded_on_the_pool(state.backend().expand_multimedia(value).await?).await?,
         meta,
     })
+}
+
+/// The canonical JSON text of an expanded `body`, encoded on the bounded CPU
+/// pool, and `body` dropped once it is: a re-inlined 32 MiB `DV_MULTIMEDIA`
+/// is about 43 MiB of text, whose encode would hold an async worker, and
+/// whose value need not live beside its text (#7225).
+///
+/// # Errors
+/// A `500` when the body does not encode or the runtime shuts down first.
+pub(super) async fn encoded_on_the_pool(body: Value) -> Result<ReadBody, RestError> {
+    let encoded = ferroehr::cpu_pool::run(move || serde_json::to_string(&body))
+        .await
+        .map_err(|e| {
+            RestError::from(crate::overview::error::internal_fault_caused(
+                "encode the expanded body",
+                &e,
+            ))
+        })?;
+    let text = encoded.map_err(|e| {
+        RestError::from(crate::overview::error::internal_fault_caused(
+            "encode the expanded body",
+            &e,
+        ))
+    })?;
+    Ok(ReadBody::RawJson(text.into()))
 }
 
 /// [`ensure_served_version`] over a read whose body may still be the stored
@@ -219,4 +244,108 @@ pub(super) fn version_components(ovid: &ObjectVersionId) -> Result<(Uuid, String
         ))
     })?;
     Ok((vo, ovid.version_tree_id().value().to_owned()))
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use std::time::Duration;
+
+    use bytes::Bytes;
+    use ferroehr::cpu_pool::probe::{ereferral_with_blob, small_delay_beside};
+    use ferroehr::service::response::ReadBody;
+    use http::{HeaderMap, HeaderValue, header};
+    use openehr_rm::prelude::Composition;
+
+    use super::composition::decoded_on_the_pool;
+    use super::encoded_on_the_pool;
+    use crate::overview::negotiate::decode::rm_value;
+
+    /// A commit's headers and its body of one 32 MiB `DV_MULTIMEDIA`.
+    fn large_commit() -> (HeaderMap, Bytes) {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        (headers, Bytes::from(ereferral_with_blob(32 * 1024 * 1024)))
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_32_mib_commit_body_decodes_without_holding_small_requests() {
+        let (headers, body) = large_commit();
+        let (delay, took) = small_delay_beside(async move {
+            decoded_on_the_pool(headers, body)
+                .await
+                .expect("the body should decode");
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            took >= Duration::from_millis(10),
+            "the decode ran for {took:?}"
+        );
+        assert!(
+            delay * 4 < took,
+            "a small request waited {delay:?} while the decode ran for {took:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_same_decode_on_the_worker_holds_small_requests_for_its_whole_length() {
+        // The control: decoded on the worker, the body holds the one worker.
+        let (headers, body) = large_commit();
+        let (delay, took) = small_delay_beside(async move {
+            tokio::task::yield_now().await;
+            rm_value::<Composition>(&headers, &body).expect("the body should decode");
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            delay * 2 > took,
+            "the inline decode should have held the worker: a small request waited {delay:?} of {took:?}"
+        );
+    }
+
+    /// The value of an expanded read: the commit's composition with its blob
+    /// inline again.
+    fn expanded_read() -> serde_json::Value {
+        serde_json::from_str(&ereferral_with_blob(32 * 1024 * 1024)).expect("the fixture is JSON")
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_32_mib_expanded_answer_encodes_without_holding_small_requests() {
+        let value = expanded_read();
+        let (delay, took) = small_delay_beside(async move {
+            let text = encoded_on_the_pool(value)
+                .await
+                .expect("the answer should encode");
+            assert!(matches!(text, ReadBody::RawJson(text) if text.len() > 32 * 1024 * 1024));
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            took >= Duration::from_millis(10),
+            "the encode ran for {took:?}"
+        );
+        assert!(
+            delay * 4 < took,
+            "a small request waited {delay:?} while the encode ran for {took:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_same_encode_on_the_worker_holds_small_requests_for_its_whole_length() {
+        let value = expanded_read();
+        let (delay, took) = small_delay_beside(async move {
+            tokio::task::yield_now().await;
+            let text = serde_json::to_string(&value).expect("the answer should encode");
+            assert!(text.len() > 32 * 1024 * 1024);
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            delay * 2 > took,
+            "the inline encode should have held the worker: a small request waited {delay:?} of {took:?}"
+        );
+    }
 }

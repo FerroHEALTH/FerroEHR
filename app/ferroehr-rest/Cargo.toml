@@ -106,7 +106,7 @@ fhir-search = { workspace = true }
 allocation-counter.workspace = true
 # The hot-path budget times each stage of a request with the thread's CPU
 # clock (#6321): the stage marks, and `clock_gettime(CLOCK_THREAD_CPUTIME_ID)`.
-ferroehr = { path = "../ferroehr", default-features = false, features = ["stage-cpu"] }
+ferroehr = { path = "../ferroehr", default-features = false, features = ["stage-cpu", "test-probe"] }
 nix = { workspace = true, features = ["time"] }
 openehr-lang = { path = "../../crates/openehr-lang" }
 testkit = { path = "../../tools/testkit" }
