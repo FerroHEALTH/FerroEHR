@@ -77,49 +77,34 @@ pub async fn relationships_of(
     at: Option<jiff::Timestamp>,
     policy_parties: bool,
 ) -> Result<Vec<SourceRelationship>, StorageError> {
-    let rows = match at {
-        None => {
-            sqlx::query(concat!(
-                "SELECT h.vo_id, v.body ",
-                candidates!(),
-                "JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
-                              AND v.sys_version = h.trunk_head_sys_version \
-                 WHERE v.body IS NOT NULL AND ",
-                source_root!("v"),
-                " = $1::text ORDER BY h.vo_id"
-            ))
-            .bind(source)
-            .bind(policy_parties)
-            .fetch_all(&mut *conn)
-            .await?
-        }
-        Some(at) => {
-            sqlx::query(concat!(
-                "SELECT h.vo_id, v.body ",
-                candidates!(),
-                "CROSS JOIN LATERAL ( \
-                     SELECT x.body FROM version x \
-                     WHERE x.tier = h.tier AND x.vo_id = h.vo_id AND x.branch_number = 0 \
-                       AND x.committed_at <= $3 \
-                     ORDER BY x.committed_at DESC, x.trunk_version DESC LIMIT 1 \
-                 ) AS v \
-                 WHERE v.body IS NOT NULL AND ",
-                source_root!("v"),
-                " = $1::text ORDER BY h.vo_id"
-            ))
-            .bind(source)
-            .bind(policy_parties)
-            .bind(jiff_sqlx::Timestamp::from(at))
-            .fetch_all(&mut *conn)
-            .await?
-        }
-    };
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        out.push(SourceRelationship {
-            container: row.try_get("vo_id")?,
-            body: row.try_get("body")?,
-        });
-    }
-    Ok(out)
+    // NOTE: our own design, one statement for both reads: with no instant the
+    // lateral takes the trunk head, with one the trunk version committed last by it.
+    let rows = sqlx::query(concat!(
+        "SELECT h.vo_id, v.body ",
+        candidates!(),
+        "CROSS JOIN LATERAL ( \
+             SELECT x.body FROM version x \
+             WHERE x.tier = h.tier AND x.vo_id = h.vo_id AND x.branch_number = 0 \
+               AND CASE WHEN $3::timestamptz IS NULL \
+                        THEN x.sys_version = h.trunk_head_sys_version \
+                        ELSE x.committed_at <= $3::timestamptz END \
+             ORDER BY x.committed_at DESC, x.trunk_version DESC LIMIT 1 \
+         ) AS v \
+         WHERE v.body IS NOT NULL AND ",
+        source_root!("v"),
+        " = $1::text ORDER BY h.vo_id"
+    ))
+    .bind(source)
+    .bind(policy_parties)
+    .bind(at.map(jiff_sqlx::Timestamp::from))
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok::<_, StorageError>(SourceRelationship {
+                container: row.try_get("vo_id")?,
+                body: row.try_get("body")?,
+            })
+        })
+        .collect()
 }

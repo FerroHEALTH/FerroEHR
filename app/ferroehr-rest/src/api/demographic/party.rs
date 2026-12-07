@@ -337,12 +337,7 @@ async fn written_relationships(
     };
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));
-    let held = state
-        .backend()
-        .party_source_relationships(vo_id, at)
-        .await?;
-    super::source::show(&held, &mut resp.body);
-    Ok(held)
+    super::source::hold(state, vo_id, at, &mut resp.body).await
 }
 
 /// Stores the `ITEM_TAG` lists the wrapper headers asked for on the just-written

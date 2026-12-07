@@ -13,8 +13,32 @@
 //! point AC-8).
 
 use axum::response::Response;
+use ferroehr::ids::VoId;
 use ferroehr::service::demographic::care_relationship::Revealed;
 use ferroehr::service::demographic::source::SourceRelationships;
+
+use crate::overview::error::RestError;
+use crate::state::AppState;
+
+/// Reads the standalone relationships whose source is the party `vo_id`, as
+/// they stood at `at` (now when `None`), and shows them in its canonical
+/// `body` ([`show`]).
+///
+/// # Errors
+/// The read's own refusals.
+pub(super) async fn hold(
+    state: &AppState,
+    vo_id: VoId,
+    at: Option<jiff::Timestamp>,
+    body: &mut serde_json::Value,
+) -> Result<SourceRelationships, RestError> {
+    let held = state
+        .backend()
+        .party_source_relationships(vo_id, at)
+        .await?;
+    show(&held, body);
+    Ok(held)
+}
 
 /// Adds the bodies `held` shows to the `relationships` of the canonical party
 /// `body`, after the ones its version holds; a party with none gets no

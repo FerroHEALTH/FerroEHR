@@ -151,12 +151,7 @@ async fn version_relationships(
     let Some(data) = version.get_mut("data").filter(|data| data.is_object()) else {
         return Ok(SourceRelationships::default());
     };
-    let held = state
-        .backend()
-        .party_source_relationships(vo_id, at)
-        .await?;
-    super::source::show(&held, data);
-    Ok(held)
+    super::source::hold(state, vo_id, at, data).await
 }
 
 /// Adds `reverse_relationships` to the `data` of a stable-profile
