@@ -379,8 +379,19 @@ runs in CI and on a developer machine too, so its pin lives here and
 
 | Tool | Pin | Read by |
 |---|---|---|
-| `ferrohealth-perf` | `0.24.1` (crates.io, 2026-12-01) | `scripts/perf/gate.sh` |
+| `ferrohealth-perf` | `0.27.0` (crates.io, 2026-12-07) | `scripts/perf/gate.sh`, and through it `scripts/perf/capacity.sh` |
 | `ferrohealth-openpgp-pq` | `0.1.0` (crates.io, 2026-11-25) | `scripts/sop.sh`, which installs its `ferrohealth-sop` for the deploy probes and the perf gate |
+
+The cdr-benchmark campaign (`scripts/perf/cdr-benchmark.sh`, #7157) runs
+cdr-benchmark, which publishes no release binary and lives in a private
+repository of Cadasto (`install` needs read access to it): `install` builds
+the pinned tag with that repository's own container toolchain into
+`target/tools/cdr-benchmark/`, checks the tag is the pinned commit, and the
+driver refuses a binary built from another pin.
+
+| Tool | Pin | Read by |
+|---|---|---|
+| `cdr-benchmark` | `v0.19.0` (commit `7a3405d7a829ca01bee2aa87473fd677bdf8961c`, github.com/Cadasto/cdr-benchmark) | `scripts/perf/cdr-benchmark.sh` |
 
 The SemVer judge of the published `openehr-*` crates (#5353) runs on a pull
 request, in the merge queue, in the release plan and on a developer machine,
