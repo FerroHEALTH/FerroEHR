@@ -13,7 +13,11 @@
 //!   member, which is what every canonical writer produces) streams straight
 //!   into the chosen variant, and the slow path (JSON objects are unordered —
 //!   RFC 8259 §4) buffers the members seen before the discriminator and replays
-//!   them ahead of the rest of the stream.
+//!   them ahead of the rest of the stream;
+//! - [`read_slot_arm`] + [`TagArm`] — the same read with the slot's own
+//!   matcher, which maps the discriminator to its arm in one comparison;
+//! - [`FromTagged`] — the hand-over from a slot to the class its `_type`
+//!   names, so a slot nested in a slot reads the discriminator once.
 //!
 //! NOTE: no openEHR spec governs how a reader is *implemented* — our own
 //! design/extension. The canonical WIRE contract it reproduces
@@ -57,14 +61,21 @@ impl Visitor<'_> for ExpectedType {
     }
 
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<(), E> {
-        if v == self.0 {
-            Ok(())
-        } else {
-            Err(E::custom(format_args!(
-                "expected _type \"{}\", found \"{v}\"",
-                self.0
-            )))
-        }
+        check_type(self.0, v)
+    }
+}
+
+/// Checks that the `_type` `found` names the class `expected`.
+///
+/// # Errors
+/// A refusal naming both when they differ.
+pub fn check_type<E: serde::de::Error>(expected: &str, found: &str) -> Result<(), E> {
+    if found == expected {
+        Ok(())
+    } else {
+        Err(E::custom(format_args!(
+            "expected _type \"{expected}\", found \"{found}\""
+        )))
     }
 }
 
@@ -96,23 +107,13 @@ impl<'de> DeserializeSeed<'de> for MatchTag {
     type Value = TagMatch;
 
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<TagMatch, D::Error> {
-        deserializer.deserialize_str(self)
-    }
-}
-
-impl Visitor<'_> for MatchTag {
-    type Value = TagMatch;
-
-    fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("a `_type` discriminator string")
-    }
-
-    fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<TagMatch, E> {
-        Ok(self
-            .0
-            .iter()
-            .find(|t| **t == v)
-            .map_or_else(|| TagMatch::Unknown(v.to_owned()), |t| TagMatch::Known(t)))
+        let tags = self.0;
+        let found = MatchArm(|v: &str| tags.iter().find(|t| **t == v).copied())
+            .deserialize(deserializer)?;
+        Ok(match found {
+            TagArm::Known(tag) => TagMatch::Known(tag),
+            TagArm::Unknown(tag) => TagMatch::Unknown(tag),
+        })
     }
 }
 
@@ -168,11 +169,79 @@ pub fn read_slot_tag<'de, A: MapAccess<'de>>(
     map: &mut A,
     tags: &'static [&'static str],
 ) -> Result<SlotTag, A::Error> {
+    read_slot(map, MatchTag(tags))
+}
+
+/// The outcome of matching a polymorphic slot's `_type` with the slot's own
+/// matcher ([`read_slot_arm`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TagArm<K> {
+    /// The discriminator named one of the slot's permitted classes, as the
+    /// matcher's arm for it.
+    Known(K),
+    /// The discriminator named something else; the owned string is kept only to
+    /// build the refusal message.
+    Unknown(String),
+}
+
+/// Reads a polymorphic slot's `_type` member through the slot's matcher,
+/// allocating only when the matcher knows no arm for it.
+#[derive(Debug, Clone, Copy)]
+struct MatchArm<F>(F);
+
+impl<'de, K, F: FnOnce(&str) -> Option<K>> DeserializeSeed<'de> for MatchArm<F> {
+    type Value = TagArm<K>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<TagArm<K>, D::Error> {
+        deserializer.deserialize_str(self)
+    }
+}
+
+impl<K, F: FnOnce(&str) -> Option<K>> Visitor<'_> for MatchArm<F> {
+    type Value = TagArm<K>;
+
+    fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("a `_type` discriminator string")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<TagArm<K>, E> {
+        Ok((self.0)(v).map_or_else(|| TagArm::Unknown(v.to_owned()), TagArm::Known))
+    }
+}
+
+/// The arm a polymorphic object's `_type` matched (`None` when it carries
+/// none), paired with the members read before it ([`read_slot_arm`]).
+pub type SlotArm<K> = (Option<TagArm<K>>, Vec<(String, serde_json::Value)>);
+
+/// [`read_slot_tag`] with the slot's own matcher in place of a tag list.
+///
+/// `arm` maps a discriminator to the arm that reads it, or to `None` for a
+/// class the slot does not admit, so the caller dispatches on the arm
+/// without comparing the tag again.
+///
+/// # Errors
+/// As [`read_slot_tag`].
+pub fn read_slot_arm<'de, A: MapAccess<'de>, K>(
+    map: &mut A,
+    arm: impl FnOnce(&str) -> Option<K>,
+) -> Result<SlotArm<K>, A::Error> {
+    read_slot(map, MatchArm(arm))
+}
+
+/// A discriminator as `seed` read it, with the members read before it.
+type SlotRead<V> = (Option<V>, Vec<(String, serde_json::Value)>);
+
+/// The member walk both slot readers share: read forward to `_type`,
+/// buffering the members before it, and read the discriminator with `seed`.
+fn read_slot<'de, A: MapAccess<'de>, S: DeserializeSeed<'de>>(
+    map: &mut A,
+    seed: S,
+) -> Result<SlotRead<S::Value>, A::Error> {
     let mut buffered: Vec<(String, serde_json::Value)> = Vec::new();
     while let Some(key) = map.next_key::<SlotKey>()? {
         match key {
             SlotKey::Type => {
-                let tag = map.next_value_seed(MatchTag(tags))?;
+                let tag = map.next_value_seed(seed)?;
                 return Ok((Some(tag), buffered));
             }
             SlotKey::Other(name) => {
@@ -212,6 +281,44 @@ impl<A> TaggedRest<A> {
             pending_value: None,
             map,
         }
+    }
+}
+
+impl<A> TaggedRest<A> {
+    /// The remainder without its `_type` member, for a reader that has
+    /// already checked the discriminator ([`FromTagged`]).
+    #[must_use]
+    pub fn without_tag(mut self) -> Self {
+        self.tag = None;
+        self
+    }
+}
+
+/// A type a polymorphic slot hands an object to once the slot has read and
+/// matched its `_type`.
+///
+/// A concrete class reads the remainder as it reads any object, `_type`
+/// replayed first. A polymorphic class dispatches on the tag it is handed,
+/// so a slot nested in a slot (a `DV_TEXT` in a `DATA_VALUE`) neither reads
+/// the discriminator a second time nor wraps the remainder a second time.
+pub trait FromTagged<'de>: Sized {
+    /// Builds the value from the remainder of an object whose `_type` is `tag`.
+    ///
+    /// # Errors
+    /// The refusal the class's reader raises, or [`unexpected_type`] when
+    /// `tag` names no class this type admits.
+    fn from_tagged<A: MapAccess<'de>>(
+        tag: &'static str,
+        rest: TaggedRest<A>,
+    ) -> Result<Self, A::Error>;
+}
+
+impl<'de, T: FromTagged<'de>> FromTagged<'de> for Box<T> {
+    fn from_tagged<A: MapAccess<'de>>(
+        tag: &'static str,
+        rest: TaggedRest<A>,
+    ) -> Result<Self, A::Error> {
+        T::from_tagged(tag, rest).map(Box::new)
     }
 }
 
