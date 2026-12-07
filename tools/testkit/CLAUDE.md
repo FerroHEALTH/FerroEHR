@@ -19,6 +19,18 @@ own container or running its own migrations.
   applied at container CREATION: a container that already exists is adopted
   as-is, so changing the value or the settings needs
   `docker rm -f ferroehr-testkit-pg19`.
+- **The isolated cluster (#7198):** a test whose assertion reads state
+  PostgreSQL keeps for the whole cluster (the oldest snapshot's `xmin`,
+  which the access log's frontier waits on, or the WAL, whose commit records
+  name no database) takes its database from `testkit::isolated::db()` and is
+  listed in the nextest group `isolated-cluster` (`.config/nextest.toml`,
+  `max-threads = 1`), both profiles. The cluster is
+  `FERROEHR_TEST_PG_ISOLATED_URL` (CI's second service container, port 5433,
+  in the `test (pg19)` and coverage jobs) or the reusable container
+  `ferroehr-testkit-pg19-isolated`. `isolated::db()` refuses a test nextest
+  runs in another group. On the shared server every other test's
+  transactions enter those figures, so a bound on them flakes there; the fix
+  is this isolation, never a retry or a looser bound.
 - **Clone lifetime:** each clone is leased to its process by a session-level
   advisory lock (`CLONE_LEASE_CLASS`, keyed by the name's random suffix),
   held on a connection of its own from before the clone exists until the

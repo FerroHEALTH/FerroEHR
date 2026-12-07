@@ -33,6 +33,7 @@
 #![doc(test(attr(deny(warnings))))]
 mod admission;
 pub mod https;
+pub mod isolated;
 pub mod json_literals;
 pub mod kx;
 pub mod ml_dsa;
@@ -143,6 +144,19 @@ pub enum TestkitError {
         template: String,
         /// Deadline that elapsed.
         seconds: u64,
+    },
+    /// A test under nextest asked for an isolated database outside the
+    /// nextest test group that keeps the isolated cluster to one test at a
+    /// time.
+    #[error(
+        "testkit: an isolated database belongs to the nextest test group `{expected}`, and \
+         this test runs in `{group}`; add it to that group's override in .config/nextest.toml"
+    )]
+    NotIsolated {
+        /// The group nextest runs the test in.
+        group: String,
+        /// The group an isolated test belongs to.
+        expected: &'static str,
     },
     /// The container's published host has no IPv4 address to reach the
     /// IPv4-published port on.
@@ -304,7 +318,7 @@ pub(crate) static TEMPLATE: OnceCell<String> = OnceCell::const_new();
 pub(crate) async fn server() -> Result<&'static str, TestkitError> {
     SERVER
         .get_or_try_init(|| async {
-            let url = resolve_server_url().await?;
+            let url = resolve_server_url(ENV_URL, &CONTAINER, CONTAINER_NAME).await?;
             let mut admin = connect_ready(&url).await?;
             startup_sweep(&mut admin).await;
             drop(admin.close().await);
@@ -314,22 +328,26 @@ pub(crate) async fn server() -> Result<&'static str, TestkitError> {
         .map(String::as_str)
 }
 
-/// The admin DSN of the externally provided server, or of the reusable
-/// container (started or adopted).
+/// The admin DSN of the externally provided server `env` names, or of the
+/// reusable container `name` (started or adopted) that `cell` keeps.
 #[expect(
     clippy::disallowed_methods,
-    reason = "`FERROEHR_TEST_PG_URL` and `DOCKER_HOST` are the harness's OWN \
+    reason = "`FERROEHR_TEST_PG_URL`, `FERROEHR_TEST_PG_ISOLATED_URL` and `DOCKER_HOST` are the harness's OWN \
               environment contracts (CI hands it the workflow server; Docker's \
               own variable names the daemon); testkit is test tooling and must \
               not depend on the server's config tree, which is what that ban \
               protects"
 )]
-async fn resolve_server_url() -> Result<String, TestkitError> {
-    if let Ok(url) = std::env::var(ENV_URL) {
+pub(crate) async fn resolve_server_url(
+    env: &str,
+    cell: &'static OnceCell<ContainerAsync<Postgres>>,
+    name: &'static str,
+) -> Result<String, TestkitError> {
+    if let Ok(url) = std::env::var(env) {
         return Ok(url);
     }
     probe_docker(std::env::var("DOCKER_HOST").ok().as_deref())?;
-    let container = CONTAINER.get_or_try_init(start_container).await?;
+    let container = cell.get_or_try_init(|| start_container(name)).await?;
     let host = container.get_host().await?.to_string();
     let port = container.get_host_port_ipv4(5432).await?;
     let address = ipv4_address(&host, port).await?;
@@ -404,7 +422,7 @@ fn probe_docker(docker_host: Option<&str>) -> Result<(), TestkitError> {
     )))
 }
 
-async fn start_container() -> Result<ContainerAsync<Postgres>, TestkitError> {
+async fn start_container(name: &str) -> Result<ContainerAsync<Postgres>, TestkitError> {
     let mut last = None;
     for attempt in 0..5u32 {
         if attempt > 0 {
@@ -414,7 +432,7 @@ async fn start_container() -> Result<ContainerAsync<Postgres>, TestkitError> {
             .with_tag("19")
             .with_cmd(server_settings::COMMAND)
             .with_shm_size(SHM_SIZE_BYTES)
-            .with_container_name(CONTAINER_NAME)
+            .with_container_name(name)
             .with_reuse(ReuseDirective::Always);
         match request.start().await {
             Ok(container) => return Ok(container),
@@ -425,7 +443,7 @@ async fn start_container() -> Result<ContainerAsync<Postgres>, TestkitError> {
         Some(error) => Err(TestkitError::Container(error)),
         // Unreachable: five attempts either returned or set `last`.
         None => Err(TestkitError::NotReady {
-            url: CONTAINER_NAME.to_owned(),
+            url: name.to_owned(),
             seconds: 0,
             last: "container start never attempted".to_owned(),
         }),
@@ -824,7 +842,7 @@ pub async fn sweep_stale() -> Result<SweepReport, TestkitError> {
 
 /// The once-per-process sweep run while the server is acquired, elected by an
 /// advisory try-lock so only one process of a parallel run sweeps.
-async fn startup_sweep(admin: &mut PgConnection) {
+pub(crate) async fn startup_sweep(admin: &mut PgConnection) {
     let elected: Result<Option<bool>, sqlx::Error> =
         sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
             .bind(SWEEP_LOCK_KEY)

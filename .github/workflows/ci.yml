@@ -1776,11 +1776,29 @@ jobs:
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U openehr"
           --health-interval 10s --health-timeout 5s --health-retries 10
+      # The isolated cluster (tools/testkit `isolated`, #7198): the tests of the
+      # nextest group `isolated-cluster` read the oldest snapshot's xmin or the
+      # WAL, which every test on the shared server moves, so they run here, one
+      # at a time.
+      postgres-isolated:
+        image: ${{ needs.changes.outputs.postgres_image }} # zizmor: ignore[unpinned-images] docker/ci-postgres/image.ref, checked name@sha256 where it is read
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          POSTGRES_USER: openehr
+          POSTGRES_PASSWORD: openehr
+          POSTGRES_DB: openehr_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U openehr"
+          --health-interval 10s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgres://openehr:openehr@localhost:5432/openehr_test
       # The shared test-database harness (tools/testkit) uses this server
       # directly, with no per-test containers in CI.
       FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5432/postgres
+      FERROEHR_TEST_PG_ISOLATED_URL: postgres://openehr:openehr@localhost:5433/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

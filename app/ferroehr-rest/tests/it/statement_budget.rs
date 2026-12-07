@@ -32,7 +32,7 @@ use tracing::Instrument as _;
 use tracing_subscriber::layer::{Context, SubscriberExt as _};
 use tracing_subscriber::registry::LookupSpan;
 
-use crate::access_evaluator_http::{app, ehr_with_composition, send};
+use crate::access_evaluator_http::{app, app_over, ehr_with_composition, send};
 use crate::common::BASE;
 use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
@@ -60,6 +60,25 @@ async fn served() -> (
     Router,
 ) {
     let (db, pool, svc, app) = Box::pin(app()).await;
+    listening(&db, &svc).await;
+    (db, pool, svc, app)
+}
+
+/// [`served`] over a database on the isolated cluster (`testkit::isolated`),
+/// for a test that reads the cluster's WAL, whose commit records name no
+/// database (#7198).
+async fn served_alone() -> (
+    testkit::TestDb,
+    PgPool,
+    Arc<ferroehr::service::FerroEhrService>,
+    Router,
+) {
+    let db = testkit::isolated::db()
+        .await
+        .expect("an isolated testkit database");
+    let pool = db.pool();
+    let (db, pool, svc, app) =
+        Box::pin(app_over(crate::party_binding_http::mapping(), db, pool)).await;
     listening(&db, &svc).await;
     (db, pool, svc, app)
 }
