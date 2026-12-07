@@ -565,7 +565,7 @@ fn pinned_cases() -> Vec<PinnedCase> {
                 Kind::UnknownAttribute,
                 "ARCHETYPE_TERMINOLOGY/properties/value_sets: attribute `cardinality`",
             ),
-            adjudication: "the json serialisation gives the P_BMM_GENERIC_PROPERTY `value_sets` a `cardinality`, which only P_BMM_CONTAINER_PROPERTY declares (LANG org.openehr.lang.bmm_persistence.p_bmm_generic_property.adoc §Attributes); its ODIN twin carries none. Read from ODIN, AM 2.4.0 is still refused at the model stage — see am_2_4_0_is_refused_against_either_published_lang_1_1_0_schema",
+            adjudication: "the json serialisation gives the P_BMM_GENERIC_PROPERTY `value_sets` a `cardinality`, which only P_BMM_CONTAINER_PROPERTY declares (LANG org.openehr.lang.bmm_persistence.p_bmm_generic_property.adoc §Attributes); the overlay has no ODIN twin. Read without that attribute, AM 2.4.0 is still refused at the model stage — see am_2_4_0_is_refused_against_either_published_lang_1_1_0_schema",
         },
         PinnedCase {
             file: "BASE/json/openehr_base_1.0.4.bmm.json",
@@ -807,6 +807,32 @@ fn read_pinned_json(file: &str) -> Result<PBmmSchema, PBmmReadError> {
     read_schema_json(&pinned_source(file))
 }
 
+/// AM 2.4.0's json with the one attribute its [`pinned_cases`] row adjudicates
+/// removed: the `cardinality` on the `P_BMM_GENERIC_PROPERTY`
+/// `ARCHETYPE_TERMINOLOGY.value_sets`, which only `P_BMM_CONTAINER_PROPERTY`
+/// declares (LANG `org.openehr.lang.bmm_persistence.p_bmm_generic_property.adoc`
+/// §Attributes). The file is a component-repo overlay with no ODIN twin, so the
+/// model-stage questions are asked of this reading.
+#[expect(
+    clippy::disallowed_types,
+    reason = "removes one attribute from a vendored json text before the typed reader sees it"
+)]
+pub(crate) fn am_2_4_0_without_value_sets_cardinality() -> PBmmSchema {
+    let file = "AM/json/openehr_am_2.4.0.bmm.json";
+    let mut value: serde_json::Value = serde_json::from_str(&pinned_source(file))
+        .unwrap_or_else(|e| panic!("{file}: the pinned schema is json: {e}"));
+    let removed = value
+        .pointer_mut("/class_definitions/ARCHETYPE_TERMINOLOGY/properties/value_sets")
+        .and_then(serde_json::Value::as_object_mut)
+        .and_then(|property| property.remove("cardinality"));
+    assert!(
+        removed.is_some(),
+        "{file}: the adjudicated value_sets cardinality is gone; re-adjudicate its row"
+    );
+    read_schema_json(&value.to_string())
+        .unwrap_or_else(|e| panic!("{file}: reads without the adjudicated attribute: {e}"))
+}
+
 /// Reads one json file under [`CODEGEN_VENDOR`] that must read.
 fn read_pinned(file: &str) -> PBmmSchema {
     read_pinned_json(file).unwrap_or_else(|e| panic!("{file}: the pinned schema reads: {e}"))
@@ -926,9 +952,8 @@ fn am_2_4_0_is_refused_against_either_published_lang_1_1_0_schema() {
             available.insert(schema.schema_id(), schema);
         }
         // The json serialisation does not read (its `pinned_cases` row); the
-        // model question is the same over the ODIN twin.
-        let am = read_schema(&pinned_source("AM/odin/openehr_am_2.4.0.bmm"))
-            .unwrap_or_else(|e| panic!("AM 2.4.0 ODIN reads: {e}"));
+        // model question is asked without the one adjudicated attribute.
+        let am = am_2_4_0_without_value_sets_cardinality();
         let resolved = resolve_includes(am, &available)
             .unwrap_or_else(|e| panic!("{lang}: inclusion resolution: {e}"));
         let error = create_bmm_model(&resolved)

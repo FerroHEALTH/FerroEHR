@@ -6,7 +6,7 @@ h|*Class*
 2+^h|*C_DATE_TIME*
 
 h|*Description*
-2+a|ISO 8601-compatible constraint on instances of Date_Time. There is no validity flag for ‘year’, since it must always be by definition mandatory in order to have a sensible date/time at all. Syntax expressions of instances of this class include “YYYY-MM-DDT??:??:??” (date/time with optional time) and “YYYY-MMDDTHH:MM:xx” (date/time, seconds not allowed).
+2+a|ISO 8601-compatible constraint on instances of the primitive date/time type, represented in openEHR by the Foundation Types class `Iso8601_date_time`. There is no validity flag for ‘year’, since it must always be by definition mandatory in order to have a sensible date/time at all. Syntax expressions of instances of this class include “YYYY-MM-DDT??:??:??” (date/time with optional time) and “YYYY-MMDDTHH:MM:xx” (date/time, seconds not allowed).
 
 h|*Inherit*
 2+|`<<_c_primitive_class,C_PRIMITIVE>>`
@@ -45,7 +45,7 @@ a|Validity of timezone in constrained date.
 
 h|*0..1*
 |*range*: `link:/releases/BASE/{base_release}/foundation_types.html#_interval_class[Interval^]<link:/releases/BASE/{base_release}/foundation_types.html#_iso8601_date_time_class[Iso8601_date_time^]>`
-a|Range of Date_times specifying constraint.
+a|Interval of date/times specifying constraint.
 
 h|*0..1 +
 (redefined)*

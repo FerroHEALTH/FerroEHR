@@ -23,7 +23,7 @@ image::{uml_diagrams_uri}/AM-aom14-packages.svg[id=package_overview, align="cent
 
 The model described here is a pure object-oriented model that can be used with archetype parsers and software that manipulates archetypes. It is independent of any particular linguistic expression of an archetype, such as ADL or OWL, and can therefore be used with any kind of parser. 
 
-It is dependent on the {openehr_rm_103_support}[openEHR Release 1.0.3 Support IM^] (`assumed_types` and `identifiers` packages), a small number of the openEHR Data Types ({openehr_rm_103_data_types}[openEHR Release 1.0.3 Data Types IM^]), and the `resource` package from the {openehr_rm_103_common}[openEHR Release 1.0.3 Common IM^]. These dependencies are shown for convenience in the <<Reference Model Dependencies>> appendix.
+It depends only on the openEHR BASE component: the {openehr_foundation_types}[Foundation Types^], the `definitions`, `identification` and `terminology` packages of the {openehr_base_types}[Base Types^], and `AUTHORED_RESOURCE` from the {openehr_resource}[Resource^] specification. It does not depend on the openEHR Reference Model.
 
 === Archetypes as Objects
 

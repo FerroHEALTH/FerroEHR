@@ -11,7 +11,7 @@ use openehr_base::v1_3::base_types::definitions::validity_kind::ValidityKind;
 use openehr_base::v1_3::foundation_types::interval::interval::Interval;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 
-/// ISO 8601-compatible constraint on instances of Date_Time.
+/// ISO 8601-compatible constraint on instances of the primitive date/time type, represented in openEHR by the Foundation Types class `Iso8601_date_time`.
 ///
 /// There is no validity flag for ‘year’, since it must always be by definition mandatory in order to have a sensible date/time at all. Syntax expressions of instances of this class include “YYYY-MM-DDT??:??:??” (date/time with optional time) and “YYYY-MMDDTHH:MM:xx” (date/time, seconds not allowed).
 #[doc(alias = "C_DATE_TIME")]
@@ -33,6 +33,6 @@ pub struct CDateTime {
     pub millisecond_validity: Option<ValidityKind>,
     /// Validity of timezone in constrained date.
     pub timezone_validity: Option<ValidityKind>,
-    /// Range of Date_times specifying constraint.
+    /// Interval of date/times specifying constraint.
     pub range: Option<Interval<Iso8601DateTime>>,
 }

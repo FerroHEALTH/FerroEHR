@@ -86,7 +86,7 @@ specialise
     openEHR-EHR-OBSERVATION.haematology.v1
 --------
 
-Here the identifier of the new archetype is derived from that of the parent by adding a new section to its domain concept section. See the `ARCHETYPE_ID` definition in the identification package in the {openehr_rm_support}[openEHR Support IM specification^].
+Here the identifier of the new archetype is derived from that of the parent by adding a new section to its domain concept section. See the `ARCHETYPE_ID` definition in the identification package in the {openehr_base_types}#_archetype_id_class[openEHR BASE Base Types specification^].
 
 NOTE: both the US and British English versions of the word "specialise" are valid in ADL.
 

@@ -21,7 +21,7 @@ a|Reference model type that this node corresponds to.
 
 h|*0..1*
 |*occurrences*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
-a|Occurrences of this object node in the data, under the owning attribute. Upper limit can only be greater than 1 if owning attribute has a cardinality of more than 1.
+a|Occurrences of this object node in the data, under the owning attribute. Upper limit can only be greater than 1 if the owning attribute is multiply-valued (`_is_multiple_ = True`) and its cardinality allows more than one member.
 
 h|*1..1*
 |*node_id*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
