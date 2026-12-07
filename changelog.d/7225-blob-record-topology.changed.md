@@ -1,0 +1,1 @@
+- The S3 multimedia page of the book says that its figures for the mix beside the blob traffic were measured on Podman's virtual machine under macOS, where the blob bodies cross the machine's port forwarding, and so overstate the server's own interference.
