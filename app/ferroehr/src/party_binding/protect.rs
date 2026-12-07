@@ -87,6 +87,12 @@ pub fn provisioning<F: Future>(binding_issuer: String, fut: F) -> impl Future<Ou
     PROVISIONER.scope(binding_issuer, fut)
 }
 
+/// Whether the running request is one of a SCIM client ([`provisioning`]).
+#[must_use]
+pub fn provisioning_request() -> bool {
+    PROVISIONER.try_with(|_| ()).is_ok()
+}
+
 /// Runs `fut` as a request of the patient whose `PERSON` is `subject`: a
 /// commit inside it may write a standalone representation of that `PERSON`,
 /// the authorisation of a proxy, and no other relationship.

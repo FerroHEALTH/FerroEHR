@@ -152,30 +152,45 @@ fn relationships_validity<'a, T: Tree<'a>>(
     let Some(relationships) = data.get("relationships") else {
         return Ok(());
     };
-    let own = container.id().to_string();
     for (i, rel) in relationships.items().enumerate() {
-        let source = rel.pointer_text("/source/id/value");
-        let Some(source) = source.filter(|s| !composite_ids_equal(s, &own)) else {
-            continue;
-        };
-        let detail = match container {
-            Container::New(_) => format!(
-                "names {source}, but a relationship is stored under its source and a new \
-                 party's container id is assigned by this commit: add the relationship with \
-                 an update of the party"
-            ),
-            Container::Existing(_) => format!(
-                "names {source}, not this party's version container ({own}): a \
-                 relationship is stored under its source"
-            ),
-        };
-        return Err(ServiceError::content_invalid(
-            Violation::new(detail)
-                .with_path(format!("{rm_type}.relationships[{i}].source"))
-                .with_invariant("PARTY.Relationships_validity"),
-        ));
+        relationship_source(rm_type, (i, rel), container)?;
     }
     Ok(())
+}
+
+/// `PARTY.Relationships_validity` for the relationship `rel` at `ordinal` of a
+/// body of `rm_type` as part of `container` ([`relationships_validity`]),
+/// which a party write also asks of a relationship it stores as one of its
+/// own.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] when its `source` names another container.
+pub(crate) fn relationship_source<'a, T: Tree<'a>>(
+    rm_type: &str,
+    (ordinal, rel): (usize, T),
+    container: Container,
+) -> Result<(), ServiceError> {
+    let own = container.id().to_string();
+    let source = rel.pointer_text("/source/id/value");
+    let Some(source) = source.filter(|s| !composite_ids_equal(s, &own)) else {
+        return Ok(());
+    };
+    let detail = match container {
+        Container::New(_) => format!(
+            "names {source}, but a relationship is stored under its source and a new \
+             party's container id is assigned by this commit: add the relationship with \
+             an update of the party"
+        ),
+        Container::Existing(_) => format!(
+            "names {source}, not this party's version container ({own}): a \
+             relationship is stored under its source"
+        ),
+    };
+    Err(ServiceError::content_invalid(
+        Violation::new(detail)
+            .with_path(format!("{rm_type}.relationships[{ordinal}].source"))
+            .with_invariant("PARTY.Relationships_validity"),
+    ))
 }
 
 /// Judges each demographic reference a party body carries by itself

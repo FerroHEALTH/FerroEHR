@@ -182,6 +182,16 @@ impl Facts {
         };
         let person = kind == Kind::Person;
         for (ordinal, relationship) in relationships.items().enumerate() {
+            if crate::party_binding::policy_mark::carries(
+                relationship,
+                crate::party_binding::policy_mark::TERMINOLOGY,
+                crate::party_binding::policy_mark::REPRESENTS,
+            ) {
+                self.grants.unread.push(super::grants::caller::held_alone(
+                    ordinal,
+                    crate::party_binding::policy_mark::REPRESENTS,
+                ));
+            }
             let target = relationship
                 .pointer_text("/target/id/value")
                 .and_then(|id| container(&id));
@@ -189,15 +199,6 @@ impl Facts {
                 .get_text("archetype_node_id")
                 .map(|id| id.to_lowercase());
             let is = |of: Option<&String>| of.is_some() && of == archetype.as_ref();
-            if crate::party_binding::policy_mark::carries(
-                relationship,
-                crate::party_binding::policy_mark::TERMINOLOGY,
-                crate::party_binding::policy_mark::REPRESENTS,
-            ) {
-                self.grants
-                    .unread
-                    .push(crate::party_binding::representation::held_inline(ordinal));
-            }
             if let Some(target) = target {
                 self.targets.push(target);
                 if person && is(mapping.membership.as_ref()) {

@@ -34,14 +34,14 @@ fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
 }
 
-fn coded(terminology: &str, code: &str) -> Value {
+pub(crate) fn coded(terminology: &str, code: &str) -> Value {
     json!({ "_type": "DV_CODED_TEXT", "value": code,
             "defining_code": { "_type": "CODE_PHRASE",
                 "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
                 "code_string": code } })
 }
 
-fn party_ref(kind: &str, id: VoId) -> Value {
+pub(crate) fn party_ref(kind: &str, id: VoId) -> Value {
     json!({ "_type": "PARTY_REF", "namespace": "demographic", "type": kind,
             "id": { "_type": "HIER_OBJECT_ID", "value": id.to_string() } })
 }
@@ -61,11 +61,11 @@ fn party(class: &str, archetype: &str, name: &str) -> Value {
     })
 }
 
-fn person(name: &str) -> Value {
+pub(crate) fn person(name: &str) -> Value {
     party("PERSON", "openEHR-DEMOGRAPHIC-PERSON.person.v1", name)
 }
 
-fn ward(name: &str) -> Value {
+pub(crate) fn ward(name: &str) -> Value {
     party("GROUP", "openEHR-DEMOGRAPHIC-GROUP.ward.v1", name)
 }
 
@@ -90,7 +90,7 @@ fn rostered(name: &str, member: VoId, team: VoId) -> Value {
 
 /// `source` under the care of the `GROUP` `team` in the role `PART`, in the
 /// care of [`CARE_PROVIDER`], over a year from 2026-11-01.
-fn care_of(source: VoId, team: VoId) -> Value {
+pub(crate) fn care_of(source: VoId, team: VoId) -> Value {
     let (issuer, id) = CARE_PROVIDER;
     json!({
         "_type": "PARTY_RELATIONSHIP",
@@ -118,7 +118,7 @@ fn care_of(source: VoId, team: VoId) -> Value {
 /// Runs `fut` as a request of the system client `client_id`, whose `AGENT`
 /// is `agent`, inside its grants on `svc`: its commits name `agent` as the
 /// committer's `external_ref`.
-async fn as_client<F: Future>(
+pub(crate) async fn as_client<F: Future>(
     svc: &FerroEhrService,
     (client_id, agent): (&str, VoId),
     fut: F,
@@ -142,7 +142,7 @@ async fn as_client<F: Future>(
 }
 
 /// Creates the care relationship `body` as the client of `client`.
-async fn relate(
+pub(crate) async fn relate(
     svc: &FerroEhrService,
     client: (&str, VoId),
     body: &Value,
@@ -159,7 +159,7 @@ async fn relate(
 /// Commits `body` as the next version of the `PERSON` `vo` after `uid` as the
 /// client of `client`, or as an administrator when `client` is `None`; the
 /// new version's uid.
-async fn update_person(
+pub(crate) async fn update_person(
     svc: &FerroEhrService,
     client: Option<(&str, VoId)>,
     (vo, uid): (VoId, &str),
@@ -184,14 +184,14 @@ async fn update_person(
     Ok(updated.meta.expect("a version").uid)
 }
 
-async fn replica(db: &testkit::TestDb) -> FerroEhrService {
+pub(crate) async fn replica(db: &testkit::TestDb) -> FerroEhrService {
     granting(FerroEhrService::new(
         &ferroehr::db::domain::DomainPools::from_shared(&db.pool()),
     ))
     .await
 }
 
-fn forbidden(result: Result<impl std::fmt::Debug, ServiceError>, why: &str) {
+pub(crate) fn forbidden(result: Result<impl std::fmt::Debug, ServiceError>, why: &str) {
     match result {
         Err(ServiceError::Forbidden(_)) => {}
         other => panic!("{why}: {other:?}"),
