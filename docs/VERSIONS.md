@@ -405,12 +405,15 @@ nightly pinned above, and its README's compatibility matrix gives 0.52.x
 Scripts another FerroHEALTH repository owns, vendored here verbatim
 (FerroHEALTH/FerroSYS#584). A row pins a copy to its master: the repository
 that holds the master at the same path, the master commit, and the sha256 of
-the file there. CI runs `scripts/checks/family-scripts.sh --check`, which
-fails when a copy's sha256 differs from its pin. Never fix a copy in place:
-fix the master, then run `scripts/checks/family-scripts.sh` to re-vendor
-every pinned copy and move its pin.
+the file there; a path ending in `/` pins every file of that directory
+through one digest. CI runs `scripts/checks/family-scripts.sh --check`,
+which fails when a copy's sha256 differs from its pin, and
+`scripts/checks/pin-freshness.sh` reports a pin behind its master's newest
+commit as stale. Never fix a copy in place: fix the master, then run
+`scripts/checks/family-scripts.sh` to re-vendor every pinned copy and move
+its pin.
 
 | Script | Master | Pin |
 |---|---|---|
-| `scripts/checks/badge-logos/logo.sh` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `413065bbfd798b4ea0cd40aaa5e113ed80ac7e24c42383af1e37de4e9cdde0b5` |
-| `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | commit `fe186a27c2b3703a7d7b653e7e903c4f144f0474`, sha256 `90be0d27130cdcf6ba713c325cd3a7a21734f50994f67de59893e609a91b0f26` |
+| `scripts/checks/badge-logos/` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `354b6bd5c6102c25136a87e8b4fe0e221dead849a52f696df4026cb18705aded` |
+| `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | commit `99904d7ee58189b9ebe5125e692ceb75fc64eb26`, sha256 `8afedc093f3d50f1c1a63b3f9bf00d90b9da3d2b6034014ce39200ebc160cae2` |
