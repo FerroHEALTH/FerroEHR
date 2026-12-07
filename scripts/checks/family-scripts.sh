@@ -140,7 +140,7 @@ refresh() {
   rows="$(family_rows "$root/docs/VERSIONS.md")" || die "docs/VERSIONS.md has an unreadable '$TABLE_HEADING' row"
   while IFS=$'\t' read -r path repo commit want; do
     [[ "$commit" != master ]] || continue
-    if [[ "$#" -gt 0 ]] && ! printf '%s\n' "$@" | grep -qxF -- "$path"; then
+    if [[ "$#" -gt 0 ]] && ! grep -qxF -- "$path" < <(printf '%s\n' "$@"); then
       continue
     fi
     refresh_one "$root" "$path" "$repo"
