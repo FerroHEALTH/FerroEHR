@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-06T00:00:00Z",
-  "version": 21,
+  "timestamp": "2026-12-07T00:00:00Z",
+  "version": 22,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -2163,6 +2163,24 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-119591: SQLite before 3.54.0 has a stack exhaustion in countOfViewOptimization() through count(*) over a large multi-row VALUES clause, in SQL or a crafted view (trixie 3.46.1-7+deb13u2: unfixed). In this image SQLite is linked only by liblastlog2, and liblastlog2 only by lslogins (readelf -d over every ELF file of the published 5.7.0 image and of the image built from main on 2026-11-30, both architectures). Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. No SQLite database, WAL file, changeset or SQL text is ever opened or parsed by SQLite, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-145576"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-145576: SQLite 3.23.0 before 3.53.2 has a heap over-read in zipfileSerializeCDS() of the zipfile extension, reached when a crafted ZIP archive is modified and committed through the zipfile virtual table (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). The zipfile extension is ext/misc/zipfile.c, which the sqlite3 command-line shell compiles in and the library does not. The libsqlite3.so.0.8.6 in the image is byte-identical to the one in Debian's libsqlite3-0 3.46.1-7+deb13u2 packages (sha256 317d80bf5d592f98a71e14d2330591d6a339f631f37c5977835af748a1f26715 on amd64, 203e52aaa9cfa34eab0f4ea46b434e8a69031610a46d72c2f7886389990468a1 on arm64), and on both architectures it contains no zipfile module name and no inflate code, while the names of the fts5 and rtree modules it does register are present. The image has no sqlite3 program. So the defective function is not in any file of the image. The rest of the image matches CVE-2026-145577: the only file naming libsqlite3.so.0 is liblastlog2, the only program naming liblastlog2 is lslogins, nothing in the image runs it, and PostgreSQL does not link SQLite (an image built from docker/postgres on 2026-12-07, both architectures)."
     },
     {
       "vulnerability": {
