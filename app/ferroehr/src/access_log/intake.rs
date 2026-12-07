@@ -280,28 +280,30 @@ impl<'e> Columns<'e> {
 
 /// The write of a batch, its entries' rows and shared parts in one statement.
 ///
-/// Its shared parts, one the store already holds or one
-/// the batch carries (`$5`, `$6`), stored or raised in the same statement,
-/// each entry's render policy, shared-part and content digests as bytes,
-/// three a row in `$3`,
-/// its entries' rows with their render policy by digest, and a hold of each
-/// under `$4` when it names a reservation (#6242). A part an entry outlives
-/// is raised under its row lock, and a part or policy the store does not
-/// hold, or a part removed while it was raised, is refused. The entry carries
-/// no search token: the frontier round renders them from the stored entry
-/// (#6322).
+/// Its shared parts, one the store already holds or one the batch carries
+/// (`$5`, `$6`), stored or raised in the same statement, each entry's render
+/// policy, shared-part and content digests as bytes, three a row in `$3`, its
+/// entries' rows with their render policy by digest, and a hold of each under
+/// `$4` when it names a reservation (#6242). A part an entry outlives is
+/// raised under its row lock, and a part or policy the store does not hold,
+/// or a part removed while it was raised, is refused. The entry carries no
+/// search token (#6322). Each entry's columns are gathered by `unnest`, so the
+/// cost grows with the entries alone: a subscript into a `text` or `bytea`
+/// array costs more the further it reaches (#7154).
 pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
      u AS MATERIALIZED ( \
-       SELECT t[k + 1] AS c1, t[k + 2] AS c2, t[k + 3] AS c3, t[k + 4] AS c4, \
-              ($3::bytea[])[3 * n - 1] AS c5, ($3::bytea[])[3 * n] AS c6, t[k + 5] AS c7, \
-              t[k + 6] AS c8, \
-              t[k + 7] AS c9, t[k + 8] AS c10, t[k + 9] AS c11, t[k + 10] AS c12, \
-              t[k + 11] AS c13, t[k + 12] AS c14, ($2::smallint[])[n] AS c15, t[k + 13] AS c16, \
-              t[k + 14] AS c17, t[k + 15] AS c18, t[k + 16] AS c19, t[k + 17] AS c20, \
-              t[k + 18] AS c21, ($3::bytea[])[3 * n - 2] AS c23, n \
-         FROM (SELECT $1::text[] AS t) a, \
-              LATERAL (SELECT g.n, (g.n - 1) * 18 AS k \
-                         FROM generate_subscripts($2::smallint[], 1) AS g (n)) e), \
+       SELECT t.v[1] AS c1, t.v[2] AS c2, t.v[3] AS c3, t.v[4] AS c4, b.v[2] AS c5, b.v[3] AS c6, \
+              t.v[5] AS c7, t.v[6] AS c8, t.v[7] AS c9, t.v[8] AS c10, t.v[9] AS c11, \
+              t.v[10] AS c12, t.v[11] AS c13, t.v[12] AS c14, o.v AS c15, t.v[13] AS c16, \
+              t.v[14] AS c17, t.v[15] AS c18, t.v[16] AS c19, t.v[17] AS c20, t.v[18] AS c21, \
+              b.v[1] AS c23, o.n \
+         FROM unnest($2::smallint[]) WITH ORDINALITY AS o (v, n) \
+         LEFT JOIN (SELECT (x.i - 1) / 18 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
+                      FROM unnest($1::text[]) WITH ORDINALITY AS x (v, i) GROUP BY 1) t \
+                ON t.n = o.n \
+         LEFT JOIN (SELECT (y.i - 1) / 3 + 1 AS n, array_agg(y.v ORDER BY y.i) AS v \
+                      FROM unnest($3::bytea[]) WITH ORDINALITY AS y (v, i) GROUP BY 1) b \
+                ON b.n = o.n), \
      held AS ( \
        SELECT s.digest, s.retain_until FROM audit.access_log_shared s \
         WHERE s.digest IN (SELECT DISTINCT u.c5 FROM u WHERE u.c5 IS NOT NULL)), \

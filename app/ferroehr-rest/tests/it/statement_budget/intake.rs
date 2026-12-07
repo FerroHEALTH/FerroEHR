@@ -132,6 +132,31 @@ async fn the_intake_statement_grows_with_its_entries_alone() {
     );
 }
 
+/// One request's entries go into one statement whatever their count, and an
+/// AQL statement writes one entry for each EHR it served, so a population
+/// query's batch holds thousands: it takes no more time per entry than a
+/// batch of 32 (#7154).
+#[tokio::test]
+async fn a_population_querys_batch_costs_no_more_per_entry_than_a_small_one() {
+    let (_db, pool) = crate::common::migrated_pool().await;
+    let policy: Vec<u8> = sqlx::query_scalar(
+        "SELECT audit.register_render_policy('{\"statement_budget\": true}'::jsonb)",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the render policy");
+
+    let small = fastest(&pool, &policy, 32).await;
+    let population = fastest(&pool, &policy, 8192).await;
+    let per_small = small.as_secs_f64() / 32.0;
+    let per_population = population.as_secs_f64() / 8192.0;
+    assert!(
+        per_population <= 3.0 * per_small,
+        "per entry: {per_population:.6} s at 8192 entries against {per_small:.6} s at 32 \
+         ({population:?} and {small:?} a call)"
+    );
+}
+
 /// The SQLSTATE of `error`, when the database answered one.
 fn code(error: &sqlx::Error) -> Option<String> {
     error
