@@ -1472,26 +1472,7 @@ async fn a_tombstone_written_while_a_round_renders_leaves_no_token() {
         async move { store.index_access_log(last).await }
     });
     tokio::time::sleep(Duration::from_millis(20)).await;
-    let time_removed: DvDateTime = serde_json::from_value(serde_json::json!({
-        "_type": "DV_DATE_TIME", "value": "2031-11-08T00:00:00Z"
-    }))
-    .expect("the time reads");
-    let ground: DvCodedText = serde_json::from_value(serde_json::json!({
-        "_type": "DV_CODED_TEXT", "value": "erasure",
-        "defining_code": { "terminology_id": { "value": "local" }, "code_string": "erased" }
-    }))
-    .expect("the ground reads");
-    seeded
-        .checkpoints
-        .store()
-        .tombstone(
-            &uid,
-            time_removed,
-            NonEmptyVec::new(vec![ground]).expect("one ground"),
-        )
-        .await
-        .expect("the tombstone is written")
-        .expect("the entry is there");
+    tombstone(&seeded, &uid).await;
     assert_eq!(
         round.await.expect("the round task").expect("the round"),
         last
@@ -1505,4 +1486,68 @@ async fn a_tombstone_written_while_a_round_renders_leaves_no_token() {
     .await
     .expect("the tombstone is indexed");
     assert_eq!(tokens, 0, "the tombstone's index row names no search token");
+}
+
+/// A tombstone's index row holds no search tokens at all, `NULL`, whichever
+/// way it reaches the index: copied by a round after the replacement, or
+/// rewritten by `audit.access_log_entry_indexed` when the replacement comes
+/// after the entry was indexed. `'{}'` is left to an entry that names its
+/// render policy and rendered no token (#7235).
+#[tokio::test]
+async fn a_tombstone_is_indexed_without_tokens_whichever_way_it_comes() {
+    let (seeded, last) = unindexed_batch().await;
+    let pool = seeded.db.pool();
+    let store = seeded.sender.store().clone();
+    let entries: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, uid::text FROM audit.access_log_entry WHERE record_type = 'ACCESS_LOG_ENTRY' \
+         ORDER BY id OFFSET 10 LIMIT 2",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("two entries of the batch");
+    let [(copied, before), (rewritten, after)] = entries.as_slice() else {
+        panic!("two entries: {entries:?}");
+    };
+    tombstone(&seeded, before).await;
+    assert_eq!(store.index_access_log(last).await.expect("the round"), last);
+    tombstone(&seeded, after).await;
+    for (id, way) in [(copied, "copied"), (rewritten, "rewritten")] {
+        let (policy, tokens): (Option<i32>, Option<Vec<i32>>) = sqlx::query_as(
+            "SELECT render_policy_id, search_tokens FROM audit.access_log_index \
+             WHERE entry_id = $1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .expect("the tombstone is indexed");
+        assert_eq!(
+            (policy, tokens),
+            (None, None),
+            "a {way} tombstone names no policy and holds no tokens"
+        );
+    }
+}
+
+/// Replace the entry `uid` of `seeded` by its tombstone.
+async fn tombstone(seeded: &Seeded, uid: &str) {
+    let time_removed: DvDateTime = serde_json::from_value(serde_json::json!({
+        "_type": "DV_DATE_TIME", "value": "2031-11-08T00:00:00Z"
+    }))
+    .expect("the time reads");
+    let ground: DvCodedText = serde_json::from_value(serde_json::json!({
+        "_type": "DV_CODED_TEXT", "value": "erasure",
+        "defining_code": { "terminology_id": { "value": "local" }, "code_string": "erased" }
+    }))
+    .expect("the ground reads");
+    seeded
+        .checkpoints
+        .store()
+        .tombstone(
+            uid,
+            time_removed,
+            NonEmptyVec::new(vec![ground]).expect("one ground"),
+        )
+        .await
+        .expect("the tombstone is written")
+        .expect("the entry is there");
 }
