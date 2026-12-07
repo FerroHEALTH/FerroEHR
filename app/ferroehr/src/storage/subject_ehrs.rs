@@ -82,3 +82,36 @@ pub async fn markings_of_subjects(
     .fetch_all(&mut *acquire(pool).await?)
     .await?)
 }
+
+/// The subjects of the EHRs whose `EHR_ACCESS` settings set aside one of
+/// `parties` as a fact.
+///
+/// They are the EHRs a directive or a gate-keeper may admit a caller acting
+/// as one of them to, read in one statement on the settings projection. An
+/// empty `parties` makes no round trip.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn subjects_naming(
+    pool: &PgPool,
+    parties: &[String],
+) -> Result<Vec<EhrSubject>, StorageError> {
+    if parties.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT e.subject_namespace, e.subject_id FROM access_settings s \
+         JOIN ehr e ON e.id = s.ehr_id \
+         WHERE e.subject_id IS NOT NULL AND e.subject_namespace IS NOT NULL \
+           AND EXISTS (SELECT FROM jsonb_array_elements(s.facts) f \
+                       WHERE jsonb_typeof(f) = 'string' AND f #>> '{}' = ANY($1)) \
+         ORDER BY 1, 2",
+    )
+    .bind(parties)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(namespace, id)| EhrSubject::new(namespace, id))
+        .collect())
+}

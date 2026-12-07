@@ -274,7 +274,10 @@ impl FerroEhrService {
     pub(super) async fn care_held(&self, vo_id: VoId) -> Result<(Uuid, ProviderKey), ServiceError> {
         let held = {
             let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-            store::care_of_holder(&mut conn, vo_id.0).await?
+            store::care_of_holders(&mut conn, &[vo_id.0])
+                .await?
+                .into_iter()
+                .find_map(|(subject, facts)| facts.into_iter().next().map(|fact| (subject, fact)))
         };
         held.and_then(|(person, row)| Listed::of(person, &row))
             .map(|listed| (listed.person, listed.provider))

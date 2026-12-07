@@ -55,3 +55,21 @@ pub async fn names_care(conn: &mut PgConnection, vo_id: Uuid) -> Result<bool, St
     .fetch_one(&mut *conn)
     .await?)
 }
+
+/// Those of `vo_ids` a stored version of which names the `under_care_of`
+/// code, as [`names_care`] reads one, read on `conn` in one statement.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn naming_care(
+    conn: &mut PgConnection,
+    vo_ids: &[Uuid],
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT o.vo_id FROM unnest($1::uuid[]) AS o (vo_id) WHERE EXISTS (SELECT FROM version v \
+         WHERE v.vo_id = o.vo_id AND strpos(v.body, '\"under_care_of\"') > 0)",
+    )
+    .bind(vo_ids)
+    .fetch_all(&mut *conn)
+    .await?)
+}
