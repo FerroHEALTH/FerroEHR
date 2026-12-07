@@ -652,4 +652,6 @@ impl BindingMapping {
 }
 
 #[cfg(test)]
+mod linear_tests;
+#[cfg(test)]
 mod tests;
