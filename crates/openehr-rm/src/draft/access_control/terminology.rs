@@ -503,15 +503,15 @@ group! {
 }
 
 group! {
-    /// The demographic relationships of care, coded in the `name` of a
-    /// `PARTY_RELATIONSHIP`.
+    /// The demographic relationships of care, coded in the `name` or the
+    /// `details` of a `PARTY_RELATIONSHIP`.
     CareRelationship in CareRelationship {
         /// A professional's `PERSON` is a member of a care-team `GROUP` or an
         /// organisational unit; HL7 v3 `RoleClass#MBR` is its broader
         /// standard code.
         MemberOf => "member_of",
-        /// A patient's `PERSON` is under the care of a team `GROUP` or an
-        /// organisational unit.
+        /// A patient's `PERSON`, the source, is under the care of a team
+        /// `GROUP` or an organisational unit, the target.
         UnderCareOf => "under_care_of",
     }
 }
