@@ -219,7 +219,7 @@ after a crash it repeats at most the record it had in flight (a FHIR
 - **The cursor.** Each feed keeps one cursor per log (the system records and
   the access log): every record at or below it was accepted by the
   repository or parked. The feed reads the next record past it, up to the
-  frontier the chainer moves about once a second and below every record a
+  frontier the chainer moves every tenth of a second and below every record a
   write still holds, renders it from the store, sends it, and moves the
   cursor once the repository accepted it.
 - **A new feed** starts at the last record written when the server that
@@ -262,11 +262,13 @@ entries hands them to a small set of writers. Each writer writes everything
 waiting in one statement that commits on its own, with the entries' search
 tokens, and answers each request once that commit is durable, so under load
 one commit serves many requests. An entry is in every read of the log from
-that commit on. The commit writes the entry's row and its key only: about
-once a second the audit task copies the columns the searches filter and
-order on into `audit.access_log_index` in one batch, and every read takes
+that commit on. The commit writes the entry's row and its key only: every
+tenth of a second the audit task copies the columns the searches filter and
+order on into `audit.access_log_index` in batches, and every read takes
 the entries the index does not cover yet from their rows by key, so a
-search finds an entry from its commit on as before.
+search finds an entry from its commit on as before. When a copy leaves more
+than one batch behind, the next starts at once, so the entries a read takes
+by key stay a fraction of a second of writes, however fast the log grows.
 
 A system record is written the same way, once, into `audit.audit_event`,
 by one statement per batch, and is in every read from its commit on.

@@ -1196,3 +1196,145 @@ async fn concurrent_token_searches_run_one_catch_up_round() {
         store.catch_up_rounds() - before
     );
 }
+
+/// The entries a second the steady-load test writes: 100 requests of
+/// [`PER_REQUEST`] reads, a rate a busy test runner's index keeps up with
+/// (#7166).
+const STEADY_RATE: u32 = 800;
+
+/// The entries past the search index's cursor below which the index has
+/// taken in the seed and the load starts: one batch of its copy.
+const CAUGHT_UP: i64 = 2_000;
+
+/// The most seconds the oldest entry past the search index's cursor may have
+/// waited, the median of the samples. A frontier round reaches the mark the
+/// round before it took, so on a one-second cadence that entry waits one to
+/// two seconds; on the adaptive round it waits about two periods.
+const LAG_MEDIAN: f64 = 0.5;
+
+/// The buffers an ITI-81 page reads beside one for every four entries past
+/// the cursor, whose rows it reads by their key (about 0.2 a row).
+const PAGE_OWN: u64 = 150;
+
+/// Under a steady write load the oldest entry past the search index's cursor
+/// has waited a median of at most [`LAG_MEDIAN`], so the entries an ITI-81
+/// page reads by key are a fraction of a second of writes, and a page by its
+/// date window reads within [`PAGE_OWN`] and a buffer for every four of them
+/// (#7166).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
+    let seeded = seed(ENTRIES).await;
+    let pool = seeded.db.pool();
+    vacuum(&pool).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
+            .fetch_one(&pool)
+            .await
+            .expect("the last entry id reads");
+        if last - index_cursor(&pool).await <= CAUGHT_UP {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the index takes in the seed before the load starts"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let writers: Vec<_> = (0..4_u32)
+        .map(|writer| {
+            let sender = seeded.sender.clone();
+            let stop = Arc::clone(&stop);
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_secs_f64(
+                    4.0 * f64::from(PER_REQUEST) / f64::from(STEADY_RATE),
+                ));
+                let mut n = 100_000 * (writer + 1);
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    tick.tick().await;
+                    let events = (n..n + PER_REQUEST).map(read).collect();
+                    n += PER_REQUEST;
+                    sender
+                        .record(events, None)
+                        .await
+                        .expect("the reads are recorded");
+                }
+            })
+        })
+        .collect();
+    let filter = AuditSearchFilter {
+        count: 20,
+        from: Some("2026-01-01T00:00:00Z".parse().expect("an instant")),
+        ..AuditSearchFilter::default()
+    };
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let first: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
+        .fetch_one(&pool)
+        .await
+        .expect("the last entry id reads");
+    let mut samples: Vec<(f64, i64, u64)> = Vec::new();
+    for _ in 0..24 {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let cursor = index_cursor(&pool).await;
+        let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
+            .fetch_one(&pool)
+            .await
+            .expect("the last entry id reads");
+        let (sql, values) =
+            ferroehr::system_log::store::search_page::page_statement(&pool, &filter, cursor)
+                .await
+                .expect("the criteria resolve")
+                .expect("a page");
+        let plan: serde_json::Value = sqlx::query_scalar_with(
+            sqlx::AssertSqlSafe(format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {sql}")),
+            values,
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the page runs");
+        let read = ["Shared Hit Blocks", "Shared Read Blocks"]
+            .iter()
+            .map(|field| plan[0]["Plan"][field].as_u64().unwrap_or_default())
+            .sum::<u64>();
+        let waited: f64 = sqlx::query_scalar(
+            "SELECT coalesce(extract(epoch FROM clock_timestamp() - min(e.time_recorded)), 0)::float8 \
+             FROM audit.access_log_entry e WHERE e.id > $1",
+        )
+        .bind(cursor)
+        .fetch_one(&pool)
+        .await
+        .expect("the oldest entry past the cursor reads");
+        samples.push((waited, last - cursor, read));
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    for writer in writers {
+        writer.await.expect("the writer ends");
+    }
+    let written: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
+        .fetch_one(&pool)
+        .await
+        .expect("the last entry id reads");
+    assert!(
+        written - first >= i64::from(STEADY_RATE) * 3,
+        "the load wrote {} entries in six seconds",
+        written - first
+    );
+    let bound = |tail: i64| PAGE_OWN + u64::try_from(tail).expect("a count").div_euclid(4);
+    let mut waits: Vec<f64> = samples.iter().map(|(waited, ..)| *waited).collect();
+    waits.sort_unstable_by(f64::total_cmp);
+    let median = waits[waits.len().div_euclid(2)];
+    eprintln!(
+        "steady load samples (seconds waited, entries past the cursor, page buffers): {samples:?}"
+    );
+    assert!(
+        median <= LAG_MEDIAN,
+        "the oldest entry past the cursor waited a median of {median:.3} s: {samples:?}"
+    );
+    for (_, tail, read) in &samples {
+        assert!(
+            *read <= bound(*tail),
+            "a page read {read} buffers with {tail} entries past the cursor: {samples:?}"
+        );
+    }
+}
