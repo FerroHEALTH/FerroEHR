@@ -12,10 +12,9 @@ use uuid::Uuid;
 
 use super::{IdentifierRow, Professional, write_identifiers};
 use crate::db::acquire::acquire;
-use crate::party_binding::linear_tests::{LARGE, SMALL, assert_linear, party_store, validity};
-
-/// The runs each size is timed over; the fastest counts.
-const RUNS: usize = 3;
+use crate::party_binding::linear_tests::{
+    LARGE, SMALL, assert_linear, fastest, party_store, validity,
+};
 
 /// The selectors the rows hold.
 const SELECTORS: [&str; 1] = ["key"];
@@ -45,25 +44,46 @@ fn professional(parties: &[Uuid], n: usize) -> Vec<Professional> {
         .collect()
 }
 
-/// The fastest of [`RUNS`] writes of `n` rows and as many professional
-/// ranges, each row of a party of its own so the access fence of no party is
-/// raised twice, each in a transaction rolled back.
-async fn fastest(pool: &sqlx::PgPool, n: u32) -> Duration {
-    let n = usize::try_from(n).expect("a size");
-    let parties: Vec<Uuid> = (0..n).map(|_| Uuid::now_v7()).collect();
-    let (rows, professional) = (rows(&parties, n), professional(&parties, n));
-    let mut best = Duration::MAX;
-    for _ in 0..RUNS {
+/// The parties of a write of `n` rows, its key rows and its professional
+/// date ranges, each row of a party of its own so the access fence of no
+/// party is raised twice.
+struct Write {
+    parties: Vec<Uuid>,
+    rows: Vec<IdentifierRow>,
+    professional: Vec<Professional>,
+}
+
+impl Write {
+    /// A write of `n` rows.
+    fn of(n: u32) -> Self {
+        let n = usize::try_from(n).expect("a size");
+        let parties: Vec<Uuid> = (0..n).map(|_| Uuid::now_v7()).collect();
+        let (rows, professional) = (rows(&parties, n), professional(&parties, n));
+        Self {
+            parties,
+            rows,
+            professional,
+        }
+    }
+
+    /// The time the write takes on `pool`, in a transaction rolled back.
+    async fn timed(&self, pool: &sqlx::PgPool) -> Duration {
         let mut conn = acquire(pool).await.expect("a connection");
         let mut tx = conn.begin().await.expect("begin");
         let started = Instant::now();
-        write_identifiers(&mut tx, &parties, (&SELECTORS, None), &rows, &professional)
-            .await
-            .expect("the identifier rows are written");
-        best = best.min(started.elapsed());
+        write_identifiers(
+            &mut tx,
+            &self.parties,
+            (&SELECTORS, None),
+            &self.rows,
+            &self.professional,
+        )
+        .await
+        .expect("the identifier rows are written");
+        let took = started.elapsed();
         tx.rollback().await.expect("rollback");
+        took
     }
-    best
 }
 
 /// A write of [`LARGE`] identifier rows takes no more time per row than one
@@ -71,6 +91,11 @@ async fn fastest(pool: &sqlx::PgPool, n: u32) -> Duration {
 #[tokio::test]
 async fn a_large_write_costs_no_more_per_row_than_a_small_one() {
     let (_db, pool) = party_store().await;
-    let small = fastest(&pool, SMALL).await;
-    assert_linear("an identifier write", small, fastest(&pool, LARGE).await);
+    let (small, large) = (Write::of(SMALL), Write::of(LARGE));
+    let (small, large) = fastest(async |n| {
+        let write = if n == SMALL { &small } else { &large };
+        write.timed(&pool).await
+    })
+    .await;
+    assert_linear("an identifier write", small, large);
 }
