@@ -77,7 +77,8 @@ fn domain_pool(cx: &FerroEhrService, party_only: bool) -> &sqlx::PgPool {
 /// attestation, when a member carries an undeclared key, or when a
 /// body-referenced modification target does not exist (the `400_CONTRIBUTION`
 /// scope); [`ServiceError::Conflict`] for a duplicate EHR singleton/directory;
-/// plus the commit-engine placement/storage/signing errors.
+/// `access-refreshing` (`503`) when the decision rested on policy copies
+/// behind the store; plus the commit-engine placement/storage/signing errors.
 pub(crate) async fn commit_version_set(
     cx: &FerroEhrService,
     ehr_id: Option<EhrId>,
@@ -117,7 +118,12 @@ pub(crate) async fn commit_version_set(
             }
             Some(gate)
         }
-        None => None,
+        None => {
+            // NOTE: our own design (#7233), a demographic set confirms the policy its
+            // decision read before it writes, as a direct party write does.
+            cx.ensure_party_gate_policy_held().await?;
+            None
+        }
     };
     let (supplied_uid, contribution_audit, plan) = planned?;
 
