@@ -50,23 +50,96 @@ pub(super) fn records(
 /// NEN 7513 and EHDS Art. 9 both ask which records were accessed. Carrying it
 /// here rather than emitting from the service keeps the caller identity in the
 /// one place that has it.
-#[derive(Debug, Clone)]
+///
+/// Its fields are private so every writer goes through [`Self::add`], which
+/// adds to what an earlier writer on the same response recorded: an
+/// `http::Extensions::insert` would replace it and lose those records.
+#[derive(Debug, Clone, Default)]
 pub struct AuditServedEhrs {
     /// The served EHRs with their served-row counts, in first-served order.
-    pub served: Vec<(String, u64)>,
+    served: Vec<(String, u64)>,
     /// The identifiers of the versions served from each EHR, keyed by EHR id.
-    pub content: BTreeMap<String, Vec<ContentIds>>,
+    content: BTreeMap<String, Vec<ContentIds>>,
     /// The statement that served them, named and never quoted, which each
     /// EHR's access-log entry names.
-    pub query: Option<QueryNaming>,
+    query: Option<QueryNaming>,
 }
 
-/// The parties a read disclosed beside the one it addressed: the source
-/// parties named by a target party's `reverse_relationships`.
-#[derive(Debug, Clone)]
+impl AuditServedEhrs {
+    /// Records on `resp` the EHRs `served` with their served-row counts, the
+    /// version identifiers `content` served from each and the statement
+    /// `query` that served them, beside what the response already records.
+    ///
+    /// An EHR recorded already keeps its place and adds the new count, so it
+    /// still gets one access record; a statement recorded already is kept.
+    /// With no EHR served there is nothing to record.
+    pub fn add(
+        resp: &mut Response,
+        served: impl IntoIterator<Item = (String, u64)>,
+        content: BTreeMap<String, Vec<ContentIds>>,
+        query: Option<QueryNaming>,
+    ) {
+        let mut served = served.into_iter().peekable();
+        if served.peek().is_none() {
+            return;
+        }
+        let held = resp.extensions_mut().get_or_insert_default::<Self>();
+        for (ehr, rows) in served {
+            match held.served.iter_mut().find(|(known, _)| *known == ehr) {
+                Some((_, total)) => *total = total.saturating_add(rows),
+                None => held.served.push((ehr, rows)),
+            }
+        }
+        for (ehr, ids) in content {
+            held.content.entry(ehr).or_default().extend(ids);
+        }
+        if held.query.is_none() {
+            held.query = query;
+        }
+    }
+
+    /// The served EHRs with their served-row counts, in first-served order.
+    #[must_use]
+    pub fn served(&self) -> &[(String, u64)] {
+        &self.served
+    }
+}
+
+/// The parties a read disclosed beside the one it addressed.
+///
+/// They are the source parties named by a target party's
+/// `reverse_relationships`, the subjects without an EHR a care relationship
+/// revealed, and the parties a demographic query served.
+///
+/// Its fields are private so every writer goes through [`Self::add`], for the
+/// reason [`AuditServedEhrs`] gives.
+#[derive(Debug, Clone, Default)]
 pub struct AuditServedParties {
-    /// The disclosed party container ids, in first-served order.
-    pub parties: Vec<String>,
+    /// The disclosed party container ids, in first-served order, each once.
+    parties: Vec<String>,
+}
+
+impl AuditServedParties {
+    /// Records on `resp` each of `parties` the response does not record
+    /// already, after those it does, so each gets one access record.
+    pub fn add(resp: &mut Response, parties: impl IntoIterator<Item = String>) {
+        let mut parties = parties.into_iter().peekable();
+        if parties.peek().is_none() {
+            return;
+        }
+        let held = resp.extensions_mut().get_or_insert_default::<Self>();
+        for party in parties {
+            if !held.parties.contains(&party) {
+                held.parties.push(party);
+            }
+        }
+    }
+
+    /// The disclosed party container ids, in first-served order, each once.
+    #[must_use]
+    pub fn parties(&self) -> &[String] {
+        &self.parties
+    }
 }
 
 /// One access record per EHR a query served, beside the statement's own
@@ -127,11 +200,11 @@ fn served_party_records(
     access: &AccessContext,
     state: &AppState,
 ) -> Vec<AuditEvent> {
-    let Some(AuditServedParties { parties }) = resp.extensions().get::<AuditServedParties>() else {
+    let Some(served) = resp.extensions().get::<AuditServedParties>() else {
         return Vec::new();
     };
-    let mut records = Vec::with_capacity(parties.len());
-    for party in parties {
+    let mut records = Vec::with_capacity(served.parties().len());
+    for party in served.parties() {
         let mut event = AuditEvent::new(
             EventActionCode::Read,
             ObjectClass::Demographic,
@@ -144,4 +217,42 @@ fn served_party_records(
         records.push(event);
     }
     records
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_writer_adds_to_the_records_of_the_first() {
+        let mut resp = Response::new(axum::body::Body::empty());
+        AuditServedParties::add(&mut resp, ["person".to_owned()]);
+        AuditServedParties::add(&mut resp, ["source".to_owned(), "person".to_owned()]);
+        AuditServedEhrs::add(&mut resp, [("ehr".to_owned(), 1)], BTreeMap::new(), None);
+        AuditServedEhrs::add(
+            &mut resp,
+            [("other".to_owned(), 2), ("ehr".to_owned(), 3)],
+            BTreeMap::new(),
+            None,
+        );
+        let parties = resp
+            .extensions()
+            .get::<AuditServedParties>()
+            .expect("parties");
+        assert_eq!(parties.parties(), ["person", "source"]);
+        let ehrs = resp.extensions().get::<AuditServedEhrs>().expect("ehrs");
+        assert_eq!(
+            ehrs.served(),
+            [("ehr".to_owned(), 4), ("other".to_owned(), 2)]
+        );
+    }
+
+    #[test]
+    fn nothing_served_records_nothing() {
+        let mut resp = Response::new(axum::body::Body::empty());
+        AuditServedParties::add(&mut resp, Vec::new());
+        AuditServedEhrs::add(&mut resp, Vec::new(), BTreeMap::new(), None);
+        assert!(resp.extensions().get::<AuditServedParties>().is_none());
+        assert!(resp.extensions().get::<AuditServedEhrs>().is_none());
+    }
 }

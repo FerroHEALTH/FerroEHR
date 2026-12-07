@@ -278,13 +278,7 @@ pub(super) async fn add_reverse_relationships(
 /// of the care relationship resources writes.
 pub(super) fn audit_served(out: &mut Response, served: ReverseRelationships) {
     super::care_relationship::audit_revealed(out, served.revealed);
-    if served.sources.is_empty() {
-        return;
-    }
-    out.extensions_mut()
-        .insert(crate::system_log::served::AuditServedParties {
-            parties: served.sources,
-        });
+    crate::system_log::served::AuditServedParties::add(out, served.sources);
 }
 
 /// Adds `reverse_relationships` to the representation a stable-profile
@@ -655,6 +649,44 @@ mod tests {
     use super::*;
     use ferroehr::config::profile::SpecProfile;
     use serde_json::json;
+
+    /// A read that lists a source party and a care relationship whose subject
+    /// has no EHR records both parties, and the EHR of a second subject (#7232).
+    #[test]
+    fn a_read_revealing_a_person_and_serving_a_source_records_both() {
+        use ferroehr::ids::EhrId;
+        use ferroehr::service::demographic::care_relationship::Revealed;
+
+        use crate::system_log::served::{AuditServedEhrs, AuditServedParties};
+
+        let person = uuid::Uuid::from_u128(1);
+        let ehr = EhrId(uuid::Uuid::from_u128(2));
+        let mut out = Response::new(axum::body::Body::empty());
+        audit_served(
+            &mut out,
+            ReverseRelationships {
+                sources: vec!["source::ferroehr".to_owned()],
+                revealed: Revealed {
+                    ehrs: vec![(ehr, 1)],
+                    persons: vec![person],
+                },
+                ..ReverseRelationships::default()
+            },
+        );
+        let parties = out
+            .extensions()
+            .get::<AuditServedParties>()
+            .expect("the served parties");
+        assert_eq!(
+            parties.parties(),
+            [person.to_string(), "source::ferroehr".to_owned()]
+        );
+        let ehrs = out
+            .extensions()
+            .get::<AuditServedEhrs>()
+            .expect("the served EHRs");
+        assert_eq!(ehrs.served(), [(ehr.0.to_string(), 1)]);
+    }
 
     fn json_headers() -> HeaderMap {
         let mut h = HeaderMap::new();
