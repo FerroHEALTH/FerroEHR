@@ -263,6 +263,23 @@ pub enum Token {
         priority = 30
     )]
     Iso8601Time(String),
+    /// A time `hh:mm:ss[(,|.)sss]` whose zone is `±hh:mm` or `±hh`, the forms
+    /// SPECPR-184 adds to ADL 1.4 dADL (`AM/docs/ADL1.4/master04-dadl.adoc`
+    /// §Dates and Times); only [`super::lex_adl14_dadl`] reads it as one value.
+    #[regex(
+        r"[0-9]{2}:[0-9]{2}:[0-9]{2}([.,][0-9]+)?[+\-][0-9]{2}(:[0-9]{2})?",
+        |lex| lex.slice().to_owned(),
+        priority = 30
+    )]
+    Dadl14Time(String),
+    /// A date/time `yyyy-MM-ddThh:mm:ss[(,|.)sss]` whose zone is `±hh:mm` or
+    /// `±hh` (SPECPR-184, as [`Token::Dadl14Time`]).
+    #[regex(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.,][0-9]+)?[+\-][0-9]{2}(:[0-9]{2})?",
+        |lex| lex.slice().to_owned(),
+        priority = 30
+    )]
+    Dadl14DateTime(String),
     /// `ISO8601_DURATION`, requiring at least one component (never bare `P`).
     #[regex(
         r"-?P([0-9]+[YyMmWwDd])+(T([0-9]+[HhMm])*[0-9]+([.,][0-9]+)?[Ss]|T([0-9]+[Hh])?([0-9]+[Mm])?([0-9]+([.,][0-9]+)?[Ss])?)?|-?PT([0-9]+[HhMm])*[0-9]+([.,][0-9]+)?[Ss]|-?PT([0-9]+[Hh])([0-9]+[Mm])?|-?PT[0-9]+[Mm]",

@@ -1,0 +1,78 @@
+archetype (adl_version=1.4)
+	openEHR-EHR-OBSERVATION.dadl_timezones.v1
+
+concept
+	[at0000]	-- dADL time zones
+
+language
+	original_language = <[ISO_639-1::en]>
+
+description
+	original_author = <
+		["name"] = <"openEHR-rs regression corpus">
+	>
+	details = <
+		["en"] = <
+			language = <[ISO_639-1::en]>
+			purpose = <"A spec-valid ADL 1.4 archetype whose dADL times and date/times carry every time zone form of master04 Dates and Times.">
+			keywords = <"time zone", "regression">
+		>
+	>
+	lifecycle_state = <"AuthorDraft">
+	other_details = <
+		["regression"] = <"PASS">
+	>
+
+definition
+	OBSERVATION[at0000] matches {*}	-- dADL time zones
+
+ontology
+	term_definitions = <
+		["en"] = <
+			items = <
+				["at0000"] = <
+					text = <"dADL time zones">
+					description = <"Root of the time zone regression fixture.">
+				>
+			>
+		>
+	>
+
+revision_history
+	revision_history = <
+		["1.4"] = <
+			committer = <"FerroEHR">
+			time_committed = <2026-12-07T10:15:30.5Z>
+			revision = <"1.4">
+			reason = <"Zulu">
+			change_type = <"Modification">
+		>
+		["1.3"] = <
+			committer = <"FerroEHR">
+			time_committed = <2026-12-07T10:15:30-0530>
+			revision = <"1.3">
+			reason = <"Compact hours and minutes">
+			change_type = <"Modification">
+		>
+		["1.2"] = <
+			committer = <"FerroEHR">
+			time_committed = <2026-12-07T10:15:30+01>
+			revision = <"1.2">
+			reason = <"Hours only">
+			change_type = <"Modification">
+		>
+		["1.1"] = <
+			committer = <"FerroEHR">
+			time_committed = <2026-12-07T10:15:30,25-05:30>
+			revision = <"1.1">
+			reason = <"Extended hours and minutes, fractional seconds">
+			change_type = <"Modification">
+		>
+		["1.0"] = <
+			committer = <"FerroEHR">
+			time_committed = <2026-12-07T10:15:30+01:00>
+			revision = <"1.0">
+			reason = <"Extended hours and minutes">
+			change_type = <"Creation">
+		>
+	>
