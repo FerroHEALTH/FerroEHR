@@ -121,6 +121,16 @@ impl Frontier {
         self.reached
     }
 
+    /// How far the newest mark's access-log id lies past the frontier: the
+    /// entries a round found that the next one indexes.
+    #[must_use]
+    pub fn behind(&self) -> i64 {
+        self.marked
+            .0
+            .map_or(0, |marked| marked.saturating_sub(self.reached.access_log))
+            .max(0)
+    }
+
     /// How many xids the rounds took: one for each round that found a
     /// sequence moved, none for a round over idle logs.
     #[must_use]

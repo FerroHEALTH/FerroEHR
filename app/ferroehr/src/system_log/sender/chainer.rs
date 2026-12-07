@@ -7,13 +7,17 @@
 //!
 //! It runs on the audit runtime, never on a worker that serves requests
 //! (#5770). A wake of an idle chainer starts a release round [`GATHER`]
-//! later, so one round releases what every request of that window confirmed.
-//! Every [`FRONTIER_EVERY`] the task moves the frontier of both logs
-//! ([`crate::access_log::frontier`]), owes the records below it to the sinks
-//! that deliver from the store, and every [`SEAL_EVERY`] seals them in
-//! windows ([`crate::access_log::seal`]); until a round seals one, as at start
-//! or at rest, every round tries. The bounds are our own design; no
-//! specification governs them.
+//! later, or at the next frontier round when that comes first, so one round
+//! releases what every request of that window confirmed. Every
+//! [`FRONTIER_EVERY`] the task moves the frontier of both logs
+//! ([`crate::access_log::frontier`]), copies the access log's search columns
+//! up to it, owes the records below it to the sinks that deliver from the
+//! store, and every [`SEAL_EVERY`] seals them in windows
+//! ([`crate::access_log::seal`]); until a round seals one, as at start or at
+//! rest, every round tries. A round that moved the frontier and still leaves
+//! more than [`BACKLOG`] entries past it starts the next at once, so the entries no index holds
+//! yet, which every ITI-81 page reads, stay bounded by the indexing rate
+//! (#7166). The bounds are our own design; no specification governs them.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,9 +35,13 @@ use crate::system_log::store::intake::Chains;
 /// confirmations the requests of that window queue.
 const GATHER: Duration = Duration::from_millis(200);
 
-/// How often the frontier of both logs moves and the records below it are
-/// owed to the sinks.
-const FRONTIER_EVERY: Duration = Duration::from_secs(1);
+/// How often the frontier of both logs moves, the access log's search index
+/// follows it and the records below it are owed to the sinks.
+const FRONTIER_EVERY: Duration = Duration::from_millis(100);
+
+/// The access-log entries past the frontier above which the next frontier
+/// round starts at once: one batch of the search index's copy.
+const BACKLOG: i64 = crate::access_log::index::BATCH;
 
 /// How often the records below the frontier are sealed in windows. No text
 /// sets how often a log must be sealed: EHDS Art. 9 and Annex II 3.2 ask for a
@@ -95,9 +103,7 @@ async fn run(
     stopping: Arc<AtomicBool>,
 ) {
     let mut frontier = Frontier::default();
-    let mut moved_at = tokio::time::Instant::now()
-        .checked_sub(FRONTIER_EVERY)
-        .unwrap_or_else(tokio::time::Instant::now);
+    let mut next = tokio::time::Instant::now();
     // NOTE: our own design (#6242), a starting chainer seals at once what a stopped one left.
     let mut sealed_at = tokio::time::Instant::now()
         .checked_sub(SEAL_EVERY)
@@ -114,11 +120,17 @@ async fn run(
             tokio::time::sleep(FAILED).await;
             continue;
         }
-        if began.duration_since(moved_at) >= FRONTIER_EVERY {
-            moved_at = began;
+        if began >= next {
+            next = began + FRONTIER_EVERY;
+            let before = frontier.reached().access_log;
             let seal = began.duration_since(sealed_at) >= SEAL_EVERY;
             match store.frontier_round(&mut frontier, seal).await {
                 Ok((owed, sealed)) => {
+                    // NOTE: our own design (#7166), only a round that moved the frontier repeats at
+                    // once, so a writer holding xmin back costs one round per period.
+                    if frontier.reached().access_log > before && frontier.behind() > BACKLOG {
+                        next = began;
+                    }
                     if sealed {
                         sealed_at = began;
                     }
@@ -134,9 +146,13 @@ async fn run(
                 ),
             }
         }
-        let next = moved_at + FRONTIER_EVERY;
+        if next <= tokio::time::Instant::now() {
+            continue;
+        }
         tokio::select! {
-            () = wake.notified() => tokio::time::sleep(GATHER).await,
+            () = wake.notified() => {
+                tokio::time::sleep_until(next.min(tokio::time::Instant::now() + GATHER)).await;
+            }
             () = tokio::time::sleep_until(next) => {}
         }
     }
