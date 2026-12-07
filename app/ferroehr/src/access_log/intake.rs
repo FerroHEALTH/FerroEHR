@@ -203,6 +203,16 @@ fn row_columns<'d>(
 
 #[cfg(test)]
 impl IntakeEntry {
+    /// The row part and the shared part `entry` is stored as with `index`.
+    pub(crate) fn parts_of(
+        entry: &AccessLogEntry,
+        index: IndexRow,
+    ) -> Result<(String, Option<String>), AccessLogError> {
+        let stored = Self::stored(entry, Some(index))?;
+        let shared = stored.shared.as_ref().map(|shared| shared.text.clone());
+        Ok((stored.row, shared))
+    }
+
     /// The canonical form a reader joins back from `entry`'s stored parts
     /// and columns, stored with `index`.
     pub(crate) fn read_back(

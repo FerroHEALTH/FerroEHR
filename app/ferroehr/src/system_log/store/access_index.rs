@@ -30,6 +30,8 @@ use crate::db::acquire::acquire;
 use crate::system_log::AuditError;
 #[cfg(feature = "fhir")]
 use crate::system_log::render::CompiledPolicy;
+#[cfg(feature = "fhir")]
+use crate::system_log::search::SearchToken;
 
 /// How long a search on a token parameter waits for the frontier and the
 /// index to pass the entries committed before it, below the server's request
@@ -163,21 +165,36 @@ impl AuditStore {
             .await?;
         let mut ids = Vec::with_capacity(rows.len());
         let mut tokens = Vec::with_capacity(rows.len());
+        let mut shared_parts: BTreeMap<&[u8], &str> = BTreeMap::new();
+        let mut derived: BTreeMap<Derivation<'_>, BTreeSet<SearchToken>> = BTreeMap::new();
         for row in &rows {
-            let digest: Option<Vec<u8>> = row.try_get("render_policy")?;
+            let shared: Option<&[u8]> = row.try_get("shared_digest")?;
+            if let (Some(shared), Some(text)) = (shared, row.try_get("shared_part")?) {
+                shared_parts.insert(shared, text);
+            }
+            let digest: Option<&[u8]> = row.try_get("render_policy")?;
             let Some(digest) = digest else {
                 continue;
             };
-            let Some(policy) = policies.get(&digest) else {
+            let Some(policy) = policies.get(digest) else {
                 return Ok(None);
             };
             if row.try_get::<&str, _>("entry_type")? != "ACCESS_LOG_ENTRY" {
                 continue;
             }
             let chain_seq: i64 = row.try_get("chain_seq")?;
-            let entry = crate::access_log::store::stored_with(row, row.try_get("shared_part")?)?;
+            let key = Derivation::of(row, digest, shared)?;
+            let set = if let Some(set) = derived.get(&key) {
+                set.clone()
+            } else {
+                let text = shared.and_then(|shared| shared_parts.get(shared).copied());
+                let entry = crate::access_log::store::stored_with(row, text)?;
+                let set = entry_tokens(&entry, chain_seq, policy);
+                derived.insert(key, set.clone());
+                set
+            };
             ids.push(chain_seq);
-            tokens.push(entry_tokens(&entry, chain_seq, policy));
+            tokens.push(set);
         }
         let texts = crate::system_log::search::record_tokens(conn, tokens).await?;
         Ok(Some((ids, texts)))
@@ -270,6 +287,49 @@ impl super::AuditSearchFilter {
     }
 }
 
+/// What an entry's search tokens are derived from: every stored input of its
+/// projection but its uid, its time and the values of its request and
+/// resource columns, which give no token of their own (#7213). Two entries of
+/// a batch with equal derivations have the same tokens, so the batch renders
+/// one of them. No specification governs the index: our own design.
+#[cfg(feature = "fhir")]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Derivation<'r> {
+    policy: &'r [u8],
+    shared: Option<&'r [u8]>,
+    row_part: &'r str,
+    form: i16,
+    entry_type: &'r str,
+    ehr: Option<uuid::Uuid>,
+    request: bool,
+    resource: bool,
+}
+
+#[cfg(feature = "fhir")]
+impl<'r> Derivation<'r> {
+    /// The derivation of the entry `row` holds, written under the policy
+    /// `policy`, its shared part named by `shared`.
+    ///
+    /// # Errors
+    /// The store errors when a column does not read.
+    fn of(
+        row: &'r sqlx::postgres::PgRow,
+        policy: &'r [u8],
+        shared: Option<&'r [u8]>,
+    ) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            policy,
+            shared,
+            row_part: row.try_get("row_part")?,
+            form: row.try_get("stored_form")?,
+            entry_type: row.try_get("entry_type")?,
+            ehr: row.try_get("entry_ehr")?,
+            request: row.try_get::<Option<&str>, _>("request_id")?.is_some(),
+            resource: row.try_get::<Option<&str>, _>("resource_id")?.is_some(),
+        })
+    }
+}
+
 /// The ITI-81 search tokens of the projection of `entry`, at `chain_seq`,
 /// rendered under `policy`: what the index keeps of it. An entry that does
 /// not render has none, metered and logged, since it cannot be served either.
@@ -278,7 +338,7 @@ pub(crate) fn entry_tokens(
     entry: &openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry,
     chain_seq: i64,
     policy: &CompiledPolicy,
-) -> BTreeSet<crate::system_log::search::SearchToken> {
+) -> BTreeSet<SearchToken> {
     let projection = crate::access_log::projection::Projection {
         context: &policy.context,
         categories: &policy.categories,
