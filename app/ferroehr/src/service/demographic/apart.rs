@@ -137,6 +137,18 @@ impl FerroEhrService {
             return Ok(Err(request));
         }
         let tip = self.update_tip((kind, vo_id), precondition).await?;
+        // NOTE: Regulation (EU) 2025/327 Art. 4(2), a SCIM client writes a party's identity
+        // only, so it carries no relationship the store keeps on its own (#5622).
+        if let Some(scim) = held.iter().find(|one| one.coded)
+            && crate::party_binding::protect::provisioning_request()
+        {
+            return Err(ServiceError::not_permitted(format!(
+                "relationships[{}]: a SCIM client writes a party's identity only; a relationship \
+                 the store keeps on its own is written at /demographic/party_relationship under \
+                 its own grant",
+                scim.ordinal
+            )));
+        }
         let mut taken = Vec::new();
         let mut changes = Vec::new();
         for one in held {
