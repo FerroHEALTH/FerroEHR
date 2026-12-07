@@ -1206,10 +1206,6 @@ async fn concurrent_token_searches_run_one_catch_up_round() {
 /// (#7166).
 const STEADY_RATE: u32 = 800;
 
-/// The entries past the search index's cursor below which the index has
-/// taken in the seed and the load starts: one batch of its copy.
-const CAUGHT_UP: i64 = 2_000;
-
 /// The most seconds the oldest entry past the search index's cursor may have
 /// waited, the median of the samples. A frontier round reaches the mark the
 /// round before it took, so on a one-second cadence that entry waits one to
@@ -1226,7 +1222,8 @@ const PAGE_OWN: u64 = 150;
 /// date window reads within [`PAGE_OWN`] and a buffer for every four of them
 /// (#7166). The frontier waits on the cluster's oldest snapshot, so the test
 /// runs on the isolated cluster (`testkit::isolated`), where no other test's
-/// transaction holds it back (#7198).
+/// transaction holds it back (#7198), and with the runner's CPU to itself,
+/// since its figures are the indexing rate's (#7228).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
     let seeded = seed_in(
@@ -1244,12 +1241,14 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
             .fetch_one(&pool)
             .await
             .expect("the last entry id reads");
-        if last - index_cursor(&pool).await <= CAUGHT_UP {
+        // NOTE: our own design (#7228), the load starts on an index that holds the whole seed, so
+        // the samples measure the steady state and not the catch-up of a seed backlog.
+        if index_cursor(&pool).await >= last {
             break;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "the index takes in the seed before the load starts"
+            "the index takes in the whole seed before the load starts"
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }

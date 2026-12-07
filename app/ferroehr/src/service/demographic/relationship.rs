@@ -36,6 +36,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::service::demographic::gated::missing;
 use crate::service::demographic::precondition::Precondition;
 use crate::service::demographic::support;
 use crate::service::demographic::written::demographic_answer;
@@ -202,10 +203,12 @@ impl FerroEhrService {
 
     /// Commit a new version of the relationship `vo_id`, judged on one gate
     /// read and committed in one guarded statement after its access record
-    /// (#6257): a missing relationship is `404`, then `precondition` is judged
-    /// against the tip, then a deleted tip is `404`, then the body checks. The
-    /// response is the stored form: the body in hand, or a read-back when the
-    /// commit rewrites it ([`support::commit_rewrites_body`]).
+    /// (#6257): a missing relationship, or a care relationship the request
+    /// may not read ([`Self::care_hidden`]), is `404`, then `precondition` is
+    /// judged against the tip, then a deleted tip is `404`, then the body
+    /// checks. The response is the stored form: the body in hand, or a
+    /// read-back when the commit rewrites it
+    /// ([`support::commit_rewrites_body`]).
     ///
     /// # Errors
     /// The refusals in that order, and the commit's.
@@ -215,6 +218,9 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<Body>,
     ) -> Result<ServiceResponse, ServiceError> {
+        if self.care_hidden(vo_id).await? {
+            return Err(missing(Kind::PartyRelationship, vo_id));
+        }
         let addressed = ((Kind::PartyRelationship, vo_id), None);
         let (committed, served) = self
             .commit_direct_update(
@@ -228,6 +234,31 @@ impl FerroEhrService {
         // stored form is read back.
         let read_back = self.read_relationship(committed.vo_id, Some(committed.tree), None);
         demographic_answer(served, &committed, read_back).await
+    }
+
+    /// Commit the logical delete of the relationship `vo_id` under
+    /// `precondition`: a missing relationship, or a care relationship the
+    /// request may not read ([`Self::care_hidden`]), is `404` before the
+    /// precondition is judged.
+    ///
+    /// # Errors
+    /// That `404`, and the refusals of [`Self::commit_direct_delete`].
+    pub(super) async fn commit_relationship_delete(
+        &self,
+        vo_id: VoId,
+        precondition: Precondition,
+        request: WriteRequest,
+    ) -> Result<ServiceResponse, ServiceError> {
+        if self.care_hidden(vo_id).await? {
+            return Err(missing(Kind::PartyRelationship, vo_id));
+        }
+        self.commit_direct_delete(
+            (Kind::PartyRelationship, vo_id),
+            precondition,
+            request,
+            "PARTY_RELATIONSHIP delete",
+        )
+        .await
     }
 
     // ── VERSIONED_PARTY_RELATIONSHIP (extension read surface) ─────────────────

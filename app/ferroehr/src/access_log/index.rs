@@ -44,11 +44,16 @@ pub(crate) const PLAN: &str = "SELECT s.last_id, \
 pub(crate) const CURSOR: &str =
     "SELECT s.last_id FROM audit.access_log_index_state s WHERE s.singleton";
 
-/// The entries of the batch `($1, $2]`, as the renderer reads them, with
-/// the digest of the render policy an indexed entry is written under.
+/// The entries of the batch `($1, $2]`, as the renderer reads them, with the
+/// digest of the render policy an indexed entry is written under. A shared
+/// part's text comes with the first entry of the batch that names it, and
+/// every entry names it by its digest.
 #[cfg(feature = "fhir")]
 pub(crate) const ROWS: &str = "SELECT e.id AS chain_seq, e.content AS row_part, \
-       sh.content AS shared_part, e.record_type AS entry_type, e.uid AS entry_uid, \
+       e.shared AS shared_digest, \
+       CASE WHEN row_number() OVER (PARTITION BY e.shared ORDER BY e.id) = 1 \
+            THEN sh.content END AS shared_part, \
+       e.record_type AS entry_type, e.uid AS entry_uid, \
        e.time_recorded AS recorded_at, e.ehr_id AS entry_ehr, e.request_id, e.resource_id, \
        e.form AS stored_form, p.digest AS render_policy \
   FROM audit.access_log_entry e \

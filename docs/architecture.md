@@ -1903,9 +1903,10 @@ relationship's own commit audit. The two forms are one model:
 - A party read serves, in `relationships`, the stored relationships whose
   source it is, each decided and logged per subject as a read of the
   relationship resource is (#6076), so the served instance meets
-  `Source_valid` and `Relationships_validity` (conformance point AC-8). This
-  lands with #7190; until then a party read serves only what its own
-  version holds.
+  `Source_valid` and `Relationships_validity` (conformance point AC-8,
+  #7190). The read finds them through `idx_version_hot_ehr`, whose third key
+  in the party domain is a relationship version's source container (party
+  migration `0020`), in the statement that reads the party's item tags.
 - A party update holding a coded `under_care_of`, `represents` or
   `related_to` relationship commits, and each such relationship becomes its
   own versioned relationship in the same contribution, under the checks of

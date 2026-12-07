@@ -55,6 +55,14 @@ max-threads = 1
 filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::commits::a_read_commits_only_its_access_log_entries)'
 test-group = 'isolated-cluster'
 
+# The tests whose figures are the runner's rates (#7228): the steady-load
+# test's lag is the indexing rate, and the hot-path budgets' peaks depend on
+# how the request interleaves with the work beside it. Each takes every test
+# thread while it runs, so no other test shares the runner's CPU with it.
+[[profile.default.overrides]]
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
+threads-required = "num-test-threads"
+
 # Surface the next slow-test regression immediately instead of letting the
 # suite silently grow: nextest flags any test past 60 s as SLOW (no
 # termination — flagging only).
@@ -74,6 +82,10 @@ retries = 1
 [[profile.ci.overrides]]
 filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::commits::a_read_commits_only_its_access_log_entries)'
 test-group = 'isolated-cluster'
+
+[[profile.ci.overrides]]
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
+threads-required = "num-test-threads"
 
 # The statement budget's figures in every CI log, passing or failing, so the
 # Linux counts are read from the run (#6548).

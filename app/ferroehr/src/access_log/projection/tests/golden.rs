@@ -56,10 +56,10 @@ fn written(event: &AuditEvent, subject: Option<&str>) -> AccessLogEntry {
     entry
 }
 
-/// `entry` stored as the store stores it, indexed with its request and
-/// resource ids, and read back as every reader reads it.
-fn stored(entry: &AccessLogEntry, event: &AuditEvent) -> AccessLogEntry {
-    let index = crate::access_log::intake::IndexRow {
+/// The index row `event`'s entry is stored with: its request and resource
+/// ids.
+fn index_of(event: &AuditEvent) -> crate::access_log::intake::IndexRow {
+    crate::access_log::intake::IndexRow {
         action: event.action.as_code(),
         outcome: 0,
         principal: None,
@@ -69,8 +69,13 @@ fn stored(entry: &AccessLogEntry, event: &AuditEvent) -> AccessLogEntry {
         client_ip: None,
         ehr_id: None,
         render_policy: Vec::new(),
-    };
-    let document = crate::access_log::intake::IntakeEntry::read_back(entry, index)
+    }
+}
+
+/// `entry` stored as the store stores it, indexed with its request and
+/// resource ids, and read back as every reader reads it.
+fn stored(entry: &AccessLogEntry, event: &AuditEvent) -> AccessLogEntry {
+    let document = crate::access_log::intake::IntakeEntry::read_back(entry, index_of(event))
         .expect("the entry is stored and read back");
     serde_json::from_str(&document).expect("the entry reads back")
 }
@@ -128,4 +133,47 @@ fn a_stored_entry_renders_its_goldens() {
         let want = std::fs::read_to_string(&path).expect("the golden is committed");
         assert_eq!(text, want, "{name}: the documents differ from the golden");
     }
+}
+
+/// Two entries stored with the same row and shared parts, which differ only in
+/// their uid, their time and their request and resource ids, have the same
+/// search tokens, so the index derives them once for both (#7213).
+#[test]
+fn entries_differing_only_in_their_columns_have_the_same_tokens() {
+    let policy = policy();
+    for (name, event, subject) in golden_events(&policy) {
+        let mut other_event = event.clone();
+        other_event.timestamp = "2026-12-01T08:00:00.654321Z".parse().expect("an instant");
+        if other_event.request_id.is_some() {
+            other_event.request_id = Some("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d".to_owned());
+        }
+        if let Some(version) = event.object_id.as_deref().and_then(other_version) {
+            other_event.object_id = Some(version);
+        }
+        let entry = written(&event, subject);
+        let mut other = written(&other_event, subject);
+        other.uid = HierObjectId::new("0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f99").expect("a uid");
+        let parts = crate::access_log::intake::IntakeEntry::parts_of(&entry, index_of(&event))
+            .expect("the entry is stored");
+        let other_parts =
+            crate::access_log::intake::IntakeEntry::parts_of(&other, index_of(&other_event))
+                .expect("the other entry is stored");
+        assert_eq!(parts, other_parts, "{name}: the stored parts");
+        let tokens = |entry: &AccessLogEntry, event: &AuditEvent| {
+            crate::system_log::store::access_index::entry_tokens(&stored(entry, event), 0, &policy)
+        };
+        assert_eq!(
+            tokens(&entry, &event),
+            tokens(&other, &other_event),
+            "{name}: the search tokens"
+        );
+    }
+}
+
+/// Another version of the system and tree `object` names, when it names a
+/// version, which the `resource_id` column holds; any other object stays in
+/// the row part and makes another derivation.
+fn other_version(object: &str) -> Option<String> {
+    let (_, rest) = object.split_once("::")?;
+    Some(format!("5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e::{rest}"))
 }

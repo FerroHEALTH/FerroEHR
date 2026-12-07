@@ -139,6 +139,8 @@
 #   CAPACITY_PRIME_WIDTH the requests of each route `prime` sends at once to an
 #                        instance (default 32): at least the connections of
 #                        its largest pool, so each one runs every route once
+#   CAPACITY_PRIME_WAIT  seconds `prime` keeps sending a request the server
+#                        answers 503 again, as it may while it starts (default 60)
 #   CAPACITY_WARMUP      seconds of warm-up per step (default 15)
 #   CAPACITY_DURATION    measured seconds per step (default 60)
 #   CAPACITY_SLO_MS      the p99 SLO of the single-EHR groups (default 100)
@@ -214,6 +216,8 @@ readonly SLO_MS="${CAPACITY_SLO_MS:-100}"
 readonly SLO_SLOW_MS="${CAPACITY_SLO_SLOW_MS:-500}"
 readonly RATES="${CAPACITY_RATES:-50 100 200 500 1000 1500 2000 3000}"
 readonly PRIME_WIDTH="${CAPACITY_PRIME_WIDTH:-32}"
+readonly PRIME_WAIT="${CAPACITY_PRIME_WAIT:-60}"
+[[ "$PRIME_WAIT" =~ ^[0-9]+$ ]] || { echo "capacity: CAPACITY_PRIME_WAIT must be a count of seconds" >&2; exit 2; }
 readonly REPEAT="${CAPACITY_REPEAT:-1}"
 [[ "$REPEAT" =~ ^[1-9][0-9]*$ ]] || { echo "capacity: CAPACITY_REPEAT must be a positive count" >&2; exit 2; }
 readonly CONTINUE="${CAPACITY_CONTINUE:-0}"
@@ -620,14 +624,33 @@ prime() {
 # prime_get <url> <auth>: one primed read.
 prime_get() {
   local url="$1" auth="$2"
-  curl -fsS -o /dev/null -H "authorization: $auth" -H "accept: application/json" "$url"
+  prime_send "$url" -H "authorization: $auth" -H "accept: application/json"
 }
 
 # prime_post <url> <auth> <body-file>: one primed POST of a JSON body.
 prime_post() {
   local url="$1" auth="$2" body_file="$3"
-  curl -fsS -o /dev/null -H "authorization: $auth" -H "accept: application/json" \
-    -H "content-type: application/json" -H "prefer: return=minimal" --data-binary "@$body_file" "$url"
+  prime_send "$url" -H "authorization: $auth" -H "accept: application/json" \
+    -H "content-type: application/json" -H "prefer: return=minimal" --data-binary "@$body_file"
+}
+
+# prime_send <url> <curl-args>...: one primed request, sent again while the
+# server answers 503 for at most PRIME_WAIT seconds: a server that has just
+# started may refuse a request that way until it is ready for it (#7227).
+# Any other answer outside 2xx, or a 503 past the wait, fails it.
+prime_send() {
+  local url="$1" status deadline
+  shift
+  deadline=$((SECONDS + PRIME_WAIT))
+  while true; do
+    status=$(curl -sS -o /dev/null -w '%{http_code}' "$@" "$url") || return 1
+    [[ "$status" == 2?? ]] && return 0
+    if [[ "$status" != 503 ]] || ((SECONDS >= deadline)); then
+      echo "capacity: priming $url answered $status" >&2
+      return 1
+    fi
+    sleep 0.5
+  done
 }
 
 # cap_sql <statement>: one statement as the superuser, unaligned.
