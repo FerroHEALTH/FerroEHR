@@ -18,14 +18,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use sqlx::Connection;
 #[cfg(feature = "fhir")]
 use sqlx::Row;
-use sqlx::{Connection, PgConnection};
 
 use super::AuditStore;
 #[cfg(feature = "fhir")]
 use crate::access_log::index::ROWS;
-use crate::access_log::index::{BATCH, BOUNDS, COPY, CURSOR, LOCK, POLICIES};
+use crate::access_log::index::{BATCH, COPY, CURSOR, LOCK, PLAN, POLICIES};
 use crate::db::acquire::acquire;
 use crate::system_log::AuditError;
 #[cfg(feature = "fhir")]
@@ -55,9 +55,16 @@ type Policies = BTreeMap<Vec<u8>, Arc<CompiledPolicy>>;
 #[cfg(not(feature = "fhir"))]
 type Policies = std::collections::BTreeSet<Vec<u8>>;
 
-/// The ids of a batch's indexed entries and the text of each one's search
-/// tokens.
-type BatchTokens = (Vec<i64>, Vec<String>);
+/// A batch read and rendered before it locks (#7235): its bounds and the ids
+/// of its indexed entries with their search tokens (none in a slim build,
+/// which renders nothing).
+#[derive(Debug, Default)]
+struct Rendered {
+    bounds: (i64, i64),
+    ids: Vec<i64>,
+    #[cfg(feature = "fhir")]
+    tokens: Vec<BTreeSet<crate::system_log::search::SearchToken>>,
+}
 
 impl AuditStore {
     /// Copy the entries past the index's cursor up to `upto`, the access
@@ -72,15 +79,19 @@ impl AuditStore {
     pub async fn index_access_log(&self, upto: i64) -> Result<i64, AuditError> {
         let mut cursor = i64::MIN;
         loop {
-            let after: i64 = sqlx::query_scalar(CURSOR)
+            let (after, last): (i64, i64) = sqlx::query_as(PLAN)
+                .bind(upto)
+                .bind(BATCH)
                 .fetch_one(&mut *acquire(&self.pool).await?)
                 .await?;
-            if after >= upto {
+            if last <= after {
                 return Ok(after);
             }
-            let policies = self.batch_policies(after, upto).await?;
-            let mut conn = acquire(&self.pool).await?;
-            let reached = self.index_batch(&mut conn, upto, &policies).await?;
+            let policies = self.batch_policies(after, last).await?;
+            let reached = match self.render(after, last, &policies).await? {
+                Some(rendered) => self.index_batch(rendered).await?,
+                None => after,
+            };
             if reached >= upto || reached <= cursor {
                 return Ok(reached);
             }
@@ -88,12 +99,12 @@ impl AuditStore {
         }
     }
 
-    /// The policies the entries of `(after, upto]` name, compiled, each read
+    /// The policies the entries of `(after, last]` name, compiled, each read
     /// on a connection of its own before the batch takes one (#5879).
-    async fn batch_policies(&self, after: i64, upto: i64) -> Result<Policies, AuditError> {
+    async fn batch_policies(&self, after: i64, last: i64) -> Result<Policies, AuditError> {
         let digests: Vec<Vec<u8>> = sqlx::query_scalar(POLICIES)
             .bind(after)
-            .bind(upto.min(after.saturating_add(BATCH)))
+            .bind(last)
             .fetch_all(&mut *acquire(&self.pool).await?)
             .await?;
         let mut policies = Policies::new();
@@ -109,60 +120,61 @@ impl AuditStore {
         Ok(policies)
     }
 
-    /// One batch on `conn`, in a transaction of its own: the entries past the
-    /// cursor up to `upto`, each rendered under its policy in `policies`,
-    /// copied with their tokens; returns the cursor.
-    async fn index_batch(
-        &self,
-        conn: &mut PgConnection,
-        upto: i64,
-        policies: &Policies,
-    ) -> Result<i64, AuditError> {
+    /// One batch rendered before it locks, copied in a transaction of its
+    /// own: its tokens stored, the lock taken, and its rows copied with them
+    /// while the cursor still stands where the batch was read; returns the
+    /// cursor.
+    async fn index_batch(&self, rendered: Rendered) -> Result<i64, AuditError> {
+        let (after, last) = rendered.bounds;
+        let mut conn = acquire(&self.pool).await?;
         let mut tx = conn.begin().await?;
+        #[cfg(feature = "fhir")]
+        let texts = crate::system_log::search::record_tokens(&mut tx, rendered.tokens).await?;
+        #[cfg(not(feature = "fhir"))]
+        let texts: Vec<String> = Vec::new();
+        // NOTE: our own design (#7235), the lock covers the copy alone: the batch was read and
+        // rendered before it, and the copy checks that the cursor has not moved since.
         sqlx::query(LOCK).execute(&mut *tx).await?;
-        let (after, last): (i64, i64) = sqlx::query_as(BOUNDS)
-            .bind(upto)
-            .bind(BATCH)
-            .fetch_one(&mut *tx)
-            .await?;
-        if last <= after {
-            return Ok(after);
-        }
-        // NOTE: our own design (#6322), an entry whose policy the batch did not compile is never
-        // indexed without its tokens: the batch is left uncommitted and read again.
-        let Some((ids, tokens)) = self.index_tokens(&mut tx, (after, last), policies).await? else {
-            return Ok(after);
-        };
-        sqlx::query(COPY)
+        let copied = sqlx::query(COPY)
             .bind(after)
             .bind(last)
-            .bind(ids)
-            .bind(tokens)
+            .bind(rendered.ids)
+            .bind(texts)
             .execute(&mut *tx)
-            .await?;
+            .await?
+            .rows_affected();
+        if copied == 0 {
+            // NOTE: our own design (#7235), a batch another round copied first is left uncommitted.
+            drop(tx);
+            return Ok(sqlx::query_scalar(CURSOR)
+                .fetch_one(&mut *acquire(&self.pool).await?)
+                .await?);
+        }
         // NOTE: our own design (#5762), the chainer's own round, which no request makes.
         tx.commit().await?;
         Ok(last)
     }
 
-    /// The ids of the indexed entries of the batch `(after, last]` and the
-    /// text of the `integer[]` of each one's search tokens, stored or found
-    /// on `conn`; `None` when an entry names a policy `policies` does not
-    /// hold.
+    /// The batch `(after, last]` read and rendered on a connection of its own:
+    /// the ids of the indexed entries with their search tokens; `None` when
+    /// an entry names a policy `policies` does not hold, which leaves the
+    /// batch to be read again (#6322).
     #[cfg(feature = "fhir")]
-    async fn index_tokens(
+    async fn render(
         &self,
-        conn: &mut PgConnection,
-        (after, last): (i64, i64),
+        after: i64,
+        last: i64,
         policies: &Policies,
-    ) -> Result<Option<BatchTokens>, AuditError> {
+    ) -> Result<Option<Rendered>, AuditError> {
         let rows = sqlx::query(ROWS)
             .bind(after)
             .bind(last)
-            .fetch_all(&mut *conn)
+            .fetch_all(&mut *acquire(&self.pool).await?)
             .await?;
-        let mut ids = Vec::with_capacity(rows.len());
-        let mut tokens = Vec::with_capacity(rows.len());
+        let mut rendered = Rendered {
+            bounds: (after, last),
+            ..Rendered::default()
+        };
         for row in &rows {
             let digest: Option<Vec<u8>> = row.try_get("render_policy")?;
             let Some(digest) = digest else {
@@ -176,23 +188,27 @@ impl AuditStore {
             }
             let chain_seq: i64 = row.try_get("chain_seq")?;
             let entry = crate::access_log::store::stored_with(row, row.try_get("shared_part")?)?;
-            ids.push(chain_seq);
-            tokens.push(entry_tokens(&entry, chain_seq, policy));
+            rendered.ids.push(chain_seq);
+            rendered
+                .tokens
+                .push(entry_tokens(&entry, chain_seq, policy));
         }
-        let texts = crate::system_log::search::record_tokens(conn, tokens).await?;
-        Ok(Some((ids, texts)))
+        Ok(Some(rendered))
     }
 
-    /// A slim build renders no projection, so it indexes no search token.
+    /// A slim build renders no projection, so its batch holds no token.
     #[cfg(not(feature = "fhir"))]
-    fn index_tokens(
+    fn render(
         &self,
-        _conn: &mut PgConnection,
-        _batch: (i64, i64),
+        after: i64,
+        last: i64,
         _policies: &Policies,
-    ) -> std::future::Ready<Result<Option<BatchTokens>, AuditError>> {
+    ) -> std::future::Ready<Result<Option<Rendered>, AuditError>> {
         let _: &Self = self;
-        std::future::ready(Ok(Some((Vec::new(), Vec::new()))))
+        std::future::ready(Ok(Some(Rendered {
+            bounds: (after, last),
+            ..Rendered::default()
+        })))
     }
 
     /// Moves the frontier and the search index past every access-log entry

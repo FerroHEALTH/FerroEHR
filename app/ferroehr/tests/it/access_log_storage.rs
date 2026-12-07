@@ -1350,3 +1350,159 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
         );
     }
 }
+
+/// The entries the lock test indexes in one round: one batch of the copy.
+const ONE_BATCH: u32 = 2_000;
+
+/// An index round holds the indexing lock only to check its cursor and copy
+/// its rows (#7235): the rendering and the token derivation of a batch run
+/// before it, so the replacement of an entry by its tombstone, which takes the
+/// lock shared, never waits for a whole batch's rendering. A probe takes the
+/// lock shared again and again while one round indexes a full batch, and its
+/// longest wait stays under a quarter of the round.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test resets the index and probes its lock on a raw pool connection"
+)]
+async fn an_index_round_holds_its_lock_only_for_its_copy() {
+    let (seeded, last) = unindexed_batch().await;
+    let pool = seeded.db.pool();
+    let store = seeded.sender.store().clone();
+    let started = std::time::Instant::now();
+    let round = tokio::spawn({
+        let store = store.clone();
+        async move { store.index_access_log(last).await }
+    });
+    let mut longest = Duration::ZERO;
+    let mut probes = 0_u32;
+    while !round.is_finished() {
+        let mut tx = pool.begin().await.expect("begin");
+        let asked = std::time::Instant::now();
+        sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtext('audit.access_log_index'), 0)")
+            .execute(&mut *tx)
+            .await
+            .expect("the indexing lock, shared");
+        longest = longest.max(asked.elapsed());
+        probes += 1;
+        tx.commit().await.expect("commit");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let total = started.elapsed();
+    let cursor = round
+        .await
+        .expect("the round task")
+        .expect("the round indexes the batch");
+    eprintln!(
+        "index round of {ONE_BATCH} entries: {total:?}, longest lock wait {longest:?} over {probes} probes"
+    );
+    assert_eq!(cursor, last, "the round indexes every entry");
+    assert!(
+        longest * 4 < total,
+        "a shared taker waited {longest:?} of the round's {total:?}"
+    );
+}
+
+/// A seeded batch whose index is emptied, as before its first round, with the
+/// drain stopped so only the test's rounds index it; returns the seed and the
+/// last entry id.
+async fn unindexed_batch() -> (Seeded, i64) {
+    let mut seeded = seed(ONE_BATCH).await;
+    let pool = seeded.db.pool();
+    seeded
+        .drain
+        .take()
+        .expect("the drain runs")
+        .shutdown(Duration::from_secs(10))
+        .await;
+    let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
+        .fetch_one(&pool)
+        .await
+        .expect("the last entry id reads");
+    sqlx::raw_sql(
+        "DELETE FROM audit.access_log_index; \
+         UPDATE audit.access_log_index_state SET last_id = 0 WHERE singleton",
+    )
+    .execute(&pool)
+    .await
+    .expect("the index starts empty");
+    (seeded, last)
+}
+
+/// Two rounds over the same batch at once copy it once: the one that locks
+/// second finds the cursor moved and copies nothing it rendered (#7235).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_rounds_over_one_batch_copy_it_once() {
+    let (seeded, last) = unindexed_batch().await;
+    let pool = seeded.db.pool();
+    let store = seeded.sender.store().clone();
+    let (first, second) = tokio::join!(store.index_access_log(last), store.index_access_log(last));
+    assert_eq!(first.expect("the first round"), last);
+    assert_eq!(second.expect("the second round"), last);
+    let (rows, distinct): (i64, i64) =
+        sqlx::query_as("SELECT count(*), count(DISTINCT entry_id) FROM audit.access_log_index")
+            .fetch_one(&pool)
+            .await
+            .expect("the index is counted");
+    assert_eq!(
+        (rows, distinct),
+        (last, last),
+        "every entry is indexed once"
+    );
+}
+
+/// An entry replaced by its tombstone while a round renders its batch is
+/// indexed as the tombstone, with no search token: the copy reads the entry
+/// under the lock, and the tombstone no longer names the render policy the
+/// rendered tokens need (#7235).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tombstone_written_while_a_round_renders_leaves_no_token() {
+    let (seeded, last) = unindexed_batch().await;
+    let pool = seeded.db.pool();
+    let store = seeded.sender.store().clone();
+    let (id, uid): (i64, String) = sqlx::query_as(
+        "SELECT id, uid::text FROM audit.access_log_entry WHERE record_type = 'ACCESS_LOG_ENTRY' \
+         ORDER BY id OFFSET 10 LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("an entry of the batch");
+    let round = tokio::spawn({
+        let store = store.clone();
+        async move { store.index_access_log(last).await }
+    });
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let time_removed: DvDateTime = serde_json::from_value(serde_json::json!({
+        "_type": "DV_DATE_TIME", "value": "2031-11-08T00:00:00Z"
+    }))
+    .expect("the time reads");
+    let ground: DvCodedText = serde_json::from_value(serde_json::json!({
+        "_type": "DV_CODED_TEXT", "value": "erasure",
+        "defining_code": { "terminology_id": { "value": "local" }, "code_string": "erased" }
+    }))
+    .expect("the ground reads");
+    seeded
+        .checkpoints
+        .store()
+        .tombstone(
+            &uid,
+            time_removed,
+            NonEmptyVec::new(vec![ground]).expect("one ground"),
+        )
+        .await
+        .expect("the tombstone is written")
+        .expect("the entry is there");
+    assert_eq!(
+        round.await.expect("the round task").expect("the round"),
+        last
+    );
+    let tokens: i32 = sqlx::query_scalar(
+        "SELECT coalesce(cardinality(search_tokens), 0) FROM audit.access_log_index \
+         WHERE entry_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .expect("the tombstone is indexed");
+    assert_eq!(tokens, 0, "the tombstone's index row names no search token");
+}
