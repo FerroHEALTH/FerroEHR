@@ -55,12 +55,16 @@ pub async fn ehr_commit_audit_ids(
 /// The statement of [`delete_ehrs`]: the node rows have no foreign key into
 /// `version` (#5969), so it deletes them through the versions the cascade
 /// removes, each version's nodes by their primary key.
-const DELETE_EHRS: &str = "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
+macro_rules! delete_ehrs {
+    () => {
+        "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
          CROSS JOIN LATERAL unnest(a.ids) AS t (id)), \
               n AS (DELETE FROM node n USING version v, e \
                  WHERE v.ehr_id = e.id AND n.tier = v.tier AND n.vo_id = v.vo_id \
                  AND n.sys_version = v.sys_version) \
-             DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id";
+             DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id"
+    };
+}
 
 /// Delete `ehr_ids`, cascading through the foreign-key graph across both tier
 /// partitions, and return the ids that existed.
@@ -71,7 +75,7 @@ pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
 ) -> Result<Vec<EhrId>, StorageError> {
-    Ok(sqlx::query_scalar(DELETE_EHRS)
+    Ok(sqlx::query_scalar(delete_ehrs!())
         .bind(ehr_ids)
         .fetch_all(tx)
         .await?)

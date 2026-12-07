@@ -13,7 +13,6 @@ use sqlx::Row as _;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::DELETE_EHRS;
 use crate::db::acquire::acquire;
 use crate::db::domain::Domain;
 
@@ -75,22 +74,22 @@ async fn the_delete_estimates_its_ids_as_an_array_in_both_plans() {
     let mut conn = acquire(&pool).await.expect("a connection");
     // A simple query: an extended-protocol bind would have to supply the
     // parameter the generic plan leaves open.
-    let Json(generic): Json<Vec<Explained>> = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "EXPLAIN (GENERIC_PLAN, FORMAT JSON) {DELETE_EHRS}"
-    )))
+    let Json(generic): Json<Vec<Explained>> = sqlx::raw_sql(concat!(
+        "EXPLAIN (GENERIC_PLAN, FORMAT JSON) ",
+        delete_ehrs!()
+    ))
     .fetch_one(&mut *conn)
     .await
     .expect("explain the generic plan")
     .try_get(0)
     .expect("EXPLAIN FORMAT JSON returns one json column");
-    let Json(custom): Json<Vec<Explained>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "EXPLAIN (FORMAT JSON) {DELETE_EHRS}"
-    )))
-    .bind(vec![Uuid::now_v7()])
-    .persistent(false)
-    .fetch_one(&mut *conn)
-    .await
-    .expect("explain the custom plan of one id");
+    let Json(custom): Json<Vec<Explained>> =
+        sqlx::query_scalar(concat!("EXPLAIN (FORMAT JSON) ", delete_ehrs!()))
+            .bind(vec![Uuid::now_v7()])
+            .persistent(false)
+            .fetch_one(&mut *conn)
+            .await
+            .expect("explain the custom plan of one id");
     let (generic, custom) = (estimates(&generic), estimates(&custom));
     assert!(
         !generic.is_empty(),
