@@ -13,7 +13,8 @@ use tracing::Instrument as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 
 use super::{
-    FRONTIER_TOKENS, REQUEST_SPAN, RESOLVE, RoundTrips, background, calls, counted, drained, ledger,
+    FRONTIER_TOKENS, REQUEST_SPAN, RESOLVE, RoundTrips, TOKENS_INNER, background, calls, counted,
+    drained, inner, ledger,
 };
 use crate::access_evaluator_http::{ehr_with_composition, send};
 use crate::common::{BASE, FHIR};
@@ -21,13 +22,6 @@ use crate::common::{BASE, FHIR};
 /// The reads, each followed by a search, of the window: a search catches the
 /// index up unless the frontier round passed the read's entry first.
 const ATTEMPTS: u64 = 5;
-
-/// The statements nested in a token resolution: the writers' hold on the
-/// search tokens and the token statement.
-const INNER: [&str; 2] = [
-    "SELECT pg_catalog.pg_advisory_xact_lock_shared",
-    "WITH input AS ( SELECT i.rec, i.parameter",
-];
 
 /// A search on a token parameter that catches the index up keeps its token
 /// statements in the request's nested count.
@@ -82,11 +76,7 @@ async fn a_catch_up_on_the_request_stays_in_its_nested_count() {
         .map(|s| s.calls)
         .sum();
     let resolutions = calls(&statements, RESOLVE);
-    let inner: u64 = statements
-        .iter()
-        .filter(|s| !s.toplevel && INNER.iter().any(|head| s.query.starts_with(head)))
-        .map(|s| s.calls)
-        .sum();
+    let inner = inner(&statements, &TOKENS_INNER);
     let report = format!(
         "{requested} of {resolutions} token resolutions sent by the searches, {nested} nested \
          statements, {inner} of them inside a resolution\n{}",

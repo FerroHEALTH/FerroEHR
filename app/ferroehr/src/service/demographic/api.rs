@@ -25,6 +25,7 @@ use crate::service::FerroEhrService;
 use crate::service::datetime::parse_at_time;
 use crate::service::demographic::care_relationship::RelationshipRead;
 use crate::service::demographic::precondition::Precondition;
+use crate::service::demographic::source::SourceRelationships;
 use crate::service::demographic::support;
 use crate::service::demographic::types::PartyKind;
 use crate::service::ehr::tags::tag_target_tail;
@@ -126,6 +127,38 @@ impl FerroEhrService {
         // (person_get.yaml). A deleted read carries no metadata → no-op.
         self.attach_party_item_tags(vo_id, &mut resp.meta).await?;
         Ok(resp)
+    }
+
+    /// Read a party as [`Self::party_get`] does, with the standalone
+    /// relationships whose source it is that the running request may read
+    /// ([`Self::party_source_relationships`]): as they stand now, or, for a
+    /// read by version id or at a time, as they stood at the commit of the
+    /// version it serves, read in the statement that reads its `ITEM_TAG`s
+    /// (#7190).
+    ///
+    /// # Errors
+    /// As [`Self::party_get`] and [`Self::party_source_relationships`].
+    pub async fn party_get_shown(
+        &self,
+        kind: PartyKind,
+        address: UidAddress,
+        version_at_time: Option<String>,
+    ) -> Result<(RawServiceResponse, SourceRelationships), ServiceError> {
+        let pinned = address.tree().is_some() || version_at_time.is_some();
+        let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
+        let mut resp = self.read_party_raw(kind, vo_id, version, at).await?;
+        let Some(meta) = resp.meta.as_mut() else {
+            return Ok((resp, SourceRelationships::default()));
+        };
+        // NOTE: a meta uid that is no OBJECT_VERSION_ID names no version, so no version set rides.
+        let served = ObjectVersionId::from_str(&meta.uid).ok();
+        let shown_at = meta.last_modified.filter(|_| pinned);
+        let ((container, versioned), held) = self
+            .party_read_beside((vo_id, tag_target_tail(served.as_ref())), shown_at)
+            .await?;
+        meta.item_tags = Some(container);
+        meta.version_item_tags = versioned;
+        Ok((resp, held))
     }
 
     /// Update a party of the routed [`PartyKind`] under a mandatory `If-Match`
