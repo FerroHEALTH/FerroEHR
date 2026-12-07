@@ -16,9 +16,10 @@ use crate::common::BASE;
 use crate::hospital::build::world;
 use crate::hospital::confirm_after::{classify_the_encounter, instruments, recorded, reruns};
 use crate::hospital::replicas::deaf;
-use crate::hospital::world::{ROOT, call, text};
+use crate::hospital::world::{PERSONS, ROOT, call, text};
 
-/// A CONTRIBUTION of one new `GROUP` named `name`.
+/// A CONTRIBUTION of one new `GROUP` named `name`, committed under the
+/// placeholder naming the IT administrator's login.
 fn contribution(name: &str) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-GROUP.region.v1";
     let coded = |value: &str, code: &str| {
@@ -29,7 +30,8 @@ fn contribution(name: &str) -> Value {
     };
     let audit = json!({
         "change_type": coded("creation", "249"),
-        "committer": { "_type": "PARTY_IDENTIFIED", "name": "committer" }
+        "committer": { "_type": "PARTY_IDENTIFIED",
+            "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": PERSONS, "id": ROOT }] }
     });
     json!({
         "versions": [{
