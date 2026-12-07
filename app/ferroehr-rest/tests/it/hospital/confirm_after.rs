@@ -14,83 +14,18 @@
 //! reads no facts on its own path once a round has run (#6440).
 
 use http::StatusCode;
-use opentelemetry::metrics::MeterProvider as _;
-use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData, ScopeMetrics, SumDataPoint};
-use opentelemetry_sdk::metrics::{InMemoryMetricExporter, PeriodicReader, SdkMeterProvider};
 use serde_json::{Value, json};
 
 use crate::common::{BASE, EXT, FHIR};
 use crate::hospital::abac::answered;
 use crate::hospital::build::{composition, world};
 use crate::hospital::ledger::{Expect, Ledger};
+use crate::hospital::metrics::{counted, instruments, reruns};
 use crate::hospital::replicas::{deaf, deaf_service};
 use crate::hospital::world::{
     CONFIDENTIALITY, ENCOUNTER, ROOT, SCIM, World, admit, call, call_matching, coded_in, day,
     patch_op, router, scim, text,
 };
-
-/// A meter provider whose access-path instruments land in `exporter`.
-pub(super) fn instruments() -> (SdkMeterProvider, InMemoryMetricExporter) {
-    let exporter = InMemoryMetricExporter::default();
-    let provider = SdkMeterProvider::builder()
-        .with_reader(PeriodicReader::builder(exporter.clone()).build())
-        .build();
-    ferroehr::telemetry::access_path::init(&provider.meter("ferroehr"));
-    ferroehr::telemetry::metrics::init(&provider.meter("ferroehr"));
-    (provider, exporter)
-}
-
-/// The points of the counter `name` whose attributes hold `attribute`, or
-/// every point when it is `None`, summed.
-fn counted(
-    provider: &SdkMeterProvider,
-    exporter: &InMemoryMetricExporter,
-    name: &str,
-    attribute: Option<(&str, &str)>,
-) -> u64 {
-    provider.force_flush().expect("flush the instruments");
-    let finished = exporter.get_finished_metrics().expect("finished metrics");
-    let Some(last) = finished.last() else {
-        return 0;
-    };
-    last.scope_metrics()
-        .flat_map(ScopeMetrics::metrics)
-        .filter(|metric| metric.name() == name)
-        .map(|metric| match metric.data() {
-            AggregatedMetrics::U64(MetricData::Sum(sum)) => sum
-                .data_points()
-                .filter(|point| {
-                    attribute.is_none_or(|(key, value)| {
-                        point
-                            .attributes()
-                            .any(|kv| kv.key.as_str() == key && kv.value.as_str() == value)
-                    })
-                })
-                .map(SumDataPoint::value)
-                .sum::<u64>(),
-            _ => 0,
-        })
-        .sum()
-}
-
-/// The reads run again (`access_policy_reruns_total`), every operation summed.
-pub(super) fn reruns(provider: &SdkMeterProvider, exporter: &InMemoryMetricExporter) -> u64 {
-    provider.force_flush().expect("flush the instruments");
-    let finished = exporter.get_finished_metrics().expect("finished metrics");
-    let Some(last) = finished.last() else {
-        return 0;
-    };
-    last.scope_metrics()
-        .flat_map(ScopeMetrics::metrics)
-        .filter(|metric| metric.name() == ferroehr::telemetry::access_path::ACCESS_POLICY_RERUNS)
-        .map(|metric| match metric.data() {
-            AggregatedMetrics::U64(MetricData::Sum(sum)) => {
-                sum.data_points().map(SumDataPoint::value).sum::<u64>()
-            }
-            _ => 0,
-        })
-        .sum()
-}
 
 /// The controller's policy changed through the world's replica, the encounter
 /// classified very restricted, which no rule clears for Dr. Jansen; the new
