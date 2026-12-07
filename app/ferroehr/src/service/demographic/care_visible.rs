@@ -32,14 +32,10 @@ use uuid::Uuid;
 use crate::access_eval::condition::current;
 use crate::access_eval::procedure::Outcome;
 use crate::access_eval::scope::Item;
-use crate::aql::ir::{QueryIr, SelectValue};
-use crate::aql::sql::reaches_care;
-use crate::aql::sql::readers::CareRelationships;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::derive::container;
 use crate::party_binding::grants::caller::care_of::{self, ProviderKey};
-use crate::party_binding::grants::caller::store;
 use crate::party_binding::grants::caller::subject::declared_by;
 use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::{Operation, PROVIDER};
@@ -48,7 +44,6 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::care_relationship::{
     CareRead, RelationshipRead, Revealed, not_care,
 };
-use crate::service::query::request::QueryOutcome;
 use crate::service::response::{RawServiceResponse, ReadBody, ServiceResponse};
 use crate::storage::access_projection::EhrSubject;
 use crate::versioning::object_version_id::{TreeId, UidAddress, parse_uid_based_id};
@@ -69,112 +64,7 @@ pub(crate) struct Listed {
 /// The EHRs of each subject, by its `PERSON`; a subject with none is absent.
 pub(crate) type Records = BTreeMap<Uuid, Vec<EhrId>>;
 
-/// What a demographic query may serve of the care relationships: the gate
-/// its statement applies, and the care relationships the running request may
-/// read with the EHRs of their subjects, which name what a served one
-/// reveals.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct QueryCare {
-    /// The gate the statement applies.
-    pub(crate) gate: CareRelationships,
-    /// The care relationships the request may read.
-    visible: Vec<Listed>,
-    /// The EHRs of each of their subjects.
-    records: Records,
-}
-
-impl QueryCare {
-    /// Adds to `outcome` each subject the care relationships among the
-    /// containers `served` reveal: by its EHRs, or by its `PERSON` when it
-    /// has none.
-    ///
-    /// # Errors
-    /// As [`Self::revealed`].
-    pub(crate) fn record(
-        &self,
-        outcome: &mut QueryOutcome,
-        served: Option<&[Uuid]>,
-    ) -> Result<(), ServiceError> {
-        // NOTE: draft access control, ITS-REST Resources, Care Relationships, each subject a
-        // served care relationship reveals gets the access record a care resource read writes.
-        let revealed = self.revealed(served)?;
-        outcome.served_ehrs.extend(
-            revealed
-                .ehrs
-                .iter()
-                .map(|(ehr, count)| (ehr.0.to_string(), *count)),
-        );
-        outcome
-            .served_parties
-            .extend(revealed.persons.iter().map(ToString::to_string));
-        Ok(())
-    }
-
-    /// Each subject the care relationships among the containers `served`
-    /// reveal, as a read of the care relationship resources records them.
-    ///
-    /// # Errors
-    /// The fault of a statement that may serve care relationships and named
-    /// none of the versions it served, which no access record could follow.
-    fn revealed(&self, served: Option<&[Uuid]>) -> Result<Revealed, ServiceError> {
-        if self.visible.is_empty() {
-            return Ok(Revealed::default());
-        }
-        let Some(served) = served else {
-            return Err(ServiceError::exception(
-                "a demographic statement that may serve care relationships named no version it \
-                 served"
-                    .to_owned(),
-            ));
-        };
-        let served: BTreeSet<Uuid> = served.iter().copied().collect();
-        let hit: Vec<Listed> = self
-            .visible
-            .iter()
-            .filter(|listed| served.contains(&listed.holder))
-            .cloned()
-            .collect();
-        Ok(reveal(&hit, &self.records))
-    }
-}
-
 impl FerroEhrService {
-    /// The care relationships a demographic query of `ir` may serve: those
-    /// the running request may read when `ir` binds a `PARTY_RELATIONSHIP`
-    /// and its statement names the versions it served, and none when it
-    /// cannot name them (`DISTINCT`, an aggregate), so every one it serves
-    /// is recorded per subject.
-    ///
-    /// # Errors
-    /// As [`Self::care_visible`].
-    pub(crate) async fn query_care(&self, ir: &QueryIr) -> Result<QueryCare, ServiceError> {
-        let names_versions = !ir.distinct
-            && !ir
-                .select
-                .iter()
-                .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
-        if !reaches_care(ir) || !names_versions {
-            return Ok(QueryCare::default());
-        }
-        let subjects = {
-            let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-            let persons = store::cared_persons(&mut conn).await?;
-            store::care_of_subjects(&mut conn, &persons).await?
-        };
-        let listed: Vec<Listed> = subjects
-            .iter()
-            .flat_map(|(person, rows)| rows.iter().filter_map(|row| Listed::of(*person, row)))
-            .collect();
-        let (visible, records) = self.care_visible(listed).await?;
-        Ok(QueryCare {
-            gate: CareRelationships {
-                readable: visible.iter().map(|listed| listed.holder).collect(),
-            },
-            visible,
-            records,
-        })
-    }
-
     /// Of `rows`, those the running request may read, in their order, and the
     /// EHRs of each of their subjects.
     ///
@@ -201,7 +91,7 @@ impl FerroEhrService {
     /// reference in this CDR's namespace, in either case, and each record
     /// subject it declares, read on the party pool and then on the clinical
     /// pool, never both at once.
-    async fn subject_records(&self, persons: &[Uuid]) -> Result<Records, ServiceError> {
+    pub(super) async fn subject_records(&self, persons: &[Uuid]) -> Result<Records, ServiceError> {
         let owners = self.subject_references(persons).await?;
         let references: Vec<EhrSubject> = owners.keys().cloned().collect();
         let mut records = Records::new();
@@ -250,7 +140,7 @@ impl FerroEhrService {
     /// The subjects of `persons` whose record the running request may read:
     /// each of their EHRs is admitted, as a read of that EHR is judged; every
     /// subject outside a request.
-    async fn readable_subjects(
+    pub(super) async fn readable_subjects(
         &self,
         persons: &[Uuid],
         records: &Records,

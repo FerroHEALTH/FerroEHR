@@ -157,12 +157,13 @@ const CARE_OF_CARERS: &str = concat!(
      ORDER BY f.party_id, f.holder_id, f.ordinal"
 );
 
-/// The care relationship the `PARTY_RELATIONSHIP` head `$1` holds. Answered
-/// from `uq_binding_caller_fact`.
-const CARE_OF_HOLDER: &str = concat!(
+/// The care relationships the `PARTY_RELATIONSHIP` heads `$1` hold, by
+/// subject. Answered from `uq_binding_caller_fact`.
+const CARE_OF_HOLDERS: &str = concat!(
     "SELECT f.party_id AS stamped, ",
     care_columns!(),
-    " FROM binding_caller_fact f WHERE f.holder_id = $1 AND f.kind = 'under_care_of'"
+    " FROM binding_caller_fact f WHERE f.holder_id = ANY($1) AND f.kind = 'under_care_of' \
+     ORDER BY f.party_id, f.holder_id, f.ordinal"
 );
 
 /// The record subjects the parties stamped by transactions the snapshot `$1`
@@ -612,23 +613,21 @@ pub(crate) async fn care_of_carers(
     by_party(rows)
 }
 
-/// The care relationship the head of the `PARTY_RELATIONSHIP` `holder`
-/// holds, with its subject, read on `conn`; `None` when its head holds none:
-/// it is deleted, or no care relationship.
+/// The care relationships the heads of `holders` hold, by subject, read on
+/// `conn`; a holder whose head holds none (deleted, or no care relationship)
+/// is absent.
 ///
 /// # Errors
 /// As [`load`].
-pub(crate) async fn care_of_holder(
+pub(crate) async fn care_of_holders(
     conn: &mut PgConnection,
-    holder: Uuid,
-) -> Result<Option<(Uuid, FactRow)>, StorageError> {
-    let rows = sqlx::query(CARE_OF_HOLDER)
-        .bind(holder)
+    holders: &[Uuid],
+) -> Result<Vec<(Uuid, Vec<FactRow>)>, StorageError> {
+    let rows = sqlx::query(CARE_OF_HOLDERS)
+        .bind(holders)
         .fetch_all(&mut *conn)
         .await?;
-    Ok(by_party(rows)?
-        .into_iter()
-        .find_map(|(subject, facts)| facts.into_iter().next().map(|fact| (subject, fact))))
+    by_party(rows)
 }
 
 /// `rows`, ordered by their `stamped` party, grouped by it; a party whose

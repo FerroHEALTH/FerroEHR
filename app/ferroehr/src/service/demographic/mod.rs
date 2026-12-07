@@ -85,6 +85,7 @@ pub mod user_write;
 
 mod apart;
 mod api;
+pub(crate) mod care_query;
 mod care_role;
 pub(crate) mod care_visible;
 mod care_writer;

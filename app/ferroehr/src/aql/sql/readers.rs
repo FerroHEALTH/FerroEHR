@@ -76,18 +76,36 @@ impl PolicyParties {
 }
 
 /// The care relationships a demographic query rooted at
-/// `PARTY_RELATIONSHIP` may serve: the version containers the running
-/// request may read, decided per subject before the statement is built.
+/// `PARTY_RELATIONSHIP` may serve, decided per subject (draft access control
+/// package, ITS-REST Resources, Care Relationships).
 ///
 /// A care relationship is the standalone `under_care_of`
-/// `PARTY_RELATIONSHIP`, and every read of one is decided per subject it
-/// reveals (draft access control package, ITS-REST Resources, Care
-/// Relationships). The statement leaves out every version of a container
-/// one of whose versions names that code and that is not listed here, so the
-/// default, an empty list, serves none. No openEHR spec governs who reads a
-/// care relationship through AQL: our own design over the draft package.
+/// `PARTY_RELATIONSHIP`. The default serves none: every version of a
+/// container one of whose versions names that code is left out. No openEHR
+/// spec governs who reads a care relationship through AQL: our own design
+/// over the draft package (#7205, #7223).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CareRelationships {
-    /// The version containers of the care relationships the query may serve.
-    pub readable: Arc<[uuid::Uuid]>,
+pub enum CareRelationships {
+    /// None.
+    #[default]
+    Hidden,
+    /// Those whose subject is one of `persons` or whose provider is one of
+    /// `providers`, by the care fact of the container's head, but none of
+    /// `refused`: the care relationships of a caller who reads only the
+    /// subjects it cares for and those of the providers it writes for.
+    Bounded {
+        /// The subjects the caller may read, by their `PERSON`.
+        persons: Arc<[uuid::Uuid]>,
+        /// The providers the caller writes care relationships for, each as
+        /// its `(issuer, id)`.
+        providers: Arc<[(String, String)]>,
+        /// The containers judged since and refused.
+        refused: Arc<[uuid::Uuid]>,
+    },
+    /// Every one but the containers `refused`, which a judgement of what
+    /// the statement served refused.
+    Open {
+        /// The refused containers.
+        refused: Arc<[uuid::Uuid]>,
+    },
 }
