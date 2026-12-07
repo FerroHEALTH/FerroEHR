@@ -1,0 +1,1 @@
+- A new clinical migration adds a GIN index over the facts of the `EHR_ACCESS` settings projection. A demographic query over care relationships asks which EHRs' settings name one of the caller's parties, and FerroEHR now finds them by that index instead of reading every settings row.

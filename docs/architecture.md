@@ -1044,7 +1044,10 @@ which is what makes an optional stage safe to disable:
    a validity or a `recorded` interval, the party of an actor scope or a
    gate-keeper, the objects, origins and episodes of a data scope, and the
    objects each sensitivity labels. The facts are those values, in the order of a
-   depth-first walk. A value the decision cannot read stays in the class. One
+   depth-first walk; a GIN index over them (`jsonb_path_ops`) finds the EHRs
+   whose settings set one of a caller's parties aside
+   (`storage::subject_ehrs::subjects_naming`, #7263). A value the decision
+   cannot read stays in the class. One
    `access_class` row holds each distinct class, so every opt-out from a date
    shares one. A trigger on `access_settings` notifies `ferroehr_ehr_access`
    with the EHR id, one on `access_class` with `class`, and the first boot and

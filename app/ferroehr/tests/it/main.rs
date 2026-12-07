@@ -55,6 +55,7 @@ mod access_log_witness;
 mod access_origins;
 mod access_path_metrics;
 mod access_policy;
+mod access_settings_facts_plans;
 mod adl14_knowledge_archetypes;
 mod adl14_pre_release_commit;
 mod adl14_specialised_conversion;
