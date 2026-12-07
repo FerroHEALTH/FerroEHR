@@ -716,18 +716,9 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
         .backend()
         .party_relationship_get_raw(parse_uid_based_id(&p.uid_based_id)?, p.version_at_time)
         .await?;
-    let mut out = if read.body.body.is_null() {
-        negotiate::body::empty(StatusCode::NO_CONTENT)
-    } else {
-        negotiate::resource::read_raw_rm::<PartyRelationship>(
-            h,
-            read.body,
-            LOCATABLE_ROOT,
-            Tree::Demographic,
-        )
-    };
-    super::care_relationship::audit_care(&mut out, read.care);
-    Ok(out)
+    Ok(super::care_relationship::relationship_read(
+        h, read.body, read.care,
+    ))
 }
 
 /// The `party_relationship_update` operation.

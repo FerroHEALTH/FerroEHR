@@ -110,6 +110,7 @@ async fn an_acquire_failure_on_execution_answers_503() {
     let profile = crate::config::profile::SpecProfile::default();
     let ir = crate::aql::plan(&ast, &params, profile).expect("the query plans");
     let ctx = crate::aql::sql::SqlCtx {
+        care_relationships: crate::aql::sql::readers::CareRelationships::default(),
         system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: crate::aql::sql::EhrScopeKind::Named,
@@ -121,7 +122,6 @@ async fn an_acquire_failure_on_execution_answers_503() {
         access_settings: crate::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
-        care_relationships: crate::aql::sql::readers::CareRelationships::default(),
     };
     let pool = closed_pool().await;
     let failure = crate::aql::exec::execute(&pool, &ir, None, &params, &ctx, profile)

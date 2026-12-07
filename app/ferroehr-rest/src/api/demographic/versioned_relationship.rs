@@ -25,7 +25,10 @@ use super::care_relationship::audit_care;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
+use ferroehr::service::demographic::care_relationship::RelationshipRead;
+use ferroehr::service::response::ServiceResponse;
 use ferroehr::versioning::object_version_id::parse_version_uid;
+use http::HeaderMap;
 
 // The handlers' docs, which the served OpenAPI descriptions carry, link the create route.
 #[cfg(doc)]
@@ -327,9 +330,7 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
         .backend()
         .versioned_party_relationship_get(super::object_of(&vo)?)
         .await?;
-    let mut out = super::read_versioned(h, &vo, &read.body.body, super::JSON_ONLY);
-    audit_care(&mut out, read.care);
-    Ok(out)
+    Ok(versioned(h, &vo, read))
 }
 
 /// The `party_relationship_revision_history` operation.
@@ -347,9 +348,7 @@ pub(crate) async fn revision_history(
         .backend()
         .party_relationship_revision_history(super::object_of(&vo)?)
         .await?;
-    let mut out = super::read_versioned(h, &vo, &read.body.body, super::JSON_ONLY);
-    audit_care(&mut out, read.care);
-    Ok(out)
+    Ok(versioned(h, &vo, read))
 }
 
 /// The `party_relationship_version_get_at_time` operation.
@@ -392,7 +391,13 @@ pub(crate) async fn version_get_by_id(
             parse_version_uid(&p.version_uid)?.1,
         )
         .await?;
-    let mut out = super::read_versioned(h, &vo, &read.body.body, super::JSON_ONLY);
+    Ok(versioned(h, &vo, read))
+}
+
+/// The answer to a versioned read of the relationship `vo`, marked with each
+/// subject a care relationship revealed.
+fn versioned(h: &HeaderMap, vo: &str, read: RelationshipRead<ServiceResponse>) -> Response {
+    let mut out = super::read_versioned(h, vo, &read.body.body, super::JSON_ONLY);
     audit_care(&mut out, read.care);
-    Ok(out)
+    out
 }

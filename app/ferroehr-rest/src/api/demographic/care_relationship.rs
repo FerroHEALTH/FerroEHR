@@ -39,7 +39,7 @@ use ferroehr::ids::VoId;
 use ferroehr::service::demographic::care_relationship::{CareRead, Revealed};
 use ferroehr::service::demographic::precondition::Precondition;
 use ferroehr::service::demographic::types::PartyKind;
-use ferroehr::service::response::{ResourceMeta, ServiceResponse};
+use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 use openehr_its::rest::runtime::ApiError;
 use openehr_its::xml::LOCATABLE_ROOT;
@@ -322,18 +322,29 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
     crate::formats::dispatch::guard_non_templated(h)?;
     let address = parse_uid_based_id(relationship_uid(&parts)?)?;
     let read = state.backend().care_relationship_get(address).await?;
-    let mut out = if read.body.body.is_null() {
+    Ok(relationship_read(h, read.body, Some(read.revealed)))
+}
+
+/// The answer to a read of one relationship version, `body`: `204` for a
+/// deletion, else the `PARTY_RELATIONSHIP` with its `ETag`, marked with each
+/// subject a care relationship revealed ([`audit_care`]).
+pub(super) fn relationship_read(
+    h: &HeaderMap,
+    body: RawServiceResponse,
+    care: Option<Revealed>,
+) -> Response {
+    let mut out = if body.body.is_null() {
         negotiate::body::empty(StatusCode::NO_CONTENT)
     } else {
         negotiate::resource::read_raw_rm::<PartyRelationship>(
             h,
-            read.body,
+            body,
             LOCATABLE_ROOT,
             Tree::Demographic,
         )
     };
-    audit_revealed(&mut out, read.revealed);
-    Ok(out)
+    audit_care(&mut out, care);
+    out
 }
 
 /// The `care_relationship_update` operation.
