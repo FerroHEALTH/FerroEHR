@@ -163,17 +163,18 @@ evidence only) and the open work.
 - **Status:** partial. Every finding of the full scan carries a judgement or the
   release does not ship, and the scan reads the Rust dependencies of the
   server and viewer binaries from the binaries themselves (#3674, #3675). The
-  CRA does not define "known". Eight OS findings are judged `affected` and
-  have no upstream fix: CVE-2026-8674 (a long resolver search domain) in all
-  three images; three libxml2 and two glibc JISX0213 findings in the
-  `ferroehr-postgres` image that a database login reaches through
-  PostgreSQL's XML functions, which FerroEHR itself never calls (#3673); and
-  the krb5 CVE-2026-107778 in `ferroehr-postgres`, reached only through a
-  GSSAPI configuration FerroEHR does not ship. Each carries an action
-  statement in `security/vex/`. Re-checked for 4.3.9 on 2026-10-15: the seven
-  earlier statements are still `affected`, CVE-2026-107778 joined them, and
-  #3708 is open, so the status stays partial.
-- **Open:** the eight `affected` findings (#3708), until Debian ships fixes that a
+  CRA does not define "known". Four OS findings of the `ferroehr-postgres`
+  image are judged `affected` and have no upstream fix: three libxml2
+  findings that a database login reaches through PostgreSQL's XML functions,
+  which FerroEHR itself never calls (#3673), and the krb5 CVE-2026-107778,
+  reached only through a GSSAPI configuration FerroEHR does not ship. Each
+  carries an action statement in `security/vex/`. Re-checked on 2026-12-07:
+  Debian fixed the other three findings #3708 tracked, CVE-2026-8674 (a long
+  resolver search domain) and the glibc JISX0213 findings CVE-2026-77117 and
+  CVE-2026-80489, in glibc 2.41-12+deb13u5, which the images of every 6.0.0
+  release candidate carry; their remaining statements name the 5.7.0 images
+  and the upgrade to 6.0.0. The four stay open, so the status stays partial.
+- **Open:** the four `affected` findings (#3708), until Debian ships fixes that a
   rebuild picks up; each such rebuild is a security-only patch with its
   advisory.
 

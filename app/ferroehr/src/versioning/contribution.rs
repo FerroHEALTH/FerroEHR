@@ -352,7 +352,7 @@ fn read_undeclared_members(
     undeclared
         .get("other_input_version_uids")
         .map_or(Ok(Vec::new()), object_version_id::parse_merge_inputs)
-        .map_err(|e| e.for_version_member(index))
+        .map_err(|e| e.for_member(index))
 }
 
 /// Decodes a CONTRIBUTION commit body through the generated `NewContribution`
@@ -479,21 +479,18 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
         additional_properties: _,
     } = version;
     let member_audit =
-        plain_audit(&commit_audit, "commit_audit").map_err(|e| e.for_version_member(index))?;
+        plain_audit(&commit_audit, "commit_audit").map_err(|e| e.for_member(index))?;
     let (action, code) = classify(
         &member_audit.change_type.defining_code.code_string,
         preceding_version_uid.is_some(),
         data.is_some(),
     )
-    .map_err(|e| e.for_version_member(index))?;
+    .map_err(|e| e.for_member(index))?;
 
     let target = if action == Action::Create {
         None
     } else {
-        Some(
-            parse_preceding(preceding_version_uid.as_ref())
-                .map_err(|e| e.for_version_member(index))?,
-        )
+        Some(parse_preceding(preceding_version_uid.as_ref()).map_err(|e| e.for_member(index))?)
     };
     let audit = AuditInput::from_commit_audit(member_audit, code, contrib_system_id);
     let lifecycle_state = lifecycle_state.defining_code.code_string;
@@ -502,18 +499,17 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
             Violation::new("names merge inputs, but a 666|attestation| member commits no version")
                 .with_path("other_input_version_uids"),
         )
-        .for_version_member(index));
+        .for_member(index));
     }
     if action == Action::Attest {
         // NOTE: no openEHR spec governs the meaning of lifecycle_state on a member
         // that creates no version, so a 666 member's state is checked against its
         // group here and never stored.
-        resolve_lifecycle(Some(lifecycle_state.clone()))
-            .map_err(|e| e.for_version_member(index))?;
+        resolve_lifecycle(Some(lifecycle_state.clone())).map_err(|e| e.for_member(index))?;
     }
     if action == Action::Delete {
         reject_contradictory_delete_lifecycle(Some(&lifecycle_state))
-            .map_err(|e| e.for_version_member(index))?;
+            .map_err(|e| e.for_member(index))?;
     }
     // A `553|incomplete|` version gets relaxed content validation (master06
     // §Incomplete Content).
@@ -525,11 +521,11 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
         .flatten()
         .map(AttestationInput::from_update)
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.for_version_member(index))?;
+        .map_err(|e| e.for_member(index))?;
     let data = data
         .map(|data| Member::read(data.into()))
         .transpose()
-        .map_err(|e| e.for_version_member(index))?;
+        .map_err(|e| e.for_member(index))?;
     Ok(PlannedVersion {
         index,
         action,
@@ -595,8 +591,8 @@ pub(crate) fn plan_attestation(
             "attest plan entry lost its parsed preceding target".to_owned(),
         ));
     };
-    let kind = require_kind(kinds, vo_id).map_err(|e| e.for_version_member(v.index))?;
-    check_kind_scope(kind, party_only).map_err(|e| e.for_version_member(v.index))?;
+    let kind = require_kind(kinds, vo_id).map_err(|e| e.for_member(v.index))?;
+    check_kind_scope(kind, party_only).map_err(|e| e.for_member(v.index))?;
     if v.attestations.is_empty() {
         return Err(ServiceError::precondition(format!(
             "versions[{}]: a 666|attestation| member adds an ATTESTATION to the \
@@ -639,8 +635,8 @@ pub(crate) fn delete_change(
             "delete plan entry lost its parsed preceding target".to_owned(),
         ));
     };
-    let kind = require_kind(kinds, vo_id).map_err(|e| e.for_version_member(v.index))?;
-    check_kind_scope(kind, party_only).map_err(|e| e.for_version_member(v.index))?;
+    let kind = require_kind(kinds, vo_id).map_err(|e| e.for_member(v.index))?;
+    check_kind_scope(kind, party_only).map_err(|e| e.for_member(v.index))?;
     if kind == Kind::EhrStatus {
         return Err(ServiceError::conflict(
             "the EHR_STATUS cannot be deleted — EHR.ehr_status is mandatory \

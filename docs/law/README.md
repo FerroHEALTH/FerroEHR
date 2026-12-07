@@ -55,6 +55,8 @@ record names both, and the exact manifestation the CELEX resolved to.
 | [Commission Delegated Regulation (EU) 2025/1535, exclusion of products within Regulation (EU) No 168/2013](eu/cra-exclusion-vehicles-2025-1535/) | CELEX `32025R1535`, ELI `reg_del/2025/1535` | none, the OJ text (OJ L, 2025/1535, 29.10.2025) | [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32025R1535) | `LicenseRef-EUR-Lex-Reuse` | no page yet; adopted under CRA Art. 2(5), so a reading of the CRA's scope covers it; it does not reach an EHR system (#3627) |
 | [EDPB Guidelines 01/2025 on pseudonymisation](eu/edpb-guidelines-01-2025-pseudonymisation/) | EDPB Guidelines 01/2025, version 1.0 | adopted 2025-01-16 | [EDPB](https://www.edpb.europa.eu/public-consultations/guidelines-012025-on-pseudonymisation_en) | `LicenseRef-EDPB-Reuse` | `compliance/index.md`, `compliance/control-matrix.md`, `security.md`, `security/dpia.md`, `operations.md` |
 | [EDPB Guidelines 2/2023 on Technical Scope of Art. 5(3) of ePrivacy Directive](eu/edpb-guidelines-02-2023-eprivacy-5-3/) | EDPB Guidelines 2/2023, version 2.0 | adopted 2024-10-07, after public consultation (version 1.0 of 2023-11-14 not vendored) | [EDPB](https://www.edpb.europa.eu/documents/guideline/guidelines-22023-on-technical-scope-of-art-53-of-eprivacy-directive_en) | `LicenseRef-EDPB-Reuse` | no page yet; vendored for the usage report's default (#3580), paragraphs 18 and 33 |
+| [EDPB Guidelines 02/2026 on Anonymisation](eu/edpb-guidelines-02-2026-anonymisation/) | EDPB Guidelines 02/2026, version 1.0, **the version for public consultation, not yet adopted in final form** | adopted for consultation 2026-07-07; feedback closed 2026-10-30; re-vendor the final text when the EDPB adopts it | [EDPB](https://www.edpb.europa.eu/public-consultations/guidelines-022026-on-anonymisation_en) | `LicenseRef-EDPB-Reuse` | `compliance/index.md`, `compliance/secondary-use.md` (#3602) |
+| [EDPB Guidelines 1/2026 on processing of personal data for scientific research purposes](eu/edpb-guidelines-01-2026-scientific-research/) | EDPB Guidelines 1/2026, v1, **the version for public consultation, not yet adopted in final form** | adopted for consultation 2026-04-15; feedback closed 2026-06-25; re-vendor the final text when the EDPB adopts it | [EDPB](https://www.edpb.europa.eu/public-consultations/guidelines-12026-on-processing-of-personal-data-for-scientific-research_en) | `LicenseRef-EDPB-Reuse` | `compliance/index.md` (the GDPR Art. 89(1) row, #3602) |
 
 ### Adopted acts recorded and not vendored
 
@@ -70,9 +72,13 @@ one, it is added to `scripts/vendor/law-eu.sh` first.
 | Commission Implementing Regulation (EU) 2026/2098, the minimum metadata elements health data holders provide for dataset descriptions for secondary use | CELEX `32026R2098`, ELI `reg_impl/2026/2098` | EHDS Art. 77(4) | It concerns secondary use under Chapter IV: its Article 1(1) lays down the metadata elements "that health data holders are required to provide to health data access bodies pursuant to Article 60(3)", and its Article 4 applies it from 26 March 2029. A deploying organisation that is a health data holder reads it for its own duty; it sets no requirement for an EHR system. |
 
 Guidelines are not law. The EDPB documents are here because the
-pseudonymisation boundary is designed against 01/2025 and the usage report's
-default is read against 2/2023, and each record says plainly that it binds
-nobody. The EDPB publishes its guidelines as PDF only, so each is vendored as
+pseudonymisation boundary is designed against 01/2025, the usage report's
+default is read against 2/2023, and the research and anonymisation passages of
+the compliance pages are read against 1/2026 and 02/2026, and each record says
+plainly that it binds nobody. 1/2026 and 02/2026 are the versions the EDPB put
+to public consultation, vendored before final adoption; their records say so,
+and adoption means re-vendoring the final texts and re-reading the pages that
+cite them. The EDPB publishes its guidelines as PDF only, so each is vendored as
 `guidelines.pdf`, pinned by its SHA-256 in the vendor script.
 
 ## The Netherlands

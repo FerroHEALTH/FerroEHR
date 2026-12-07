@@ -11,7 +11,7 @@ letting a vendored PDF read like an act.
 | Adopted | 16 January 2025 (version 1.0, for public consultation) |
 | Document page | https://www.edpb.europa.eu/public-consultations/guidelines-012025-on-pseudonymisation_en |
 | Source | https://www.edpb.europa.eu/system/files/2025-01/edpb_guidelines_202501_pseudonymisation_en.pdf |
-| Fetched | 2026-10-06 (UTC) |
+| Fetched | 2026-12-07 (UTC) |
 | Vendored by | `scripts/vendor/law-eu.sh` |
 
 ## Files
@@ -41,8 +41,9 @@ guidelines. No later version has been adopted.
 - The EDPB's documents listing, filtered to guidelines, has no entry for
   01/2025. Guidelines finalised after consultation are listed there, as 2/2023
   is.
-- Guidelines 02/2026 on anonymisation, adopted for public consultation on 8
-  July 2026, are a separate document and are not vendored.
+- Guidelines 02/2026 on anonymisation, adopted for public consultation on 7
+  July 2026, are a separate document, vendored in their consultation version
+  at `docs/law/eu/edpb-guidelines-02-2026-anonymisation/`.
 
 The PDF prints no version number and no version history: its cover reads
 "Adopted on 16 January 2025" and every page footer "Adopted - version for

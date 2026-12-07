@@ -89,8 +89,13 @@ period after it. A relationship without a `care_role` or a `provider`, with a
 role outside its value set, or with a target of another kind is refused
 `422`, as is one whose `provider` names no `ORGANISATION` of the store by
 the identifier it carries, or whose `covers_for` names no party of its
-`type`, names the target, or lacks its issuer, container id or type. A care relationship held in a `PERSON`'s `relationships` is refused
-`422`, naming `/demographic/party_relationship`.
+`type`, names the target, or lacks its issuer, container id or type. A care relationship held in a `PERSON`'s `relationships` on an update of
+that `PERSON` is stored as a relationship of its own in the same
+contribution, under the same checks and with the same effect. One carrying
+the `uid` of its stored version, as a read of the `PERSON` shows it, updates
+that relationship, and commits nothing when it is unchanged; a copy older
+than the stored version is refused `409`, naming the relationship. Leaving
+one out removes nothing. A CONTRIBUTION member holding one is refused `422`.
 
 A read of a party shows, in its `relationships`, the relationships of their
 own whose source it is, after the ones its version holds, so the party you
@@ -375,9 +380,10 @@ id. It may also name how the two are related with a `DV_CODED_TEXT` of the
 openEHR `subject_relationship` group (`254|parent|`, `264|guardian|`), which
 the committer and the access log carry. The shipped
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.representation.v2` is an example.
-A representation held in a `PERSON`'s `relationships` is refused `422`,
-naming the resource to write it at, and so is one without a readable
-`basis` or `provider`, or with a `basis` outside its value set. Each
+A representation held in a `PERSON`'s `relationships` on an update of that
+`PERSON` is stored as one of its own, as a care relationship is. One without
+a readable `basis` or `provider`, or with a `basis` outside its value set, is
+refused `422`. Each
 representation is versioned on its own, with the commit audit of whoever
 wrote it, and is ended by closing its `time_validity`.
 

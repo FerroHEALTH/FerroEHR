@@ -122,6 +122,8 @@ EXTRAS=(
 EDPB_DOCS=(
   "edpb-guidelines-01-2025-pseudonymisation|https://www.edpb.europa.eu/system/files/2025-01/edpb_guidelines_202501_pseudonymisation_en.pdf|https://www.edpb.europa.eu/public-consultations/guidelines-012025-on-pseudonymisation_en|16 January 2025 (version 1.0, for public consultation)|300000|db1b9931b3403fab8bab846cb5868df776c415589ad925477117bc6b062bd085|Guidelines 01/2025 on pseudonymisation"
   "edpb-guidelines-02-2023-eprivacy-5-3|https://www.edpb.europa.eu/system/files/documents/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf|https://www.edpb.europa.eu/documents/guideline/guidelines-22023-on-technical-scope-of-art-53-of-eprivacy-directive_en|7 October 2024 (version 2.0, after public consultation)|270000|dbc1d37783e35ae8668925f92a590ae282eec24c98381a5a8f91b5c2048b5b03|Guidelines 2/2023 on Technical Scope of Art. 5(3) of ePrivacy Directive"
+  "edpb-guidelines-02-2026-anonymisation|https://www.edpb.europa.eu/system/files/2026-09/edpb_guidelines_202602_anonymisation_v1_en_0.pdf|https://www.edpb.europa.eu/public-consultations/guidelines-022026-on-anonymisation_en|7 July 2026 (version 1.0, for public consultation; not adopted in final form)|487000|75c68c5551e5acd8bc4702076602da7d63e7170bb3e7916e232c40529ea955b1|Guidelines 02/2026 on Anonymisation"
+  "edpb-guidelines-01-2026-scientific-research|https://www.edpb.europa.eu/system/files/2026-05/edpb_guidelines_202601_scientificresearch_en.pdf|https://www.edpb.europa.eu/public-consultations/guidelines-12026-on-processing-of-personal-data-for-scientific-research_en|15 April 2026 (version 1, for public consultation; not adopted in final form)|457000|60155e9ef9d6a7af4b9ac98ea29c058c42ea8a390cd3d7a7fc43c74caf824f88|Guidelines 1/2026 on processing of personal data for scientific research purposes"
 )
 
 # The directories named on the command line, each checked against the tables
@@ -665,6 +667,23 @@ interests of legal persons, paragraph 33 on software that proactively calls
 an API endpoint.
 EOF
     ;;
+  edpb-guidelines-02-2026-anonymisation)
+    cat <<'EOF'
+The supervisory authorities' reading of when data is anonymous under GDPR
+Recital 26 and how to test it (the No Record Isolation, No Linkage and No
+Inference criteria), read beside 01/2025 on pseudonymisation. The compliance
+pages are read against it wherever they speak of anonymising research data or
+of what a cohort query releases (#3602).
+EOF
+    ;;
+  edpb-guidelines-01-2026-scientific-research)
+    cat <<'EOF'
+The supervisory authorities' reading of processing for scientific research
+purposes, Section 8 on the appropriate safeguards of GDPR Art. 89(1) above
+all. The Art. 89(1) row of the compliance overview is read against it
+(#3602).
+EOF
+    ;;
   *) ;;
   esac
 }
@@ -690,8 +709,9 @@ guidelines. No later version has been adopted.
 - The EDPB's documents listing, filtered to guidelines, has no entry for
   01/2025. Guidelines finalised after consultation are listed there, as 2/2023
   is.
-- Guidelines 02/2026 on anonymisation, adopted for public consultation on 8
-  July 2026, are a separate document and are not vendored.
+- Guidelines 02/2026 on anonymisation, adopted for public consultation on 7
+  July 2026, are a separate document, vendored in their consultation version
+  at `docs/law/eu/edpb-guidelines-02-2026-anonymisation/`.
 
 The PDF prints no version number and no version history: its cover reads
 "Adopted on 16 January 2025" and every page footer "Adopted - version for
@@ -718,6 +738,74 @@ paths are dated 2025-02. Only the English PDF is vendored.
 The guidelines number their paragraphs from 1 to 63 through the whole
 document, footnotes separately. A citation names the paragraph:
 `docs/law/eu/edpb-guidelines-02-2023-eprivacy-5-3/guidelines.pdf para. 33`.
+EOF
+    ;;
+  edpb-guidelines-02-2026-anonymisation)
+    cat <<'EOF'
+## Version: the consultation text, not the adopted one
+
+**These guidelines went to public consultation and are not yet adopted in
+final form.** This is the version the EDPB adopted for public consultation,
+vendored before adoption on purpose: the compliance pages need a fixed text
+to be read against now, and the tracker allows the
+consultation version (#3602). Checked on the EDPB site on 2026-12-07:
+
+- The PDF's cover reads "Version 1.0" and "Adopted on 07 July 2026", and its
+  version history lists one entry, version 1.0 of 7 July 2026, "adoption of
+  the guidelines for public consultation".
+- The document page above gives the feedback period as 8 July to 30 October
+  2026 and offers this PDF as "Guidelines 02/2026 Anonymisation v1", beside a
+  summary, "Guidelines at a glance: how to assess the anonymity of data",
+  which is not vendored.
+- The page links the PDF under `system/files/2026-09/`. The address the
+  tracker first recorded, under `system/files/2026-07/` with the same file
+  name, answers the same bytes (the same SHA-256).
+
+**When the EDPB adopts the final version, re-vendor it.** The final text is a
+new upload under a new file name, with its own version history; move the URL,
+the page, the adoption cell and the digest in `scripts/vendor/law-eu.sh`,
+re-run it for this directory, and re-read every page that cites this record
+against the adopted text before the citation moves.
+
+## Citing it
+
+The guidelines number their paragraphs in the margin through the whole
+document, footnotes separately. A citation names the paragraph:
+`docs/law/eu/edpb-guidelines-02-2026-anonymisation/guidelines.pdf para. 77`.
+EOF
+    ;;
+  edpb-guidelines-01-2026-scientific-research)
+    cat <<'EOF'
+## Version: the consultation text, not the adopted one
+
+**These guidelines went to public consultation and are not yet adopted in
+final form.** This is the version the EDPB adopted for public consultation,
+vendored before adoption on purpose: the compliance pages need a fixed text
+to be read against now, and the tracker allows the
+consultation version (#3602). Checked on the EDPB site on 2026-12-07:
+
+- The PDF's cover reads "Adopted on 15 April 2026" and every page footer
+  "Adopted - version for public consultation". It prints no version number
+  and no version history.
+- The document page above gives the feedback period as 16 April to 25 June
+  2026 and offers this PDF as "Guidelines 1/2026 v1", beside a summary,
+  "Guidelines at a glance: scientific research, how to lawfully process
+  personal data", which is not vendored. The EDPB's document page for the
+  guidelines,
+  `https://www.edpb.europa.eu/documents/guideline/guidelines-12026-on-processing-of-personal-data-for-scientific-research_en`,
+  reads "Public consultation closed" and offers the same v1 PDF.
+
+**When the EDPB adopts the final version, re-vendor it.** The final text is a
+new upload under a new file name; move the URL, the page, the adoption cell
+and the digest in `scripts/vendor/law-eu.sh`, re-run it for this directory,
+and re-read every page that cites this record against the adopted text before
+the citation moves.
+
+## Citing it
+
+The guidelines number their paragraphs from 1 to 171 through the whole
+document, footnotes separately. A citation names the paragraph:
+`docs/law/eu/edpb-guidelines-01-2026-scientific-research/guidelines.pdf para. 147`.
 EOF
     ;;
   *) ;;

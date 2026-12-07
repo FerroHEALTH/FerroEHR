@@ -282,17 +282,36 @@ pub fn parse(src: &str) -> Result<OdinValue, OdinError> {
 /// Returns an [`OdinError`] (with line/column) on the first lexical or
 /// syntactic error.
 pub fn parse_document(src: &str) -> Result<OdinDocument, OdinError> {
-    let spanned =
-        crate::v1_1::lexer::lex(crate::v1_1::lexer::Language::Odin, src).map_err(|failure| {
-            let (line, column) = line_col(src, failure.span.start);
-            OdinError {
-                kind: OdinErrorKind::UnrecognisedToken,
-                message: "unrecognised token".to_owned(),
-                line,
-                column,
-                span: failure.span,
-            }
-        })?;
+    parse_lexed(
+        src,
+        crate::v1_1::lexer::lex(crate::v1_1::lexer::Language::Odin, src),
+    )
+}
+
+/// Parse an ADL 1.4 dADL section into an [`OdinValue`] tree: ODIN, plus the
+/// `±hh:mm` and `±hh` time zones of `AM/docs/ADL1.4/master04-dadl.adoc` §Dates
+/// and Times ([`crate::v1_1::lexer::lex_adl14_dadl`]).
+///
+/// # Errors
+/// As [`parse`].
+pub fn parse_adl14_dadl(src: &str) -> Result<OdinValue, OdinError> {
+    parse_lexed(src, crate::v1_1::lexer::lex_adl14_dadl(src)).map(|document| document.root)
+}
+
+fn parse_lexed(
+    src: &str,
+    lexed: Result<Vec<crate::v1_1::lexer::Spanned>, crate::v1_1::lexer::LexError>,
+) -> Result<OdinDocument, OdinError> {
+    let spanned = lexed.map_err(|failure| {
+        let (line, column) = line_col(src, failure.span.start);
+        OdinError {
+            kind: OdinErrorKind::UnrecognisedToken,
+            message: "unrecognised token".to_owned(),
+            line,
+            column,
+            span: failure.span,
+        }
+    })?;
     if let Err((index, exceeded)) = crate::nesting::check_bracket_nesting(
         &spanned,
         |t| t.token == Token::SymLt,

@@ -1907,13 +1907,16 @@ relationship's own commit audit. The two forms are one model:
   #7190). The read finds them through `idx_version_hot_ehr`, whose third key
   in the party domain is a relationship version's source container (party
   migration `0020`), in the statement that reads the party's item tags.
-- A `PERSON` version holding a coded `under_care_of`, `represents` or
+- A party update holding a coded `under_care_of`, `represents` or
   `related_to` relationship commits, and each such relationship becomes its
   own versioned relationship in the same contribution, under the checks of
-  the relationship route, and grants what one written there grants. A
-  lost-update guard refuses a party copy of a relationship older than the
-  stored version. This lands with #7191; until then such a version is
-  refused `422`, naming the relationship resource.
+  the relationship route, and grants what one written there grants
+  (`service::demographic::apart`, #7191). A relationship naming the head of
+  a stored relationship by its `uid`, as a party read shows it, makes a new
+  version of it, and one equal to its head commits nothing; a lost-update
+  guard refuses a copy older than the head `409`, naming the relationship.
+  A CONTRIBUTION member holding such a relationship is refused `422`: it
+  commits the relationship as a member of its own.
 - Leaving a stored relationship out of a party version removes nothing: a
   relationship ends by closing its `time_validity`, or on its own resource
   (#7191).
@@ -2592,8 +2595,8 @@ before and after, changing only one they inserted themself (the EHDS Art. 5
 rule, its committer naming their `PERSON`). The side table
 `binding_representation` holds the rows, keyed by their container (party
 migration `0037`). A representation held in the representative's `PERSON`
-is refused `422` until #7191 commits it as its own relationship under the
-same rule. A representative, a
+on an update of it is committed as its own relationship under the same rule
+(#7191). A representative, a
 `RelatedPerson` or a user whose `PERSON` carries the representative marker
 alone, is bound by the login binding and admitted by FerroEHR after
 authentication (`service::demographic::representatives`, #6147): its

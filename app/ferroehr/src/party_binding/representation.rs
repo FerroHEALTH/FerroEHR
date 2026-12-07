@@ -24,9 +24,6 @@ use crate::party_binding::grants::caller::care_of::{self, ProviderKey};
 use crate::party_binding::policy_mark::coded;
 use crate::versioning::tree::Tree;
 
-/// The resource a representation is written at.
-pub(crate) const RESOURCE: &str = care_of::RESOURCE;
-
 /// The representation the `PARTY_RELATIONSHIP` `body` states, with the
 /// container of its source, the representative; or why it cannot be read.
 ///
@@ -82,15 +79,6 @@ pub(crate) fn read<'a, T: Tree<'a>>(body: T) -> Result<(Uuid, Representation), V
             .map(|why| format!("a represents relationship: {why}"))
             .collect()),
     }
-}
-
-/// Why a representation held in `relationships[ordinal]` of a party is
-/// refused: the single relationship is the stored unit.
-pub(crate) fn held_inline(ordinal: usize) -> String {
-    format!(
-        "relationships[{ordinal}]: a representation (represents) is a PARTY_RELATIONSHIP of its \
-         own, never one of its source's relationships: write it at {RESOURCE}"
-    )
 }
 
 /// The `basis` `DV_CODED_TEXT` of the representation `body`.

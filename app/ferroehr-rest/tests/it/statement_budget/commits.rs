@@ -141,12 +141,13 @@ async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committ
 /// A read commits only its access records: no transaction of a read window
 /// writes a table outside the audit schema and the system catalogs, and the
 /// windows hold fewer transactions that wrote no row at all than half their
-/// requests, so no read takes a transaction id for nothing (another
-/// database's session on the shared server may take one in a window).
+/// requests, so no read takes a transaction id for nothing. Such a commit
+/// names no database, so the test runs on the isolated cluster, where no other
+/// test's session commits one (#7198).
 #[tokio::test]
 async fn a_read_commits_only_its_access_log_entries() {
     ferroehr::aql::sql::without_reference_cells();
-    let (_db, pool, _svc, app) = Box::pin(super::served()).await;
+    let (_db, pool, _svc, app) = Box::pin(super::served_alone()).await;
     sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_walinspect")
         .execute(&pool)
         .await

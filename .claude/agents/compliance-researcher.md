@@ -10,7 +10,8 @@ description: >
   dissemination of notifications) and 2025/1535 (an Art. 2(5) exclusion), the
   market-surveillance Regulation 2019/1020, Regulation 765/2008 (accreditation,
   CE marking), MDR, the EDPB guidelines on pseudonymisation and on ePrivacy
-  Art. 5(3); NL: UAVG, Wabvpz, BW 7, the
+  Art. 5(3), and the consultation versions of those on anonymisation and on
+  scientific research; NL: UAVG, Wabvpz, BW 7, the
   Telecommunicatiewet, the logging decree, Begz; DE: BDSG,
   SGB V, GDNG, StGB, DigiG; CH: DSG, DSV, EPDG, EPDV, EPDV-EDI), returning the
   obligations as testable statements with article-level citations, verbatim

@@ -497,6 +497,8 @@ SPDX-License-Identifier = "LicenseRef-EUR-Lex-Reuse AND CC-BY-4.0"
 path = [
   "docs/law/eu/edpb-guidelines-01-2025-pseudonymisation/**",
   "docs/law/eu/edpb-guidelines-02-2023-eprivacy-5-3/**",
+  "docs/law/eu/edpb-guidelines-02-2026-anonymisation/**",
+  "docs/law/eu/edpb-guidelines-01-2026-scientific-research/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "European Data Protection Board"

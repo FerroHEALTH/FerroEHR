@@ -316,7 +316,7 @@ pub(crate) async fn check(
             .with_invariant(reference.referent.label()),
         );
         return Err(match member {
-            Some(index) => refusal.for_version_member(*index),
+            Some(index) => refusal.for_member(*index),
             None => refusal,
         });
     }
