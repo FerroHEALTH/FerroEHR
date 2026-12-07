@@ -87,8 +87,21 @@ impl FerroEhrService {
         vo_id: VoId,
         version: Option<&str>,
     ) -> Result<(Vec<ItemTag>, Option<Vec<ItemTag>>), ServiceError> {
-        let (container, versioned) =
-            tag_repo::list_tag_sets(&self.demographic_pool, None, vo_id, version).await?;
+        let sets = tag_repo::list_tag_sets(&self.demographic_pool, None, vo_id, version).await?;
+        self.party_tag_rows(sets, version.is_some())
+    }
+
+    /// The `ITEM_TAG`s of the stored rows of a party's container and of the
+    /// version a read serves, the version's `None` when the read names none
+    /// (`versioned`).
+    ///
+    /// # Errors
+    /// [`ServiceError`] for a stored row that does not construct.
+    pub(super) fn party_tag_rows(
+        &self,
+        (container, version): (Vec<tag_repo::TagRow>, Vec<tag_repo::TagRow>),
+        versioned: bool,
+    ) -> Result<(Vec<ItemTag>, Option<Vec<ItemTag>>), ServiceError> {
         let sid = self.effective_system_id();
         let tags = |rows: &[tag_repo::TagRow]| {
             rows.iter()
@@ -96,8 +109,8 @@ impl FerroEhrService {
                 .collect::<Result<Vec<_>, _>>()
         };
         let container = tags(&container)?;
-        let versioned = version.map(|_| tags(&versioned)).transpose()?;
-        Ok((container, versioned))
+        let version = versioned.then(|| tags(&version)).transpose()?;
+        Ok((container, version))
     }
 
     /// The demographic tag-target guard, mirroring the EHR side
