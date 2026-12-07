@@ -25,9 +25,11 @@ use serde_json::Value;
 
 pub mod blob;
 mod offload;
+mod text;
 
 use crate::multimedia::blob::{BlobError, BlobKey, BlobStore, BlobStoreParams};
-use crate::multimedia::offload::{Base64Text, DV_MULTIMEDIA, Fetched};
+use crate::multimedia::offload::{DV_MULTIMEDIA, Fetched};
+use crate::multimedia::text::Base64Text;
 use openehr_rm::v1_2::access::RmObject;
 
 /// A failure in the multimedia externalization path.
