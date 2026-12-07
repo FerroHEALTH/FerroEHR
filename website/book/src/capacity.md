@@ -180,7 +180,12 @@ measures the floor: the summary names the client p50 of
 With `CAPACITY_GENERATOR=network` (docker topology) the generator runs in a
 container on the servers' network and reaches them by name, with no
 forwarder between; `capacity.sh generator` builds it once, from the Rust
-image `docker/Dockerfile` pins.
+image `docker/Dockerfile` pins. Past the knee the forwarder also bounds the
+throughput: each refused request still crosses it, and on the laptop VM the
+mix answered 89.6% and 79.6% of its 3,000 figure at 4,000 and 5,000 requests
+per second with the generator on the host, against 99.8% and 99.0% with it
+on the network, in one session against one image (#7155). A step past the
+knee is therefore run with `CAPACITY_GENERATOR=network`.
 
 **The clock.** The Podman VM runs its guest on the physical counter, so
 every clock read traps to the hypervisor: at 2000 requests per second about
