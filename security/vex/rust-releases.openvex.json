@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/rust-dependencies-of-published-releases",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-03T00:00:00Z",
-  "version": 3,
+  "timestamp": "2026-12-07T00:00:00Z",
+  "version": 4,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -92,6 +92,110 @@
       "status": "affected",
       "impact_statement": "The ferroehr-viewer image of FerroEHR 5.7.0, the latest published release, and of every 5.x release before it locks cookie 0.18.2, which the viewer program links through ferrohealth-session for its sealed session cookie: the session store writes and opens that cookie through the crate's PrivateJar (AES-256-GCM). Through 0.18.2, PrivateJar draws its nonces from rand::thread_rng(), whose buffered state is duplicated when a process calls fork() without exec(), so two such processes that add private cookies on the same thread with one key can repeat a nonce (GHSA-8wcq-xq25-7fhm). The viewer's own code starts no child process and never forks, but the vulnerable crate ships in these images, so the statement does not argue the finding away. The ferroehr image and the server binary do not link the crate. FerroEHR 6.0.0 locks cookie 0.18.3, which carries the upstream fix, so 6.0.0 and later releases carry no affected version.",
       "action_statement": "Upgrade to FerroEHR 6.0.0 or later, whose ferroehr-viewer image carries cookie 0.18.3; no earlier release receives the fix. Until the upgrade, run the viewer as the image starts it, one process with no wrapper that forks it after start-up."
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0649"
+      },
+      "products": [
+        {
+          "@id": "pkg:cargo/ferroehr-server",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/serde_json@1.0.150"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.151"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.154"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/serde_json@1.0.150"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.151"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.154"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/serde_json@1.0.150"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.151"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.154"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "impact_statement": "The server binary and the ferroehr and ferroehr-viewer images of every published release from 3.0.0 to 5.7.0, and of 6.0.0-rc1 to 6.0.0-rc4, lock serde_json 1.0.150, 1.0.151 or 1.0.154 with its raw_value feature compiled in. Through 1.0.156, a RawValue deserialized from a serde_json Map, or from a deserializer of another crate, is not checked to hold one JSON value, so untrusted input can smuggle commas into a document that embeds it. FerroEHR's own code reads RawValue only from JSON text with serde_json::from_str, which the advisory does not reach, but RawValue also passes through dependencies whose deserializers this statement does not trace, so it does not argue the finding away. FerroEHR 6.0.0-rc5 and later lock serde_json 1.0.157, which carries the upstream fix.",
+      "action_statement": "Upgrade to FerroEHR 6.0.0-rc5, or 6.0.0 once released, whose server binary and images carry serde_json 1.0.157; no earlier release receives the fix."
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0650"
+      },
+      "products": [
+        {
+          "@id": "pkg:cargo/ferroehr-server",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/serde_json@1.0.150"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.151"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.154"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/serde_json@1.0.150"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.151"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.154"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/serde_json@1.0.150"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.151"
+            },
+            {
+              "@id": "pkg:cargo/serde_json@1.0.154"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "impact_statement": "The server binary and the ferroehr and ferroehr-viewer images of every published release from 3.0.0 to 5.7.0, and of 6.0.0-rc1 to 6.0.0-rc4, lock serde_json 1.0.150, 1.0.151 or 1.0.154 with its raw_value feature compiled in. Through 1.0.156, an input that nests the $serde_json::private::RawValue key bypasses the parser's nesting limit of 128, so parsing it into a serde_json::Value can overflow the stack and abort the process. The server parses request bodies into serde_json::Value (the contribution envelope's fallback read, app/ferroehr/src/versioning/envelope.rs, among others), and ferrohealth-smart reads a bearer token's JWS header and payload into a serde_json Map of Values before it checks the signature, so a caller with no credentials can reach the path and stop the server; a 16-layer input of about 6 KB overflows a 2 MiB thread stack under serde_json 1.0.156. FerroEHR 6.0.0-rc5 and later lock serde_json 1.0.157, which carries the upstream fix.",
+      "action_statement": "Upgrade to FerroEHR 6.0.0-rc5, or 6.0.0 once released, whose server binary and images carry serde_json 1.0.157; no earlier release receives the fix. Until the upgrade, cap request bodies at the reverse proxy and restart the server automatically when it exits."
     }
   ]
 }

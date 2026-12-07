@@ -465,6 +465,27 @@ and at 3,000 requests a second those waits filled the server's admission
 bound in the first second. Keep the connections of every instance inside
 PostgreSQL's budget too: an instance that cannot open them does not start.
 
+### Sizing PostgreSQL's memory
+
+Every connection an instance opens is a PostgreSQL backend process. The
+server opens its whole pools before it answers ready, so the backends exist
+from the start, not only under load. Each backend also keeps the statements
+the server prepares on it (up to 356 per connection) with their cached
+plans, which lets PostgreSQL skip planning on the hot paths (#7156). Size
+PostgreSQL's memory as the sum of:
+
+- `shared_buffers`;
+- the memory of every backend, times the connections your instances open:
+  `connection_budget` per instance, or the three pools, the audit runtime's
+  four and the listener connections when those come to less;
+- the page cache your store's hot data needs, which takes whatever is left.
+
+{{#include ../../generated/postgres-memory.md}}
+
+Where PostgreSQL runs outside a container, the same sum sets its share of
+the host's memory. `min_connections` keeps fewer connections open while
+idle, which saves their memory at the price of opening the rest under load.
+
 `statement_timeout` is the backstop for every statement. An AQL query
 (ad hoc or stored) and the composition-count statistics stop sooner when their
 caller goes away: a client that disconnects, or the AQL engine's own

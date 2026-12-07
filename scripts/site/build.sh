@@ -51,6 +51,7 @@ bash "$ROOT/scripts/render/access-path-bench.sh"
 bash "$ROOT/scripts/render/perf-gate-bench.sh"
 bash "$ROOT/scripts/render/care-caseload-bench.sh"
 bash "$ROOT/scripts/render/release-benchmark.sh"
+bash "$ROOT/scripts/render/postgres-memory.sh"
 
 # 2. Clean + recreate _site.
 rm -rf "$OUT"
