@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::{IdentifierRow, Professional, write_identifiers};
 use crate::db::acquire::acquire;
+use crate::party_binding::linear_tests::{LARGE, SMALL, assert_linear, party_store, validity};
 
 /// The runs each size is timed over; the fastest counts.
 const RUNS: usize = 3;
@@ -39,12 +40,7 @@ fn professional(parties: &[Uuid], n: usize) -> Vec<Professional> {
     (0..n)
         .map(|i| Professional {
             party: parties[i % parties.len()],
-            validity: Some(serde_json::json!({
-                "_type": "DV_INTERVAL",
-                "lower": {"_type": "DV_DATE", "value": format!("2026-{:02}-01", i % 12 + 1)},
-                "lower_unbounded": false,
-                "upper_unbounded": true,
-            })),
+            validity: Some(validity(u32::try_from(i).expect("a row"))),
         })
         .collect()
 }
@@ -52,7 +48,8 @@ fn professional(parties: &[Uuid], n: usize) -> Vec<Professional> {
 /// The fastest of [`RUNS`] writes of `n` rows and as many professional
 /// ranges, each row of a party of its own so the access fence of no party is
 /// raised twice, each in a transaction rolled back.
-async fn fastest(pool: &sqlx::PgPool, n: usize) -> Duration {
+async fn fastest(pool: &sqlx::PgPool, n: u32) -> Duration {
+    let n = usize::try_from(n).expect("a size");
     let parties: Vec<Uuid> = (0..n).map(|_| Uuid::now_v7()).collect();
     let (rows, professional) = (rows(&parties, n), professional(&parties, n));
     let mut best = Duration::MAX;
@@ -69,19 +66,11 @@ async fn fastest(pool: &sqlx::PgPool, n: usize) -> Duration {
     best
 }
 
-/// A write of 32768 identifier rows takes no more time per row than one
-/// of 2048: the rows are read off their arrays in one pass.
+/// A write of [`LARGE`] identifier rows takes no more time per row than one
+/// of [`SMALL`]: the rows are read off their arrays in one pass.
 #[tokio::test]
 async fn a_large_write_costs_no_more_per_row_than_a_small_one() {
-    let db = testkit::db().await.expect("testkit database");
-    let pool = crate::db::domain_pool_from(&db.pool(), crate::db::domain::Domain::Party);
-    let small = fastest(&pool, 2048).await;
-    let large = fastest(&pool, 32768).await;
-    let per_small = small.as_secs_f64() / 2048.0;
-    let per_large = large.as_secs_f64() / 32768.0;
-    assert!(
-        per_large <= 1.5 * per_small,
-        "per row: {per_large:.6} s at 32768 rows against {per_small:.6} s at 2048 \
-         ({large:?} and {small:?} a write)"
-    );
+    let (_db, pool) = party_store().await;
+    let small = fastest(&pool, SMALL).await;
+    assert_linear("an identifier write", small, fastest(&pool, LARGE).await);
 }

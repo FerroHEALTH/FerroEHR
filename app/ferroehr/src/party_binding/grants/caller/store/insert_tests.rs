@@ -15,6 +15,7 @@ use crate::db::acquire::acquire;
 use crate::party_binding::grants::caller::{CallerFact, FactKind, FactValue};
 use crate::party_binding::grants::derive::Bound;
 use crate::party_binding::grants::store::GrantHead;
+use crate::party_binding::linear_tests::{LARGE, SMALL, assert_linear, party_store, validity};
 
 /// The runs each size is timed over; the fastest counts.
 const RUNS: usize = 3;
@@ -26,12 +27,7 @@ fn memberships(n: usize) -> Vec<CallerFact> {
             ordinal: i32::try_from(i).expect("an ordinal"),
             kind: FactKind::MemberOf,
             value: FactValue::Team(Uuid::now_v7()),
-            validity: Some(serde_json::json!({
-                "_type": "DV_INTERVAL",
-                "lower": {"_type": "DV_DATE", "value": format!("2026-{:02}-01", i % 12 + 1)},
-                "lower_unbounded": false,
-                "upper_unbounded": true,
-            })),
+            validity: Some(validity(u32::try_from(i).expect("a fact"))),
             not_before: Bound::Open,
             not_after: Bound::Open,
             about: None,
@@ -42,7 +38,8 @@ fn memberships(n: usize) -> Vec<CallerFact> {
 /// The fastest of [`RUNS`] inserts of `n` memberships of one holder, each
 /// about a party of its own so the access fence of no party is raised twice,
 /// each in a transaction rolled back.
-async fn fastest(pool: &sqlx::PgPool, n: usize) -> Duration {
+async fn fastest(pool: &sqlx::PgPool, n: u32) -> Duration {
+    let n = usize::try_from(n).expect("a size");
     let holder = Uuid::now_v7();
     let facts = memberships(n);
     let facts: Vec<&CallerFact> = facts.iter().collect();
@@ -68,19 +65,11 @@ async fn fastest(pool: &sqlx::PgPool, n: usize) -> Duration {
     best
 }
 
-/// An insert of 32768 caller facts takes no more time per fact than one
-/// of 2048: the facts are read off their arrays in one pass.
+/// An insert of [`LARGE`] caller facts takes no more time per fact than one
+/// of [`SMALL`]: the facts are read off their arrays in one pass.
 #[tokio::test]
 async fn a_large_insert_costs_no_more_per_fact_than_a_small_one() {
-    let db = testkit::db().await.expect("testkit database");
-    let pool = crate::db::domain_pool_from(&db.pool(), crate::db::domain::Domain::Party);
-    let small = fastest(&pool, 2048).await;
-    let large = fastest(&pool, 32768).await;
-    let per_small = small.as_secs_f64() / 2048.0;
-    let per_large = large.as_secs_f64() / 32768.0;
-    assert!(
-        per_large <= 1.5 * per_small,
-        "per fact: {per_large:.6} s at 32768 facts against {per_small:.6} s at 2048 \
-         ({large:?} and {small:?} an insert)"
-    );
+    let (_db, pool) = party_store().await;
+    let small = fastest(&pool, SMALL).await;
+    assert_linear("a caller facts insert", small, fastest(&pool, LARGE).await);
 }
