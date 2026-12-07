@@ -142,12 +142,18 @@ pub mod probe {
                 state.to_le_bytes()[0]
             })
             .collect();
-        *media = serde_json::json!({
-            "_type": "DV_MULTIMEDIA",
-            "media_type": media["media_type"].clone(),
-            "size": bytes,
-            "data": base64::engine::general_purpose::STANDARD.encode(data),
-        });
+        // The example's own DV_MULTIMEDIA, made inline: its `uri` gives way to the bytes.
+        let media = media
+            .as_object_mut()
+            .expect("the example's DV_MULTIMEDIA should be an object");
+        media.remove("uri");
+        media.insert("size".to_owned(), bytes.into());
+        media.insert(
+            "data".to_owned(),
+            base64::engine::general_purpose::STANDARD
+                .encode(data)
+                .into(),
+        );
         example.to_string()
     }
 }
