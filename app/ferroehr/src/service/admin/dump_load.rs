@@ -1185,6 +1185,11 @@ impl FerroEhrService {
                 }
             }
         }
+        // NOTE: our own design (#7192), an archive written before holds memberships in their
+        // member's version, so the load stores them as relationships of their own.
+        if !manifest.demographic_segments.is_empty() {
+            self.store_loaded_memberships_apart().await?;
+        }
         // A load writes whole stores at once, so the partitioned parents'
         // statistics are taken again; a failed refresh leaves the loaded data
         // as it is and is logged (#4453).

@@ -25,3 +25,17 @@ COMMENT ON COLUMN party_pending_step.step IS 'The step: memberships_apart stores
 INSERT INTO party_pending_step (step) VALUES ('memberships_apart');
 
 COMMENT ON TABLE binding_membership IS 'The live members of each GROUP of the mapped group template, from the standalone PARTY_RELATIONSHIPs of the membership archetype whose source is a live member PERSON and whose target is the GROUP. No openEHR spec governs it, our own design (#7192).';
+
+-- A membership the step moves is committed by the server, and its writer, the
+-- one a caller is never admitted on when it is the caller itself (draft
+-- decision procedure, Writing Relationships), stays the committer of the
+-- party version that held it: each version so committed names that writer
+-- here, which the caller facts read in place of the commit audit's committer
+-- while the version is the relationship's head.
+CREATE TABLE binding_carried_writer (
+    vo_id       uuid NOT NULL,
+    sys_version integer NOT NULL,
+    writer_id   uuid,
+    CONSTRAINT pk_binding_carried_writer PRIMARY KEY (vo_id, sys_version)
+);
+COMMENT ON TABLE binding_carried_writer IS 'The writer of a relationship version the server committed for another party (the memberships_apart step): the committer of the party version that held it, NULL when that committer named none. Our own design (#7192).';

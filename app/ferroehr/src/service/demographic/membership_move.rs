@@ -12,10 +12,11 @@
 //! relationship of the binding's membership archetype. Each such head gets a
 //! new version without them and each membership a first version of its own,
 //! in one CONTRIBUTION per party committed by the server, in the head's
-//! lifecycle state. The step runs once, at boot, while migration
-//! `party/0021_membership_relationships.sql` leaves it pending; a party it
-//! moved holds no membership any more, so a run cut short is run again from
-//! where it stopped. No openEHR spec governs an upgrade: our own design.
+//! lifecycle state, each keeping the writer of the version that held it. The
+//! step runs once, at boot, while migration
+//! `party/0021_membership_relationships.sql` leaves it pending, and again
+//! after an archive load; a party it moved holds no membership any more, so a
+//! run cut short is run again from where it stopped. No openEHR spec governs an upgrade: our own design.
 
 #![expect(
     clippy::disallowed_types,
@@ -85,6 +86,26 @@ impl FerroEhrService {
             .await
             .map_err(StorageError::from)?;
         moved
+    }
+
+    /// Runs the step again, as the server, after an archive load landed
+    /// party versions, which an archive written before holds memberships in;
+    /// returns how many parties it moved.
+    ///
+    /// # Errors
+    /// As [`Self::store_memberships_apart`].
+    pub(in crate::service) async fn store_loaded_memberships_apart(
+        &self,
+    ) -> Result<usize, ServiceError> {
+        {
+            let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+            sqlx::query("INSERT INTO party_pending_step (step) VALUES ($1) ON CONFLICT DO NOTHING")
+                .bind(STEP)
+                .execute(&mut *conn)
+                .await
+                .map_err(StorageError::from)?;
+        }
+        crate::versioning::committer::with_committer(None, self.store_memberships_apart()).await
     }
 
     /// The step under the lock held on `lock`: every page of party heads,
@@ -192,6 +213,8 @@ impl FerroEhrService {
             .collect();
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        let writer =
+            crate::party_binding::grants::caller::store::writer(&mut tx, head.vo_id).await?;
         let committed = change::commit_contribution(
             &mut tx,
             None,
@@ -201,6 +224,16 @@ impl FerroEhrService {
             &self.signing_ctx(),
         )
         .await?;
+        // NOTE: draft decision procedure, Writing Relationships, a moved membership keeps the
+        // writer of the party version that held it, so one its member wrote still admits nothing.
+        let carried: Vec<(Uuid, i32)> = committed
+            .versions
+            .iter()
+            .filter(|version| version.kind == Kind::PartyRelationship)
+            .map(|version| (version.vo_id.0, version.sys_version))
+            .collect();
+        crate::party_binding::grants::caller::store::carry_writer(&mut tx, writer, &carried)
+            .await?;
         let facts = crate::system_log::recorder::WriteFacts::of_parties(&committed);
         self.commit_recorded(tx, &facts, Vec::new()).await?;
         Ok(true)

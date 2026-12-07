@@ -151,17 +151,7 @@ async fn the_upgrade_step_moves_the_memberships_a_party_version_holds_once() {
         .await
         .expect("the professional commits");
     let pool = db.pool();
-    // An older store held the membership in its member's version.
-    sqlx::query(
-        "UPDATE party.version v SET body = $2 FROM party.vo_head h \
-         WHERE h.vo_id = $1 AND v.tier = h.tier AND v.vo_id = h.vo_id \
-           AND v.sys_version = h.trunk_head_sys_version",
-    )
-    .bind(member.0)
-    .bind(rostered("Dr M", member, team).to_string())
-    .execute(&pool)
-    .await
-    .expect("the membership is planted");
+    plant(&pool, member, team).await;
     assert!(
         teams(&svc, member).await.is_empty(),
         "no fact before the step"
@@ -203,4 +193,115 @@ async fn the_upgrade_step_moves_the_memberships_a_party_version_holds_once() {
         "a moved party holds no membership to move"
     );
     assert_eq!(relationships_of(&pool, member).await.len(), 1);
+}
+
+/// Plants in the head of the `PERSON` `member` the membership of `team` an
+/// older store held there, as `rostered` writes it.
+async fn plant(pool: &sqlx::PgPool, member: VoId, team: VoId) {
+    sqlx::query(
+        "UPDATE party.version v SET body = $2 FROM party.vo_head h \
+         WHERE h.vo_id = $1 AND v.tier = h.tier AND v.vo_id = h.vo_id \
+           AND v.sys_version = h.trunk_head_sys_version",
+    )
+    .bind(member.0)
+    .bind(rostered("Dr M", member, team).to_string())
+    .execute(pool)
+    .await
+    .expect("the membership is planted");
+}
+
+/// A membership its member wrote into its own `PERSON` admits nothing, and
+/// still admits nothing once the step moved it: the moved relationship keeps
+/// the writer of the version that held it.
+#[tokio::test]
+async fn a_moved_membership_keeps_its_writer_so_a_self_written_one_admits_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = replica(&db).await;
+    let hospital = care_provider(&svc, CARE_PROVIDER).await;
+    let (team, _) = provider_team(&svc, hospital, &ward("Cardiology")).await;
+    let (member, _) = create(&svc, PartyKind::Person, &person("Dr M"))
+        .await
+        .expect("the professional commits");
+    let pool = db.pool();
+    plant(&pool, member, team).await;
+    // The older store's version was the member's own commit.
+    let committer = json!({ "_type": "PARTY_IDENTIFIED", "name": "Dr M",
+                            "external_ref": party_ref("PERSON", member) });
+    sqlx::query(
+        "UPDATE party.commit_audit_facts f SET committer = $2 FROM party.vo_head h \
+         JOIN party.version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+              AND v.sys_version = h.trunk_head_sys_version \
+         WHERE h.vo_id = $1 AND f.id = v.commit_audit_id",
+    )
+    .bind(member.0)
+    .bind(committer)
+    .execute(&pool)
+    .await
+    .expect("the committer is planted");
+    assert_eq!(
+        svc.store_memberships_apart().await.expect("the step runs"),
+        1
+    );
+    assert_eq!(relationships_of(&pool, member).await.len(), 1);
+    let writers: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT writer_id FROM party.binding_caller_fact \
+         WHERE party_id = $1 AND kind = 'member_of'",
+    )
+    .bind(member.0)
+    .fetch_all(&pool)
+    .await
+    .expect("the facts read");
+    assert_eq!(
+        writers,
+        vec![Some(member.0)],
+        "the writer of the held version"
+    );
+    assert!(
+        teams(&svc, member).await.is_empty(),
+        "a membership its member wrote admits nothing"
+    );
+    svc.refill_binding_table().await.expect("the refill runs");
+    let refilled: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT writer_id FROM party.binding_caller_fact \
+         WHERE party_id = $1 AND kind = 'member_of'",
+    )
+    .bind(member.0)
+    .fetch_all(&pool)
+    .await
+    .expect("the facts read");
+    assert_eq!(refilled, writers, "a refill reads the carried writer");
+}
+
+/// An archive written before holds memberships in their member's version:
+/// loading it stores them as relationships of their own.
+#[tokio::test]
+async fn a_loaded_archive_stores_its_memberships_on_their_own() {
+    let (_src_db, src_pool, source) = crate::admin_fixture::repository().await;
+    let (_dst_db, dst_pool, target) = crate::admin_fixture::repository().await;
+    let (team, _) = create(&source, PartyKind::Group, &ward("Cardiology"))
+        .await
+        .expect("the GROUP commits");
+    let (member, _) = create(&source, PartyKind::Person, &person("Dr M"))
+        .await
+        .expect("the professional commits");
+    plant(&src_pool, member, team).await;
+    let dir = crate::admin_fixture::archive_dir();
+    let exported = source
+        .export_ehrs(
+            dir.clone(),
+            ferroehr::service::admin::types::ExportSpec::canonical_json(64),
+        )
+        .await
+        .expect("export");
+    assert!(exported.is_empty(), "{exported:?}");
+    let loaded = target.load_ehrs(dir).await.expect("load");
+    assert!(loaded.is_empty(), "{loaded:?}");
+    assert_eq!(relationships_of(&dst_pool, member).await.len(), 1);
+    assert!(
+        head_body(&dst_pool, member)
+            .await
+            .get("relationships")
+            .is_none()
+    );
+    assert_eq!(teams(&target, member).await, vec![team.0]);
 }
