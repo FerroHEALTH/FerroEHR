@@ -246,6 +246,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// reported.
 const RETRIES: usize = 2;
 
+/// How many bytes of a blob are hashed and coded between two yields to the
+/// runtime: about a quarter of a millisecond of work, so a 32 MiB blob never
+/// holds a worker from the requests queued beside it (#7225). No spec governs
+/// this: our own estimate.
+const YIELD_BYTES: usize = 256 * 1024;
+
 /// The content-addressed blob store: one [`Operator`] shared by every request,
 /// with the bucket name our URIs carry.
 #[derive(Clone)]
@@ -503,6 +509,7 @@ impl BlobStore {
             .map_err(failed)?;
         let mut hasher = Sha256::new();
         let mut length: u64 = 0;
+        let mut since_yield: usize = 0;
         for chunk in chunks {
             let chunk = match chunk {
                 Ok(chunk) => chunk,
@@ -510,6 +517,11 @@ impl BlobStore {
             };
             hasher.update(&chunk);
             length = length.saturating_add(len64(chunk.len()));
+            since_yield = since_yield.saturating_add(chunk.len());
+            if since_yield >= YIELD_BYTES {
+                since_yield = 0;
+                tokio::task::yield_now().await;
+            }
             if let Err(e) = writer.write(chunk).await {
                 return Err(abort(&mut writer, failed(e).into(), failed).await);
             }
@@ -586,9 +598,12 @@ impl BlobStore {
         while let Some(chunk) = stream.try_next().await.map_err(|e| {
             failed(opendal::Error::new(ErrorKind::Unexpected, "read a blob chunk").set_source(e))
         })? {
-            hasher.update(&chunk);
-            length = length.saturating_add(len64(chunk.len()));
-            sink(&chunk)?;
+            for slice in chunk.chunks(YIELD_BYTES) {
+                hasher.update(slice);
+                length = length.saturating_add(len64(slice.len()));
+                sink(slice)?;
+                tokio::task::yield_now().await;
+            }
         }
         let actual = BlobKey::from_digest(hasher.finalize().into());
         if actual != *key {

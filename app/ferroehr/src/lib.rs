@@ -63,6 +63,7 @@ pub mod digest;
 pub mod draft_model;
 pub mod error;
 pub mod extensions;
+pub mod hand_off;
 pub mod ids;
 pub mod instance;
 pub mod licence;

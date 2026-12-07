@@ -39,11 +39,14 @@ impl FerroEhrService {
         let Some(engine) = &self.multimedia else {
             return Ok(());
         };
+        let failed = |e| ServiceError::internal("externalize multimedia", e);
+        let large = engine.would_offload(body).map_err(failed)?;
+        let planned = planned_off_the_worker(large, || engine.plan(body)).map_err(failed)?;
         // NOTE: our own design (#5774), an upload waits on the blob store, so the request gives
         // back the connections it keeps unless the offload is done at once (no value to upload).
-        crate::db::acquire::awaiting(engine.offload(body))
+        crate::db::acquire::awaiting(engine.write(planned))
             .await
-            .map_err(|e| ServiceError::internal("externalize multimedia", e))
+            .map_err(failed)
     }
 
     /// The slim twin: externalization is compiled out, so a body is stored as
@@ -104,10 +107,13 @@ impl FerroEhrService {
         let Some(engine) = &self.multimedia else {
             return Ok(());
         };
+        let failed = |e| ServiceError::internal("externalize multimedia", e);
+        let large = engine.would_offload_typed(rm).map_err(failed)?;
+        let planned = planned_off_the_worker(large, || engine.plan_typed(rm)).map_err(failed)?;
         // NOTE: our own design (#5774), as `externalize`: an upload keeps no connection.
-        crate::db::acquire::awaiting(engine.offload_typed(rm))
+        crate::db::acquire::awaiting(engine.write(planned))
             .await
-            .map_err(|e| ServiceError::internal("externalize multimedia", e))
+            .map_err(failed)
     }
 
     /// The slim twin: externalization is compiled out.
@@ -182,4 +188,17 @@ impl FerroEhrService {
     pub async fn expand_multimedia(&self, body: Value) -> Result<Value, ServiceError> {
         Ok(body)
     }
+}
+
+/// Runs `plan`, the offload's digest of every blob it externalizes, off the
+/// async worker when `large` says it has a blob to digest, with the
+/// request's connections given back first: hashing 32 MiB holds a thread for
+/// tens of milliseconds, and neither it nor the requests queued beside it
+/// need a connection held through it (#7225). Our own design.
+#[cfg(feature = "multimedia")]
+fn planned_off_the_worker<T>(large: bool, plan: impl FnOnce() -> T) -> T {
+    if large {
+        crate::db::acquire::release_held();
+    }
+    crate::hand_off::hand_off(large, plan)
 }

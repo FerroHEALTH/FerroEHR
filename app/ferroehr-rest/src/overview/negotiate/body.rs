@@ -90,7 +90,10 @@ where
 {
     let _stage = super::off_the_pool(Stage::Encode);
     match resolve_accept(headers, CANONICAL, WireFormat::CanonicalJson) {
-        Some(WireFormat::CanonicalJson) => canonical_json(status, value),
+        Some(WireFormat::CanonicalJson) => ferroehr::hand_off::hand_off(
+            holds_text_of(value, ferroehr::hand_off::LARGE_BODY_BYTES),
+            || canonical_json(status, value),
+        ),
         Some(WireFormat::CanonicalXml) => {
             if value.is_null() {
                 return empty(status);
@@ -260,6 +263,30 @@ fn not_canonical() -> Response {
         "this resource is available as application/json or application/xml".to_owned(),
     )
     .into_response_body()
+}
+
+/// Whether the strings of `value` hold at least `limit` bytes together: an
+/// answer whose encode can hold its worker past tokio's budget, such as a
+/// COMPOSITION with its `DV_MULTIMEDIA` re-inlined (#7225). The walk stops as
+/// soon as the answer is known, and is iterative because the depth of a
+/// stored instance is its committer's choice.
+fn holds_text_of(value: &serde_json::Value, limit: usize) -> bool {
+    let mut pending = vec![value];
+    let mut held: usize = 0;
+    while let Some(node) = pending.pop() {
+        match node {
+            serde_json::Value::String(text) => {
+                held = held.saturating_add(text.len());
+                if held >= limit {
+                    return true;
+                }
+            }
+            serde_json::Value::Array(items) => pending.extend(items.iter()),
+            serde_json::Value::Object(fields) => pending.extend(fields.values()),
+            _ => {}
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -576,6 +603,16 @@ mod tests {
                 "{undeclared} is not a published document element at all"
             );
         }
+    }
+
+    #[test]
+    fn only_an_answer_whose_strings_reach_the_limit_holds_large_text() {
+        let small = serde_json::json!({"a": "xy", "b": [{"c": "z"}]});
+        assert!(!holds_text_of(&small, 4));
+        assert!(holds_text_of(&small, 3));
+        let media = serde_json::json!({"value": {"data": "A".repeat(2048)}});
+        assert!(holds_text_of(&media, 2048));
+        assert!(!holds_text_of(&media, 2049));
     }
 
     #[tokio::test]

@@ -23,7 +23,13 @@ use super::{
     WireFormat, classify_media, content_type_format, header_str, media_token,
     require_known_xml_lineage,
 };
+use ferroehr::hand_off::{LARGE_BODY_BYTES, hand_off};
 use ferroehr::telemetry::stage::Stage;
+
+/// Whether decoding `body` can hold its worker past tokio's budget.
+fn large(body: &Bytes) -> bool {
+    body.len() >= LARGE_BODY_BYTES
+}
 
 /// Decode a required JSON body into a `serde_json::Value`.
 ///
@@ -33,7 +39,7 @@ use ferroehr::telemetry::stage::Stage;
 pub(crate) fn json_value(headers: &HeaderMap, body: &Bytes) -> Result<serde_json::Value, ApiError> {
     let _stage = super::off_the_pool(Stage::Decode);
     require_json(headers)?;
-    parse_json(body)
+    hand_off(large(body), || parse_json(body))
 }
 
 /// The text of a CONTRIBUTION commit body, which the service reads once.
@@ -50,15 +56,17 @@ pub(crate) fn contribution_text(
 ) -> Result<ContributionText, ApiError> {
     let _stage = super::off_the_pool(Stage::Decode);
     require_json(headers)?;
-    if let Ok(text) = std::str::from_utf8(body)
-        && let Ok(found) = openehr_its::json::scan_keys(text)
-    {
-        refused_repeat(found.repeated)?;
-        if !found.undeclared {
-            return Ok(text.to_owned().into());
+    hand_off(large(body), || {
+        if let Ok(text) = std::str::from_utf8(body)
+            && let Ok(found) = openehr_its::json::scan_keys(text)
+        {
+            refused_repeat(found.repeated)?;
+            if !found.undeclared {
+                return Ok(text.to_owned().into());
+            }
         }
-    }
-    parse_json(body).map(Into::into)
+        parse_json(body).map(Into::into)
+    })
 }
 
 /// Refuses a JSON body in which an object writes a member name twice, at any
@@ -112,15 +120,17 @@ pub(crate) fn typed_json<T: DeserializeOwned>(
     let _stage = super::off_the_pool(Stage::Decode);
     require_json(headers)?;
     ferroehr::telemetry::conversion::record("text_to_dto");
-    let mut de = serde_json::Deserializer::from_slice(body);
-    serde_path_to_error::deserialize::<_, T>(&mut de).map_err(|e| {
-        let path = e.path().to_string();
-        let inner = e.into_inner();
-        if path == "." {
-            ApiError::BadRequest(format!("invalid {what}: {inner}"))
-        } else {
-            ApiError::BadRequest(format!("invalid {what} at {path}: {inner}"))
-        }
+    hand_off(large(body), || {
+        let mut de = serde_json::Deserializer::from_slice(body);
+        serde_path_to_error::deserialize::<_, T>(&mut de).map_err(|e| {
+            let path = e.path().to_string();
+            let inner = e.into_inner();
+            if path == "." {
+                ApiError::BadRequest(format!("invalid {what}: {inner}"))
+            } else {
+                ApiError::BadRequest(format!("invalid {what} at {path}: {inner}"))
+            }
+        })
     })
 }
 
@@ -156,7 +166,7 @@ where
     T: FromXml + DeserializeOwned,
 {
     let _stage = super::off_the_pool(Stage::Decode);
-    match content_type_format(headers) {
+    hand_off(large(body), || match content_type_format(headers) {
         Some(WireFormat::CanonicalJson) => {
             let json = std::str::from_utf8(body)
                 .map_err(|e| ApiError::BadRequest(format!("body is not UTF-8: {e}")))?;
@@ -174,7 +184,7 @@ where
             "this operation accepts application/json or application/xml only, got {}",
             header_str(headers, header::CONTENT_TYPE).unwrap_or("<none>")
         ))),
-    }
+    })
 }
 
 /// The refusal of a canonical-JSON body the strict typed reader could not
