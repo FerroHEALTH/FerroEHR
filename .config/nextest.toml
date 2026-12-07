@@ -40,6 +40,21 @@ filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferr
 test-group = 'containers'
 retries = 1
 
+# The tests whose assertions read state PostgreSQL keeps for the whole
+# cluster (#7198): the oldest snapshot's `xmin`, which the access log's
+# frontier waits on, and the WAL, whose commit records name no database. On
+# the shared server every other test's transactions enter those figures, so
+# each of these takes its database from `testkit::isolated`, a cluster no
+# shared-server test reaches, and the group runs them one at a time, so
+# nothing else runs on that cluster beside them. No retry: they measure the
+# code, and a failure is a finding.
+[test-groups.isolated-cluster]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::commits::a_read_commits_only_its_access_log_entries)'
+test-group = 'isolated-cluster'
+
 # Surface the next slow-test regression immediately instead of letting the
 # suite silently grow: nextest flags any test past 60 s as SLOW (no
 # termination — flagging only).
@@ -55,6 +70,10 @@ slow-timeout = { period = "60s" }
 filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferroterm)::/)'
 test-group = 'containers'
 retries = 1
+
+[[profile.ci.overrides]]
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::commits::a_read_commits_only_its_access_log_entries)'
+test-group = 'isolated-cluster'
 
 # The statement budget's figures in every CI log, passing or failing, so the
 # Linux counts are read from the run (#6548).

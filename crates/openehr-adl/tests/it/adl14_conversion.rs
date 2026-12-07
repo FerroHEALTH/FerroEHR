@@ -623,8 +623,8 @@ fn app_b_standardised_items_convert_to_their_aom2_homes() {
 
     // `build_uid` is a GUID string → the archetype's typed `build_uid`.
     assert_eq!(
-        *archetype.build_uid.value(),
-        uuid::Uuid::parse_str("3076af96-e1dd-4f9b-abf2-23913fcf52b1").expect("a valid GUID")
+        archetype.build_uid.as_ref().map(|u| *u.value()),
+        Some(uuid::Uuid::parse_str("3076af96-e1dd-4f9b-abf2-23913fcf52b1").expect("a valid GUID"))
     );
 
     // `revision` still drives the release version (unchanged behaviour).
@@ -748,8 +748,9 @@ fn app_b_other_items_pass_through_other_details_unchanged() {
 }
 
 /// A `build_uid` that violates the table's "Guid string" syntax is never
-/// guessed at: it stays in `other_details` verbatim, the archetype keeps its
-/// nil `build_uid`, and the remaining standardised items still convert.
+/// guessed at: it stays in `other_details` verbatim, the archetype carries no
+/// `build_uid` (optional, `AOM2/master03-archetype_package.adoc` §Archetype
+/// Identification), and the remaining standardised items still convert.
 #[test]
 fn malformed_build_uid_stays_in_other_details() {
     let src = meta_data_source(
@@ -761,7 +762,7 @@ fn malformed_build_uid_stays_in_other_details() {
     let converted = convert_source(&src);
     let archetype = authored(&converted);
     assert!(
-        archetype.build_uid.value().is_nil(),
+        archetype.build_uid.is_none(),
         "a non-GUID build_uid is not converted"
     );
     let other = archetype

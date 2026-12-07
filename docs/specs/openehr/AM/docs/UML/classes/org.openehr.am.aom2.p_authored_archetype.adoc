@@ -19,9 +19,9 @@ h|*0..1*
 |*adl_version*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
 a|ADL version if archteype was read in from an ADL sharable archetype.
 
-h|*1..1*
+h|*0..1*
 |*build_uid*: `link:/releases/BASE/{base_release}/base_types.html#_uid_class[UID^]`
-a|Unique identifier of this archetype artefact instance. A new identifier is assigned every time the content is changed by a tool. Used by tools to distinguish different revisions and/or interim snapshots of the same artefact.
+a|Unique identifier of this archetype artefact instance. A new identifier is assigned every time the content is changed by a tool. Used by tools to distinguish different revisions and/or interim snapshots of the same artefact. Optional, since only a controlled repository maintains it reliably; a controlled repository populates it for every archetype it holds.
 
 h|*1..1*
 |*rm_release*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`

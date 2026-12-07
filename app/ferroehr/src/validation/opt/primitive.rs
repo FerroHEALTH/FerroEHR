@@ -8,7 +8,7 @@
 //! The `C_PRIMITIVE` family (`AM/docs/ADL1.4/master05-cadl.adoc` §Primitive
 //! Types; AOM1.4 `c_boolean`/`c_string`/`c_integer`/`c_real`/`c_date`/`c_time`/
 //! `c_date_time`/`c_duration` class files) carries per-leaf invariants — boolean
-//! satisfiability, `Assumed_value_valid`, and the ISO-8601 constraint-pattern
+//! `Binary_consistency`, `Assumed_value_valid`, and the ISO-8601 constraint-pattern
 //! `Pattern_validity` — decidable structurally on the flattened OPT. The
 //! openEHR-profile `C_DOMAIN_TYPE`s (`C_DV_QUANTITY`, `C_DV_ORDINAL`,
 //! `C_CODE_PHRASE`, `C_CODE_REFERENCE`) add `property`/assumed-value checks
@@ -22,7 +22,7 @@ use openehr_its::opt14::types::{
 use super::RuleViolation;
 use super::interval::{int_in_range, real_in_range};
 
-/// The `C_PRIMITIVE`-level checks: `C_BOOLEAN` satisfiability, `C_DEFINED_OBJECT`
+/// The `C_PRIMITIVE`-level checks: `C_BOOLEAN` `Binary_consistency`, `C_DEFINED_OBJECT`
 /// `Assumed_value_valid` for list/range-constrained primitives, and the
 /// `C_DATE`/`C_TIME`/`C_DATE_TIME` `Pattern_validity` + `C_DURATION` pattern
 /// syntax.
@@ -63,14 +63,14 @@ pub(super) fn check_primitive(p: &CPrimitive, node_id: &str) -> Result<(), RuleV
     }
 }
 
-/// `C_BOOLEAN` satisfiability and `Assumed_value_valid`.
+/// `C_BOOLEAN` `Binary_consistency` and `Assumed_value_valid`.
 ///
-/// `true_valid` and `false_valid` cannot both be False — the constraint would
-/// be unsatisfiable (AOM1.4 `c_boolean` class file, Description).
+/// `Binary_consistency: true_valid or false_valid` (AOM1.4 `c_boolean` class
+/// file, §Invariants): with both flags False no value satisfies the constraint.
 fn check_boolean(c: &CBoolean, node_id: &str) -> Result<(), RuleViolation> {
     if !c.true_valid && !c.false_valid {
         return Err(RuleViolation::new(
-            "C_BOOLEAN_validity",
+            "Binary_consistency",
             format!(
                 "node '{node_id}': true_valid and false_valid are both false — the \
                  boolean constraint is unsatisfiable"

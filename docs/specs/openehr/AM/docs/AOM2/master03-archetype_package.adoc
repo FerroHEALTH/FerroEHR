@@ -30,7 +30,7 @@ An important aspect of identification relates to the rules governing when the HR
 
 Two machine identifiers are defined for archetypes. The `AUTHORED_RESOURCE._uid_` attribute defines a machine identifier equivalent to the human readable `ARCHETYPE._archetype_id_._semantic_id_` , i.e. `ARCHETYPE_HRID` up to its major version, and changes whenever the latter does. It is defined as optional but to be practically useful would need to be mandatory for all archetypes within a custodian organisation where this identifier was in use. It could in principle be synthesised at any time for a custodian that decided to implement it.
 
-The `AUTHORED_ARCHETYPE._build_uid_` attribute is mandatory, and is intended to provide a unique identifier that corresponds to any change in version of the artefact. At a minimum, this means generating a new UUID for each change to:
+The `AUTHORED_ARCHETYPE._build_uid_` attribute is optional, since only a controlled repository maintains it reliably; a controlled repository populates it for every archetype it holds. It is intended to provide a unique identifier that corresponds to any change in version of the artefact. At a minimum, this means generating a new UUID for each change to:
 
 * `ARCHETYPE._archetype_id_._release_version_`;
 * `ARCHETYPE._archetype_id_._build_count_`;
@@ -86,13 +86,22 @@ These two optional properties state a formal namespace, and a human-readable org
 
 ==== Intellectual Property Items
 
-There are three properties in the class that `RESOURCE_DESCRIPTION` relate to intellectual property (IP). Licence is a String field for recording of the licence (US: 'license') under which the artefact can be used. The recommended format is as follows:
+There are three properties in the `RESOURCE_DESCRIPTION` class that relate to intellectual property (IP): `_licence_`, `_copyright_` and `_ip_acknowledgements_`. The `_licence_` property is a String field for recording of the licence (US: 'license') under which the artefact can be used. The recommended format is as follows:
 
 ----
 licence name <reliable URL to licence statement>
 ----
 
-The copyright property records the copyright applying to the artefact, and is normally in the standard form '(c) name' or '(c) year name'. The special character © may also be used (UTF-8 0xC2A9).
+The `_copyright_` property records the copyright applying to the artefact, and is normally in the standard form '(c) name' or '(c) year name'. The special character © may also be used (UTF-8 0xC2A9).
+
+The `_ip_acknowledgements_` property records acknowledgements of other IP directly referenced in the artefact, typically terminology codes, ontology ids etc. Recommended keys are the widely known name or namespace for the IP source, as shown in the following example:
+
+----
+ip_acknowledgements = <
+    ["loinc"] = <"This content from LOINC® is copyright © 1995 Regenstrief Institute, Inc. and the LOINC Committee, and available at no cost under the license at http://loinc.org/terms-of-use">
+    ["snomedct"] = <"Content from SNOMED CT® is copyright © 2007 IHTSDO <ihtsdo.org>">
+>
+----
 
 === Authorship Meta-data
 

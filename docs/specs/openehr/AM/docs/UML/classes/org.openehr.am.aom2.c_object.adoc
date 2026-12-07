@@ -21,7 +21,7 @@ a|Reference model type that this node corresponds to.
 
 h|*0..1*
 |*occurrences*: `link:/releases/BASE/{base_release}/foundation_types.html#_multiplicity_interval_class[Multiplicity_interval^]`
-a|Occurrences of this object node in the data, under the owning attribute. Upper limit can only be greater than 1 if owning attribute has a cardinality of more than 1.
+a|Occurrences of this object node in the data, under the owning attribute. Upper limit can only be greater than 1 if the owning attribute is multiply-valued (`_is_multiple_ = True`) and its cardinality allows more than one member.
 Only set if it overrides the parent archetype in the case of specialised archetypes, or else the occurrences inferred from the underlying reference model existence and/or cardinality of the containing attribute.
 
 h|*1..1*
@@ -60,7 +60,7 @@ h|*1..1 +
 (effected)*
 |*c_conforms_to* ( +
 other: `<<_c_object_class,C_OBJECT>>[1]`, +
-rmcc: `link:/releases/BASE/{base_release}/foundation_types.html#_function_class[FUNCTION^]<link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^],link:/releases/BASE/{base_release}/foundation_types.html#_tuple2_class[TUPLE2^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^],link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]>>[1]` +
+rmcc: `link:/releases/BASE/{base_release}/foundation_types.html#_function_class[FUNCTION^]<link:/releases/BASE/{base_release}/foundation_types.html#_tuple2_class[TUPLE2^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^],link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]>,link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^]>[1]` +
 ): `link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^]`
 a|True if constraints represented by this node, ignoring any sub-parts, are narrower or the same as other. 
 Typically used during validation of specialised archetype nodes.

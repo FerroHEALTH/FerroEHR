@@ -41,7 +41,6 @@ use crate::aom::access::{
 use crate::aom::build::complex_object;
 use crate::artefact::{ArchetypeRepository, view};
 use crate::flatten::{FlattenError, flat_form, overlay_node};
-use crate::odin::nil_uuid;
 use crate::paths::{child_path, parse_path};
 use openehr_lang::nesting::Nesting;
 
@@ -200,7 +199,7 @@ pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt
         annotations: parts.annotations,
         translations: parts.translations,
         adl_version: parts.adl_version,
-        build_uid: nil_uuid(),
+        build_uid: None,
         rm_release: parts.rm_release,
         // A generated artefact (master07.05 `generated`).
         is_generated: true,

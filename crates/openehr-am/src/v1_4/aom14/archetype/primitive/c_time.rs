@@ -11,7 +11,7 @@ use openehr_base::v1_3::base_types::definitions::validity_kind::ValidityKind;
 use openehr_base::v1_3::foundation_types::interval::interval::Interval;
 use openehr_base::v1_3::foundation_types::time::iso8601_time::Iso8601Time;
 
-/// ISO 8601-compatible constraint on instances of Time.
+/// ISO 8601-compatible constraint on instances of the primitive time type, represented in openEHR by the Foundation Types class `Iso8601_time`.
 ///
 /// There is no validity flag for ‘hour’, since it must always be by definition mandatory in order to have a sensible time at all. Syntax expressions of instances of this class include “HH:??:xx” (time with optional minutes and seconds not allowed).
 #[doc(alias = "C_TIME")]
@@ -27,6 +27,6 @@ pub struct CTime {
     pub millisecond_validity: Option<ValidityKind>,
     /// Validity of timezone in constrained date.
     pub timezone_validity: Option<ValidityKind>,
-    /// Interval of Times specifying constraint.
+    /// Interval of times specifying constraint.
     pub range: Option<Interval<Iso8601Time>>,
 }

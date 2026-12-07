@@ -33,6 +33,8 @@ use openehr_lang::v1_1::el::ElLiteral;
 use openehr_lang::v1_1::el::ElOperator;
 use openehr_lang::v1_1::el::parse_boolean_expression_with;
 
+use crate::vendor_bmm_schema::am_2_4_0_without_value_sets_cardinality;
+
 /// A builder that only proves the grammar accepts a text.
 struct Syntax;
 
@@ -117,20 +119,21 @@ fn syntax(src: &str) -> Result<String, ElError> {
 // ── the grammar, over the pinned production schemas ──────────────────────
 
 /// The json serialisations of the component schemas `docs/VERSIONS.md` pins,
-/// the files `openehr-codegen` itself reads; AM 2.4.0 in its ODIN form, since
-/// its json does not read (`vendor_bmm_schema.rs`, its pinned row).
+/// the files `openehr-codegen` itself reads. AM 2.4.0 is read without the one
+/// attribute its `vendor_bmm_schema.rs` row adjudicates
+/// ([`am_2_4_0_without_value_sets_cardinality`]).
 const PINNED_SCHEMAS: &[&str] = &[
     "BASE/json/openehr_base_1.3.0.bmm.json",
     "RM/json/openehr_rm_1.2.0.bmm.json",
     "AM/json/openehr_am_1.4.0.bmm.json",
-    "AM/odin/openehr_am_2.4.0.bmm",
+    "AM/json/openehr_am_2.4.0.bmm.json",
     "TERM/json/openehr_term_3.1.0.bmm.json",
     "LANG/json/openehr_lang_1.1.0.bmm.json",
     "LANG/json/openehr_lang_1.1.0-bmm3.bmm.json",
 ];
 
 /// How many of the pinned schemas' assertion strings the EL grammar accepts.
-const PARSING_ASSERTIONS: usize = 327;
+const PARSING_ASSERTIONS: usize = 328;
 
 /// Every distinct assertion string in the pinned schemas that the EL grammar
 /// (`vendor/grammar/v1_1/{ElLexer.g4, ElParser.g4}`) refuses.
@@ -212,6 +215,9 @@ const UNPARSABLE: &[&str] = &[
 ];
 
 fn read_pinned(file: &str) -> PBmmSchema {
+    if file == "AM/json/openehr_am_2.4.0.bmm.json" {
+        return am_2_4_0_without_value_sets_cardinality();
+    }
     let full = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tools/openehr-codegen/vendor/bmm/components")
         .join(file);
