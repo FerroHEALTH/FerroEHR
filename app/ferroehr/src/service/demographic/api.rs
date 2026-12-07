@@ -474,14 +474,9 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_direct_delete(
-            (Kind::PartyRelationship, vo_id),
-            precondition,
-            request,
-            "PARTY_RELATIONSHIP delete",
-        )
-        .await
-        .map_err(ServiceError::flattened)
+        self.commit_relationship_delete(vo_id, precondition, request)
+            .await
+            .map_err(ServiceError::flattened)
     }
 
     /// The `VERSIONED_OBJECT` wrapper for a relationship.

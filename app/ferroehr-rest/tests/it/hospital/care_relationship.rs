@@ -543,3 +543,111 @@ async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
     )
     .await
 }
+
+#[tokio::test]
+async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists() {
+    let world = Box::pin(world()).await;
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        None,
+        Some(&direct(&world, "ATND")),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let stale = created.etag();
+    let id = vo_of(&stale);
+    let generic = format!("{EXT}/demographic/party_relationship/{id}");
+    let care = format!("{EXT}/care_relationship/{id}");
+    let changed = direct(&world, "RESP");
+    let updated = call_matching(&world.app, "client:adt", ("PUT", &care), &stale, &changed).await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    let current = updated.etag();
+    let missing = uuid::Uuid::now_v7();
+
+    // Dr. Bakker may not read Eva's record: every write answers as one to a
+    // relationship that does not exist, whether its If-Match is stale or not.
+    // The generic delete addresses a version, the care delete its container.
+    let generic_delete = format!("{EXT}/demographic/party_relationship/{current}");
+    for (route, uri, delete) in [
+        ("the generic route", &generic, &generic_delete),
+        ("the care route", &care, &care),
+    ] {
+        for (precondition, version) in [
+            ("a stale If-Match", &stale),
+            ("the current If-Match", &current),
+        ] {
+            let answer = call_matching(&world.app, "bakker", ("PUT", uri), version, &changed).await;
+            hidden(&answer, &format!("a PUT on {route} with {precondition}"));
+        }
+        let deleted = delete_matching(&world, "bakker", delete, &current).await;
+        hidden(&deleted, &format!("a DELETE on {route}"));
+    }
+    let absent = call_matching(
+        &world.app,
+        "client:adt",
+        (
+            "PUT",
+            &format!("{EXT}/demographic/party_relationship/{missing}"),
+        ),
+        &stale.replacen(&id, &missing.to_string(), 1),
+        &changed,
+    )
+    .await;
+    hidden(&absent, "a PUT on a relationship that does not exist");
+
+    // Dr. Jansen reads it and writes no care relationship: the precondition
+    // is judged first, then the writer.
+    let refused = call_matching(&world.app, "jansen", ("PUT", &generic), &stale, &changed).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::PRECONDITION_FAILED,
+        "a reader's stale If-Match is judged"
+    );
+    assert_eq!(
+        refused.etag(),
+        current,
+        "the refusal names the current version"
+    );
+    let unwritten =
+        call_matching(&world.app, "jansen", ("PUT", &generic), &current, &changed).await;
+    assert_eq!(
+        unwritten.status,
+        StatusCode::FORBIDDEN,
+        "a reader who writes no care relationship is refused"
+    );
+
+    // The writer's own writes keep their order and succeed.
+    let kept = read(&world, "client:adt", &care).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    assert_eq!(kept.etag(), current, "no refused write changed it");
+}
+
+/// `answer` is the `404` of a relationship that does not exist, with no
+/// version named in an `ETag`; `what` names the request.
+fn hidden(answer: &Answer, what: &str) {
+    assert_eq!(answer.status, StatusCode::NOT_FOUND, "{what}");
+    assert!(
+        crate::common::header(&answer.headers, http::header::ETAG).is_none(),
+        "{what} names no version"
+    );
+}
+
+/// `DELETE uri` as `caller` with `If-Match` naming `version`.
+async fn delete_matching(world: &World, caller: &str, uri: &str, version: &str) -> Answer {
+    let (status, headers, body) = crate::hospital::world::served(
+        &world.app,
+        crate::common::req("DELETE", uri)
+            .auth(crate::hospital::world::credential(caller))
+            .if_match(format!("\"{version}\""))
+            .build(),
+    )
+    .await;
+    Answer {
+        status,
+        headers,
+        body,
+    }
+}

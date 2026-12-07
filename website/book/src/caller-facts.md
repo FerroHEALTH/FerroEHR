@@ -263,7 +263,9 @@ and the `versioned_party_relationship` reads answer `404` for one the caller
 may not read. A demographic AQL query rooted at `PARTY_RELATIONSHIP` leaves
 it out, and a query with `DISTINCT` or an aggregate, which cannot name the
 versions it served, serves no care relationship at all. The
-`reverse_relationships` of a carer or a care team leave it out too.
+`reverse_relationships` of a carer or a care team leave it out too. A `PUT` or
+`DELETE` of one, on either route, answers `404` with no `ETag`, as for a
+relationship that does not exist, before its `If-Match` is judged.
 
 ```sh
 curl "$BASE/ferroehr/rest/extensions/v1/demographic/person/$PATIENT/care_relationship" \
