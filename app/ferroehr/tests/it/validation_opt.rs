@@ -484,7 +484,7 @@ fn c_boolean_unsatisfiable() {
             children: vec![boolean_node],
         },
     ));
-    expect_code(&opt, "C_BOOLEAN_validity");
+    expect_code(&opt, "Binary_consistency");
 }
 
 #[test]

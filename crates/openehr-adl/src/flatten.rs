@@ -8,10 +8,12 @@
 //! ordering of the overlay concerns is our own design. [`flat_form`] flattens a
 //! lineage top-down.
 //!
-//! NOTE: plain flattening of prohibited nodes is spec-silent (OPT2
-//! `master03-opt_raw.adoc` §Flattening is OPT-only): our own design keeps a
-//! prohibited node stripped of its sub-structure, and keeps un-overridden
-//! proxies and open slots, for a lossless flat form.
+//! A deleted node stays in the flat form stripped of its sub-structure, and only
+//! the operational template removes it (`AOM2/master08-validation.adoc`
+//! §Flattening; `ADL2/master09.04-spec_attrib_redef.adoc`).
+//!
+//! NOTE: keeping un-overridden proxies and open slots in the flat form is our
+//! own design (no openEHR spec governs it), for a lossless flat form.
 
 use std::collections::BTreeMap;
 
@@ -214,8 +216,8 @@ fn overlay_attribute(
         base_attrs.push(added);
         return Ok(());
     };
-    // Existence override; `existence {0}` = attribute deletion (kept visible in
-    // plain flat, stripped of children — see the module NOTE).
+    // Existence override; `existence {0}` = attribute deletion (kept in the
+    // flat form, stripped of children — see the module docs).
     if let Some(ex) = child_attr.existence.as_ref() {
         base_attrs[pos].existence = Some(ex.clone());
     }

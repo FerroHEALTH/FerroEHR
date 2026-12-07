@@ -27,4 +27,7 @@ h|*0..1 +
 (redefined)*
 |*assumed_value*: `link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^]`
 a|The value to assume if this item is not included in data, due to being part of an optional structure.
+
+h|*Invariants*
+2+a|__Binary_consistency__: `true_valid or false_valid`
 |===
