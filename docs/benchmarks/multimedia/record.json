@@ -1,0 +1,358 @@
+{
+  "instrument": "scripts/perf/capacity.sh (CAPACITY_BLOB=1)",
+  "measured_on": "2026-12-07",
+  "image": "ghcr.io/ferrohealth/ferroehr:6.0.0-rc4",
+  "revision": "2272bc530327750d14d3e301184687ad17e7773f",
+  "ferrohealth_perf": "0.28.0",
+  "topology": "docker",
+  "store": "chrislusf/seaweedfs:4.40@sha256:52194fba4fecd0083c842158b3a902ba6e04a63619b2b0efcd08007bdb6a4602",
+  "threshold": "16KiB",
+  "sizes": [
+    {
+      "size": "64k",
+      "bytes": 65536,
+      "base64_bytes": 87384,
+      "rate": 20,
+      "runs": 3,
+      "passed": false,
+      "host_load_1m": 33.96,
+      "host_cores": 18,
+      "commit": {
+        "answered": 1800,
+        "rps": 10,
+        "p50": 13.735,
+        "p95": 26.287,
+        "p99": 33.727,
+        "p99_spread": [
+          18.111,
+          111.359
+        ],
+        "slo": 50,
+        "server_p99": 31.792339000000002
+      },
+      "read": {
+        "answered": 1800,
+        "rps": 10,
+        "p50": 6.319,
+        "p95": 15.559,
+        "p99": 22.303,
+        "p99_spread": [
+          6.843,
+          74.239
+        ],
+        "slo": 40,
+        "server_p99": 15.935133
+      },
+      "server_rss_peak_bytes": 523513856,
+      "server_cgroup_peak_bytes": 503377920,
+      "server_cpu_ms_per_request": 4.776
+    },
+    {
+      "size": "1m",
+      "bytes": 1048576,
+      "base64_bytes": 1398104,
+      "rate": 10,
+      "runs": 3,
+      "passed": true,
+      "host_load_1m": 24.03,
+      "host_cores": 18,
+      "commit": {
+        "answered": 900,
+        "rps": 5,
+        "p50": 27.519,
+        "p95": 60.127,
+        "p99": 88.575,
+        "p99_spread": [
+          46.175,
+          151.039
+        ],
+        "slo": 150,
+        "server_p99": 73.45365
+      },
+      "read": {
+        "answered": 900,
+        "rps": 5,
+        "p50": 7.311,
+        "p95": 21.663,
+        "p99": 31.871,
+        "p99_spread": [
+          19.727,
+          69.375
+        ],
+        "slo": 100,
+        "server_p99": 19.647879
+      },
+      "server_rss_peak_bytes": 526856192,
+      "server_cgroup_peak_bytes": 517001216,
+      "server_cpu_ms_per_request": 9.186666666666667
+    },
+    {
+      "size": "32m",
+      "bytes": 33554432,
+      "base64_bytes": 44739244,
+      "rate": 2,
+      "runs": 3,
+      "passed": false,
+      "host_load_1m": 30.80,
+      "host_cores": 18,
+      "commit": {
+        "answered": 360,
+        "rps": 1,
+        "p50": 459.775,
+        "p95": 660.991,
+        "p99": 738.303,
+        "p99_spread": [
+          649.215,
+          1143.807
+        ],
+        "slo": 1500,
+        "server_p99": 735.626547
+      },
+      "read": {
+        "answered": 360,
+        "rps": 1,
+        "p50": 79.871,
+        "p95": 167.551,
+        "p99": 207.999,
+        "p99_spread": [
+          184.703,
+          213.631
+        ],
+        "slo": 1000,
+        "server_p99": 156.153455
+      },
+      "server_rss_peak_bytes": 780935168,
+      "server_cgroup_peak_bytes": 783749120,
+      "server_cpu_ms_per_request": 139.22222222222223
+    }
+  ],
+  "beside": {
+    "what": "mix",
+    "rate": 1000,
+    "runs": 3,
+    "set": "blobs",
+    "set_rate": 13,
+    "host_load_1m": 8.18,
+    "host_cores": 18,
+    "alone_passed": true,
+    "beside_passed": false,
+    "groups": [
+      {
+        "group": "access_log_read",
+        "alone_p99": 12.943,
+        "alone_spread": [
+          11.695,
+          14.991
+        ],
+        "beside_p99": 52.799,
+        "beside_spread": [
+          48.319,
+          54.623
+        ],
+        "ratio": 4.079347910067218
+      },
+      {
+        "group": "aql_chart",
+        "alone_p99": 10.327,
+        "alone_spread": [
+          9.367,
+          12.551
+        ],
+        "beside_p99": 48.159,
+        "beside_spread": [
+          41.567,
+          49.631
+        ],
+        "ratio": 4.663406604047642
+      },
+      {
+        "group": "aql_ehr",
+        "alone_p99": 8.231,
+        "alone_spread": [
+          6.827,
+          10.087
+        ],
+        "beside_p99": 45.343,
+        "beside_spread": [
+          38.495,
+          46.335
+        ],
+        "ratio": 5.508808164257077
+      },
+      {
+        "group": "aql_population",
+        "alone_p99": 9.783,
+        "alone_spread": [
+          9.303,
+          11.671
+        ],
+        "beside_p99": 46.527,
+        "beside_spread": [
+          42.207,
+          51.231
+        ],
+        "ratio": 4.755903097209445
+      },
+      {
+        "group": "composition_commit",
+        "alone_p99": 7.907,
+        "alone_spread": [
+          6.879,
+          10.439
+        ],
+        "beside_p99": 45.375,
+        "beside_spread": [
+          41.503,
+          47.967
+        ],
+        "ratio": 5.738586062982168
+      },
+      {
+        "group": "composition_read",
+        "alone_p99": 5.179,
+        "alone_spread": [
+          4.567,
+          6.703
+        ],
+        "beside_p99": 43.423,
+        "beside_spread": [
+          37.343,
+          46.559
+        ],
+        "ratio": 8.384437150028964
+      },
+      {
+        "group": "ehr_read",
+        "alone_p99": 6.083,
+        "alone_spread": [
+          6.047,
+          7.755
+        ],
+        "beside_p99": 45.311,
+        "beside_spread": [
+          36.735,
+          46.079
+        ],
+        "ratio": 7.448791714614499
+      },
+      {
+        "group": "party_read",
+        "alone_p99": 6.879,
+        "alone_spread": [
+          6.631,
+          8.031
+        ],
+        "beside_p99": 35.551,
+        "beside_spread": [
+          31.455,
+          37.791
+        ],
+        "ratio": 5.168047681349034
+      }
+    ],
+    "blob_groups": [
+      {
+        "group": "blob_commit_1m",
+        "slo": 150,
+        "answered": 360,
+        "p50": 28.319,
+        "p95": 37.119,
+        "p99": 42.527,
+        "p99_runs": [
+          44.927,
+          42.527,
+          41.855
+        ],
+        "p99_spread": [
+          41.855,
+          44.927
+        ]
+      },
+      {
+        "group": "blob_commit_32m",
+        "slo": 1500,
+        "answered": 90,
+        "p50": 540.671,
+        "p95": 636.415,
+        "p99": null,
+        "p99_runs": [
+          null,
+          null,
+          null
+        ],
+        "p99_spread": [
+          null,
+          null
+        ]
+      },
+      {
+        "group": "blob_commit_64k",
+        "slo": 50,
+        "answered": 720,
+        "p50": 15.775,
+        "p95": 39.583,
+        "p99": 77.503,
+        "p99_runs": [
+          63.551,
+          89.087,
+          77.503
+        ],
+        "p99_spread": [
+          63.551,
+          89.087
+        ]
+      },
+      {
+        "group": "blob_read_1m",
+        "slo": 100,
+        "answered": 360,
+        "p50": 7.919,
+        "p95": 11.263,
+        "p99": 13.287,
+        "p99_runs": [
+          21.231,
+          13.287,
+          11.991
+        ],
+        "p99_spread": [
+          11.991,
+          21.231
+        ]
+      },
+      {
+        "group": "blob_read_32m",
+        "slo": 1000,
+        "answered": 90,
+        "p50": 141.439,
+        "p95": 235.647,
+        "p99": null,
+        "p99_runs": [
+          null,
+          null,
+          null
+        ],
+        "p99_spread": [
+          null,
+          null
+        ]
+      },
+      {
+        "group": "blob_read_64k",
+        "slo": 40,
+        "answered": 720,
+        "p50": 4.251,
+        "p95": 7.735,
+        "p99": 9.455,
+        "p99_runs": [
+          9.455,
+          8.351,
+          13.599
+        ],
+        "p99_spread": [
+          8.351,
+          13.599
+        ]
+      }
+    ]
+  }
+}

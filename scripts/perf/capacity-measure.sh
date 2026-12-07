@@ -95,6 +95,8 @@ host_json() {
 # memory_json <server-spec>... -- <pg-spec>: the peak memory of each instance
 # and of PostgreSQL: the peak resident set of the server process (VmHWM)
 # and, for a container, its cgroup's peak, current and anonymous bytes.
+# Where the system keeps no peak of another process (macOS), a native
+# server's peak is the highest that rss_sample wrote under $RSS_SAMPLES.
 memory_json() {
   local spec role=server n=0 script="$KERNEL_MEM" lines="" pid id
   for spec in "$@"; do
@@ -110,6 +112,10 @@ memory_json() {
       pid="${spec#pid:}"
       if [[ -r "/proc/$pid/status" ]]; then
         lines+="$role $n $(awk '$1 == "VmHWM:" { print $2 * 1024 }' "/proc/$pid/status") null null null"$'\n'
+      elif [[ -s "${RSS_SAMPLES:-}.$pid" ]]; then
+        # macOS has no peak resident set of another process: the highest the
+        # step sampled (rss_sample).
+        lines+="$role $n $(sort -n "$RSS_SAMPLES.$pid" | tail -1) null null null"$'\n'
       else
         # macOS has no peak resident set of another process: the current one.
         lines+="$role $n null null $(($(ps -o rss= -p "$pid" | tr -d ' ') * 1024)) null"$'\n'
@@ -123,6 +129,21 @@ memory_json() {
   awk 'NF == 6 { for (i = 3; i <= 6; i++) if ($i == "" || $i !~ /^[0-9]+$/) $i = "null"
       printf "{\"role\":\"%s\",\"instance\":%s,\"rss_peak_bytes\":%s,\"cgroup_peak_bytes\":%s,\"cgroup_current_bytes\":%s,\"anon_bytes\":%s}\n", $1, $2, $3, $4, $5, $6 }' \
     <<<"$lines" | jq -s .
+}
+
+# rss_sample <prefix> <stop> <pid>...: each pid's resident bytes, ten times a
+# second until <stop> exists, one value a line in <prefix>.<pid>: the peak a
+# step reads where the system keeps none of another process (macOS).
+rss_sample() {
+  local prefix="$1" stop="$2" pid kib
+  shift 2
+  while [[ ! -e "$stop" ]]; do
+    for pid in "$@"; do
+      kib=$(ps -o rss= -p "$pid" 2>/dev/null | tr -d ' ') || true
+      [[ -n "$kib" ]] && echo "$((kib * 1024))" >>"$prefix.$pid"
+    done
+    sleep 0.1
+  done
 }
 
 # storage_json: the store's size, each domain schema's bytes (tables with
@@ -188,7 +209,8 @@ request_log() {
 # server's own p50, p95 and p99 per group over the step's measured window,
 # from the request log's `latency_ms`. The window starts <warmup> seconds
 # after the step's first request. The three AQL groups share one route, so
-# in the mix their requests are one group, `aql`.
+# in the mix their requests are one group, `aql`. A blob step names its commits
+# and reads by its size, which a step of every size (`blobs`) cannot tell apart.
 server_latency() {
   local what="$1" since="$2" warmup="$3" duration="$4"
   shift 4
@@ -197,7 +219,13 @@ server_latency() {
     def ts: .timestamp as $t
       | ($t | sub("\\.[0-9]+"; "") | fromdateiso8601) + (($t | capture("\\.(?<f>[0-9]+)") | "0." + .f | tonumber) // 0);
     def group: (.method + " " + .route) as $k
-      | if ($k | test("^GET .*/health/liveness$")) then "health"
+      | ([$what | capture("^blob_(?:(?:commit|read)_)?(?<s>[0-9]+[km])$") | .s] | .[0]) as $size
+      | if ($what | startswith("blob")) then
+          (if $size == null then null
+          elif ($k | test("^POST .*/ehr/\\{[^}/]+\\}/composition$")) then "blob_commit_" + $size
+          elif ($k | test("^GET .*/ehr/\\{[^}/]+\\}/composition/\\{[^}/]+\\}$")) then "blob_read_" + $size
+          else null end)
+        elif ($k | test("^GET .*/health/liveness$")) then "health"
         elif ($k | test("^GET .*/ehr/\\{[^}/]+\\}$")) then "ehr_read"
         elif ($k | test("^GET .*/ehr/\\{[^}/]+\\}/composition/\\{[^}/]+\\}$")) then "composition_read"
         elif ($k | test("^POST .*/ehr/\\{[^}/]+\\}/composition$")) then "composition_commit"
@@ -211,7 +239,7 @@ server_latency() {
     [split("\n")[] | fromjson? | select(type == "object" and .target == "ferrohealth_telemetry::request"
         and (.latency_ms | type) == "number" and (.route | type) == "string")
       | {t: ts, g: group, ms: .latency_ms}
-      | select(.t >= $since and .g != null and ($what == "mix" or .g == $what))] as $lines
+      | select(.t >= $since and .g != null and ($what == "mix" or .g == $what or ($what | test("^blob_[0-9]+[km]$"))))] as $lines
     | if ($lines | length) == 0 then [] else
         ([$lines[].t] | min + $warmup) as $from
         | [$lines[] | select(.t >= $from and .t < $from + $duration)]
