@@ -544,3 +544,133 @@ async fn a_party_read_put_back_commits_and_versions_no_relationship() {
     );
     assert!(after.body.contains("pseudonym-eva"), "{}", after.body);
 }
+
+#[tokio::test]
+async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
+    let world = Box::pin(world()).await;
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        None,
+        Some(&direct(&world, "ATND")),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let first = created.etag();
+    let id = vo_of(&first);
+    let versioned = format!("{EXT}/demographic/versioned_party_relationship/{id}");
+    let later = (jiff::Timestamp::now() + jiff::SignedDuration::from_secs(3600)).to_string();
+    // Each read is named by its route alone, so no assertion message carries an id.
+    let reads = [
+        (
+            "the current version",
+            format!("{EXT}/demographic/party_relationship/{id}"),
+        ),
+        (
+            "a version by its uid",
+            format!("{EXT}/demographic/party_relationship/{first}"),
+        ),
+        (
+            "a version at a time",
+            format!("{EXT}/demographic/party_relationship/{id}?version_at_time={later}"),
+        ),
+        ("the versioned object", versioned.clone()),
+        (
+            "the revision history",
+            format!("{versioned}/revision_history"),
+        ),
+        ("the version at a time", format!("{versioned}/version")),
+        ("one version", format!("{versioned}/version/{first}")),
+    ];
+
+    // Dr. Bakker may not read Eva's record, so no path reveals the relationship.
+    for (route, uri) in &reads {
+        let answer = read(&world, "bakker", uri).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{route}");
+        assert!(
+            !answer.body.contains("ATND") && !answer.body.contains(&world.eva),
+            "{route} reveals nothing of the relationship"
+        );
+    }
+    let queried = query_relationships(&world, "bakker").await;
+    assert_eq!(queried.status, StatusCode::OK, "{}", queried.body);
+    assert!(
+        !queried.body.contains(&id) && !queried.body.contains(&world.eva),
+        "AQL serves no care relationship of Eva: {}",
+        queried.body
+    );
+    let reverse = format!(
+        "{EXT}/demographic/party/{}/reverse_relationships",
+        world.people["jansen"].person
+    );
+    let listed = read(&world, "bakker", &reverse).await;
+    assert!(
+        !listed.body.contains(&id),
+        "reverse_relationships leaves it out: {}",
+        listed.body
+    );
+
+    // Dr. Jansen treats Eva and reads each, with one entry for her record.
+    for (route, uri) in &reads {
+        let answer = read(&world, "jansen", uri).await;
+        assert_eq!(answer.status, StatusCode::OK, "{route}");
+        assert_eq!(
+            entries_of(&world, &answer.request_id()).await,
+            vec![world.ehr.clone()],
+            "{route} writes one entry for the one subject revealed"
+        );
+    }
+    let queried = query_relationships(&world, "jansen").await;
+    assert_eq!(queried.status, StatusCode::OK, "{}", queried.body);
+    assert!(queried.body.contains(&id), "{}", queried.body);
+    assert_eq!(
+        entries_of(&world, &queried.request_id()).await,
+        vec![world.ehr.clone()],
+        "the query writes one entry for the one subject it revealed"
+    );
+    let distinct = query_as(
+        &world,
+        "jansen",
+        "SELECT DISTINCT r/uid/value FROM PARTY_RELATIONSHIP r",
+    )
+    .await;
+    assert_eq!(distinct.status, StatusCode::OK, "{}", distinct.body);
+    assert!(
+        !distinct.body.contains(&id),
+        "a statement that cannot name what it served serves no care relationship: {}",
+        distinct.body
+    );
+    let listed = read(&world, "jansen", &reverse).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+    assert!(listed.body.contains(&id), "{}", listed.body);
+    assert_eq!(
+        entries_of(&world, &listed.request_id()).await,
+        vec![world.ehr.clone()]
+    );
+}
+
+/// Every `PARTY_RELATIONSHIP` the demographic query of `caller` serves.
+async fn query_relationships(world: &World, caller: &str) -> Answer {
+    query_as(
+        world,
+        caller,
+        "SELECT r/uid/value, r/source/id/value FROM PARTY_RELATIONSHIP r",
+    )
+    .await
+}
+
+/// The AQL query `aql` as `caller`, declaring treatment.
+async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
+    let body = json!({ "q": aql });
+    call(
+        &world.app,
+        caller,
+        "POST",
+        &format!("{BASE}/query/aql"),
+        Some("TREAT"),
+        Some(&body),
+    )
+    .await
+}

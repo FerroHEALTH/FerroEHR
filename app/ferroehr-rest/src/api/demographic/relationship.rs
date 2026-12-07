@@ -340,11 +340,11 @@ guarded_handler! {
                                           principal) — refused before the request \
                                           reaches the resource.",
              body = serde_json::Value),
-            (status = 404, description = "No such relationship, or no version at the \
-                                          requested `version_at_time` — the overview \
-                                          table's `404` row, \"The origin service did \
-                                          not find the target resource or is not \
-                                          willing to disclose that one exists\".",
+            (status = 404, description = "No such relationship or version, or a care \
+                                          relationship the caller may not read — the \
+                                          overview table's `404` row, \"The origin \
+                                          service did not find the target resource or \
+                                          is not willing to disclose that one exists\".",
              body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: an \
                                           untemplated resource is served in the \
@@ -712,18 +712,12 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
     // reject a simplified Content-Type/Accept uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
     let p = parts.decode(AgentGetParams::from_request, AgentGetParams::PARAMS)?;
-    let resp = state
+    let read = state
         .backend()
         .party_relationship_get_raw(parse_uid_based_id(&p.uid_based_id)?, p.version_at_time)
         .await?;
-    if resp.body.is_null() {
-        return Ok(negotiate::body::empty(StatusCode::NO_CONTENT));
-    }
-    Ok(negotiate::resource::read_raw_rm::<PartyRelationship>(
-        h,
-        resp,
-        LOCATABLE_ROOT,
-        Tree::Demographic,
+    Ok(super::care_relationship::relationship_read(
+        h, read.body, read.care,
     ))
 }
 

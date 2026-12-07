@@ -15,6 +15,7 @@
 use axum::response::Response;
 use ferroehr::ids::VoId;
 use ferroehr::service::demographic::care_relationship::Revealed;
+use ferroehr::service::demographic::reverse::ReverseRelationships;
 use ferroehr::service::demographic::source::SourceRelationships;
 
 use crate::overview::error::RestError;
@@ -60,28 +61,52 @@ pub(super) fn show(held: &SourceRelationships, body: &mut serde_json::Value) {
 }
 
 /// Marks `out` with one access record per party the read disclosed beside
-/// the one it addressed: the source parties of `reverse`, the container of
-/// each relationship of `held` that is no care relationship, and each
-/// subject the care relationships of `held` reveal, by its EHR or its
-/// `PERSON`.
-pub(super) fn audit(out: &mut Response, reverse: Vec<String>, held: SourceRelationships) {
-    let Revealed { ehrs, persons } = held.revealed;
-    let mut parties = reverse;
-    for party in held
-        .containers
-        .into_iter()
-        .chain(persons.iter().map(ToString::to_string))
-    {
+/// the one it addressed: the source parties and the revealed subjects of
+/// `reverse`, the container of each relationship of `held` that is no care
+/// relationship, and each subject the care relationships of `held` reveal,
+/// by its EHR or its `PERSON`.
+///
+/// The parties go in one list, as the response holds one record of the
+/// parties it served.
+pub(super) fn audit(out: &mut Response, reverse: ReverseRelationships, held: SourceRelationships) {
+    let ReverseRelationships {
+        sources,
+        revealed: from_reverse,
+        ..
+    } = reverse;
+    let mut parties = sources;
+    let mut ehrs: Vec<(ferroehr::ids::EhrId, u64)> = Vec::new();
+    for revealed in [from_reverse, held.revealed] {
+        let Revealed {
+            ehrs: revealed_ehrs,
+            persons,
+        } = revealed;
+        for (ehr, count) in revealed_ehrs {
+            match ehrs.iter_mut().find(|(held, _)| *held == ehr) {
+                Some((_, total)) => *total = total.saturating_add(count),
+                None => ehrs.push((ehr, count)),
+            }
+        }
+        for party in persons.iter().map(ToString::to_string) {
+            if !parties.contains(&party) {
+                parties.push(party);
+            }
+        }
+    }
+    for party in held.containers {
         if !parties.contains(&party) {
             parties.push(party);
         }
     }
-    super::care_relationship::audit_revealed(
+    super::party::audit_served(
         out,
-        Revealed {
-            ehrs,
-            persons: Vec::new(),
+        ReverseRelationships {
+            sources: parties,
+            revealed: Revealed {
+                ehrs,
+                persons: Vec::new(),
+            },
+            ..ReverseRelationships::default()
         },
     );
-    super::party::audit_served(out, parties);
 }

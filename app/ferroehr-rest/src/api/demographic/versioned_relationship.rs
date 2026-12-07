@@ -8,7 +8,9 @@
 //! (`demographic.openapi.yaml`) defines no `versioned_party_relationship`
 //! path. The reads mirror the `VERSIONED_PARTY` reads, reuse the generated
 //! party `*Params` structs by analogy, and are **excluded from any
-//! conformance-profile claim**.
+//! conformance-profile claim**. A care relationship is decided per subject
+//! as the care relationship resources decide it, and each read of one
+//! writes one access-log entry for its subject.
 
 use axum::response::Response;
 use utoipa_axum::router::OpenApiRouter;
@@ -19,10 +21,15 @@ use openehr_its::rest::generated::demographic::{
     VersionedPartyVersionGetByIdParams,
 };
 
+use super::care_relationship::audit_care;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
+use ferroehr::ids::VoId;
+use ferroehr::service::demographic::care_relationship::RelationshipRead;
+use ferroehr::service::response::ServiceResponse;
 use ferroehr::versioning::object_version_id::parse_version_uid;
+use http::HeaderMap;
 
 // The handlers' docs, which the served OpenAPI descriptions carry, link the create route.
 #[cfg(doc)]
@@ -84,7 +91,8 @@ guarded_handler! {
                                           principal) — refused before the request \
                                           reaches the resource.",
              body = serde_json::Value),
-            (status = 404, description = "No such relationship container — the \
+            (status = 404, description = "No such relationship container, or a care \
+                                          relationship the caller may not read — the \
                                           overview table's `404` row.",
              body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
@@ -152,7 +160,8 @@ guarded_handler! {
                                           principal) — refused before the request \
                                           reaches the resource.",
              body = serde_json::Value),
-            (status = 404, description = "No such relationship container — the \
+            (status = 404, description = "No such relationship container, or a care \
+                                          relationship the caller may not read — the \
                                           overview table's `404` row.",
              body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
@@ -219,9 +228,10 @@ guarded_handler! {
                                           principal) — refused before the request \
                                           reaches the resource.",
              body = serde_json::Value),
-            (status = 404, description = "No such relationship container, or no \
-                                          version at the requested `version_at_time` \
-                                          — the overview table's `404` row.",
+            (status = 404, description = "No such relationship container, no version \
+                                          at the requested `version_at_time`, or a \
+                                          care relationship the caller may not read — \
+                                          the overview table's `404` row.",
              body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           VERSION is served as canonical JSON only \
@@ -286,8 +296,9 @@ guarded_handler! {
                                           principal) — refused before the request \
                                           reaches the resource.",
              body = serde_json::Value),
-            (status = 404, description = "No such relationship container, or a \
-                                          `version_uid` that names no version of it — \
+            (status = 404, description = "No such relationship container, a \
+                                          `version_uid` that names no version of it, or \
+                                          a care relationship the caller may not read — \
                                           the overview table's `404` row.",
              body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
@@ -310,17 +321,12 @@ guarded_handler! {
 /// Last-Modified" asks of `VERSION` / `VERSIONED_OBJECT` responses, and no
 /// `Location` (§Location — creation/redirect only).
 pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let p = parts.decode(
-        VersionedPartyGetParams::from_request,
-        VersionedPartyGetParams::PARAMS,
-    )?;
-    let vo = p.versioned_object_uid.clone();
-    let resp = state
+    let (vo, object) = container(&parts)?;
+    let read = state
         .backend()
-        .versioned_party_relationship_get(super::object_of(&vo)?)
+        .versioned_party_relationship_get(object)
         .await?;
-    Ok(super::read_versioned(h, &vo, &resp.body, super::JSON_ONLY))
+    Ok(versioned(&parts.headers, &vo, read))
 }
 
 /// The `party_relationship_revision_history` operation.
@@ -328,17 +334,12 @@ pub(crate) async fn revision_history(
     state: AppState,
     parts: RequestParts,
 ) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let p = parts.decode(
-        VersionedPartyGetParams::from_request,
-        VersionedPartyGetParams::PARAMS,
-    )?;
-    let vo = p.versioned_object_uid.clone();
-    let resp = state
+    let (vo, object) = container(&parts)?;
+    let read = state
         .backend()
-        .party_relationship_revision_history(super::object_of(&vo)?)
+        .party_relationship_revision_history(object)
         .await?;
-    Ok(super::read_versioned(h, &vo, &resp.body, super::JSON_ONLY))
+    Ok(versioned(&parts.headers, &vo, read))
 }
 
 /// The `party_relationship_version_get_at_time` operation.
@@ -351,14 +352,16 @@ pub(crate) async fn version_get_at_time(
         VersionedPartyVersionGetAtTimeParams::from_request,
         VersionedPartyVersionGetAtTimeParams::PARAMS,
     )?;
-    let resp = state
+    let read = state
         .backend()
         .party_relationship_version_get_at_time(
             super::object_of(&p.versioned_object_uid)?,
             p.version_at_time,
         )
         .await?;
-    Ok(super::respond_versioned(h, &resp, super::JSON_ONLY))
+    let mut out = super::respond_versioned(h, &read.body, super::JSON_ONLY);
+    audit_care(&mut out, read.care);
+    Ok(out)
 }
 
 /// The `party_relationship_version_get_by_id` operation.
@@ -372,12 +375,31 @@ pub(crate) async fn version_get_by_id(
         VersionedPartyVersionGetByIdParams::PARAMS,
     )?;
     let vo = p.versioned_object_uid.clone();
-    let resp = state
+    let read = state
         .backend()
         .party_relationship_version_get_by_id(
             super::object_of(&vo)?,
             parse_version_uid(&p.version_uid)?.1,
         )
         .await?;
-    Ok(super::read_versioned(h, &vo, &resp.body, super::JSON_ONLY))
+    Ok(versioned(h, &vo, read))
+}
+
+/// The answer to a versioned read of the relationship `vo`, marked with each
+/// subject a care relationship revealed.
+fn versioned(h: &HeaderMap, vo: &str, read: RelationshipRead<ServiceResponse>) -> Response {
+    let mut out = super::read_versioned(h, vo, &read.body.body, super::JSON_ONLY);
+    audit_care(&mut out, read.care);
+    out
+}
+
+/// The relationship container a versioned read of `parts` names, as written
+/// and as its id.
+fn container(parts: &RequestParts) -> Result<(String, VoId), RestError> {
+    let p = parts.decode(
+        VersionedPartyGetParams::from_request,
+        VersionedPartyGetParams::PARAMS,
+    )?;
+    let object = super::object_of(&p.versioned_object_uid)?;
+    Ok((p.versioned_object_uid, object))
 }

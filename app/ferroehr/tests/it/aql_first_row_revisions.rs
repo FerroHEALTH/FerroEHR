@@ -69,6 +69,7 @@ fn judged(aql: &str, limit: Option<i64>, offset: Option<i64>) -> PreparedQuery {
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records: None,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     };
     let prepared = ferroehr::aql::sql::build(&ir, &params, &ctx).expect("the AQL lowers");
     assert!(prepared.layout.revisions, "{aql} selects the revisions");

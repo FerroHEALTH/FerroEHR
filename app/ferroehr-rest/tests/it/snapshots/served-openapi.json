@@ -7063,7 +7063,7 @@
             }
           },
           "404": {
-            "description": "No such relationship, or no version at the requested `version_at_time` — the overview table's `404` row, \"The origin service did not find the target resource or is not willing to disclose that one exists\".",
+            "description": "No such relationship or version, or a care relationship the caller may not read — the overview table's `404` row, \"The origin service did not find the target resource or is not willing to disclose that one exists\".",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7789,7 +7789,7 @@
             }
           },
           "404": {
-            "description": "No such relationship container — the overview table's `404` row.",
+            "description": "No such relationship container, or a care relationship the caller may not read — the overview table's `404` row.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7898,7 +7898,7 @@
             }
           },
           "404": {
-            "description": "No such relationship container — the overview table's `404` row.",
+            "description": "No such relationship container, or a care relationship the caller may not read — the overview table's `404` row.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8017,7 +8017,7 @@
             }
           },
           "404": {
-            "description": "No such relationship container, or no version at the requested `version_at_time` — the overview table's `404` row.",
+            "description": "No such relationship container, no version at the requested `version_at_time`, or a care relationship the caller may not read — the overview table's `404` row.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8136,7 +8136,7 @@
             }
           },
           "404": {
-            "description": "No such relationship container, or a `version_uid` that names no version of it — the overview table's `404` row.",
+            "description": "No such relationship container, a `version_uid` that names no version of it, or a care relationship the caller may not read — the overview table's `404` row.",
             "content": {
               "application/problem+json": {
                 "schema": {

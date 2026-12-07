@@ -25,14 +25,12 @@
 
 use std::collections::BTreeSet;
 
-use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 use openehr_rm::prelude::ItemTag;
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::ids::VoId;
-use crate::party_binding::policy_mark::carries;
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_relationship::Revealed;
 use crate::service::demographic::care_visible::{Records, care_of_body, reveal};
@@ -141,7 +139,6 @@ impl FerroEhrService {
         &self,
         rows: Vec<SourceRelationship>,
     ) -> Result<SourceRelationships, ServiceError> {
-        let care = CareRelationship::UnderCareOf;
         let mut held = Vec::with_capacity(rows.len());
         let mut listed = Vec::new();
         for row in rows {
@@ -151,16 +148,17 @@ impl FerroEhrService {
                     row.container
                 ))
             })?;
-            let is_care = carries(&body, care.terminology(), care.code());
-            if is_care {
-                match care_of_body(row.container, &body) {
-                    Ok(one) => listed.push(one),
-                    // NOTE: a care relationship whose subject or provider does not read is
-                    // never shown, as its own resource answers it `404`.
-                    Err(ServiceError::NotFound(_)) => continue,
-                    Err(other) => return Err(other),
+            let is_care = match care_of_body(row.container, &body) {
+                Ok(Some(one)) => {
+                    listed.push(one);
+                    true
                 }
-            }
+                Ok(None) => false,
+                // NOTE: a care relationship whose subject or provider does not read is
+                // never shown, as its own resource answers it `404`.
+                Err(ServiceError::NotFound(_)) => continue,
+                Err(other) => return Err(other),
+            };
             held.push((row.container, is_care, body));
         }
         let (visible, records) = if listed.is_empty() {

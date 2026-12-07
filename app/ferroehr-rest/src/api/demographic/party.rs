@@ -18,6 +18,7 @@ use openehr_its::rest::generated::demographic::{
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::{Agent, Group, Organisation, Party, Person, Role};
 
+use ferroehr::service::demographic::reverse::ReverseRelationships;
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
 use crate::api::RequestParts;
@@ -189,7 +190,7 @@ pub(crate) async fn get(
     let served = if reverse {
         add_reverse_relationships(&state, vo_id, at, &mut resp.body).await?
     } else {
-        Vec::new()
+        ReverseRelationships::default()
     };
     let mut out = read_party(kind, h, &resp, profile);
     super::source::audit(&mut out, served, held);
@@ -254,7 +255,7 @@ pub(super) fn pinned_instant(pinned: bool, meta: Option<&ResourceMeta>) -> Optio
 
 /// Adds the `reverse_relationships` of the party `vo_id`, as they stood at
 /// `at` (now when `None`), to the canonical `body` of one of its versions, and
-/// returns the source party containers the references disclose; a party no
+/// returns what the references disclose, its references taken; a party no
 /// relationship targets gets no member, the RM 1.1.0 attribute being `0..1`
 /// and never empty (`Reverse_relationships_validity`).
 ///
@@ -265,33 +266,38 @@ pub(super) async fn add_reverse_relationships(
     vo_id: VoId,
     at: Option<jiff::Timestamp>,
     body: &mut serde_json::Value,
-) -> Result<Vec<String>, RestError> {
-    let reverse = state
+) -> Result<ReverseRelationships, RestError> {
+    let mut reverse = state
         .backend()
         .party_reverse_relationships(vo_id, at)
         .await?;
     if reverse.references.is_empty() {
-        return Ok(Vec::new());
+        return Ok(reverse);
     }
     let serde_json::Value::Object(map) = body else {
-        return Ok(Vec::new());
+        return Ok(ReverseRelationships::default());
     };
     map.insert(
         "reverse_relationships".to_owned(),
-        serde_json::Value::Array(reverse.references),
+        serde_json::Value::Array(std::mem::take(&mut reverse.references)),
     );
-    Ok(reverse.sources)
+    Ok(reverse)
 }
 
-/// Records the source parties `served` disclosed on the response `out`: the
-/// references name each source's container and relationship, so each source
-/// gets its own access record beside the addressed party's.
-pub(super) fn audit_served(out: &mut Response, served: Vec<String>) {
-    if served.is_empty() {
+/// Records what the references `served` disclosed on the response `out`:
+/// the references name each source's container and relationship, so each
+/// source gets its own access record beside the addressed party's, and each
+/// subject a listed care relationship reveals gets the access record a read
+/// of the care relationship resources writes.
+pub(super) fn audit_served(out: &mut Response, served: ReverseRelationships) {
+    super::care_relationship::audit_revealed(out, served.revealed);
+    if served.sources.is_empty() {
         return;
     }
     out.extensions_mut()
-        .insert(crate::system_log::served::AuditServedParties { parties: served });
+        .insert(crate::system_log::served::AuditServedParties {
+            parties: served.sources,
+        });
 }
 
 /// Adds `reverse_relationships` to the representation a stable-profile
@@ -304,14 +310,14 @@ async fn written_reverse_relationships(
     state: &AppState,
     h: &HeaderMap,
     resp: &mut ServiceResponse,
-) -> Result<Vec<String>, RestError> {
+) -> Result<ReverseRelationships, RestError> {
     let representation =
         negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation);
     if !representation || !serves_reverse_relationships(state.config().spec_profile, h) {
-        return Ok(Vec::new());
+        return Ok(ReverseRelationships::default());
     }
     let Some(meta) = resp.meta.as_ref() else {
-        return Ok(Vec::new());
+        return Ok(ReverseRelationships::default());
     };
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));

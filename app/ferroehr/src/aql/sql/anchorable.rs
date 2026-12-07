@@ -191,6 +191,7 @@ mod tests {
             access_settings: crate::aql::sql::readers::EhrAccessReaders::Every,
             own_records: None,
             caseload: None,
+            care_relationships: crate::aql::sql::readers::CareRelationships::default(),
         }
     }
 

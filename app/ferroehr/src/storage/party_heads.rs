@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Row I/O for the kind of the party containers a demographic write names.
+//! Row I/O for the kind of the party containers a demographic write names,
+//! and for whether a relationship container ever held a care relationship.
 //!
 //! No openEHR spec governs the read: our own design.
 
@@ -35,4 +36,22 @@ pub async fn kinds(
     rows.iter()
         .map(|r| Ok((r.try_get("vo_id")?, r.try_get("kind")?)))
         .collect::<Result<_, StorageError>>()
+}
+
+/// Whether a stored version of the container `vo_id` names the
+/// `under_care_of` code, read on `conn`.
+///
+/// Only such a container needs a care relationship decision. The stored text
+/// is our own canonical rendering, which escapes no ASCII.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn names_care(conn: &mut PgConnection, vo_id: Uuid) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM version v WHERE v.vo_id = $1 \
+         AND strpos(v.body, '\"under_care_of\"') > 0)",
+    )
+    .bind(vo_id)
+    .fetch_one(&mut *conn)
+    .await?)
 }
