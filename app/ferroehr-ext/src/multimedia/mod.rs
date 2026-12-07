@@ -311,8 +311,8 @@ impl MultimediaEngine {
             return Ok(());
         }
         let mut fetched = BTreeMap::new();
-        for key in keys {
-            let mut text = Base64Text::default();
+        for (key, declared) in keys {
+            let mut text = Base64Text::for_size(declared);
             let size = self
                 .store
                 .read_verified(&key, |chunk| {
@@ -328,7 +328,7 @@ impl MultimediaEngine {
                 },
             );
         }
-        offload::apply_expand(canonical, &fetched, &self.store)
+        offload::apply_expand(canonical, fetched, &self.store)
     }
 
     /// The keys of *our* externalized media referenced anywhere in
