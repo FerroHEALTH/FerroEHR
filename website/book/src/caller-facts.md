@@ -95,7 +95,20 @@ contribution, under the same checks and with the same effect. One carrying
 the `uid` of its stored version, as a read of the `PERSON` shows it, updates
 that relationship, and commits nothing when it is unchanged; a copy older
 than the stored version is refused `409`, naming the relationship. Leaving
-one out removes nothing. A CONTRIBUTION member holding one is refused `422`. The default definitions ship
+one out removes nothing. A CONTRIBUTION member holding one is refused `422`.
+
+A read of a party shows, in its `relationships`, the relationships of their
+own whose source it is, after the ones its version holds, so the party you
+read meets the RM invariant `Source_valid` (RM Demographic §Party
+Relationships). A read of the current version shows them as they stand now,
+and a read of one version, by its id, at a time or as a `VERSION`, shows them
+as they stood when that version was committed. A care relationship is shown
+only to a caller that may read it at `/care_relationship`: one that may read
+the patient's record, or the writer for the relationship's provider. Each
+one shown is logged by the patient's record, or by the patient's `PERSON`
+when there is no record, as a read of `/care_relationship` is; every other
+relationship shown is logged by its own container. A relationship that is a
+policy party is shown to an administrator only. The default definitions ship
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1.0.1` and
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.0.0` as examples
 ([Default demographic definitions](installation/default-demographic-definitions.md)).
