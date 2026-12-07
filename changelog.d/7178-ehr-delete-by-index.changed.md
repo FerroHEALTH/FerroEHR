@@ -1,0 +1,1 @@
+- The administrative EHR delete reaches the deleted EHRs' versions and node rows by their indexes. Its statements read the id list in a form the planner took for a thousand EHRs, so each delete read every node row of the store and, under load, spilled that join to temporary files: on a store of 1.1 million node rows one EHR's delete took 177 ms and now takes 23 ms.

@@ -27,7 +27,7 @@ pub struct CString {
     pub rm_type_name: String,
     /// Occurrences of this object node in the data, under the owning attribute.
     ///
-    /// Upper limit can only be greater than 1 if owning attribute has a cardinality of more than 1.
+    /// Upper limit can only be greater than 1 if the owning attribute is multiply-valued (`_is_multiple_ = True`) and its cardinality allows more than one member.
     /// Only set if it overrides the parent archetype in the case of specialised archetypes, or else the occurrences inferred from the underlying reference model existence and/or cardinality of the containing attribute.
     pub occurrences: Option<MultiplicityInterval>,
     /// Semantic identifier of this node, used to distinguish sibling nodes.
@@ -53,7 +53,7 @@ pub struct CString {
     // inherited: C_PRIMITIVE_OBJECT
     /// True if this object represents a constraint on an enumerated type from the reference model, where the latter is assumed to be based on a primitive type, generally Integer or String.
     pub is_enumerated_type_constraint: Option<bool>,
-    /// String constraint - a list of literal strings and / or regular expression strings delimited by the ‘/’ character.
+    /// String constraint - either a list of literal strings, or a single regular expression string, stored with its ‘/’ or ‘^’ delimiters.
     ///
     /// To represent no constraint, use an empty list, or alternatively, a regex 'any' pattern, i.e. `/.*/`.
     pub constraint: Option<Vec<String>>,

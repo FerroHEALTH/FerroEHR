@@ -25,7 +25,6 @@ use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::terminology::archetype_term::ArchetypeTerm;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
 use openehr_am::v2_4::resource::resource_description::ResourceDescription;
-use openehr_base::prelude::Uuid;
 use openehr_its::opt14;
 
 use crate::adl14::convert::{ConvertConfig, ConvertError, convert};
@@ -228,7 +227,7 @@ fn convert_opt_to_archetypes(
             annotations: None,
             translations: None,
             adl_version: Some("1.4".to_owned()),
-            build_uid: Uuid::new(uuid::Uuid::nil()),
+            build_uid: None,
             rm_release: String::new(),
             is_generated: true,
             other_meta_data: BTreeMap::new(),

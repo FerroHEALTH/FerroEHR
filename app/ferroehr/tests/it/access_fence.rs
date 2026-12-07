@@ -1492,3 +1492,73 @@ async fn a_move_waits_at_most_its_lock_timeout() {
         .expect("the epoch");
     assert!(!moved, "the epoch moved");
 }
+
+/// The rows of the small statement of the per-row cost test (#7171).
+const SMALL: u32 = 2048;
+
+/// The rows of the large statement of the per-row cost test.
+const LARGE: u32 = 32768;
+
+/// The membership facts that each statement of the per-row cost test writes
+/// for its party `$1`: `$2` rows, all of the team `$3`.
+const MEMBERSHIPS: &str = "INSERT INTO binding_caller_fact \
+     (holder_id, ordinal, kind, party_id, target_id, lifecycle_state, role_validity, validity) \
+     SELECT $1, g, 'member_of', $1, $3, '532', '(,)', '(,)' FROM generate_series(1, $2) g";
+
+/// The fastest of three statements writing `rows` memberships of one party
+/// on `party`, each in a transaction rolled back.
+async fn fastest(party: &PgPool, rows: u32) -> Duration {
+    let mut best = Duration::MAX;
+    for _ in 0..3 {
+        let mut conn = ferroehr::db::acquire::acquire(party)
+            .await
+            .expect("a connection");
+        let mut tx = sqlx::Connection::begin(&mut *conn)
+            .await
+            .expect("a transaction");
+        let started = std::time::Instant::now();
+        sqlx::query(MEMBERSHIPS)
+            .bind(Uuid::now_v7())
+            .bind(i32::try_from(rows).expect("a count"))
+            .bind(Uuid::now_v7())
+            .execute(&mut *tx)
+            .await
+            .expect("the memberships are written");
+        best = best.min(started.elapsed());
+        tx.rollback().await.expect("rolled back");
+    }
+    best
+}
+
+/// A statement that writes many rows of one party raises that party's
+/// fence once, so it takes no more time per row at [`LARGE`] rows than at
+/// [`SMALL`] (#7171).
+#[tokio::test]
+async fn a_statement_of_many_rows_of_one_party_raises_its_fence_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let (party, _svc) = shared(&db.pool());
+    let holder = Uuid::now_v7();
+    sqlx::query(MEMBERSHIPS)
+        .bind(holder)
+        .bind(64_i32)
+        .bind(Uuid::now_v7())
+        .execute(&party)
+        .await
+        .expect("the memberships are written");
+    let revision: i64 =
+        sqlx::query_scalar("SELECT revision FROM access_fence_party WHERE party_id = $1")
+            .bind(holder)
+            .fetch_one(&party)
+            .await
+            .expect("the party's fence");
+    assert_eq!(revision, 1, "one statement raises the party's fence once");
+    let small = fastest(&party, SMALL).await;
+    let large = fastest(&party, LARGE).await;
+    let per_small = small.as_secs_f64() / f64::from(SMALL);
+    let per_large = large.as_secs_f64() / f64::from(LARGE);
+    assert!(
+        per_large <= 1.5 * per_small,
+        "per row: {per_large:.7} s at {LARGE} against {per_small:.7} s at {SMALL} \
+         ({large:?} and {small:?})"
+    );
+}

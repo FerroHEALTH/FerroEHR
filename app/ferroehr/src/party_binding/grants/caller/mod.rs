@@ -12,12 +12,14 @@
 //! the controller's `ACCESS_POLICY` name callers by such a role
 //! (`ACCESS_ACTOR_SCOPE.role`), so the demographic service is the one source
 //! of who holds which role. A
-//! `PARTY_RELATIONSHIP` of a `PERSON` whose `name` or `details` carry a code
-//! of [`CareRelationship`] is a care relationship
+//! `PARTY_RELATIONSHIP` whose `name` or `details` carry a code of
+//! [`CareRelationship`] is a care relationship
 //! (`org.openehr.rm.demographic.party_relationship.adoc`: `source`, `target`,
-//! `time_validity`): the professional is a `member_of` a care team, and the
-//! patient is `under_care_of` a team or a unit, with the admission as its
-//! `time_validity`. The care delivery environment, such as a hospital's ADT
+//! `time_validity`): a professional's `PERSON` holds its membership
+//! (`member_of`) of a care team in its `relationships`, and a patient's
+//! `PERSON` is the source of an `under_care_of` relationship of its own to a
+//! team or a unit, with the admission as its `time_validity`
+//! ([`care_of`]). The care delivery environment, such as a hospital's ADT
 //! system, writes them under a `write_care_relationship` grant
 //! (BASE Architecture Overview, `master07-security.adoc` §The Problem of
 //! Roles: the evaluation of "care deliverer" into identities "must be done in
@@ -297,12 +299,14 @@ fn care_kind<'a, T: Tree<'a>>(relationship: T) -> Option<CareRelationship> {
 }
 
 /// Whether the stored `PERSON` bodies `before` and `after`, two versions of
-/// one party, differ only in their care relationships: each with its `uid`
-/// and every relationship carrying a [`CareRelationship`] code taken out is
-/// the same tree.
+/// one party, differ only in their memberships: each with its `uid` and
+/// every relationship carrying a [`CareRelationship`] code taken out is the
+/// same tree.
 ///
-/// The party protection leaves such a version to [`writer::check_care`], so a
-/// caller holding a `write_care_relationship` grant rosters a provisioned
+/// A `PERSON` holds no `under_care_of` relationship ([`care_of::held_inline`]),
+/// so the relationships taken out are its `member_of` ones. The party
+/// protection leaves such a version to [`writer::check_care`], so a caller
+/// holding a `write_care_relationship` grant rosters a provisioned
 /// professional and changes nothing else (#5617). Our own design.
 ///
 /// # Errors

@@ -20,7 +20,9 @@ pub struct PCArchetypeRoot {
     // inherited: P_C_OBJECT
     /// Reference model type that this node corresponds to.
     pub rm_type_name: String,
-    /// Occurrences of this object node in the data, under the owning attribute. Upper limit can only be greater than 1 if owning attribute has a cardinality of more than 1.
+    /// Occurrences of this object node in the data, under the owning attribute.
+    ///
+    /// Upper limit can only be greater than 1 if the owning attribute is multiply-valued (`_is_multiple_ = True`) and its cardinality allows more than one member.
     pub occurrences: Option<String>,
     /// Semantic id of this node, used to differentiate sibling nodes of the same type. Each node_id must be defined in the archetype ontology as a term code.
     pub node_id: String,

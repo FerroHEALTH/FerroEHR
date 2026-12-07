@@ -21,7 +21,9 @@ pub struct CComplexObject {
     // inherited: C_OBJECT
     /// Reference model type that this node corresponds to.
     pub rm_type_name: String,
-    /// Occurrences of this object node in the data, under the owning attribute. Upper limit can only be greater than 1 if owning attribute has a cardinality of more than 1).
+    /// Occurrences of this object node in the data, under the owning attribute.
+    ///
+    /// Upper limit can only be greater than 1 if the owning attribute is a `C_MULTIPLE_ATTRIBUTE` whose cardinality allows more than one member.
     pub occurrences: Interval<i32>,
     /// Semantic identifier of this node, used to distinguish sibling nodes.
     ///
