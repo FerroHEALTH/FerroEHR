@@ -27,6 +27,7 @@ pub(crate) mod episodes;
 pub(crate) mod ledger;
 mod lifecycle;
 mod matrix;
+pub(crate) mod metrics;
 mod own_record;
 pub(crate) mod replicas;
 pub(crate) mod world;

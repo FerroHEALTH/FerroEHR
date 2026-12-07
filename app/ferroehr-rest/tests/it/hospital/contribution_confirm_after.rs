@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 
 use crate::common::BASE;
 use crate::hospital::build::world;
-use crate::hospital::confirm_after::{classify_the_encounter, instruments, recorded, reruns};
+use crate::hospital::confirm_after::{classify_the_encounter, recorded};
+use crate::hospital::metrics::{instruments, reruns};
 use crate::hospital::replicas::deaf;
 use crate::hospital::world::{PERSONS, ROOT, call, text};
 
