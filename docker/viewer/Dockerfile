@@ -26,13 +26,13 @@
 #
 # RUST_VERSION is single-sourced from rust-toolchain.toml.
 
-ARG RUST_VERSION=1.99.1
+ARG RUST_VERSION=1.100.1
 
 # ── builder: toolchain, then cargo under the cache ──────────────────────────────
-# Digest-pinned rust:1.99.1-slim-trixie (Debian 13, glibc 2.41), resolved
+# Digest-pinned rust:1.100.1-slim-trixie (Debian 13, glibc 2.41), resolved
 # 2026-10-21, same base and rationale as docker/Dockerfile
 # (docs.docker.com/build/building/best-practices, pin by digest).
-FROM rust:${RUST_VERSION}-slim-trixie@sha256:00544ccc9431a2fe93e65185d21381b0a039342f5cefcf84fbddac273c9e573d AS builder
+FROM rust:${RUST_VERSION}-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS builder
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
       pkg-config ca-certificates \
