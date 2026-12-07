@@ -50,16 +50,6 @@ pub(crate) fn is_kinship<'a, T: Tree<'a>>(relationship: T) -> bool {
     carries(relationship, term.terminology(), term.code())
 }
 
-/// Why a kinship held in `relationships[ordinal]` of a party is refused: the
-/// single relationship is the stored unit.
-pub(crate) fn held_inline(ordinal: usize) -> String {
-    format!(
-        "relationships[{ordinal}]: a kinship (related_to) is a PARTY_RELATIONSHIP of its own, \
-         never one of its source's relationships: write it at {}",
-        super::care_of::RESOURCE
-    )
-}
-
 /// Pushes onto `facts` the kinship `body`, a `PARTY_RELATIONSHIP` of its own
 /// named `related_to`, states about each of its ends; or why it cannot be
 /// read.

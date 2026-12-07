@@ -53,7 +53,10 @@
 # `snapshot` keeps the seeded store and `restore` brings it back with the
 # servers restarted, so every arm, or every step under CAPACITY_FRESH,
 # starts from the same store; `arms` interleaves several configurations on
-# it. No openEHR spec governs this: our own design.
+# it. Under CAPACITY_BLOB=1 the servers write DV_MULTIMEDIA to a blob store,
+# and the blob groups commit and read it at three sizes (#5955,
+# scripts/perf/capacity-blob.sh); `beside` sends them from a second generator
+# next to the mix. No openEHR spec governs this: our own design.
 #
 # Usage:
 #   scripts/perf/capacity.sh up <instances>
@@ -74,6 +77,11 @@
 #       snapshot and run under its FERROEHR__ settings (space-separated
 #       KEY=VALUE pairs, empty for the configuration as it is), the arms'
 #       order alternating from round to round
+#   scripts/perf/capacity.sh beside <group|mix> <rate> <set> <set-rate>
+#       CAPACITY_REPEAT rounds of one rate, each run once alone (arm
+#       alone) and once with a second generator sending <set> at <set-rate>
+#       beside it (arm beside), both from the snapshot, the order alternating
+#       from round to round, and the comparison of the two
 #   scripts/perf/capacity.sh compare <arm> <arm>
 #       each step both arms ran, group by group, with the median p99 of each
 #       and whether they differ outside both spreads
@@ -82,6 +90,9 @@
 #       and fail when it keeps rising after the warm-up and the settling
 #   scripts/perf/capacity.sh profile <group|mix> <rate> <seconds>
 #       hold one rate while an external sampler profiles the first instance
+#   scripts/perf/capacity.sh blob-record
+#       the blob steps and the latest `beside` as the JSON record
+#       docs/benchmarks/multimedia/record.json keeps
 #   scripts/perf/capacity.sh summary
 #       the Markdown tables of every step run so far
 #   scripts/perf/capacity.sh generator
@@ -158,6 +169,15 @@
 #                        generator in a container on the servers' network,
 #                        so no port forwarder sits in the latency it measures
 #                        (`capacity.sh generator` builds it)
+#   CAPACITY_BLOB        1: the blob traffic (scripts/perf/capacity-blob.sh): `up`
+#                        starts an S3 store and turns [record.multimedia] on,
+#                        `seed` commits the blobs the reads take (default 0)
+#   CAPACITY_BLOB_EHRS   the EHRs the blob commits and reads spread over
+#                        (default 20)
+#   CAPACITY_S3_URL      native: the S3 store the blobs go to, already running
+#   CAPACITY_S3_ACCESS_KEY, CAPACITY_S3_SECRET_KEY
+#                        native: the store's credentials (default none: the
+#                        requests go unsigned, as a dev SeaweedFS takes them)
 #   PERF_BIN             a ferrohealth-perf binary (default
 #                        target/tools/perf/bin/ferrohealth-perf)
 #
@@ -220,6 +240,8 @@ readonly STATE="$CAP_OUT_ABS/state"
 source "$CAPACITY_ROOT/scripts/perf/capacity-measure.sh"
 # shellcheck source=scripts/perf/capacity-report.sh
 source "$CAPACITY_ROOT/scripts/perf/capacity-report.sh"
+# shellcheck source=scripts/perf/capacity-blob.sh
+source "$CAPACITY_ROOT/scripts/perf/capacity-blob.sh"
 
 # The groups a sweep takes one by one, each with its caller; the mix takes
 # them at once, each as many times per round as its weight. aql_caseload
@@ -333,6 +355,7 @@ up_native() { # <instances>
     "$CAPACITY_ROOT/docs/conformance/party/scim/jwks.json" "$PERF_OUT/signing/signing.asc" \
     "$PERF_OUT/signing/passphrase"
   state_put instances "$count"
+  s3_up
   servers_start_native
 }
 
@@ -348,7 +371,7 @@ servers_start_native() {
     FERROEHR__DATABASE__CONNECTION_BUDGET="$BUDGET")
   [[ -z "$POOL" ]] || env+=(FERROEHR__DATABASE__MAX_CONNECTIONS="$POOL")
   local -a kvs=()
-  read -r -a kvs <<<"${CAPACITY_SERVER_ENV:-}"
+  read -r -a kvs <<<"${CAPACITY_SERVER_ENV:-} $(blob_server_env)"
   env+=(${kvs[@]+"${kvs[@]}"})
   local targets="" urls=""
   for ((i = 1; i <= count; i++)); do
@@ -422,6 +445,7 @@ up_docker() { # <instances>
   state_put instances "$count"
   state_put image "$image"
   state_put server_cpus "${CAPACITY_SERVER_CPUS:-}"
+  s3_up
   servers_start_docker
 }
 
@@ -438,7 +462,7 @@ servers_start_docker() {
   [[ -z "$POOL" ]] || extra_env+=(-e "FERROEHR__DATABASE__MAX_CONNECTIONS=$POOL")
   local kv
   local -a kvs=()
-  read -r -a kvs <<<"${CAPACITY_SERVER_ENV:-}"
+  read -r -a kvs <<<"${CAPACITY_SERVER_ENV:-} $(blob_server_env)"
   for kv in ${kvs[@]+"${kvs[@]}"}; do extra_env+=(-e "$kv"); done
   # json-file: the request log is an instrument (server_latency), and journald,
   # Podman's default, suppresses a container's lines past its rate limit.
@@ -505,7 +529,8 @@ servers_start() {
 down() {
   servers_stop
   if [[ "$TOPOLOGY" == docker ]]; then
-    docker rm -f "$CAP_GEN" >/dev/null 2>&1 || true
+    docker rm -f "$CAP_GEN" "$CAP_GEN-beside" >/dev/null 2>&1 || true
+    s3_down
     # -v: the PostgreSQL image declares its data directory a volume, and a
     # container removed without it leaves that volume behind on the host.
     docker rm -f -v "$CAP_PG" >/dev/null 2>&1 || true
@@ -719,6 +744,7 @@ seed_capacity() {
     >"$STATE/chart.ids"
   fill "$STATE/aql.ids" "$AQL_ROWS" "$STATE/aql.tsv"
   fill "$STATE/chart.ids" "$CHART_ROWS" "$STATE/chart.tsv"
+  seed_blobs
   cap_sql "VACUUM ANALYZE" >/dev/null
   echo "capacity: seeded $PERF_POPULATION patients under care, $SPREAD with a composition," \
     "$SPREAD with $AQL_ROWS lab results and $CHART_EHRS with $CHART_ROWS"
@@ -886,6 +912,7 @@ group_weight() { # <group>
 # group_slo <group>: its p99 SLO in milliseconds.
 group_slo() {
   case "$1" in
+  blob_*) blob_group_slo "$1" ;;
   aql_population | aql_caseload | access_log_read | export) echo "$SLO_SLOW_MS" ;;
   *) echo "$SLO_MS" ;;
   esac
@@ -915,6 +942,10 @@ plan() {
     echo "settle_secs = 2"
     echo
   } >"$out"
+  if blob_set "$what"; then
+    blob_plan_entries "$what" "$out"
+    return 0
+  fi
   if [[ "$what" != mix ]]; then
     group_vars "$what" "$dir" >>"$out"
     group_requests "$what" >>"$out"
@@ -1006,17 +1037,82 @@ step_dir() {
   echo "$CAP_OUT_ABS/steps${arm:+/$arm}/$1/$2"
 }
 
-# step_run <group|mix> <rate> <dir>: one run of one rate with its
-# instruments around it, its verdict in <dir>/step.json.
-step_run() {
-  local what="$1" rate="$2" dir="$3" bin url spec status=0 instances
+# generate <dir> <container> <target>...: one `ferrohealth-perf run` of the
+# plan in <dir> against <target>, its report, log and CPU time written there;
+# under CAPACITY_GENERATOR=network in the container <container> on the
+# servers' network, which reaches them by name with no port forwarder
+# between. It exits as the run did.
+generate() {
+  local dir="$1" name="$2" bin url
+  shift 2
+  # The generator's own CPU, from the shell's account of the child.
+  local TIMEFORMAT='%U %S'
+  local -a pin=()
   if [[ "$GENERATOR" == network ]]; then
     bin="$GEN_BIN"
     url=$(state_get net_url)
+    [[ -n "${CAPACITY_GENERATOR_CPUS:-}" ]] && pin=(--cpuset-cpus "$CAPACITY_GENERATOR_CPUS")
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    docker run --rm --name "$name" --network "$CAP_NET" ${pin[@]+"${pin[@]}"} \
+      -v "$CAP_OUT_ABS:$CAP_OUT_ABS" -v "$GEN_ROOT:/opt/perf:ro" "$(builder_image)" \
+      bash -c 'TIMEFORMAT="%U %S"; d="$1"; shift; { time "$@" >"$d/perf.log" 2>&1; } 2>"$d/generator.time"' _ "$dir" \
+      "$bin" run --plan "$dir/plan.toml" --baseline "$dir/none.toml" "$@" \
+      --base-url "$url" --out-dir "$dir" --summary "$dir/summary.md"
   else
     bin=$(perf_bin)
     url=$(state_get url)
+    [[ -n "${CAPACITY_GENERATOR_CPUS:-}" ]] && pin=(taskset -c "$CAPACITY_GENERATOR_CPUS")
+    { time ${pin[@]+"${pin[@]}"} "$bin" run --plan "$dir/plan.toml" --baseline "$dir/none.toml" "$@" \
+      --base-url "$url" --out-dir "$dir" --summary "$dir/summary.md" >"$dir/perf.log" 2>&1; } \
+      2>"$dir/generator.time"
   fi
+}
+
+# perf_report <dir>: the report ferrohealth-perf wrote in <dir>, the one JSON
+# file there the step's instruments did not write.
+perf_report() {
+  find "$1" -maxdepth 1 -name '*.json' ! -name statements.json ! -name step.json \
+    ! -name 'storage*.json' ! -name memory.json ! -name host.json ! -name server_latency.json \
+    ! -name activity.json ! -name server_metrics.json ! -name beside.json | sed -n 1p
+}
+
+# beside_json <dir> <slos>: the second generator's groups from its report in
+# <dir>, each with its SLO, and whether it kept its schedule and stayed
+# within them; `null` when no second generator ran.
+beside_json() {
+  local dir="$1" slos="$2" report
+  [[ -d "$dir" ]] || { echo null; return 0; }
+  report=$(perf_report "$dir")
+  [[ -n "$report" ]] || { cat "$dir/perf.log" >&2; cap_die "the second generator wrote no report"; }
+  jq --arg set "${CAPACITY_BESIDE%:*}" --argjson rate "${CAPACITY_BESIDE#*:}" --argjson slos "$slos" '
+    .load as $l
+    | ($l.groups | to_entries | map({group: .key, answered: .value.answered,
+        p50: .value.quantiles.p50.value_ms, p95: .value.quantiles.p95.value_ms,
+        p99: .value.quantiles.p99.value_ms, slo: $slos[.key]})) as $g
+    | {what: $set, rate: $rate, measured_secs: $l.measured_secs,
+       throughput: (([$g[].answered] | add) / $l.measured_secs),
+       failed: ([($l.failures // {})[] | to_entries[] | .value] | add // 0),
+       saturated: $l.saturated, lag_p99_ms: $l.lag_p99_ms, max_lag_ms: $l.max_lag_ms, groups: $g}
+    | .passed = (.failed == 0 and (.saturated | not)
+        and .lag_p99_ms != null and .lag_p99_ms <= .max_lag_ms and .throughput >= 0.98 * .rate
+        and all(.groups[]; (.p99 // .p95) != null and (.slo == null or (.p99 // .p95) <= .slo)))' "$report"
+}
+
+# step_slos: every group's p99 SLO, as one JSON object.
+step_slos() {
+  local group
+  {
+    awk 'NF { print $1 }' <<<"$GROUPS_TABLE"
+    blob_members blobs | awk '{ print $1 }'
+  } | while read -r group; do printf '%s\t%s\n' "$group" "$(group_slo "$group")"; done \
+    | jq -Rn '[inputs | split("\t") | {key: .[0], value: (.[1] | tonumber)}] | from_entries'
+}
+
+# step_run <group|mix> <rate> <dir>: one run of one rate with its
+# instruments around it, its verdict in <dir>/step.json. Under
+# CAPACITY_BESIDE=<set>:<rate> a second generator sends <set> beside it.
+step_run() {
+  local what="$1" rate="$2" dir="$3" spec status=0 instances
   rm -rf "$dir"
   mkdir -p "$dir"
   plan "$what" "$rate" "$dir/plan.toml"
@@ -1038,36 +1134,37 @@ step_run() {
   rm -f "$dir/stop"
   sample_activity "$dir/activity.txt" "$dir/stop" &
   local sampler=$!
+  local -a pids=() rss_sampler=()
+  for spec in "${servers[@]}"; do [[ "$spec" == pid:* ]] && pids+=("${spec#pid:}"); done
+  if ((${#pids[@]})) && [[ ! -d /proc ]]; then
+    rss_sample "$dir/rss" "$dir/stop" "${pids[@]}" &
+    rss_sampler=("$!")
+  fi
   local started ended since
   since=$(kernel_now)
   started=$(date +%s)
-  # The generator's own CPU, from the shell's account of the child.
-  local TIMEFORMAT='%U %S'
-  local -a pin=()
+  # ferrohealth-perf reads its target's CPU from /proc or the cgroup: a
+  # native server is given by its pid, a container on Linux by its id. The
+  # generator in a container, or one that cannot see the container (Podman's
+  # VM on macOS), reads none, and the step reads the server's CPU itself.
+  local -a target=(--pid "${servers[0]#pid:}")
   if [[ "$GENERATOR" == network ]]; then
-    # In a container on the servers' network: it reaches them by name, with
-    # no port forwarder between, and its shell times it there.
-    [[ -n "${CAPACITY_GENERATOR_CPUS:-}" ]] && pin=(--cpuset-cpus "$CAPACITY_GENERATOR_CPUS")
-    docker rm -f "$CAP_GEN" >/dev/null 2>&1 || true
-    docker run --rm --name "$CAP_GEN" --network "$CAP_NET" ${pin[@]+"${pin[@]}"} \
-      -v "$CAP_OUT_ABS:$CAP_OUT_ABS" -v "$GEN_ROOT:/opt/perf:ro" "$(builder_image)" \
-      bash -c 'TIMEFORMAT="%U %S"; d="$1"; shift; { time "$@" >"$d/perf.log" 2>&1; } 2>"$d/generator.time"' _ "$dir" \
-      "$bin" run --plan "$dir/plan.toml" --baseline "$dir/none.toml" --pid 1 \
-      --base-url "$url" --out-dir "$dir" --summary "$dir/summary.md" || status=$?
-  else
-    # ferrohealth-perf reads its target's CPU from /proc or the cgroup; a
-    # container in a VM (Podman on macOS) has neither on this host, so it is
-    # given this shell, and the step reads the container's CPU itself.
-    local -a target=(--pid "${servers[0]#pid:}")
-    if [[ "${servers[0]}" == container:* ]]; then
-      target=(--pid "$$")
-      [[ -d /sys/fs/cgroup ]] && target=(--container "${servers[0]#container:}")
-    fi
-    [[ -n "${CAPACITY_GENERATOR_CPUS:-}" ]] && pin=(taskset -c "$CAPACITY_GENERATOR_CPUS")
-    { time ${pin[@]+"${pin[@]}"} "$bin" run --plan "$dir/plan.toml" --baseline "$dir/none.toml" "${target[@]}" \
-      --base-url "$url" --out-dir "$dir" --summary "$dir/summary.md" >"$dir/perf.log" 2>&1; } \
-      2>"$dir/generator.time" || status=$?
+    target=(--no-process)
+  elif [[ "${servers[0]}" == container:* ]]; then
+    target=(--no-process)
+    [[ -d /sys/fs/cgroup ]] && target=(--container "${servers[0]#container:}")
   fi
+  local beside_pid=""
+  if [[ -n "${CAPACITY_BESIDE:-}" ]]; then
+    # The second generator, started with the first: its set at its own rate
+    # over the same idle, warm-up and measured windows, reading no target.
+    mkdir -p "$dir/beside"
+    plan "${CAPACITY_BESIDE%:*}" "${CAPACITY_BESIDE#*:}" "$dir/beside/plan.toml"
+    generate "$dir/beside" "$CAP_GEN-beside" --no-process &
+    beside_pid=$!
+  fi
+  generate "$dir" "$CAP_GEN" "${target[@]}" || status=$?
+  [[ -z "$beside_pid" ]] || wait "$beside_pid" || true
   ended=$(date +%s)
   # The host's one-minute load average at the end, against its cores: a
   # shared host shows here.
@@ -1076,6 +1173,7 @@ step_run() {
   cores=$(getconf _NPROCESSORS_ONLN)
   touch "$dir/stop"
   wait "$sampler" || true
+  for spec in ${rss_sampler[@]+"${rss_sampler[@]}"}; do wait "$spec" || true; done
   host_snapshot "$dir/host.after"
   local server_cpu=0 pg_cpu_s lb_cpu_s=0 i=1 inst
   n=0
@@ -1096,22 +1194,26 @@ step_run() {
     >"$dir/statements.json"
   storage_json >"$dir/storage.after.json"
   storage_step_json "$dir/storage.before.json" "$dir/storage.after.json" >"$dir/storage.json"
-  memory_json "${servers[@]}" -- "$pg_cpu" >"$dir/memory.json"
+  RSS_SAMPLES="$dir/rss" memory_json "${servers[@]}" -- "$pg_cpu" >"$dir/memory.json"
   host_json "$dir/host.before" "$dir/host.after" "$((ended - started))" >"$dir/host.json"
   server_latency "$what" "$since" "$WARMUP" "$DURATION" "${servers[@]}" >"$dir/server_latency.json"
   metrics_json "$dir"/prometheus-*.txt >"$dir/server_metrics.json"
-  local report
-  report=$(find "$dir" -maxdepth 1 -name '*.json' ! -name statements.json ! -name step.json \
-    ! -name 'storage*.json' ! -name memory.json ! -name host.json ! -name server_latency.json \
-    ! -name activity.json ! -name server_metrics.json | sed -n 1p)
+  local report slos shared='[]'
+  report=$(perf_report "$dir")
   [[ -n "$report" ]] || { cat "$dir/perf.log" >&2; cap_die "ferrohealth-perf wrote no report (exit $status)"; }
   activity_json "$dir/activity.txt" >"$dir/activity.json"
+  slos=$(step_slos)
+  beside_json "$dir/beside" "$slos" >"$dir/beside.json"
+  # The request log cannot tell the two generators' requests apart on a route
+  # both send, so a run beside blob traffic names no server figure for them.
+  [[ -z "${CAPACITY_BESIDE:-}" ]] || shared='["composition_read","composition_commit"]'
   jq -n --arg what "$what" --argjson rate "$rate" --slurpfile r "$report" \
     --argjson wall "$((ended - started))" --argjson server_cpu "$server_cpu" \
     --argjson pg_cpu "$pg_cpu_s" --argjson lb_cpu "$lb_cpu_s" \
     --argjson gen "$(awk '{ printf "%.3f", $1 + $2 }' "$dir/generator.time")" \
     --argjson xacts "$((xact_after - xact_before))" --argjson slo "$SLO_MS" \
-    --argjson slo_slow "$SLO_SLOW_MS" --slurpfile activity "$dir/activity.json" \
+    --argjson slos "$slos" --argjson shared "$shared" --slurpfile beside "$dir/beside.json" \
+    --slurpfile activity "$dir/activity.json" \
     --argjson instances "${#servers[@]}" --argjson pool "${POOL:-null}" \
     --argjson host_load "$load" --argjson host_cores "$cores" \
     --slurpfile server "$dir/server_latency.json" --slurpfile host "$dir/host.json" \
@@ -1120,18 +1222,19 @@ step_run() {
     --arg generator "$GENERATOR" --arg variant "${CAPACITY_SERVER_ENV:-}" -f /dev/stdin >"$dir/step.json" <<'JQ'
     ($r[0].load) as $l
     | ($server[0]) as $s
-    | def server_of($g): ($s | map(select(.group == $g or (.group == "aql" and ($g | startswith("aql_"))))) | .[0]);
+    | def server_of($g): if ($shared | index($g)) != null then null else ($s | map(select(.group == $g or (.group == "aql" and ($g | startswith("aql_"))))) | .[0]) end;
     ($l.groups | to_entries | map(server_of(.key) as $sv | {group: .key, answered: .value.answered,
         p50: .value.quantiles.p50.value_ms, p95: .value.quantiles.p95.value_ms,
         p99: .value.quantiles.p99.value_ms,
         server_group: $sv.group, server_count: $sv.count,
         server_coverage: (if $sv == null then null else $sv.count / ([$l.groups | to_entries[] | select(.key == $sv.group or ($sv.group == "aql" and (.key | startswith("aql_")))) | .value.answered] | add) end),
         server_p50: $sv.p50, server_p95: $sv.p95, server_p99: $sv.p99,
-        slo: (if (.key | test("^(aql_population|access_log_read|export)$")) then $slo_slow else $slo end)})) as $g
+        slo: ($slos[.key] // $slo)})) as $g
     | ([$g[].answered] | add) as $answered
     | ($answered / $l.measured_secs) as $throughput
     | ([($l.failures // {})[] | to_entries[] | .value] | add // 0) as $failed
     | {what: $what, rate: $rate, instances: $instances, pool: $pool, generator: $generator, variant: $variant,
+       measured_secs: $l.measured_secs, beside: $beside[0],
        throughput: $throughput, answered: $answered, failed: $failed, failures: ($l.failures // {}),
        saturated: $l.saturated, lag_p50_ms: $l.lag_p50_ms, lag_p99_ms: $l.lag_p99_ms,
        lag_max_ms: $l.lag_max_ms, max_lag_ms: $l.max_lag_ms,
@@ -1149,7 +1252,8 @@ step_run() {
         and (.lag_p99_ms != null and .lag_p99_ms <= .max_lag_ms)
         and .throughput >= 0.98 * .rate
         and all(.groups[]; (.p99 // .p95) != null and (.p99 // .p95) <= .slo
-          and (.server_p99 == null or .server_p99 <= .slo)))
+          and (.server_p99 == null or .server_p99 <= .slo))
+        and (.beside == null or .beside.passed))
 JQ
 }
 
@@ -1161,7 +1265,7 @@ step_report() {
   mapfile -t runs < <(find "$dir" -mindepth 2 -maxdepth 2 -name step.json -path '*/run-*' | sort -V)
   ((${#runs[@]})) || cap_die "no run of $dir wrote a verdict"
   fold_runs "$arm" "${runs[@]}" >"$dir/step.json"
-  jq -r '"capacity: \(if .arm != "" then .arm + ": " else "" end)\(.what) at \(.rate) rps: \(if .passed then "PASS" else "FAIL" end) over \(.runs) run(s), \(.throughput | floor) rps answered, failed \(.failed), p99 " + ([.groups[] | "\(.group) \(.p99) (server \(.server_p99))"] | join(", ")) + ", server \(.server_cores * 100 | floor / 100) cores, pg \(.pg_cores * 100 | floor / 100) cores, host load \(.host_load_1m), others \(.other_cores_max) cores"' "$dir/step.json"
+  jq -r '"capacity: \(if .arm != "" then .arm + ": " else "" end)\(.what) at \(.rate) rps: \(if .passed then "PASS" else "FAIL" end) over \(.runs) run(s), \(.throughput | floor) rps answered, failed \(.failed), p99 " + ([.groups[] | "\(.group) \(.p99) (server \(.server_p99))"] | join(", ")) + ", server \(.server_cores * 100 | floor / 100) cores, pg \(.pg_cores * 100 | floor / 100) cores, host load \(.host_load_1m), others \(.other_cores_max) cores" + (if .beside == null then "" else "; beside it \(.beside.what) at \(.beside.rate) rps: \(if .beside.passed then "PASS" else "FAIL" end), p99 " + ([.beside.groups[] | "\(.group) \(.p99)"] | join(", ")) end)' "$dir/step.json"
   jq -c . "$dir/step.json" >>"$CAP_OUT_ABS/steps.jsonl"
   [[ "$(jq -r .passed "$dir/step.json")" == true ]]
 }
@@ -1270,6 +1374,37 @@ arms() {
   return "$status"
 }
 
+# beside <group|mix> <rate> <set> <set-rate>: CAPACITY_REPEAT rounds, each
+# running the rate once alone (arm alone) and once with a second generator
+# sending the blob set <set> at <set-rate> beside it (arm beside), both
+# restored from the snapshot, the order reversed every other round so a host
+# that drifts weighs on both alike; then the two arms compared.
+beside() {
+  local what="$1" rate="$2" set="$3" set_rate="$4" round arm status=0
+  blob_set "$set" || cap_die "beside sends a blob group or set (capacity.sh groups lists them), got '$set'"
+  [[ "$set_rate" =~ ^[0-9]+(\.[0-9]+)?$ ]] || cap_die "the rate beside is a count of requests per second, got '$set_rate'"
+  for arm in alone beside; do rm -rf "$(step_dir "$what" "$rate" "$arm")"; done
+  local -a this
+  for ((round = 1; round <= REPEAT; round++)); do
+    this=(alone beside)
+    ((round % 2 == 0)) && this=(beside alone)
+    for arm in "${this[@]}"; do
+      echo "capacity: round $round, $arm"
+      restore
+      if [[ "$arm" == beside ]]; then
+        CAPACITY_BESIDE="$set:$set_rate" step_run "$what" "$rate" "$(step_dir "$what" "$rate" beside)/run-$round"
+      else
+        step_run "$what" "$rate" "$(step_dir "$what" "$rate" alone)/run-$round"
+      fi
+    done
+  done
+  for arm in alone beside; do
+    step_report "$(step_dir "$what" "$rate" "$arm")" "$arm" || status=1
+  done
+  compare alone beside
+  return "$status"
+}
+
 # soak <group|mix> <rate> <seconds>: one rate held for <seconds> while each
 # instance's resident set and copies are sampled, as the server reports
 # them; exits 0 when the step passed and no instance's resident set kept
@@ -1344,7 +1479,7 @@ seed) seed_capacity ;;
 snapshot) snapshot ;;
 restore) restore ;;
 generator) generator_install ;;
-sweep | step | arms | soak | profile)
+sweep | step | arms | beside | soak | profile)
   case "$GENERATOR" in
   host) ;;
   network) generator_check ;;
@@ -1354,6 +1489,7 @@ sweep | step | arms | soak | profile)
   sweep) [[ "$#" -ge 1 ]] || cap_usage; sweep "$@" ;;
   step) [[ "$#" -eq 2 ]] || cap_usage; step "$@" ;;
   arms) [[ "$#" -ge 4 ]] || cap_usage; arms "$@" ;;
+  beside) [[ "$#" -eq 4 ]] || cap_usage; beside "$@" ;;
   soak) [[ "$#" -eq 3 ]] || cap_usage; soak "$@" ;;
   profile) [[ "$#" -eq 3 ]] || cap_usage; profile "$@" ;;
   *) cap_usage ;;
@@ -1361,7 +1497,13 @@ sweep | step | arms | soak | profile)
   ;;
 summary) summary ;;
 compare) [[ "$#" -eq 2 ]] || cap_usage; compare "$@" ;;
+blob-record) blob_record ;;
 down) down ;;
-groups) printf '%s\n' "$GROUPS_TABLE" ;;
+groups)
+  printf '%s\n' "$GROUPS_TABLE"
+  echo "Under CAPACITY_BLOB=1 (weight in the set blobs):"
+  blob_members blobs
+  echo "and the sets blobs and $(blob_sizes | sed 's/^/blob_/' | paste -sd, - | sed 's/,/, /g')"
+  ;;
 *) cap_usage ;;
 esac

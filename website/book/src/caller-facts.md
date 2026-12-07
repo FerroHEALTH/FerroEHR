@@ -89,8 +89,26 @@ period after it. A relationship without a `care_role` or a `provider`, with a
 role outside its value set, or with a target of another kind is refused
 `422`, as is one whose `provider` names no `ORGANISATION` of the store by
 the identifier it carries, or whose `covers_for` names no party of its
-`type`, names the target, or lacks its issuer, container id or type. A care relationship held in a `PERSON`'s `relationships` is refused
-`422`, naming `/demographic/party_relationship`. The default definitions ship
+`type`, names the target, or lacks its issuer, container id or type. A care relationship held in a `PERSON`'s `relationships` on an update of
+that `PERSON` is stored as a relationship of its own in the same
+contribution, under the same checks and with the same effect. One carrying
+the `uid` of its stored version, as a read of the `PERSON` shows it, updates
+that relationship, and commits nothing when it is unchanged; a copy older
+than the stored version is refused `409`, naming the relationship. Leaving
+one out removes nothing. A CONTRIBUTION member holding one is refused `422`.
+
+A read of a party shows, in its `relationships`, the relationships of their
+own whose source it is, after the ones its version holds, so the party you
+read meets the RM invariant `Source_valid` (RM Demographic §Party
+Relationships). A read of the current version shows them as they stand now,
+and a read of one version, by its id, at a time or as a `VERSION`, shows them
+as they stood when that version was committed. A care relationship is shown
+only to a caller that may read it at `/care_relationship`: one that may read
+the patient's record, or the writer for the relationship's provider. Each
+one shown is logged by the patient's record, or by the patient's `PERSON`
+when there is no record, as a read of `/care_relationship` is; every other
+relationship shown is logged by its own container. A relationship that is a
+policy party is shown to an administrator only. The default definitions ship
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1.0.1` and
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.0.0` as examples
 ([Default demographic definitions](installation/default-demographic-definitions.md)).
@@ -252,6 +270,14 @@ entry on the subject's EHR, or, for a subject with no EHR, an access record
 naming its `PERSON`. The resources carry the Demographic API's SMART
 requirement: a client granted `access_demographic`, or the product scope.
 
+Every other path to a care relationship takes the same decision and writes
+the same access records. `GET /demographic/party_relationship/{uid_based_id}`
+and the `versioned_party_relationship` reads answer `404` for one the caller
+may not read. A demographic AQL query rooted at `PARTY_RELATIONSHIP` leaves
+it out, and a query with `DISTINCT` or an aggregate, which cannot name the
+versions it served, serves no care relationship at all. The
+`reverse_relationships` of a carer or a care team leave it out too.
+
 ```sh
 curl "$BASE/ferroehr/rest/extensions/v1/demographic/person/$PATIENT/care_relationship" \
   -H "Authorization: Bearer $ADT_TOKEN"
@@ -362,9 +388,10 @@ id. It may also name how the two are related with a `DV_CODED_TEXT` of the
 openEHR `subject_relationship` group (`254|parent|`, `264|guardian|`), which
 the committer and the access log carry. The shipped
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.representation.v2` is an example.
-A representation held in a `PERSON`'s `relationships` is refused `422`,
-naming the resource to write it at, and so is one without a readable
-`basis` or `provider`, or with a `basis` outside its value set. Each
+A representation held in a `PERSON`'s `relationships` on an update of that
+`PERSON` is stored as one of its own, as a care relationship is. One without
+a readable `basis` or `provider`, or with a `basis` outside its value set, is
+refused `422`. Each
 representation is versioned on its own, with the commit audit of whoever
 wrote it, and is ended by closing its `time_validity`.
 

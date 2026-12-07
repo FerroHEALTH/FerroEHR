@@ -124,6 +124,10 @@ pub struct QueryOutcome {
     /// [`Self::served_ehrs`], keyed by EHR id, so each per-EHR access record
     /// is classified by what that EHR disclosed.
     pub served_ehr_content: BTreeMap<String, Vec<crate::system_log::categories::ContentIds>>,
+    /// The `PERSON`s, with no EHR here, of the care relationships a
+    /// demographic query served, each recorded as a care relationship read
+    /// records it.
+    pub served_parties: Vec<String>,
     /// The storage domain the query read: the access record of a demographic
     /// query is filed under the demographic domain.
     pub domain: crate::aql::ir::QueryDomain,
@@ -156,6 +160,7 @@ impl QueryOutcome {
             origin_count: 0,
             accessed: None,
             served_ehr_content: BTreeMap::new(),
+            served_parties: Vec::new(),
             domain: crate::aql::ir::QueryDomain::Clinical,
             statement: None,
             log_read: None,

@@ -59,7 +59,8 @@ pub struct NewTag<'a> {
     pub target_path: Option<&'a str>,
 }
 
-fn tag_row(row: &sqlx::postgres::PgRow) -> Result<TagRow, StorageError> {
+/// The [`TagRow`] of one `item_tag` row, read by its column names.
+pub(crate) fn tag_row(row: &sqlx::postgres::PgRow) -> Result<TagRow, StorageError> {
     Ok(TagRow {
         target_vo_id: row.try_get("target_vo_id")?,
         target_version: row.try_get("target_version")?,

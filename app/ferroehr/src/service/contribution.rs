@@ -136,7 +136,7 @@ pub(crate) async fn commit_version_set(
         // AUDIT_DETAILS.System_id_valid + committer PARTY invariants — every
         // client-supplied version commit_audit must be a valid RM instance, a
         // `666|attestation|` member's included.
-        validate_commit_audit(&mut v.audit).map_err(|e| e.for_version_member(v.index))?;
+        validate_commit_audit(&mut v.audit).map_err(|e| e.for_member(v.index))?;
         if v.action == Action::Attest {
             attests.extend(plan_attestation(&target_kinds, v, party_only)?);
             continue;
@@ -145,7 +145,7 @@ pub(crate) async fn commit_version_set(
         let change = build_change(cx, &target_kinds, v, ehr_id, party_only).await?;
         placement_declared(cx, ehr_id, &change.1)
             .await
-            .map_err(|e| e.for_version_member(index))?;
+            .map_err(|e| e.for_member(index))?;
         changes.push(change);
     }
 
@@ -546,7 +546,7 @@ async fn accept_content(
     index: usize,
     party_only: bool,
 ) -> Result<(Body, Option<String>), ServiceError> {
-    check_kind_scope(kind, party_only).map_err(|e| e.for_version_member(index))?;
+    check_kind_scope(kind, party_only).map_err(|e| e.for_member(index))?;
     // A complete, unsigned member is read from its text. Any other, and one
     // the text reader refuses, is read from its JSON value, which words the
     // refusal and is what a signed or incomplete member is stored from.
@@ -557,12 +557,11 @@ async fn accept_content(
     let body = if let Some(typed) = read {
         check_typed(cx, kind, container, &typed)
             .await
-            .map_err(|e| e.for_version_member(index))?;
+            .map_err(|e| e.for_member(index))?;
         typed
     } else {
-        let data = data.into_value().map_err(|e| e.for_version_member(index))?;
-        let typed =
-            decode_member(kind, &data, incomplete).map_err(|e| e.for_version_member(index))?;
+        let data = data.into_value().map_err(|e| e.for_member(index))?;
+        let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {
             (container, Some(typed)) => check_typed(cx, kind, container, typed).await,
             (Some(container), None) if kind.is_party() => {
@@ -571,7 +570,7 @@ async fn accept_content(
             }
             (_, None) => cx.validate_for_commit(kind, &data, incomplete).await,
         };
-        checked.map_err(|e| e.for_version_member(index))?;
+        checked.map_err(|e| e.for_member(index))?;
         // NOTE: a member is stored as its typed canonical rendering, as every route
         // stores; one its client signed keeps the bytes that signature covers (#6003).
         match typed {
@@ -621,9 +620,9 @@ async fn create_change(
         return Err(ServiceError::content_invalid(
             Violation::new("is required on a creation version").with_path("data"),
         )
-        .for_version_member(v.index));
+        .for_member(v.index));
     };
-    let kind = data_kind(&data.rm_type).map_err(|e| e.for_version_member(v.index))?;
+    let kind = data_kind(&data.rm_type).map_err(|e| e.for_member(v.index))?;
     // A party's id is allocated before the checks, so it is judged against the
     // container the commit gives it.
     let allocated = kind.is_party().then(|| cx.allocate_party_id());
@@ -667,14 +666,14 @@ async fn modify_change(
         return Err(ServiceError::content_invalid(
             Violation::new("is required on a modification version").with_path("data"),
         )
-        .for_version_member(v.index));
+        .for_member(v.index));
     };
     let Some((vo_id, expected)) = v.target else {
         return Err(ServiceError::exception(
             "modify plan entry lost its parsed preceding target".to_owned(),
         ));
     };
-    let kind = require_kind(kinds, vo_id).map_err(|e| e.for_version_member(v.index))?;
+    let kind = require_kind(kinds, vo_id).map_err(|e| e.for_member(v.index))?;
     let (body, template_id) = accept_content(
         cx,
         (kind, Some(Container::Existing(vo_id))),

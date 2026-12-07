@@ -231,7 +231,8 @@ async fn an_open_relationship_takes_the_default_period_of_the_policy_version_con
     let stored = reader
         .party_relationship_get(crate::fixtures::at(stay.to_string()), None)
         .await
-        .expect("the stay reads");
+        .expect("the stay reads")
+        .body;
     assert_eq!(
         stored.body["time_validity"], open["time_validity"],
         "the committed version stays as it was sent"

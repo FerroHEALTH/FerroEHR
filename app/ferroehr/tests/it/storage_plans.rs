@@ -910,6 +910,7 @@ fn aql_sql_owning(
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
         own_records,
         caseload: None,
+        care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
     };
     ferroehr::aql::sql::build(&ir, params, &ctx).expect("the AQL lowers to SQL")
 }

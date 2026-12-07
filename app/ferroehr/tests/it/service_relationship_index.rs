@@ -86,6 +86,7 @@ async fn relationship_is_live(svc: &FerroEhrService, vo_id: ferroehr::ids::VoId)
     !svc.party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
         .await
         .expect("the relationship reads")
+        .body
         .is_empty()
 }
 
@@ -112,6 +113,7 @@ async fn relationship_typed_calls_round_trip() {
         .party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
         .await
         .expect("get_party_relationship")
+        .body
         .body;
     assert_eq!(got["_type"], "PARTY_RELATIONSHIP");
     assert_eq!(got["name"]["value"], "parent-of");
@@ -124,6 +126,7 @@ async fn relationship_typed_calls_round_trip() {
         )
         .await
         .expect("get_party_relationship_at_version")
+        .body
         .body;
     assert_eq!(by_ver["_type"], "ORIGINAL_VERSION");
 
@@ -144,6 +147,7 @@ async fn relationship_typed_calls_round_trip() {
         .party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
         .await
         .expect("get after update")
+        .body
         .body;
     assert_eq!(got2["name"]["value"], "guardian-of");
 
@@ -168,7 +172,8 @@ async fn relationship_typed_calls_round_trip() {
     let after = svc
         .party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
         .await
-        .expect("a deleted relationship reads");
+        .expect("a deleted relationship reads")
+        .body;
     assert!(
         after.is_empty(),
         "get after delete serves no body, got {after:?}"
@@ -209,14 +214,16 @@ async fn relationship_lifecycle_end_to_end() {
     let got = svc
         .party_relationship_get(crate::fixtures::at(vo.clone()), None)
         .await
-        .expect("get relationship");
+        .expect("get relationship")
+        .body;
     assert_eq!(got.body["name"]["value"], "parent-of");
 
     // get by OBJECT_VERSION_ID
     let by_ovid = svc
         .party_relationship_get(crate::fixtures::at(ovid_v1.clone()), None)
         .await
-        .expect("get by ovid");
+        .expect("get by ovid")
+        .body;
     assert_eq!(uid(&by_ovid.body), ovid_v1);
 
     // time-travel: capture a time inside v1 FROM THE DB CLOCK, then update. The
@@ -246,7 +253,8 @@ async fn relationship_lifecycle_end_to_end() {
     let at_v1 = svc
         .party_relationship_get(crate::fixtures::at(vo.clone()), Some(t_v1.to_string()))
         .await
-        .expect("at-time");
+        .expect("at-time")
+        .body;
     assert_eq!(at_v1.body["name"]["value"], "parent-of");
 
     // stale If-Match → 412
@@ -266,12 +274,14 @@ async fn relationship_lifecycle_end_to_end() {
     let vp = svc
         .versioned_party_relationship_get(crate::fixtures::object(vo.clone()))
         .await
-        .expect("versioned relationship");
+        .expect("versioned relationship")
+        .body;
     assert_eq!(vp.body["_type"], "VERSIONED_OBJECT");
     let rh = svc
         .party_relationship_revision_history(crate::fixtures::object(vo.clone()))
         .await
-        .expect("revision_history");
+        .expect("revision_history")
+        .body;
     assert_eq!(rh.body["items"].as_array().expect("items").len(), 2);
     let ov = svc
         .party_relationship_version_get_by_id(
@@ -279,14 +289,16 @@ async fn relationship_lifecycle_end_to_end() {
             crate::fixtures::tree(ovid_v1.clone()),
         )
         .await
-        .expect("version by id");
+        .expect("version by id")
+        .body;
     assert_eq!(ov.body["_type"], "ORIGINAL_VERSION");
 
     // version at-time (VERSION resource + ETag/Location meta)
     let vat = svc
         .party_relationship_version_get_at_time(crate::fixtures::object(vo.clone()), None)
         .await
-        .expect("version at time");
+        .expect("version at time")
+        .body;
     assert_eq!(vat.body["_type"], "ORIGINAL_VERSION");
     assert!(vat.meta.is_some());
 
@@ -303,7 +315,8 @@ async fn relationship_lifecycle_end_to_end() {
     let after = svc
         .party_relationship_get(crate::fixtures::at(vo.clone()), None)
         .await
-        .expect("get after delete");
+        .expect("get after delete")
+        .body;
     assert!(after.is_empty(), "deleted current read is 204 (Null body)");
 }
 

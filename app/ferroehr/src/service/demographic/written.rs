@@ -63,6 +63,9 @@ impl FerroEhrService {
         }
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
+        // NOTE: our own design (#6256), from here the set may land, so the request is
+        // never run again, whatever its copies held.
+        crate::policy_register::observed::wrote();
         let committed = crate::versioning::change::commit_contribution(
             &mut tx,
             None,

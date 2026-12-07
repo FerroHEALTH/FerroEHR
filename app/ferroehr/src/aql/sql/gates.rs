@@ -40,7 +40,7 @@ use sea_query::{Expr, ExprTrait as _};
 
 use super::expr::col;
 use super::own_records::OwnRecords;
-use super::readers::{EhrAccessReaders, PolicyParties};
+use super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
 use crate::access_eval::caseload::Caseload;
 use crate::access_eval::condition::AccessCondition;
 use crate::aql::ir::QueryDomain;
@@ -68,6 +68,11 @@ pub(super) struct Gates<'a> {
     /// The caseload the request narrows the query to: a row of an EHR
     /// outside it contributes nothing.
     caseload: Option<&'a Caseload>,
+    /// The care relationships a demographic query rooted at
+    /// `PARTY_RELATIONSHIP` may serve: every version of another container
+    /// that ever named the `under_care_of` code contributes no row. `None`
+    /// for a query that binds no `PARTY_RELATIONSHIP`.
+    care: Option<&'a CareRelationships>,
 }
 
 impl<'a> Gates<'a> {
@@ -97,12 +102,25 @@ impl<'a> Gates<'a> {
             },
             access_settings: clinical.then_some(access_settings),
             caseload: caseload.filter(|_| clinical),
+            care: None,
         }
+    }
+
+    /// These gates, holding a demographic query to the care relationships
+    /// `care` lists when it binds a `PARTY_RELATIONSHIP`.
+    #[must_use]
+    pub(super) fn with_care(self, care: Option<&'a CareRelationships>) -> Self {
+        Self { care, ..self }
     }
 
     /// The predicates on the head row `h` of one versioned object.
     pub(super) fn on_head(self, h: &str) -> Vec<Expr> {
         let mut predicates = Vec::new();
+        // NOTE: draft access control, ITS-REST Resources, Care Relationships, a care
+        // relationship the request may not read is left out of every answer (#7205).
+        if let Some(care) = self.care {
+            predicates.push(care_readable(care, h));
+        }
         // NOTE: our own design, only an administrator reads any version of a marked party.
         if self.policy_parties == PolicyParties::Hidden {
             predicates.push(col(h, VoHead::PolicyPartyAt).is_null());
@@ -179,6 +197,25 @@ impl<'a> Gates<'a> {
             (access, caseload) => access.or(caseload),
         }
     }
+}
+
+/// The care gate on the head row `h`: an object of another kind, one of
+/// the readable containers of `care`, or one no version of which names the
+/// `under_care_of` code in its stored text. The stored text is the
+/// canonical rendering, which escapes no ASCII, so a care relationship
+/// always names it; a version that names it elsewhere is left out unless
+/// readable, never served.
+fn care_readable(care: &CareRelationships, h: &str) -> Expr {
+    Expr::cust_with_exprs(
+        "($1 <> 'PARTY_RELATIONSHIP' OR $2 = ANY(CAST($3 AS uuid[])) \
+         OR NOT EXISTS (SELECT FROM version care_v WHERE care_v.vo_id = $2 \
+                        AND strpos(care_v.body, '\"under_care_of\"') > 0))",
+        [
+            col(h, VoHead::Kind),
+            col(h, VoHead::VoId),
+            Expr::val(care.readable.to_vec()),
+        ],
+    )
 }
 
 /// The alias of the `ehr` row an own-record probe reads.

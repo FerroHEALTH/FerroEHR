@@ -12,8 +12,9 @@
 //! Relationships).
 //!
 //! A relationship coded in the draft access terminology is stored here, one by
-//! one: a care relationship, a representation or a kinship held in a PARTY
-//! body is refused today, and a membership is held in its member's body.
+//! one: a care relationship, a representation or a kinship a party update
+//! holds is stored here ([`super::apart`]), and a membership is held in its
+//! member's body.
 //! A relationship with no such code in a committed PARTY body stays RM-valid
 //! data that is validated, stored and served verbatim. A container's `source`
 //! and `target` must name parties this server holds, and the container is

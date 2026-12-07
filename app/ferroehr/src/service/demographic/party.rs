@@ -202,7 +202,9 @@ impl FerroEhrService {
     /// (#6257): a missing or wrong-kind party is `404`, then `precondition` is
     /// judged against the tip, then a deleted tip is `404`, then the body
     /// checks. The write response is built from the commit result (see
-    /// [`Self::commit_new_party`]).
+    /// [`Self::commit_new_party`]). A body holding relationships the store
+    /// keeps on their own commits with them as one CONTRIBUTION
+    /// ([`Self::commit_party_apart`]).
     ///
     /// # Errors
     /// The refusals in that order, and the commit's.
@@ -212,6 +214,13 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<Body>,
     ) -> Result<ServiceResponse, ServiceError> {
+        let request = match self
+            .commit_party_apart((kind, vo_id), &precondition, request)
+            .await?
+        {
+            Ok(written) => return Ok(written),
+            Err(request) => request,
+        };
         let addressed = (
             (support::kind_of(kind), vo_id),
             Some(Container::Existing(vo_id)),

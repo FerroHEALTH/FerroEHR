@@ -39,6 +39,15 @@ const GATHER: Duration = Duration::from_millis(200);
 /// follows it and the records below it are owed to the sinks.
 const FRONTIER_EVERY: Duration = Duration::from_millis(100);
 
+/// How often a round marks the logs while entries come in slowly: a mark is
+/// an xid the round takes and commits, so a quiet log marks no more often
+/// than the one-second frontier did (#7200).
+const MARK_EVERY: Duration = Duration::from_secs(1);
+
+/// The access-log entries since the last mark at which a round marks at once,
+/// whatever the time: about six hundred a second on [`FRONTIER_EVERY`].
+const MARK_AFTER: i64 = 64;
+
 /// The access-log entries past the frontier above which the next frontier
 /// round starts at once: one batch of the search index's copy.
 const BACKLOG: i64 = crate::access_log::index::BATCH;
@@ -102,7 +111,7 @@ async fn run(
     delivered: Vec<Arc<Notify>>,
     stopping: Arc<AtomicBool>,
 ) {
-    let mut frontier = Frontier::default();
+    let mut frontier = Frontier::paced(MARK_EVERY, MARK_AFTER);
     let mut next = tokio::time::Instant::now();
     // NOTE: our own design (#6242), a starting chainer seals at once what a stopped one left.
     let mut sealed_at = tokio::time::Instant::now()

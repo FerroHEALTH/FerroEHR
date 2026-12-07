@@ -1447,6 +1447,10 @@ jobs:
       - name: vex / The applied-judgement detector names a judgement trivy left in place
         if: ${{ !cancelled() }}
         run: bash scripts/security/vex-applied.sh --self-test
+      # The local scan passes the reference the image gates pass (#7143).
+      - name: vex / The local image scan names each image as the gates do
+        if: ${{ !cancelled() }}
+        run: bash scripts/security/scan-images.sh --self-test
 
   # ── Always required: supply-chain policy ────────────────────────────────────
   # cargo-deny alone: `cargo deny check` reads the SAME RustSec advisory DB as

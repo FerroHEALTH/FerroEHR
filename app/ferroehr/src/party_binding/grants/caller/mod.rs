@@ -65,7 +65,7 @@ use crate::error::{ServiceError, Violation};
 use crate::party_binding::derive::{Facts, container};
 use crate::party_binding::grants::derive::{Bound, GrantFacts};
 use crate::party_binding::grants::store::Dates;
-use crate::party_binding::policy_mark::carries;
+use crate::party_binding::policy_mark::{REPRESENTS, carries};
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 use openehr_rm::draft::access_control::terminology::kinship::Kinship;
@@ -243,17 +243,14 @@ pub(crate) fn relationships<'a, T: Tree<'a>>(kind: Kind, body: T, facts: &mut Gr
     }
     let held = body.get("relationships");
     for (ordinal, relationship) in held.into_iter().flat_map(Tree::items).enumerate() {
-        if kin::is_kinship(relationship) {
-            facts.unread.push(kin::held_inline(ordinal));
+        // NOTE: a representation's refusal is the party facts' own (`derive::Facts::of`).
+        if let Some(code) = stored_alone(relationship).filter(|code| *code != REPRESENTS) {
+            facts.unread.push(held_alone(ordinal, code));
             continue;
         }
         let Some(code) = care_kind(relationship) else {
             continue;
         };
-        if code == CareRelationship::UnderCareOf {
-            facts.unread.push(care_of::held_inline(ordinal));
-            continue;
-        }
         let target = relationship
             .pointer_text("/target/id/value")
             .and_then(|id| container(&id));
@@ -289,6 +286,37 @@ pub(crate) fn relationships<'a, T: Tree<'a>>(kind: Kind, body: T, facts: &mut Gr
     }
 }
 
+/// The code of `relationship`, held in a party's `relationships`, when the
+/// store keeps it as a `PARTY_RELATIONSHIP` of its own: a care relationship
+/// (`under_care_of`), a representation (`represents`) or a kinship
+/// (`related_to`), the single relationship being the stored unit (draft
+/// access control package, The Relationship Store).
+pub(crate) fn stored_alone<'a, T: Tree<'a>>(relationship: T) -> Option<&'static str> {
+    let terminology = crate::party_binding::policy_mark::TERMINOLOGY;
+    if kin::is_kinship(relationship) {
+        Some(Kinship::RelatedTo.code())
+    } else if care_kind(relationship) == Some(CareRelationship::UnderCareOf) {
+        Some(CareRelationship::UnderCareOf.code())
+    } else if carries(relationship, terminology, REPRESENTS) {
+        Some(REPRESENTS)
+    } else {
+        None
+    }
+}
+
+/// Why the relationship at `ordinal` of a party version, coded `code`, is
+/// refused there: the store keeps it as a `PARTY_RELATIONSHIP` of its own,
+/// which a party update takes out ([`stored_alone`]) and a CONTRIBUTION
+/// member does not.
+pub(crate) fn held_alone(ordinal: usize, code: &str) -> String {
+    format!(
+        "relationships[{ordinal}]: a {code} relationship is a PARTY_RELATIONSHIP of its own: a \
+         party update stores it so, and a CONTRIBUTION commits it as a member of its own, as {} \
+         does",
+        care_of::RESOURCE
+    )
+}
+
 /// The care relationship code `relationship` carries in its `name` or its
 /// `details`, the first of [`CareRelationship`] in contract order.
 fn care_kind<'a, T: Tree<'a>>(relationship: T) -> Option<CareRelationship> {
@@ -303,7 +331,7 @@ fn care_kind<'a, T: Tree<'a>>(relationship: T) -> Option<CareRelationship> {
 /// every relationship carrying a [`CareRelationship`] code taken out is the
 /// same tree.
 ///
-/// A `PERSON` holds no `under_care_of` relationship ([`care_of::held_inline`]),
+/// A `PERSON` version holds no `under_care_of` relationship ([`stored_alone`]),
 /// so the relationships taken out are its `member_of` ones. The party
 /// protection leaves such a version to [`writer::check_care`], so a caller
 /// holding a `write_care_relationship` grant rosters a provisioned
