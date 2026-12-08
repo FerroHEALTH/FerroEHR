@@ -91,11 +91,11 @@ do_sbom() {
   local dir="crates/${crate}"
   [[ -f "${dir}/Cargo.toml" ]] || die "no ${dir}/Cargo.toml"
   find "$dir" -maxdepth 1 -name '*.cdx.json' -delete
-  # `--spec-version 1.5` is the highest cargo-cyclonedx emits (it accepts 1.3,
-  # 1.4 or 1.5 and defaults to 1.3). Dev-dependencies are omitted by the tool,
+  # `--spec-version 1.6`, the version ECMA-424 standardises (the tool accepts
+  # 1.3 to 1.7 and defaults to 1.3). Dev-dependencies are omitted by the tool,
   # which matches what `cargo package` strips.
   cargo cyclonedx --manifest-path "${dir}/Cargo.toml" \
-    --format json --describe crate --spec-version 1.5
+    --format json --describe crate --spec-version 1.6
   local -a written=()
   local f
   while IFS= read -r f; do written+=("$f"); done < <(find "$dir" -maxdepth 1 -name '*.cdx.json')

@@ -1,0 +1,1 @@
+- The server binary and `openehr-*` crate SBOMs a release attaches are CycloneDX 1.6, the version ECMA-424 standardises, where they were 1.5: `cargo-cyclonedx` 0.5.10 emits it. The chart SBOM stays CycloneDX 1.5.
