@@ -283,7 +283,7 @@ jobs:
       # (https://www.cisa.gov/sbom).
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: syft@1.50.0
+          tool: syft@1.57.2
       - name: Generate the repository SPDX SBOM
         env:
           TAG: ${{ needs.plan.outputs.tag }}
@@ -459,7 +459,7 @@ jobs:
           cache: false
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-cyclonedx@0.5.9
+          tool: cargo-cyclonedx@0.5.10
       - name: The archive the SBOM describes, and the SBOM
         id: sbom
         env:
@@ -724,7 +724,7 @@ jobs:
       - name: Install cargo-auditable
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-auditable@0.7.5
+          tool: cargo-auditable@0.7.8
 
       # The openehr-* version the crates leg publishes, stamped as
       # release-build.yml stamps it, so the image's report names it too. A
@@ -855,7 +855,7 @@ jobs:
       - name: Install cargo-auditable
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-auditable@0.7.5
+          tool: cargo-auditable@0.7.8
 
       - name: Build the viewer binary (release, native)
         run: cargo auditable build --release --locked -p ferroehr-viewer

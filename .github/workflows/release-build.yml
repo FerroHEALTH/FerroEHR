@@ -99,7 +99,7 @@ jobs:
       - name: Install cargo-auditable
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-auditable@0.7.5
+          tool: cargo-auditable@0.7.8
       # The release stamps the version its crates leg publishes, a no-op on a
       # real release, whose tree carries it (#7091); build.rs refuses the build
       # when the lock does not then record it.
@@ -163,7 +163,7 @@ jobs:
       - name: Install cargo-cyclonedx
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-cyclonedx@0.5.9
+          tool: cargo-cyclonedx@0.5.10
       - name: Generate the dependency SBOM
         env:
           TAG: ${{ inputs.tag }}
@@ -173,17 +173,15 @@ jobs:
           # Scoped to the binary-producing crate, so the document describes the
           # artifact being released rather than the whole workspace.
           #
-          # `--spec-version 1.5` is the HIGHEST cargo-cyclonedx emits: its
-          # `--spec-version` accepts 1.3, 1.4 or 1.5 and defaults to 1.3, so
-          # this flag is not cosmetic — dropping it would silently downgrade
-          # every release to 1.3. CycloneDX 1.6 exists but this generator
-          # cannot produce it; bump the moment it can. 1.5 carries the fields
-          # that make the document actionable (purls, hashes, and the
-          # direct-versus-transitive `dependencies` graph), and every consumer
-          # that reads 1.6 reads 1.5.
+          # `--spec-version 1.6`, the version ECMA-424 standardises:
+          # cargo-cyclonedx accepts 1.3 to 1.7 and defaults to 1.3, so this
+          # flag is not cosmetic, and dropping it would silently downgrade
+          # every release to 1.3. The document carries the fields that make
+          # it actionable (purls, hashes, and the direct-versus-transitive
+          # `dependencies` graph).
           cargo cyclonedx \
             --manifest-path app/ferroehr-server/Cargo.toml \
-            --format json --describe binaries --spec-version 1.5
+            --format json --describe binaries --spec-version 1.6
           # Named for the asset it describes, so a consumer can tell which
           # artifact it belongs to. The generated name follows the BINARY
           # (`ferroehr`), not the crate.
