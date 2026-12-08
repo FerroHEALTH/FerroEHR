@@ -40,6 +40,8 @@ else
   ROOT="$VENDORED"
 fi
 
+# The adl-antlr pin follows master and equals the one in adl-grammars.sh:
+# both vendor base_lexer.g4, and the spec-update watcher fails on a difference.
 ADL_ANTLR_REPO="openEHR/adl-antlr"
 ADL_ANTLR_COMMIT="17cc378f4a1d4f29c2be98de0cd91320650c56b6" # 2026-12-04
 ANTLR4_REPO="openEHR/openEHR-antlr4"
