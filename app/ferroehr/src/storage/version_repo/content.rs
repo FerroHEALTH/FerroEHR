@@ -7,11 +7,10 @@
 //!
 //! No openEHR spec governs the SQL: our own design.
 
+use sqlx::Row;
 use sqlx::postgres::PgRow;
-use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 
@@ -60,36 +59,6 @@ pub async fn content_of_objects(
     )
     .bind(&ids)
     .fetch_all(&mut *conn)
-    .await?;
-    rows.iter().map(served_content_row).collect()
-}
-
-/// The content identities of the versions one CONTRIBUTION committed,
-/// distinct, each logical delete read through to the version it deleted.
-///
-/// # Errors
-/// [`StorageError::Database`] when the read fails.
-pub async fn content_of_contribution(
-    pool: &PgPool,
-    contribution_id: Uuid,
-) -> Result<Vec<ServedContent>, StorageError> {
-    let rows = sqlx::query(
-        "SELECT DISTINCT v.ehr_id, v.kind, c.template_id, c.archetype \
-         FROM version v \
-         LEFT JOIN LATERAL ( \
-             SELECT p.template_id, COALESCE(n.data->>'archetype_node_id', ext.node_archetype_node_id(n.archetype, n.rm_version)) AS archetype \
-             FROM version p \
-             LEFT JOIN node n ON n.tier = p.tier AND n.vo_id = p.vo_id \
-                  AND n.sys_version = p.content_key AND n.num = 0 \
-             WHERE p.vo_id = v.vo_id AND p.sys_version <= v.sys_version \
-               AND p.body IS NOT NULL \
-             ORDER BY p.sys_version DESC LIMIT 1 \
-         ) c ON true \
-         WHERE v.contribution_id = $1 \
-         ORDER BY v.ehr_id, v.kind, c.template_id, c.archetype",
-    )
-    .bind(contribution_id)
-    .fetch_all(&mut *acquire(pool).await?)
     .await?;
     rows.iter().map(served_content_row).collect()
 }

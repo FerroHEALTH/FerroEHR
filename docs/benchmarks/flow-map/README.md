@@ -104,7 +104,7 @@ CONTRIBUTION read, the `EHR_STATUS` read at an instant and the directory read
 | ITI-81 page | 0 | 1 | 1 | 567 | 1,040 / 25,132 |
 | commit STRUCTURED | 7 | 3 | 1 | 176,556 | 200,290 / 395 |
 | read STRUCTURED | 3 | 1 | 1 | 775 | 942 / 129,420 |
-| contribution read | 5 | 5 | 0 | 855 | 1,241 / 972 |
+| contribution read | 5 | 2 | 0 | 855 | 1,089 / 883 |
 | `EHR_STATUS` read at time | 0 | 1 | 1 | 703 | 917 / 1,299 |
 | directory read | 0 | 1 | 1 | 711 | 875 / 1,371 |
 
@@ -159,13 +159,16 @@ A read writes no clinical row. The EHR read (575 B), the `EHR_STATUS` read
 (703 B), the `EHR_STATUS` read at an instant (703 B) and the directory read
 (711 B) have the same shape.
 
-The CONTRIBUTION read is the one read of the mix with more than one
-statement. It takes five round trips: the ride's own party read and the
-up-front policy read, because none of its statements selects the revisions,
-then the CONTRIBUTION's audit, the versions it affected with their facts,
-and the content identities its access record is classified by. All five are
-needed (ITS-REST `ehr.md` GET CONTRIBUTION, the exact-reads rule, EHDS Annex
-II 3.2), and one statement can read them all: merge, #7289.
+The CONTRIBUTION read took five round trips: the ride's own party read, the
+up-front policy read, the CONTRIBUTION's audit, the versions it affected with
+their facts, and the content identities its access record is classified by.
+All five are needed (ITS-REST `ehr.md` GET CONTRIBUTION, the exact-reads
+rule, EHDS Annex II 3.2). One statement now reads the audit, the versions,
+the content identities and the policy revisions, and the read confirms its
+policy copies after it ran (#7289): 5 to 2 round trips, 2,213 to 1,972 wire
+bytes. The ride's own party read stays: selecting the party revisions on the
+same statement saves one more round trip for one nested `party_door` call,
+the trade #7212 waits on.
 
 ## Commits (composition create, update, delete, `CONTRIBUTION`)
 
@@ -418,7 +421,7 @@ Steps found when the rest of the mix joined the harness (#7288):
 
 | Issue | Step | Paths | State |
 |---|---|---|---|
-| #7289 | the CONTRIBUTION read's five statements | contribution read | open: 5 to 1 round trip |
+| #7289 | the CONTRIBUTION read's five statements | contribution read | done: 5 to 2 round trips; to 1 with the ride, the trade #7212 waits on |
 | #7290 | the JSON document between STRUCTURED text and the simplified tree | commit and read STRUCTURED | open |
 
 No CPU ceiling comes down with this refresh: the shares of the two nightly

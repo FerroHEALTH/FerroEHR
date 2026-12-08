@@ -14,12 +14,15 @@
 )]
 
 use serde_json::Value;
+use sqlx::postgres::PgRow;
+use sqlx::types::Json;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::version_repo::content::ServedContent;
 
 /// A CONTRIBUTION's own audit row (`contribution` ⋈ `audit`), flattened.
 #[derive(Debug, Clone)]
@@ -64,7 +67,12 @@ pub async fn contribution_audit(
     else {
         return Ok(None);
     };
-    Ok(Some(ContributionAudit {
+    Ok(Some(audit_of(&row)?))
+}
+
+/// The [`ContributionAudit`] a row selecting the `commit_audit` columns holds.
+fn audit_of(row: &PgRow) -> Result<ContributionAudit, StorageError> {
+    Ok(ContributionAudit {
         system_id: row.try_get("system_id")?,
         change_type: row.try_get("change_type")?,
         description: row.try_get("description")?,
@@ -73,7 +81,7 @@ pub async fn contribution_audit(
         time_committed: row
             .try_get::<jiff_sqlx::Timestamp, _>("time_committed")?
             .to_jiff(),
-    }))
+    })
 }
 
 /// The versions a CONTRIBUTION affected: the rows it committed, unioned with
@@ -90,7 +98,7 @@ pub async fn contribution_version_refs(
     pool: &PgPool,
     contribution_id: Uuid,
     person_withheld: bool,
-) -> Result<Vec<(VoId, (i32, i32, i32), String, String)>, StorageError> {
+) -> Result<Vec<VersionRef>, StorageError> {
     // NOTE: EHDS Art. 8 and Art. 3(3) (`docs/law/eu/ehds/text.html`), a member the access
     // evaluator does not admit, or withheld from the person, is left out.
     macro_rules! refs_sql {
@@ -127,18 +135,174 @@ pub async fn contribution_version_refs(
         if !crate::storage::access_facts::HeadFacts::read(row, vo_id)?.admitted() {
             continue;
         }
-        refs.push((
-            vo_id,
-            (
-                row.try_get("trunk_version")?,
-                row.try_get("branch_number")?,
-                row.try_get("branch_version")?,
-            ),
-            row.try_get("creating_system_id")?,
-            row.try_get("kind")?,
-        ));
+        refs.push(version_ref(row, vo_id)?);
     }
     Ok(refs)
+}
+
+/// The version a CONTRIBUTION affected, as
+/// `(vo_id, (trunk, branch_number, branch_version), creating_system_id, kind)`.
+pub type VersionRef = (VoId, (i32, i32, i32), String, String);
+
+/// The [`VersionRef`] of `vo_id` a row selecting its version columns holds.
+fn version_ref(row: &PgRow, vo_id: VoId) -> Result<VersionRef, StorageError> {
+    Ok((
+        vo_id,
+        (
+            row.try_get("trunk_version")?,
+            row.try_get("branch_number")?,
+            row.try_get("branch_version")?,
+        ),
+        row.try_get("creating_system_id")?,
+        row.try_get("kind")?,
+    ))
+}
+
+/// An EHR CONTRIBUTION as one statement reads it ([`ehr_contribution_read`]).
+#[derive(Debug, Clone)]
+pub struct ContributionRead {
+    /// The CONTRIBUTION's own audit.
+    pub audit: ContributionAudit,
+    /// The versions it affected that the running request may read.
+    pub refs: Vec<VersionRef>,
+    /// The content identities of the versions it committed, for the access
+    /// record; empty when they were not asked for.
+    pub content: Vec<ServedContent>,
+}
+
+/// The statement [`ehr_contribution_read`] runs, `$episodes` leading its
+/// affected versions' facts.
+///
+/// The affected versions are the rows the CONTRIBUTION committed, unioned with
+/// the rows its `666|attestation|` items attested, which add no new version,
+/// each with its head's access facts; a version withheld from the person is
+/// left out when `$4` (EHDS Art. 3(3)). The content identities are those of
+/// the rows it committed, each logical delete read through to the version it
+/// deleted, read only when `$3`.
+macro_rules! contribution_select {
+    ($episodes:expr) => {
+        concat!(
+            "SELECT r.*, a.system_id, a.change_type, a.description, a.committer, \
+             a.attestation, a.time_committed, \
+             CASE WHEN $3 THEN ( \
+                 SELECT json_agg(json_build_array(x.ehr_id, x.kind, x.template_id, x.archetype) \
+                        ORDER BY x.ehr_id, x.kind, x.template_id, x.archetype) \
+                 FROM ( \
+                     SELECT DISTINCT v.ehr_id, v.kind, p.template_id, p.archetype \
+                     FROM version v \
+                     LEFT JOIN LATERAL ( \
+                         SELECT p.template_id, COALESCE(n.data->>'archetype_node_id', \
+                                ext.node_archetype_node_id(n.archetype, n.rm_version)) AS archetype \
+                         FROM version p \
+                         LEFT JOIN node n ON n.tier = p.tier AND n.vo_id = p.vo_id \
+                              AND n.sys_version = p.content_key AND n.num = 0 \
+                         WHERE p.vo_id = v.vo_id AND p.sys_version <= v.sys_version \
+                           AND p.body IS NOT NULL \
+                         ORDER BY p.sys_version DESC LIMIT 1 \
+                     ) p ON true \
+                     WHERE v.contribution_id = $1 \
+                 ) x \
+             ) END AS content, ",
+            access_revision!("c.ehr_id"),
+            " FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
+             LEFT JOIN LATERAL ( \
+                 SELECT m.*, ", $episodes, head_object_facts!(), "h.vo_id AS head_vo \
+                 FROM ( \
+                     SELECT vo_id, trunk_version, branch_number, branch_version, \
+                            creating_system_id, kind \
+                     FROM version WHERE contribution_id = c.id \
+                     UNION \
+                     SELECT v.vo_id, v.trunk_version, v.branch_number, v.branch_version, \
+                            v.creating_system_id, v.kind \
+                     FROM version v \
+                     JOIN vo_attestation att ON att.vo_id = v.vo_id AND att.sys_version = v.sys_version \
+                     WHERE att.contribution_id = c.id \
+                 ) m \
+                 JOIN vo_head h ON h.vo_id = m.vo_id \
+                 WHERE (NOT $4 OR (h.person_withheld_until > now()) IS NOT TRUE) \
+             ) r ON true \
+             WHERE c.id = $1 AND c.ehr_id = $2 \
+             ORDER BY r.vo_id"
+        )
+    };
+}
+
+/// [`contribution_select`].
+const CONTRIBUTION_READ_SQL: &str = contribution_select!("");
+
+/// [`contribution_select`] with the heads' episodes
+/// ([`crate::access_eval::episodes`]).
+const CONTRIBUTION_READ_EPISODES_SQL: &str = contribution_select!(head_episodes!());
+
+/// Reads an EHR CONTRIBUTION in one statement.
+///
+/// It reads the audit, the versions the CONTRIBUTION affected that the
+/// running request may read, and, when `content`, the content identities of
+/// the versions it committed. The statement selects
+/// the policy and definition revisions, so the read confirms the request's
+/// policy copies after it ran (#6251).
+///
+/// A version the access evaluator does not admit is left out, and with
+/// `person_withheld` one withheld from the person (EHDS Art. 8 and Art. 3(3)).
+/// `None` when the CONTRIBUTION does not exist in `ehr_id`.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn ehr_contribution_read(
+    pool: &PgPool,
+    contribution_id: Uuid,
+    ehr_id: EhrId,
+    person_withheld: bool,
+    content: bool,
+) -> Result<Option<ContributionRead>, StorageError> {
+    let rows = sqlx::query(crate::storage::access_facts::with_episodes(
+        CONTRIBUTION_READ_SQL,
+        CONTRIBUTION_READ_EPISODES_SQL,
+    ))
+    .bind(contribution_id)
+    .bind(ehr_id)
+    .bind(content)
+    .bind(person_withheld)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    let Some(first) = rows.first() else {
+        return Ok(None);
+    };
+    crate::storage::access_projection::observe_revisions(first)?;
+    let content = match first.try_get::<Option<Json<Vec<ContentTuple>>>, _>("content")? {
+        Some(Json(tuples)) => tuples.into_iter().map(ServedContent::from).collect(),
+        None => Vec::new(),
+    };
+    let mut refs = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let Some(vo_id) = row.try_get::<Option<VoId>, _>("vo_id")? else {
+            continue;
+        };
+        if !crate::storage::access_facts::HeadFacts::read(row, vo_id)?.admitted() {
+            continue;
+        }
+        refs.push(version_ref(row, vo_id)?);
+    }
+    Ok(Some(ContributionRead {
+        audit: audit_of(first)?,
+        refs,
+        content,
+    }))
+}
+
+/// One `(ehr_id, kind, template_id, archetype)` content identity as
+/// [`ehr_contribution_read`] aggregates it.
+type ContentTuple = (Option<Uuid>, String, Option<String>, Option<String>);
+
+impl From<ContentTuple> for ServedContent {
+    fn from((ehr_id, kind, template_id, root_archetype): ContentTuple) -> Self {
+        Self {
+            ehr_id: ehr_id.map(EhrId),
+            kind,
+            template_id,
+            root_archetype,
+        }
+    }
 }
 
 /// One row of the EHR CONTRIBUTION-list extension: the contribution's own audit,
