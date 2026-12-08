@@ -1,1 +1,1 @@
-- A party write no longer reads the earlier version of a party the protection check can never protect: a relationship, or a party of a kind the binding maps none of. A PATCH that removes 20 members from a SCIM Group now sends 306 statements where it sent 326. The answers do not change.
+- A party write no longer reads the earlier version of a party the protection check can never protect: a relationship, or a party of a kind the binding maps none of. A PATCH that removes 20 members from a SCIM Group now sends 305 statements where it sent 326. The answers do not change.
