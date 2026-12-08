@@ -466,11 +466,12 @@ fn corpus(file: &str) -> String {
 
 /// The most write-ahead log one composition commit may write, in bytes of
 /// row records over the relations of the commit (everything but the access
-/// log's and the audit intake's), and the most statements `PostgreSQL` may
+/// log's and the audit intake's) less its stored body ([`inline_bodies`],
+/// #7328), and the most statements `PostgreSQL` may
 /// run nested in it that name a clinical relation (foreign-key checks and
 /// triggers), by fixture (#6393).
 const COMMIT_CEILINGS: [(Fixture, u64, u64); 2] =
-    [(Fixture::Ips, 180_231, 8), (Fixture::Lab, 8924, 8)];
+    [(Fixture::Ips, 161_761, 8), (Fixture::Lab, 7549, 8)];
 
 /// Whether `relation` is written by a commit rather than by the access log or
 /// the audit intake beside it.
@@ -512,17 +513,20 @@ async fn a_composition_commit_stays_within_its_wal_ceiling() {
         for (ehr, _) in &made {
             commit(ehr.clone()).await;
         }
+        let since = now(&pool).await;
         let (relations, evicted) = commit_window(&pool, async {
             for (_, (ehr, _)) in (0..REQUESTS).zip(made.iter().cycle()) {
                 commit(ehr.clone()).await;
             }
         })
         .await;
+        let bodies = inline_bodies(&pool, since, None).await;
         let commits: u64 = relations
             .iter()
-            .filter(|(name, ..)| commit_relation(name))
+            .filter(|(name, ..)| commit_relation(name) && !toast_relation(name))
             .map(|(_, bytes, _)| bytes)
-            .sum();
+            .sum::<u64>()
+            .saturating_sub(bodies);
         let per_commit = commits.div_euclid(REQUESTS);
         let nested = nested_calls(&pool).await.div_euclid(REQUESTS);
         testkit::statements::assert_statements_kept(&pool, evicted)
@@ -531,7 +535,8 @@ async fn a_composition_commit_stays_within_its_wal_ceiling() {
         writeln!(
             report,
             "{}: {REQUESTS} commits wrote {commits} bytes of row records, {per_commit} per \
-             commit (ceiling {ceiling}); {nested} nested statements per commit (ceiling \
+             commit (ceiling {ceiling}), {bodies} B of bodies stored in their rows and every \
+             TOAST table left out; {nested} nested statements per commit (ceiling \
              {nested_ceiling})",
             fixture.name(),
         )
