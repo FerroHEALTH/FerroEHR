@@ -166,7 +166,7 @@ openehr-adl = { path = "../../crates/openehr-adl" }
 openehr-query = { path = "../../crates/openehr-query" }
 
 [dev-dependencies]
-cap.workspace = true
+allocation-counter.workspace = true
 # Every feature the integration modules USE, named here rather than left to
 # unification (#3207). The `multimedia` modules reach `ferroehr_ext`
 # directly. The modules that import the library's `fhir`-gated

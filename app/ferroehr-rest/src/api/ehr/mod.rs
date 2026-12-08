@@ -235,17 +235,14 @@ where
 /// # Errors
 /// A `500` when the body does not encode or the runtime shuts down first.
 pub(super) async fn encoded_on_the_pool(body: Value) -> Result<ReadBody, RestError> {
-    let encoded = ferroehr::cpu_pool::run(move || {
-        let mut text = Vec::with_capacity(encoded_size(&body));
-        serde_json::to_writer(&mut text, &body).map(|()| text)
-    })
-    .await
-    .map_err(|e| {
-        RestError::from(crate::overview::error::internal_fault_caused(
-            "encode the expanded body",
-            &e,
-        ))
-    })?;
+    let encoded = ferroehr::cpu_pool::run(move || encoded(body))
+        .await
+        .map_err(|e| {
+            RestError::from(crate::overview::error::internal_fault_caused(
+                "encode the expanded body",
+                &e,
+            ))
+        })?;
     let text = encoded.map_err(|e| {
         RestError::from(crate::overview::error::internal_fault_caused(
             "encode the expanded body",
@@ -262,6 +259,18 @@ pub(super) async fn encoded_on_the_pool(body: Value) -> Result<ReadBody, RestErr
             })?
             .into(),
     ))
+}
+
+/// The compact JSON text of `body`, written into one buffer sized from it,
+/// with `body` dropped once its text exists.
+///
+/// # Errors
+/// The `serde_json` refusal of a value that does not encode.
+fn encoded(body: Value) -> Result<Vec<u8>, serde_json::Error> {
+    let mut text = Vec::with_capacity(encoded_size(&body));
+    serde_json::to_writer(&mut text, &body)?;
+    drop(body);
+    Ok(text)
 }
 
 /// About the length of the compact JSON text of `value`, a little above it
@@ -366,7 +375,7 @@ mod pool_tests {
     #[test]
     fn a_decoded_commit_gives_back_its_body() {
         let (headers, body) = large_commit();
-        let length = body.len();
+        let length = u64::try_from(body.len()).expect("the length fits");
         let mut parts = crate::api::RequestParts {
             path: indexmap::IndexMap::new(),
             query: None,
@@ -377,9 +386,12 @@ mod pool_tests {
         };
         let decoded =
             rm_value::<Composition>(&parts.headers, &parts.body).expect("the body should decode");
-        let held = crate::TEST_ALLOCATOR.allocated();
-        super::composition::release_body(&mut parts);
-        let given_back = held.saturating_sub(crate::TEST_ALLOCATOR.allocated());
+        let released = allocation_counter::measure(|| super::composition::release_body(&mut parts));
+        let given_back = released.bytes_current.unsigned_abs();
+        assert!(
+            released.bytes_current < 0,
+            "releasing the body freed no bytes"
+        );
         assert!(
             given_back >= length,
             "releasing a {length}-byte body gave back {given_back} bytes"
@@ -387,19 +399,17 @@ mod pool_tests {
         drop(decoded);
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-    async fn an_encoded_answer_does_not_keep_its_value() {
+    #[test]
+    fn an_encoded_answer_does_not_keep_its_value() {
         let value = expanded_read();
-        let before = crate::TEST_ALLOCATOR.allocated();
-        let text = encoded_on_the_pool(value)
-            .await
-            .expect("the answer should encode");
-        let after = crate::TEST_ALLOCATOR.allocated();
+        let mut text = None;
+        let encode = allocation_counter::measure(|| text = Some(super::encoded(value)));
         assert!(
-            after < before + 1024 * 1024,
-            "the encode left {after} bytes live where its value held {before}"
+            encode.bytes_current < 1024 * 1024,
+            "the encode left {} bytes more live than its value held",
+            encode.bytes_current
         );
-        drop(text);
+        assert!(text.is_some_and(|t| t.is_ok_and(|t| t.len() > 32 * 1024 * 1024)));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

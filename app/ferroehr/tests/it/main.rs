@@ -80,6 +80,7 @@ mod audit_ehds_mapping;
 mod audit_feed;
 mod audit_intake;
 mod audit_intake_concurrency;
+mod audit_intake_token_order;
 mod audit_reservation;
 mod audit_search_pages;
 mod audit_store;

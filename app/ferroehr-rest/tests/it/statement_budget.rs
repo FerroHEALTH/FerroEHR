@@ -187,7 +187,7 @@ const EHRS: u64 = 5;
 const REQUESTS: u64 = 20;
 
 /// The span the counted round trips are sent in.
-const REQUEST_SPAN: &str = "statement_budget_request";
+pub(crate) const REQUEST_SPAN: &str = "statement_budget_request";
 
 /// The marker of the test's own reads, left out of the count, which each
 /// of them carries as a comment.
@@ -308,7 +308,14 @@ fn population(_: &str) -> String {
 /// outside a connection's session setup, and the token resolutions among
 /// them.
 #[derive(Clone, Default)]
-struct RoundTrips(Arc<AtomicU64>, Arc<AtomicU64>);
+pub(crate) struct RoundTrips(Arc<AtomicU64>, Arc<AtomicU64>);
+
+impl RoundTrips {
+    /// The round trips counted so far.
+    pub(crate) fn sent(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
 
 impl<S> tracing_subscriber::Layer<S> for RoundTrips
 where
