@@ -470,8 +470,10 @@ fn corpus(file: &str) -> String {
 /// #7328), and the most statements `PostgreSQL` may
 /// run nested in it that name a clinical relation (foreign-key checks and
 /// triggers), by fixture (#6393).
+// NOTE: owner decision of 2026-12-08 (#7331), the measured maximum on the isolated cluster
+// (IPS 161761, lab 7549 over eight runs, lab once 7542) plus the suite's 16-byte WAL margin.
 const COMMIT_CEILINGS: [(Fixture, u64, u64); 2] =
-    [(Fixture::Ips, 161_761, 8), (Fixture::Lab, 7549, 8)];
+    [(Fixture::Ips, 161_777, 8), (Fixture::Lab, 7565, 8)];
 
 /// Whether `relation` is written by a commit rather than by the access log or
 /// the audit intake beside it.
@@ -483,12 +485,15 @@ pub(super) fn commit_relation(relation: &str) -> bool {
 }
 
 /// Each composition commit writes at most its ceiling in [`COMMIT_CEILINGS`]
-/// of write-ahead log and runs at most its nested statements (#5969).
+/// of write-ahead log and runs at most its nested statements (#5969). Whether
+/// a full B-tree leaf page splits or is cleared first depends on the oldest
+/// snapshot of the whole cluster, so the test runs on the isolated cluster,
+/// where no other test's transaction holds one (#7331).
 #[tokio::test]
 async fn a_composition_commit_stays_within_its_wal_ceiling() {
     // The budgets count what a release build does, without the debug reference cells.
     ferroehr::aql::sql::without_reference_cells();
-    let (_db, pool, _svc, app) = Box::pin(super::served()).await;
+    let (_db, pool, _svc, app) = Box::pin(super::served_alone()).await;
     let made = commit_fixture(&app, &pool).await;
     let mut report = String::new();
     let mut over = false;
