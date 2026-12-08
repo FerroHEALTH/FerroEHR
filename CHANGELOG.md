@@ -2248,7 +2248,7 @@ has no matching section here.
 
 - An idle server again commits about one audit frontier round a second instead of twenty statements a second. Once a round finds both audit logs marked, passed and indexed, the audit task rests and runs the round once a second, and the next audited write brings back the round every tenth of a second, so the entries a FHIR `AuditEvent` page reads by key stay a fraction of a second of writes under load. A round reads the search index's cursor only when the frontier moved past it (#7307).
 
-- The Helm chart no longer treats a boolean as a secret because of its name: `config.api.cors.allow_credentials: true` stays in the ConfigMap instead of moving the whole rendered `ferroehr.toml` into the chart Secret. The same holds for a boolean under `bridge.config`. Every secret-shaped key with a value is still caught. The chart moves to 44.1.1-rc5 (#7326).
+- The Helm chart no longer treats a boolean as a secret because of its name: `config.api.cors.allow_credentials: true` stays in the ConfigMap instead of moving the whole rendered `ferroehr.toml` into the chart Secret. The same holds for a boolean under `bridge.config`. Every secret-shaped key with a value is still caught (#7326).
 
 ### Security
 
