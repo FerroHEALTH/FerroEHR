@@ -260,6 +260,10 @@ because that can change: a secret key added upstream with no file sibling must
 fail safe by default rather than land in a ConfigMap, and deleting the branch is
 what would make the next one leak.
 
+A boolean leaf is never judged: no credential is a boolean, and
+`api.cors.allow_credentials` would otherwise move the whole config into the
+Secret (#7326).
+
 The SecretUrl leaves are matched by PATH because their name (`url`) carries
 no shape a classifier can see — a URL's userinfo component is the credential.
 */}}
@@ -273,7 +277,7 @@ no shape a classifier can see — a URL's userinfo component is the credential.
 {{- $child := ternary $key (printf "%s.%s" $path $key) (eq $path "") -}}
 {{- /* A table is walked, never judged by its name: `credentials` holds a
        Basic password and a grant, each a leaf this scan judges on its own. */ -}}
-{{- if or (has $child $urlPaths) (and (ne (kindOf $value) "map") (regexMatch (include "ferroehr.secretKeyPattern" $) $key) (not (regexMatch "(_file|_path|_dir)$" $key))) -}}
+{{- if or (has $child $urlPaths) (and (ne (kindOf $value) "map") (ne (kindOf $value) "bool") (regexMatch (include "ferroehr.secretKeyPattern" $) $key) (not (regexMatch "(_file|_path|_dir)$" $key))) -}}
 {{- printf "%s\t%s\t%s\n" (include "ferroehr.secretClass" $key) $child (include "ferroehr.secretRemedy" $key) -}}
 {{- else -}}
 {{- include "ferroehr.secretScan" (dict "node" $value "path" $child) -}}
@@ -1232,7 +1236,7 @@ whose `password` is.
 {{- $child := ternary $key (printf "%s.%s" $path $key) (eq $path "") -}}
 {{- if kindIs "map" $value -}}
 {{- include "ferroehr.bridgeSecretScan" (dict "node" $value "path" $child) -}}
-{{- else if and (regexMatch (include "ferroehr.secretKeyPattern" $) $key) (not (regexMatch "(_file|_path|_dir)$" $key)) -}}
+{{- else if and (not (kindIs "bool" $value)) (regexMatch (include "ferroehr.secretKeyPattern" $) $key) (not (regexMatch "(_file|_path|_dir)$" $key)) -}}
 {{- printf "%s\n" $child -}}
 {{- end -}}
 {{- end -}}
