@@ -357,26 +357,22 @@ terminology
     )
 }
 
-/// ADL 2 sections stay ODIN, whose grammar SPECPR-184 left alone: a zone
-/// written `±hh:mm` or `±hh` is refused as before, and `±hhmm` still reads.
+/// ADL 2 sections are ODIN, whose `base_lexer.g4` `TIMEZONE` gives the same
+/// zone forms since SPECPR-184 (adl-antlr PR 38): `±hh:mm`, `±hhmm` and `±hh`
+/// each read as one date/time kept verbatim.
 #[test]
-fn adl2_odin_keeps_its_time_zone_form() {
-    for widened in ["2026-12-07T10:15:30+01:00", "2026-12-07T10:15:30+01"] {
-        let errors = parse_source(&adl2_with_date_time(widened), Dialect::Adl2)
-            .expect_err(&format!("{widened}: ADL 2 ODIN refuses the dADL-only zone"));
+fn adl2_odin_reads_every_time_zone_form() {
+    for written in [
+        "2026-12-07T10:15:30+01:00",
+        "2026-12-07T10:15:30+01",
+        "2026-12-07T10:15:30+0100",
+    ] {
+        let art = parse_source(&adl2_with_date_time(written), Dialect::Adl2)
+            .unwrap_or_else(|errors| panic!("{written}: {errors:?}"));
+        let rendered = format!("{:?}", art.description);
         assert!(
-            errors.iter().any(|e| e.code == SyntaxErrorCode::Sdinv),
-            "{widened}: {errors:?}"
+            rendered.contains(&format!("DateTime(\"{written}\")")),
+            "{rendered}"
         );
     }
-    let art = parse_source(
-        &adl2_with_date_time("2026-12-07T10:15:30+0100"),
-        Dialect::Adl2,
-    )
-    .expect("the compact zone reads in ADL 2");
-    let rendered = format!("{:?}", art.description);
-    assert!(
-        rendered.contains("DateTime(\"2026-12-07T10:15:30+0100\")"),
-        "{rendered}"
-    );
 }
