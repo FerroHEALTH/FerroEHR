@@ -11,9 +11,9 @@
 //!
 //! The single relationship is the stored unit, each versioned on its own
 //! (draft access control package, The Relationship Store), so a care
-//! relationship held in a `PERSON`'s `relationships` is refused, naming the
-//! resource that holds it. This reads one into the caller fact the
-//! decision takes: its carer, its `care_role` and its `provider`. Why one
+//! relationship held in a `PERSON` update is stored as a relationship of its
+//! own, and one a CONTRIBUTION member holds is refused, naming the resource
+//! that holds it. This reads one into the caller fact the decision takes: its carer, its `care_role` and its `provider`. Why one
 //! cannot be read is the refusal of its commit (`422`).
 
 use std::fmt;

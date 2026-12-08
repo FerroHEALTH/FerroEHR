@@ -288,3 +288,107 @@ async fn a_set_stored_by_another_writer_at_once_is_its_row() {
     );
     assert_eq!(texts, stored, "the first writer's row");
 }
+
+/// The test's gate: a trigger that holds each statement of the test database
+/// before its second token insert until the gate is open, so two statements
+/// each hold their first new token when they go on.
+const GATE: [&str; 2] = [
+    "CREATE FUNCTION audit.test_token_gate() RETURNS trigger LANGUAGE plpgsql AS $$ \
+     DECLARE n integer := coalesce(nullif(current_setting('test.token_rows', true), ''), '0')::integer; \
+     BEGIN \
+       PERFORM set_config('test.token_rows', (n + 1)::text, true); \
+       IF n = 1 THEN PERFORM pg_advisory_xact_lock_shared(7268); END IF; \
+       RETURN NEW; \
+     END $$",
+    "CREATE TRIGGER test_token_gate BEFORE INSERT ON audit.audit_search_token \
+     FOR EACH ROW EXECUTE FUNCTION audit.test_token_gate()",
+];
+
+/// How many backends of the test database wait at the gate or for another
+/// transaction.
+async fn parked(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid \
+         WHERE NOT l.granted AND l.locktype IN ('advisory', 'transactionid') \
+         AND a.datname = current_database()",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("pg_locks reads")
+}
+
+/// The search tokens of one record, `address` and `purpose` in one system,
+/// stored on a connection of `pool` whose planner may not use `strategy`.
+async fn stored_without(pool: &PgPool, strategy: &str) -> Result<Vec<String>, AuditError> {
+    let mut held = acquire(pool).await.expect("a writer's connection");
+    let mut tx = sqlx::Connection::begin(&mut *held)
+        .await
+        .expect("the writer's transaction");
+    sqlx::query("SELECT set_config($1, 'off', true)")
+        .bind(strategy)
+        .execute(&mut *tx)
+        .await
+        .expect("the planner setting");
+    let records = vec![BTreeSet::from(["address", "purpose"].map(|parameter| {
+        SearchToken {
+            parameter,
+            system: Some("urn:example:deadlock".to_owned()),
+            code: Some("x".to_owned()),
+        }
+    }))];
+    let texts = record_tokens(&mut tx, records).await?;
+    // NOTE: our own design (#5762), a test's writer of the audit store, which no request makes.
+    tx.commit().await.expect("the writer commits");
+    Ok(texts)
+}
+
+/// Two statements whose plans produce the same new tokens in opposite orders,
+/// a sort by parameter and a hash aggregate by bucket, each go on while the
+/// other holds its first token, and both answer with the same rows: they
+/// insert in one order, so neither waits for a row the other inserts next
+/// (#7268).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_token_writers_of_different_plans_do_not_deadlock() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for statement in GATE {
+        sqlx::query(statement)
+            .execute(&pool)
+            .await
+            .expect("the test's gate");
+    }
+    let mut gate = acquire(&pool).await.expect("the gate's connection");
+    sqlx::query("SELECT pg_advisory_lock(7268)")
+        .execute(&mut *gate)
+        .await
+        .expect("the gate closes");
+    let sorted = tokio::spawn({
+        let pool = pool.clone();
+        async move { stored_without(&pool, "enable_hashagg").await }
+    });
+    let hashed = tokio::spawn({
+        let pool = pool.clone();
+        async move { stored_without(&pool, "enable_sort").await }
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while parked(&pool).await < 2 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "both writers reach the gate or wait for each other"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    sqlx::query("SELECT pg_advisory_unlock(7268)")
+        .execute(&mut *gate)
+        .await
+        .expect("the gate opens");
+    let sorted = sorted
+        .await
+        .expect("the sorting writer settles")
+        .expect("the sorting writer stores its tokens");
+    let hashed = hashed
+        .await
+        .expect("the hashing writer settles")
+        .expect("the hashing writer stores its tokens");
+    assert_eq!(sorted, hashed, "both writers name the same rows");
+}

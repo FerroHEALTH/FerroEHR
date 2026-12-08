@@ -1,0 +1,1 @@
+- Two writes of the audit store that each stored new search tokens at the same time, such as an ITI-81 search catching the access-log index up while the frontier indexed the same entries, could deadlock, and the search then failed with a store error. A new audit migration makes every write insert its new tokens and shared sets in one order.
