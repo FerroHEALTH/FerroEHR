@@ -32,6 +32,7 @@ mod care_teams;
 mod default_definitions;
 mod deprovision;
 mod entra;
+mod group_budget;
 mod groups;
 mod groups_entra;
 mod jit;
