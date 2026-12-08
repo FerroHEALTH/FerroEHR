@@ -28,7 +28,8 @@ const REQUESTS: u64 = 10;
 /// nested in them (the background rounds left out), the statements that
 /// name `pg_notify`, top-level or nested, and the bytes of row records it
 /// writes outside the audit and access-log relations and outside every TOAST
-/// table, where the access-log entry's record goes.
+/// table, where the access-log entry's record goes, less the stored bodies
+/// ([`inline_content`]).
 #[derive(Clone, Copy, Debug)]
 struct Ceiling {
     round_trips: u64,
@@ -70,12 +71,12 @@ const EPISODE_CASELOAD: Ceiling = CASELOAD;
 
 /// A care relationship's commit (#6074).
 // NOTE: owner approval of 2026-11-30 (#6851), the access fences' drain, fence rows and door raise
-// set these to their measured counts, and the WAL to 16 bytes above the highest measured (7786).
+// set these to their measured counts; #7281 left the stored body out and the WAL to its measure.
 const COMMIT: Ceiling = Ceiling {
     round_trips: 23,
     nested: 7,
     notifies: 0,
-    wal: 7802,
+    wal: 6933,
 };
 
 /// A care relationship's commit, then the caseload query that reads the copy it kept (#6074).
@@ -289,6 +290,29 @@ fn owned(relation: &str) -> bool {
     super::wal::commit_relation(relation) && !relation.starts_with("pg_toast")
 }
 
+/// The bytes the stored bodies of the party versions committed since `since`
+/// take in their rows, alignment included: each body in its row less the
+/// same row without it.
+///
+/// A body is the version's content, counted nowhere, as the TOAST tables
+/// [`owned`] leaves out hold the bodies stored apart. One stored in its row
+/// is compressed (`body text COMPRESSION lz4`), and the time-ordered UUIDs
+/// it names compress by a few bytes more or less from run to run, so a
+/// ceiling on the row records that kept it would hold no fixed figure
+/// (#7281).
+async fn inline_content(pool: &sqlx::PgPool, since: jiff_sqlx::Timestamp) -> u64 {
+    let bytes: i64 = sqlx::query_scalar(
+        "SELECT /* statement_budget_own */ coalesce(sum(pg_column_size(v.*) \
+                - pg_column_size(jsonb_populate_record(v, '{\"body\": null}'))), 0)::bigint \
+           FROM party.version v WHERE v.committed_at >= $1 AND v.body IS NOT NULL",
+    )
+    .bind(since)
+    .fetch_one(pool)
+    .await
+    .expect("the stored bodies' sizes read");
+    u64::try_from(bytes).expect("a count")
+}
+
 /// Measures `kind` over [`REQUESTS`] requests after [`WARM`] in a fresh
 /// hospital world; its report and whether it kept its ceiling.
 async fn measured(kind: Kind) -> (String, bool) {
@@ -324,6 +348,11 @@ async fn measured(kind: Kind) -> (String, bool) {
     }
     let sent_before = round_trips.0.load(Ordering::Relaxed);
     let resolves_before = round_trips.1.load(Ordering::Relaxed);
+    let since: jiff_sqlx::Timestamp =
+        sqlx::query_scalar("SELECT /* statement_budget_own */ clock_timestamp()")
+            .fetch_one(&world.pool)
+            .await
+            .expect("the window's start reads");
     let (relations, evicted) = super::wal::commit_window(&world.pool, async {
         for _ in 0..REQUESTS {
             kind.send(&world, Some(tracing::info_span!(REQUEST_SPAN)))
@@ -349,11 +378,13 @@ async fn measured(kind: Kind) -> (String, bool) {
         .map(|s| s.calls)
         .sum();
     let background = background(&statements, requested);
+    let content = inline_content(&world.pool, since).await;
     let wal: u64 = relations
         .iter()
         .filter(|(name, ..)| owned(name))
         .map(|(_, bytes, _)| bytes)
-        .sum();
+        .sum::<u64>()
+        .saturating_sub(content);
     let ceiling = kind.ceiling();
     let cost = Ceiling {
         round_trips: sent.div_euclid(REQUESTS),
@@ -363,7 +394,7 @@ async fn measured(kind: Kind) -> (String, bool) {
     };
     let mut report = format!(
         "{}: per request {cost:?} (ceiling {ceiling:?}), {background} nested statements of the \
-         background rounds\n",
+         background rounds, {content} B of stored bodies left out\n",
         kind.name()
     );
     for (name, bytes, records) in relations.iter().filter(|(name, ..)| owned(name)).take(16) {
