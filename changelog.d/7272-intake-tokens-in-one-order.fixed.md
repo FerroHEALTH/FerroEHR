@@ -1,0 +1,1 @@
+- An audit write whose records fall under two render policies, as around a change of the category map, stored the search tokens of each run in a statement of its own, so it could deadlock with another writer of tokens. It now stores the tokens of all its runs in one statement, in one order, before it writes the runs.
