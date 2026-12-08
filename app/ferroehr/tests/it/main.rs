@@ -78,6 +78,7 @@ mod audit_chain;
 mod audit_delivery;
 mod audit_ehds_mapping;
 mod audit_feed;
+mod audit_idle;
 mod audit_intake;
 mod audit_intake_concurrency;
 mod audit_intake_token_order;

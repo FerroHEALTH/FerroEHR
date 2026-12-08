@@ -17,7 +17,10 @@
 //! rest, every round tries. A round that moved the frontier and still leaves
 //! more than [`BACKLOG`] entries past it starts the next at once, so the entries no index holds
 //! yet, which every ITI-81 page reads, stay bounded by the indexing rate
-//! (#7166). The bounds are our own design; no specification governs them.
+//! (#7166). A round that finds nothing to do puts the chainer at rest, where
+//! the frontier round runs every [`REST_EVERY`] until a wake brings back the
+//! short cadence, so an idle server commits no round ten times a second
+//! (#7307). The bounds are our own design; no specification governs them.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,6 +41,11 @@ const GATHER: Duration = Duration::from_millis(200);
 /// How often the frontier of both logs moves, the access log's search index
 /// follows it and the records below it are owed to the sinks.
 const FRONTIER_EVERY: Duration = Duration::from_millis(100);
+
+/// How often the frontier round runs while the chainer rests, so a write of
+/// another replica, which never wakes this chainer, is marked within a
+/// second.
+const REST_EVERY: Duration = Duration::from_secs(1);
 
 /// How often a round marks the logs while entries come in slowly: a mark is
 /// an xid the round takes and commits, so a quiet log marks no more often
@@ -113,6 +121,7 @@ async fn run(
 ) {
     let mut frontier = Frontier::paced(MARK_EVERY, MARK_AFTER);
     let mut next = tokio::time::Instant::now();
+    let mut resting = false;
     // NOTE: our own design (#6242), a starting chainer seals at once what a stopped one left.
     let mut sealed_at = tokio::time::Instant::now()
         .checked_sub(SEAL_EVERY)
@@ -135,9 +144,13 @@ async fn run(
             let seal = began.duration_since(sealed_at) >= SEAL_EVERY;
             match store.frontier_round(&mut frontier, seal).await {
                 Ok((owed, sealed)) => {
+                    resting = frontier.at_rest();
                     // NOTE: our own design (#7166), only a round that moved the frontier repeats at
                     // once, so a writer holding xmin back costs one round per period.
-                    if frontier.reached().access_log > before && frontier.behind() > BACKLOG {
+                    if resting {
+                        next = began + REST_EVERY;
+                    } else if frontier.reached().access_log > before && frontier.behind() > BACKLOG
+                    {
                         next = began;
                     }
                     if sealed {
@@ -149,10 +162,13 @@ async fn run(
                         }
                     }
                 }
-                Err(error) => tracing::error!(
-                    error = %crate::error::ErrorChain::new(&error),
-                    "the audit frontier did not move; the next round moves it"
-                ),
+                Err(error) => {
+                    resting = false;
+                    tracing::error!(
+                        error = %crate::error::ErrorChain::new(&error),
+                        "the audit frontier did not move; the next round moves it"
+                    );
+                }
             }
         }
         if next <= tokio::time::Instant::now() {
@@ -160,6 +176,9 @@ async fn run(
         }
         tokio::select! {
             () = wake.notified() => {
+                if std::mem::take(&mut resting) {
+                    next = next.min(tokio::time::Instant::now() + FRONTIER_EVERY);
+                }
                 tokio::time::sleep_until(next.min(tokio::time::Instant::now() + GATHER)).await;
             }
             () = tokio::time::sleep_until(next) => {}

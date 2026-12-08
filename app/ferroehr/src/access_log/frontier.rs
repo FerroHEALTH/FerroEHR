@@ -96,6 +96,8 @@ pub struct Frontier {
     xids: u64,
     pace: Option<Pace>,
     marked_at: Option<std::time::Instant>,
+    settled: bool,
+    indexed: i64,
 }
 
 /// When a round that found a log moved takes a mark: once `every` passed
@@ -159,6 +161,26 @@ impl Frontier {
     #[must_use]
     pub fn xids_taken(&self) -> u64 {
         self.xids
+    }
+
+    /// Whether the last round found both logs where the last mark left them
+    /// and every mark passed, and the search index reached the frontier: a
+    /// round now finds nothing to do until a log moves (#7307).
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        self.settled && !self.index_due()
+    }
+
+    /// Whether the access log's frontier moved past the search index's
+    /// cursor the last index pass returned.
+    #[must_use]
+    pub fn index_due(&self) -> bool {
+        self.reached.access_log > self.indexed
+    }
+
+    /// Notes the search index's cursor an index pass returned.
+    pub fn indexed(&mut self, cursor: i64) {
+        self.indexed = self.indexed.max(cursor);
     }
 
     /// Whether the frontier of `chain` moved past the records already owed
@@ -230,6 +252,7 @@ impl Frontier {
                 xmax: bound(&taken)?.saturating_add(1),
             });
         }
+        self.settled = self.marks.is_empty() && (access_log, system) == self.marked;
         Ok(reached)
     }
 }
