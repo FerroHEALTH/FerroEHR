@@ -8,7 +8,7 @@
 # two jobs in the identical order, so the pair lives here and both callers
 # consume it:
 #
-#   * containers.yml — main pushes and manual dispatches
+#   * containers.yml — main pushes, manual dispatches and the daily postgres refresh
 #   * release.yml    — the `v*` release pipeline
 #
 # The ORDER is the whole point (#2747): the builds push by digest
@@ -29,7 +29,7 @@ on:
         required: true
         type: string
       app-digest:
-        description: The app image's pushed index digest.
+        description: The app image's pushed index digest, empty when its build did not run (containers.yml's daily postgres refresh, #7342).
         required: true
         type: string
       app-tags:
@@ -124,6 +124,7 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: inputs.app-digest != ''
         env:
           TRIVY_PLATFORM: linux/amd64
           TRIVY_VEX: ${{ steps.vex.outputs.docs }}
@@ -138,6 +139,7 @@ jobs:
           trivy-config: trivy.yaml
 
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: inputs.app-digest != ''
         env:
           TRIVY_PLATFORM: linux/arm64
           TRIVY_VEX: ${{ steps.vex.outputs.docs }}
@@ -236,6 +238,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Tag the app image
+        if: inputs.app-digest != ''
         env:
           IMAGE: ${{ inputs.app-image }}
           DIGEST: ${{ inputs.app-digest }}
@@ -247,8 +250,8 @@ jobs:
           docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"
 
       # An empty digest is the caller saying "that build did not succeed", so
-      # there is nothing to tag; the postgres image legitimately skips on most
-      # pushes (it builds on docker/postgres changes and on a release).
+      # there is nothing to tag; the postgres image skips on most pushes (it
+      # builds on docker/postgres changes, daily and on a release).
       - name: Tag the viewer image
         if: inputs.viewer-digest != ''
         env:

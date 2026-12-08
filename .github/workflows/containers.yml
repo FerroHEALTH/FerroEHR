@@ -20,8 +20,8 @@
 #      pushed server and postgres images by digest, so main compiles no server
 #      for conformance (#4539).
 #
-# DEVELOP PUSHES AND MANUAL DISPATCHES ONLY (#2776). A `v*` tag is owned end to
-# end by release.yml — THE release pipeline — which runs these same lanes with
+# DEVELOP PUSHES, MANUAL DISPATCHES AND THE DAILY POSTGRES REFRESH ONLY (#2776,
+# #7342). A `v*` tag is owned end to end by release.yml — THE release pipeline — which runs these same lanes with
 # every ordering expressed as a `needs` edge. Nothing else triggers on a tag, so
 # nothing has to poll or guess whether an image exists yet.
 name: Containers
@@ -30,6 +30,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # The postgres image's Debian security upgrade (#2408) runs at build time, so
+  # `:main` carries only the updates published before its last build. A daily
+  # rebuild of that one image keeps the `:main` the release PR gate and the
+  # published-image scan judge within a day of Debian (#7342). Read the
+  # estate's slots with `grep -rE '^ +- cron:' .github/workflows/`.
+  schedule:
+    - cron: "29 3 * * *"
 
 # Queued, never cancelled: a run pushes its images by digest before
 # scan-and-tag applies their tags, so a run cancelled in between leaves
@@ -64,6 +71,7 @@ jobs:
   # The ci.yml owner ruling (2026-07-17) applied to images: a push that
   # touches none of an image's build inputs does not recompile or republish it.
   # A manual dispatch always builds everything (the per-job conditions below);
+  # the daily schedule builds the postgres image alone (#7342);
   # a release builds everything in release.yml, which has no filter, so a
   # release never misses an image.
   changes:
@@ -79,7 +87,7 @@ jobs:
       # changes of a dropped pending run still build (#4977).
       app: ${{ steps.everything.outputs.all || (steps.filter.outputs.app == 'true' || steps.behind.outputs.app == 'true') && 'true' || 'false' }}
       viewer: ${{ steps.everything.outputs.all || (steps.filter.outputs.viewer == 'true' || steps.behind.outputs.viewer == 'true') && 'true' || 'false' }}
-      postgres: ${{ steps.everything.outputs.all || (steps.filter.outputs.postgres == 'true' || steps.behind.outputs.postgres == 'true') && 'true' || 'false' }}
+      postgres: ${{ steps.everything.outputs.all || (github.event_name == 'schedule' || steps.filter.outputs.postgres == 'true' || steps.behind.outputs.postgres == 'true') && 'true' || 'false' }}
     steps:
       - name: A dispatch builds everything
         id: everything
@@ -90,7 +98,7 @@ jobs:
           persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: steps.everything.outcome == 'skipped'
+        if: github.event_name == 'push'
         with:
           # The app filter mirrors the binary cache key of .github/actions/server-binary (the
           # inputs the server build reads); viewer mirrors the ui-e2e-console
@@ -143,7 +151,7 @@ jobs:
       # that lacks them or cannot be compared is rebuilt.
       - name: Whether each image at :main lacks this tree's inputs
         id: behind
-        if: steps.everything.outcome == 'skipped'
+        if: github.event_name == 'push'
         env:
           TREE: ${{ github.sha }}
         run: |
@@ -442,7 +450,7 @@ jobs:
         org.opencontainers.image.authors=Cadasto B.V. <https://www.cadasto.com/contact/>
         org.opencontainers.image.licenses=BUSL-1.1
 
-  # ── PostgreSQL image (only on docker/postgres changes or tags; multi-arch) ──
+  # ── PostgreSQL image (on docker/postgres changes and daily; multi-arch) ────
   # One RUN layer (the Debian security upgrade, #2408, and the GnuPG purge,
   # #3673) on top of postgres:19.0, so the non-native platform needs QEMU —
   # set up below.
@@ -482,15 +490,18 @@ jobs:
   # pipeline calls with the same inputs — a security gate is not a thing to keep
   # two copies of. An image whose build skipped or failed produces no `digest`
   # output, and an empty digest is how the called workflow knows to sit out
-  # tagging it (postgres legitimately skips on most pushes).
+  # scanning and tagging it (postgres skips on most pushes, app and viewer on
+  # the daily postgres refresh).
   #
-  # The condition is the one this pair carried when it lived here: run whenever
-  # the app image was actually pushed, whatever the other two lanes did.
+  # It runs whenever any of the three images was pushed, so a run that builds
+  # only the postgres or viewer image still moves that image's `:main` (#7342).
   scan-and-tag:
     name: scan + tag
     needs: [app-image, viewer-image, postgres-image]
     if: >-
-      !cancelled() && needs.app-image.result == 'success'
+      !cancelled() && (needs.app-image.result == 'success' ||
+      needs.viewer-image.result == 'success' ||
+      needs.postgres-image.result == 'success')
     permissions:
       contents: read
       packages: write # pull the pushed digests, then tag them
