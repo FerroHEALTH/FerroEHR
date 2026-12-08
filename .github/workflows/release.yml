@@ -724,7 +724,7 @@ jobs:
       - name: Install cargo-auditable
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-auditable@0.7.5
+          tool: cargo-auditable@0.7.8
 
       # The openehr-* version the crates leg publishes, stamped as
       # release-build.yml stamps it, so the image's report names it too. A
@@ -855,7 +855,7 @@ jobs:
       - name: Install cargo-auditable
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-auditable@0.7.5
+          tool: cargo-auditable@0.7.8
 
       - name: Build the viewer binary (release, native)
         run: cargo auditable build --release --locked -p ferroehr-viewer
