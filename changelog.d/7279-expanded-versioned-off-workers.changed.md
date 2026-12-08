@@ -1,0 +1,1 @@
+- The expanded reads of `versioned_composition` and `versioned_ehr_status`, and the canonical-XML answer of every expanded read, are now built on the blocking pool, as the canonical-JSON answer of the COMPOSITION, `EHR_STATUS` and directory reads already was. A large re-inlined `DV_MULTIMEDIA` no longer holds an async worker from the requests beside it on these routes either.
