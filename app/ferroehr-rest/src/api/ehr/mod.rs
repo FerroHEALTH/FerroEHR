@@ -204,21 +204,63 @@ pub(super) async fn expand_read_if_requested(
 /// # Errors
 /// A `500` when the body does not encode or the runtime shuts down first.
 pub(super) async fn encoded_on_the_pool(body: Value) -> Result<ReadBody, RestError> {
-    let encoded = ferroehr::cpu_pool::run(move || serde_json::to_string(&body))
-        .await
-        .map_err(|e| {
-            RestError::from(crate::overview::error::internal_fault_caused(
-                "encode the expanded body",
-                &e,
-            ))
-        })?;
+    let encoded = ferroehr::cpu_pool::run(move || {
+        let mut text = Vec::with_capacity(encoded_size(&body));
+        serde_json::to_writer(&mut text, &body).map(|()| text)
+    })
+    .await
+    .map_err(|e| {
+        RestError::from(crate::overview::error::internal_fault_caused(
+            "encode the expanded body",
+            &e,
+        ))
+    })?;
     let text = encoded.map_err(|e| {
         RestError::from(crate::overview::error::internal_fault_caused(
             "encode the expanded body",
             &e,
         ))
     })?;
-    Ok(ReadBody::RawJson(text.into()))
+    Ok(ReadBody::RawJson(
+        String::from_utf8(text)
+            .map_err(|e| {
+                RestError::from(crate::overview::error::internal_fault_caused(
+                    "encode the expanded body",
+                    &e,
+                ))
+            })?
+            .into(),
+    ))
+}
+
+/// About the length of the compact JSON text of `value`, a little above it
+/// for text that needs no escapes, so its encode writes into one buffer that
+/// never grows by reallocation, which would hold the old and the new buffer
+/// at once (#7226). Iterative, because the depth of a stored instance is its
+/// committer's choice.
+fn encoded_size(value: &Value) -> usize {
+    let mut pending = vec![value];
+    let mut size: usize = 0;
+    while let Some(node) = pending.pop() {
+        let own = match node {
+            Value::String(text) => text.len().saturating_add(2),
+            Value::Array(items) => {
+                pending.extend(items.iter());
+                items.len().saturating_add(2)
+            }
+            Value::Object(fields) => {
+                fields.iter().for_each(|(_, field)| pending.push(field));
+                fields
+                    .keys()
+                    .map(|key| key.len().saturating_add(4))
+                    .fold(2_usize, usize::saturating_add)
+            }
+            Value::Number(_) => 24,
+            Value::Bool(_) | Value::Null => 5,
+        };
+        size = size.saturating_add(own);
+    }
+    size
 }
 
 /// [`ensure_served_version`] over a read whose body may still be the stored
@@ -288,6 +330,45 @@ mod pool_tests {
             delay * 4 < took,
             "a small request waited {delay:?} while the decode ran for {took:?}"
         );
+    }
+
+    #[test]
+    fn a_decoded_commit_gives_back_its_body() {
+        let (headers, body) = large_commit();
+        let length = body.len();
+        let mut parts = crate::api::RequestParts {
+            path: indexmap::IndexMap::new(),
+            query: None,
+            headers,
+            body,
+            route: None,
+            composition: crate::api::Decoded::default(),
+        };
+        let decoded =
+            rm_value::<Composition>(&parts.headers, &parts.body).expect("the body should decode");
+        let held = crate::TEST_ALLOCATOR.allocated();
+        super::composition::release_body(&mut parts);
+        let given_back = held.saturating_sub(crate::TEST_ALLOCATOR.allocated());
+        assert!(
+            given_back >= length,
+            "releasing a {length}-byte body gave back {given_back} bytes"
+        );
+        drop(decoded);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn an_encoded_answer_does_not_keep_its_value() {
+        let value = expanded_read();
+        let before = crate::TEST_ALLOCATOR.allocated();
+        let text = encoded_on_the_pool(value)
+            .await
+            .expect("the answer should encode");
+        let after = crate::TEST_ALLOCATOR.allocated();
+        assert!(
+            after < before + 1024 * 1024,
+            "the encode left {after} bytes live where its value held {before}"
+        );
+        drop(text);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

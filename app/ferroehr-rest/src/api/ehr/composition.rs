@@ -126,13 +126,23 @@ pub(crate) async fn decoded_on_the_pool(
     Ok(decoded?)
 }
 
+/// Gives back the request body once the COMPOSITION is decoded from it: the
+/// commit holds the typed value from here on, and a 32 MiB `DV_MULTIMEDIA` is
+/// 43 MiB of body that would otherwise stay resident through the offload
+/// and the write (#7226).
+pub(super) fn release_body(parts: &mut RequestParts) {
+    drop(std::mem::take(&mut parts.body));
+}
+
 /// `composition_create` — commit a new COMPOSITION into an EHR.
 ///
 /// # Errors
 /// The parameter, body-decode, commit and item-tag rejections the operation
 /// declares.
-pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let h = &parts.headers;
+pub(crate) async fn create(
+    state: AppState,
+    mut parts: RequestParts,
+) -> Result<Response, RestError> {
     let created = StatusCode::CREATED;
     let base = state.config().api.base_path.clone();
     let p = parts.decode(
@@ -141,6 +151,8 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let body = decode_composition_body(&state, &parts).await?;
+    release_body(&mut parts);
+    let h = &parts.headers;
     let uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
@@ -376,8 +388,10 @@ fn versioned(mut out: Response, meta: Option<&ResourceMeta>) -> Response {
 /// # Errors
 /// The parameter, body-decode, precondition and commit rejections the
 /// operation declares.
-pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let h = &parts.headers;
+pub(crate) async fn update(
+    state: AppState,
+    mut parts: RequestParts,
+) -> Result<Response, RestError> {
     let ok = StatusCode::OK;
     let no_content = StatusCode::NO_CONTENT;
     let base = state.config().api.base_path.clone();
@@ -388,6 +402,8 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let uid = parse_uid_based_id(&p.uid_based_id)?;
     let body = decode_composition_body(&state, &parts).await?;
+    release_body(&mut parts);
+    let h = &parts.headers;
     // A body `uid` must name the same versioned object as the path.
     // NOTE: OAS-grounded (docs text silent) with no assigned status; the
     // fitting released row is 422 (Requests_and_responses.md §HTTP status codes).
