@@ -324,7 +324,8 @@ async fn stored_without(pool: &PgPool, strategy: &str) -> Result<Vec<String>, Au
     let mut tx = sqlx::Connection::begin(&mut *held)
         .await
         .expect("the writer's transaction");
-    sqlx::query(sqlx::AssertSqlSafe(format!("SET LOCAL {strategy} = off")))
+    sqlx::query("SELECT set_config($1, 'off', true)")
+        .bind(strategy)
         .execute(&mut *tx)
         .await
         .expect("the planner setting");
