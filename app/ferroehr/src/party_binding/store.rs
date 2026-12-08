@@ -126,6 +126,15 @@ impl Held {
             prior: Some(party.prior.clone()),
         })
     }
+
+    /// What a change of a CONTRIBUTION read of the versions before it,
+    /// `prior`, its statement having done none of the rest (#7253).
+    pub(crate) fn of_prior(prior: crate::storage::version_repo::gate::Prior) -> Self {
+        Self {
+            prior: Some(prior),
+            ..Self::default()
+        }
+    }
 }
 
 /// Judges the party commit `committed` against the protection rules

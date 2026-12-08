@@ -766,14 +766,6 @@ pub async fn party(
             if archived(&row)? {
                 promote(conn, &[vo_id]).await?;
             }
-            let last_body = match row.try_get::<Option<i32>, _>("last_body_version")? {
-                Some(version) => Some((
-                    version,
-                    row.try_get("last_body_lifecycle")?,
-                    row.try_get("last_body")?,
-                )),
-                None => None,
-            };
             Some(PartyTarget {
                 target: self::target(&row, VoId(vo_id), now, Shape::Plain)?,
                 newest_held: row
@@ -781,7 +773,7 @@ pub async fn party(
                     .unwrap_or(false),
                 head_lifecycle: row.try_get("head_lifecycle")?,
                 policy_marked: row.try_get("policy_marked")?,
-                last_body,
+                last_body: super::prior::last_body(&row)?,
             })
         }
     };

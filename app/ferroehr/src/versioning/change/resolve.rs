@@ -94,7 +94,7 @@ pub(super) async fn resolve_delete(
 pub(super) struct Placing {
     pub(super) ehr_id: Option<EhrId>,
     pub(super) known_now: Option<jiff::Timestamp>,
-    pub(super) preplaced: Option<crate::storage::version_repo::placement::Placement>,
+    pub(super) preplaced: super::Placed,
 }
 
 /// The content half of a create or a modify, as the change carries it.
