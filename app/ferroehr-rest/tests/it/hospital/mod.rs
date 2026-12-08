@@ -30,4 +30,5 @@ mod matrix;
 pub(crate) mod metrics;
 mod own_record;
 pub(crate) mod replicas;
+mod served_parties;
 pub(crate) mod world;
