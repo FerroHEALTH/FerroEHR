@@ -326,6 +326,7 @@ impl Body {
     }
 
     /// The typed RM view of the body, mutably; `None` for a canonical body.
+    #[cfg(feature = "multimedia")]
     pub(crate) fn as_rm_mut(&mut self) -> Option<&mut dyn openehr_rm::v1_2::access::RmObject> {
         use openehr_rm::v1_2::access::AsRm as _;
         each_typed!(self, rm => Some(rm.as_rm_mut()), _view => None)

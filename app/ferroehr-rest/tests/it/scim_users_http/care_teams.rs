@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use super::default_definitions::{seeded, zero_config};
 use super::{CLIENT, LOGIN, MACHINES, OTHER, OTHER_LOGIN, SCOPE, call, created, patch_op};
-use crate::common::{self, BASE};
+use crate::common::{self, BASE, EXT};
 use crate::policy_fixture::{capability, care_writer, grant, scope};
 use crate::system_grants::{acting_client, provider_group, provider_organisation};
 
@@ -269,6 +269,63 @@ async fn a_roster_without_the_grant_is_refused() {
     let (status, refused) = write_person(&app, "lab", (&user, &version), &person).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     assert_eq!(relationships(&app, &user).await, Vec::<Value>::new());
+}
+
+/// The `POST` of `relationship` at `/demographic/party_relationship` as the
+/// client `client`; its status and body.
+async fn relate(app: &Router, client: &str, relationship: &Value) -> (StatusCode, String) {
+    let request = common::req("POST", format!("{EXT}/demographic/party_relationship"))
+        .auth(&system_token(client))
+        .accept("application/json")
+        .json(relationship.to_string())
+        .build();
+    let (status, _, body) = common::send(app, request).await;
+    (status, body)
+}
+
+/// The same roster written on its own resource (#7192): a membership of its
+/// own whose source is a SCIM User's `PERSON` commits under the ADT system's
+/// grant and is refused to a caller without it, and a plain membership of the
+/// membership archetype, as the SCIM client writes it, is refused to the ADT
+/// system, which neither administers nor owns the User.
+#[tokio::test]
+async fn a_membership_of_its_own_is_guarded_as_its_source_is() {
+    let (_db, service, app) = hospital().await;
+    grant(
+        &service,
+        MACHINES,
+        "lab",
+        &[capability("access_demographic", &[])],
+    )
+    .await;
+    let (user, _) = created(&app, CLIENT, "cora", "cora-login").await;
+    let ward = provider_group(&service, "Ward 3", PROVIDER)
+        .await
+        .to_string();
+    let rostered = member_of(&user, &ward);
+    let (status, refused) = relate(&app, "lab", &rostered).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    group(&app, CLIENT, "Cardiology", &[&user], false).await;
+    let mut plain = relationships(&app, &user)
+        .await
+        .pop()
+        .expect("the SCIM client's membership");
+    plain.as_object_mut().expect("a relationship").remove("uid");
+    let (status, refused) = relate(&app, ADT, &plain).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert!(
+        refused.contains("which the party binding protects"),
+        "{refused}"
+    );
+    assert_eq!(relationships(&app, &user).await.len(), 1);
+    let (status, answer) = relate(&app, ADT, &rostered).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    let held = relationships(&app, &user).await;
+    assert_eq!(held.len(), 2, "{held:?}");
+    assert_eq!(
+        held.iter().filter(|held| carries_member_of(held)).count(),
+        1
+    );
 }
 
 /// A care-team Group: its creation and each membership need the client's

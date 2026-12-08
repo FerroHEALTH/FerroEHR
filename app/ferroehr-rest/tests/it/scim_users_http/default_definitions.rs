@@ -20,7 +20,6 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::template::TemplateFit;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::version_update::WriteRequest;
-use ferroehr::versioning::object_version_id::parse_uid_based_id;
 use ferrohealth_smart::party::source::Lookup;
 use ferrohealth_smart::party::{Markers, PartyRef};
 use http::StatusCode;
@@ -151,19 +150,6 @@ pub(super) async fn seeded(
     service
 }
 
-/// The current version uid and body of the `PERSON` `id`.
-async fn head(service: &FerroEhrService, id: &str) -> (String, Value) {
-    let address = parse_uid_based_id(id).expect("a container id");
-    let read = service
-        .party_get(PartyKind::Person, address, None)
-        .await
-        .expect("the PERSON reads")
-        .into_value_response()
-        .expect("the stored body parses");
-    let uid = read.meta.as_ref().expect("a version").uid.clone();
-    (uid, read.body)
-}
-
 /// The write of `body` as the next version after `uid`.
 fn next<T: serde::de::DeserializeOwned>(body: &Value, uid: Option<&str>) -> WriteRequest<T> {
     let mut write =
@@ -250,14 +236,19 @@ async fn provision_group(app: &axum::Router, user: &str) -> String {
 }
 
 /// Commits a subject `PERSON` and a representation of it by `user`'s
-/// `PERSON` as its parent, after checking the membership `user` holds and
-/// the representation each fit their default archetype; the subject's id.
+/// `PERSON` as its parent, after checking the membership whose source is
+/// `user` and the representation each fit their default archetype; the
+/// subject's id.
 async fn represent(service: &FerroEhrService, user: &str) -> String {
-    let (_, body) = head(service, user).await;
-    let memberships = body["relationships"]
-        .as_array()
-        .expect("the PERSON holds its membership");
-    assert_eq!(memberships.len(), 1, "{body}");
+    let memberships = service
+        .party_source_relationships(
+            ferroehr::ids::VoId(user.parse().expect("a container id")),
+            None,
+        )
+        .await
+        .expect("the membership reads")
+        .bodies;
+    assert_eq!(memberships.len(), 1, "{memberships:?}");
     let fit = service
         .party_template_fit(&memberships[0], MEMBERSHIP_HRID)
         .await

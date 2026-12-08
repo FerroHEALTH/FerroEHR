@@ -56,6 +56,7 @@ jobs:
           bash scripts/render/access-path-bench.sh
           bash scripts/render/perf-gate-bench.sh
           bash scripts/render/care-caseload-bench.sh
+          bash scripts/render/multimedia-bench.sh
           bash scripts/render/release-benchmark.sh
           bash scripts/render/postgres-memory.sh
       - name: Perf-assets drift gate (regenerated SVGs match the committed assets)

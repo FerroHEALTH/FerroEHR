@@ -458,8 +458,14 @@ async fn write_persons(
     let professional = professional(tx, mapping, &rows.listed).await?;
     let (selectors, tombstones) = person_selectors(scope);
     write_identifiers(tx, &parties, selectors, &rows.identifiers, &professional).await?;
-    if selectors.1.is_none() {
-        rows::write_memberships(tx, &parties, &rows.memberships).await?;
+    if selectors.1.is_none()
+        && let Some(archetype) = mapping.membership.as_deref()
+    {
+        let members = rows::Members {
+            all: &parties,
+            archetype,
+        };
+        rows::write_memberships(tx, members).await?;
     }
     if tombstones {
         let mut rows = tombstones_of(mapping, heads);
@@ -635,7 +641,7 @@ pub(crate) fn parsed(
 
 /// Deletes every side-table row naming any of `vo_ids`, on the erasure
 /// transaction `tx`: an erased party leaves no key, tombstone, membership,
-/// representation or contact-erasure record behind.
+/// representation, contact-erasure record or carried writer behind.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -658,6 +664,10 @@ pub async fn erase(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), Storage
     .execute(&mut *tx)
     .await?;
     sqlx::query("DELETE FROM scim_contact_erasure WHERE party_id = ANY($1)")
+        .bind(vo_ids)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM binding_carried_writer WHERE vo_id = ANY($1) OR writer_id = ANY($1)")
         .bind(vo_ids)
         .execute(&mut *tx)
         .await?;

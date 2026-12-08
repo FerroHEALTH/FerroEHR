@@ -333,7 +333,7 @@ fn live_tip<'t>(
 }
 
 /// The `404` of a direct write whose target is no object of `kind`.
-fn missing(kind: Kind, vo_id: VoId) -> ServiceError {
+pub(super) fn missing(kind: Kind, vo_id: VoId) -> ServiceError {
     ServiceError::not_found(
         Missing::VersionedObject,
         format!("{} {vo_id}", kind.as_str()),

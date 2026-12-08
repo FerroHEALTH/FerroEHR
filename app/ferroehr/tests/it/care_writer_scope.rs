@@ -70,7 +70,7 @@ pub(crate) fn ward(name: &str) -> Value {
 }
 
 /// The `PERSON` `name`, `member` itself, a member of `team` from 2026-10-01.
-fn rostered(name: &str, member: VoId, team: VoId) -> Value {
+pub(crate) fn rostered(name: &str, member: VoId, team: VoId) -> Value {
     let mut body = person(name);
     body["relationships"] = json!([{
         "_type": "PARTY_RELATIONSHIP",

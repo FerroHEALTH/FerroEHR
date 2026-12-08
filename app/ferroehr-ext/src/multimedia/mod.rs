@@ -25,9 +25,11 @@ use serde_json::Value;
 
 pub mod blob;
 mod offload;
+mod text;
 
 use crate::multimedia::blob::{BlobError, BlobKey, BlobStore, BlobStoreParams};
-use crate::multimedia::offload::{Base64Text, DV_MULTIMEDIA, Fetched};
+use crate::multimedia::offload::{DV_MULTIMEDIA, Fetched};
+use crate::multimedia::text::Base64Text;
 use openehr_rm::v1_2::access::RmObject;
 
 /// A failure in the multimedia externalization path.
@@ -80,6 +82,34 @@ pub enum MultimediaError {
          inline; externalization must run before the transaction opens"
     )]
     NotExternalized,
+}
+
+/// The blobs [`MultimediaEngine::plan`] left to upload: their values already
+/// rewritten into references, their bytes still held.
+pub struct Planned(Vec<offload::Pending>);
+
+impl Planned {
+    /// How many blobs are left to upload.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether no blob is left to upload.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+// NOTE: our own design, a planned blob's bytes are clinical content, so its `Debug` names only
+// how many blobs it holds.
+impl std::fmt::Debug for Planned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Planned")
+            .field("blobs", &self.0.len())
+            .finish()
+    }
 }
 
 /// Whether the tree references any externalized blob (`s3://…`), in any bucket.
@@ -173,11 +203,8 @@ impl MultimediaEngine {
     /// failure (the caller aborts the commit, so nothing is persisted on
     /// error).
     pub async fn offload(&self, canonical: &mut Value) -> Result<(), MultimediaError> {
-        if !self.offload_enabled {
-            return Ok(());
-        }
-        let pending = offload::plan_offload(canonical, self.threshold, &self.store)?;
-        self.write_pending(pending).await
+        let planned = self.plan(canonical)?;
+        self.write(planned).await
     }
 
     /// [`Self::offload`] over a typed RM value, with no canonical value built.
@@ -185,19 +212,60 @@ impl MultimediaEngine {
     /// # Errors
     /// As [`Self::offload`].
     pub async fn offload_typed(&self, value: &mut dyn RmObject) -> Result<(), MultimediaError> {
-        if !self.offload_enabled {
-            return Ok(());
-        }
-        let pending = offload::plan_offload_typed(value, self.threshold, &self.store)?;
-        self.write_pending(pending).await
+        let planned = self.plan_typed(value)?;
+        self.write(planned).await
     }
 
-    /// Writes each planned blob of `pending` to the store, once.
+    /// The first half of [`Self::offload`]: rewrites each qualifying inline
+    /// value of `canonical` into its reference and returns the blobs still to
+    /// upload, with no I/O. Its digests run over every byte of every blob, so a
+    /// caller on an async worker runs it off the worker when
+    /// [`Self::would_offload`] says it has a blob to plan.
+    ///
+    /// # Errors
+    /// [`MultimediaError::Malformed`] as [`Self::offload`].
+    pub fn plan(&self, canonical: &mut Value) -> Result<Planned, MultimediaError> {
+        if !self.offload_enabled {
+            return Ok(Planned(Vec::new()));
+        }
+        offload::plan_offload(canonical, self.threshold, &self.store).map(Planned)
+    }
+
+    /// [`Self::plan`] over a typed RM value.
+    ///
+    /// # Errors
+    /// As [`Self::plan`].
+    pub fn plan_typed(&self, value: &mut dyn RmObject) -> Result<Planned, MultimediaError> {
+        if !self.offload_enabled {
+            return Ok(Planned(Vec::new()));
+        }
+        offload::plan_offload_typed(value, self.threshold, &self.store).map(Planned)
+    }
+
+    /// Whether [`Self::plan`] has a blob to plan in `canonical`: a check of
+    /// lengths alone, with no byte decoded.
+    ///
+    /// # Errors
+    /// [`MultimediaError::Malformed`] when an inline `data` is not padded base64.
+    pub fn would_offload(&self, canonical: &Value) -> Result<bool, MultimediaError> {
+        Ok(self.offload_enabled && offload::needs_offload(canonical, self.threshold)?)
+    }
+
+    /// [`Self::would_offload`] over a typed RM value.
+    ///
+    /// # Errors
+    /// As [`Self::would_offload`].
+    pub fn would_offload_typed(&self, value: &dyn RmObject) -> Result<bool, MultimediaError> {
+        Ok(self.offload_enabled && offload::needs_offload_typed(value, self.threshold)?)
+    }
+
+    /// The second half of [`Self::offload`]: writes each blob `planned` names
+    /// to the store, once.
     ///
     /// # Errors
     /// The store's failure.
-    async fn write_pending(&self, pending: Vec<offload::Pending>) -> Result<(), MultimediaError> {
-        for blob in pending {
+    pub async fn write(&self, planned: Planned) -> Result<(), MultimediaError> {
+        for blob in planned.0 {
             self.store
                 .write_if_absent(&blob.key, blob.size, offload::decoded_chunks(&blob.data))
                 .await?;
@@ -245,8 +313,8 @@ impl MultimediaEngine {
             return Ok(());
         }
         let mut fetched = BTreeMap::new();
-        for key in keys {
-            let mut text = Base64Text::default();
+        for (key, declared) in keys {
+            let mut text = Base64Text::for_size(declared);
             let size = self
                 .store
                 .read_verified(&key, |chunk| {
@@ -262,7 +330,7 @@ impl MultimediaEngine {
                 },
             );
         }
-        offload::apply_expand(canonical, &fetched, &self.store)
+        offload::apply_expand(canonical, fetched, &self.store)
     }
 
     /// The keys of *our* externalized media referenced anywhere in

@@ -199,23 +199,59 @@ impl<'a> Gates<'a> {
     }
 }
 
-/// The care gate on the head row `h`: an object of another kind, one of
-/// the readable containers of `care`, or one no version of which names the
-/// `under_care_of` code in its stored text. The stored text is the
-/// canonical rendering, which escapes no ASCII, so a care relationship
-/// always names it; a version that names it elsewhere is left out unless
-/// readable, never served.
+/// Whether no version of the container `$1` names the `under_care_of` code
+/// in its stored text, the canonical rendering, which escapes no ASCII.
+const NEVER_CARE: &str = "NOT EXISTS (SELECT FROM version care_v WHERE care_v.vo_id = $1 \
+                          AND strpos(care_v.body, '\"under_care_of\"') > 0)";
+
+/// The care gate on the head row `h`: an object of another kind passes, and
+/// a `PARTY_RELATIONSHIP` as `care` decides. A version that names the code
+/// outside a care relationship is left out as one, never served.
 fn care_readable(care: &CareRelationships, h: &str) -> Expr {
-    Expr::cust_with_exprs(
-        "($1 <> 'PARTY_RELATIONSHIP' OR $2 = ANY(CAST($3 AS uuid[])) \
-         OR NOT EXISTS (SELECT FROM version care_v WHERE care_v.vo_id = $2 \
-                        AND strpos(care_v.body, '\"under_care_of\"') > 0))",
-        [
-            col(h, VoHead::Kind),
-            col(h, VoHead::VoId),
-            Expr::val(care.readable.to_vec()),
-        ],
-    )
+    let other = col(h, VoHead::Kind).ne(Expr::val("PARTY_RELATIONSHIP"));
+    let vo = col(h, VoHead::VoId);
+    let never = || Expr::cust_with_exprs(NEVER_CARE, [vo.clone()]);
+    let refused = |refused: &[uuid::Uuid]| {
+        Expr::cust_with_exprs(
+            "$1 = ANY(CAST($2 AS uuid[]))",
+            [vo.clone(), Expr::val(refused.to_vec())],
+        )
+    };
+    let served = match care {
+        CareRelationships::Hidden => never(),
+        CareRelationships::Open { refused: none } => refused(none).not(),
+        // NOTE: draft access control, ITS-REST Resources, Care Relationships, the head's care
+        // fact names the subject and the provider the request may read, in the party store.
+        CareRelationships::Bounded {
+            persons,
+            providers,
+            refused: none,
+        } => refused(none).not().and(
+            never().or(Expr::cust_with_exprs(
+                "EXISTS (SELECT FROM binding_caller_fact care_f WHERE care_f.holder_id = $1 \
+             AND care_f.kind = 'under_care_of' AND (care_f.party_id = ANY(CAST($2 AS uuid[])) \
+             OR (care_f.provider_issuer, care_f.provider_id) IN \
+             (SELECT * FROM unnest(CAST($3 AS text[]), CAST($4 AS text[])))))",
+                [
+                    vo.clone(),
+                    Expr::val(persons.to_vec()),
+                    Expr::val(
+                        providers
+                            .iter()
+                            .map(|(issuer, _)| issuer.clone())
+                            .collect::<Vec<_>>(),
+                    ),
+                    Expr::val(
+                        providers
+                            .iter()
+                            .map(|(_, id)| id.clone())
+                            .collect::<Vec<_>>(),
+                    ),
+                ],
+            )),
+        ),
+    };
+    other.or(served)
 }
 
 /// The alias of the `ehr` row an own-record probe reads.

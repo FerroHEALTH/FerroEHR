@@ -40,6 +40,14 @@ filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferr
 test-group = 'containers'
 retries = 1
 
+# The per-row cost tests of the party-binding statements (#7234) time a small
+# and a large write against each other, so each takes every test thread while
+# it runs and no other test shares the runner's CPU or the database server
+# with it.
+[[profile.default.overrides]]
+filter = 'package(ferroehr) & kind(lib) & (test(=party_binding::rows::tests::a_large_write_costs_no_more_per_row_than_a_small_one) | test(=party_binding::grants::caller::store::insert::tests::a_large_insert_costs_no_more_per_fact_than_a_small_one))'
+threads-required = "num-test-threads"
+
 # The tests whose assertions read state PostgreSQL keeps for the whole
 # cluster (#7198): the oldest snapshot's `xmin`, which the access log's
 # frontier waits on, and the WAL, whose commit records name no database. On
@@ -55,6 +63,14 @@ max-threads = 1
 filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::commits::a_read_commits_only_its_access_log_entries)'
 test-group = 'isolated-cluster'
 
+# The tests whose figures are the runner's rates (#7228): the steady-load
+# test's lag is the indexing rate, and the hot-path budgets' peaks depend on
+# how the request interleaves with the work beside it. Each takes every test
+# thread while it runs, so no other test shares the runner's CPU with it.
+[[profile.default.overrides]]
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
+threads-required = "num-test-threads"
+
 # Surface the next slow-test regression immediately instead of letting the
 # suite silently grow: nextest flags any test past 60 s as SLOW (no
 # termination — flagging only).
@@ -67,6 +83,10 @@ fail-fast = false
 slow-timeout = { period = "60s" }
 
 [[profile.ci.overrides]]
+filter = 'package(ferroehr) & kind(lib) & (test(=party_binding::rows::tests::a_large_write_costs_no_more_per_row_than_a_small_one) | test(=party_binding::grants::caller::store::insert::tests::a_large_insert_costs_no_more_per_fact_than_a_small_one))'
+threads-required = "num-test-threads"
+
+[[profile.ci.overrides]]
 filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferroterm)::/)'
 test-group = 'containers'
 retries = 1
@@ -74,6 +94,10 @@ retries = 1
 [[profile.ci.overrides]]
 filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::commits::a_read_commits_only_its_access_log_entries)'
 test-group = 'isolated-cluster'
+
+[[profile.ci.overrides]]
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
+threads-required = "num-test-threads"
 
 # The statement budget's figures in every CI log, passing or failing, so the
 # Linux counts are read from the run (#6548).

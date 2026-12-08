@@ -37,6 +37,7 @@ use crate::common::BASE;
 use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
 mod care;
+mod care_query;
 mod catch_up;
 mod commits;
 mod cpu;
@@ -192,13 +193,23 @@ const REQUEST_SPAN: &str = "statement_budget_request";
 /// of them carries as a comment.
 const OWN: &str = "statement_budget_own";
 
-/// The nested statements of a chainer round's release of the records the
-/// committed writes held (#5762, #6242): the removal of the access log's
-/// holds and of the system records' holds.
-const CHAINER_RELEASE: u64 = 2;
+/// The openings of the nested statements of a chainer round's release of
+/// the records the committed writes held (#5762, #6242): the removal of the
+/// access log's holds and of the system records' holds.
+const RELEASE_INNER: [&str; 2] = [
+    "WITH released AS ( DELETE FROM audit.access_log_hold",
+    "WITH released AS ( DELETE FROM audit.audit_event_hold",
+];
 
-/// The nested statements of a frontier round's token resolution (#6633): the
+/// The openings of the statements nested in a token resolution (#6633): the
 /// writers' hold on the search tokens and the token statement.
+const TOKENS_INNER: [&str; 2] = [
+    "SELECT pg_catalog.pg_advisory_xact_lock_shared",
+    "WITH input AS ( SELECT i.rec, i.parameter",
+];
+
+/// The nested statements of a frontier round's token resolution, one for
+/// each of [`TOKENS_INNER`].
 const FRONTIER_TOKENS: u64 = 2;
 
 /// The opening of the token resolution a frontier round sends, and an
@@ -207,10 +218,22 @@ const RESOLVE: &str = "SELECT t.tokens FROM audit.search_tokens_of";
 
 /// The nested statements the background rounds ran in a window: the
 /// chainer's releases, and the token resolutions beyond the `requested` ones
-/// the window's requests sent themselves (#6819).
+/// the window's requests sent themselves (#6819). Each is counted as the
+/// window holds its nested statements, never as its top-level call times
+/// their number: a round the window's reset or read splits has only some of
+/// them in the window (#7228).
 fn background(statements: &[Counted], requested: u64) -> u64 {
-    calls(statements, "SELECT audit.audit_intake_release") * CHAINER_RELEASE
-        + calls(statements, RESOLVE).saturating_sub(requested) * FRONTIER_TOKENS
+    inner(statements, &RELEASE_INNER)
+        + inner(statements, &TOKENS_INNER).saturating_sub(requested * FRONTIER_TOKENS)
+}
+
+/// The calls of the nested statements that start with one of `heads`.
+fn inner(statements: &[Counted], heads: &[&str]) -> u64 {
+    statements
+        .iter()
+        .filter(|s| !s.toplevel && heads.iter().any(|head| s.query.starts_with(head)))
+        .map(|s| s.calls)
+        .sum()
 }
 
 /// Whether a `sqlx::query` event sent a token resolution, read without an

@@ -51,12 +51,19 @@
 // Doctests are copy-paste templates: they must use `?`, never unwrap
 // (C-QUESTION-MARK, https://rust-lang.github.io/api-guidelines/documentation.html#c-question-mark).
 #![doc(test(attr(deny(warnings))))]
+/// The allocator of this crate's unit-test binary: the system's, counted, so
+/// the blob memory tests read the live heap (#7226). No server build has it.
+#[cfg(test)]
+#[global_allocator]
+static TEST_ALLOCATOR: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, usize::MAX);
+
 pub mod access_eval;
 pub mod access_log;
 pub mod access_policy;
 pub mod aql;
 pub mod banner;
 pub mod config;
+pub mod cpu_pool;
 pub mod db;
 pub mod decommission;
 pub mod digest;

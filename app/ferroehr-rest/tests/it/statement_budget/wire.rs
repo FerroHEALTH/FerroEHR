@@ -83,7 +83,8 @@ const PROBE: &str = "(idle probe)";
 
 /// The openings of the statements a request does not send: a new
 /// connection's startup and session setup, the chainer's frontier round,
-/// which copies the access log's search columns, the store's sealer, which
+/// which copies the access log's search columns (its batch's bounds and rows
+/// read before the indexing lock, #7235), the store's sealer, which
 /// seals windows of the audit logs, and the access fence reconciler, which
 /// the upkeep task runs once a second (`ferroehr::service::upkeep`) and a
 /// request runs only when the party domain has a database of its own, never
@@ -91,9 +92,11 @@ const PROBE: &str = "(idle probe)";
 /// transaction (or a statement outside one) that runs any of them falls into
 /// a request's window by timing, so its bytes are kept apart from the
 /// requests' own ([`Ledger::background`]).
-const BACKGROUND: [&str; 19] = [
+const BACKGROUND: [&str; 21] = [
     STARTUP,
     "SELECT pg_advisory_xact_lock(hashtext('audit.access_log_index'), 0)",
+    "SELECT s.last_id, least(",
+    "SELECT e.id AS chain_seq, e.content AS row_part, ",
     "SET search_path ",
     "SET statement_timeout ",
     "SET idle_in_transaction_session_timeout ",

@@ -611,13 +611,17 @@ mod tests {
             "no role, no provider: {:?}",
             refused.unread
         );
-        let membership = relationship(TERMINOLOGY, "member_of");
-        assert_eq!(
-            GrantFacts::of(Kind::PartyRelationship, &membership)
-                .unread
-                .len(),
-            1,
-            "a membership is its member's"
+        let membership = GrantFacts::of(
+            Kind::PartyRelationship,
+            &relationship(TERMINOLOGY, "member_of"),
+        );
+        assert!(
+            membership.care_source.is_none()
+                && membership
+                    .facts
+                    .iter()
+                    .all(|fact| fact.kind == FactKind::MemberOf),
+            "a membership is its member's fact and puts no one in care: {membership:?}"
         );
         let mut other_role = care_of();
         other_role["details"]["items"][0]["value"] = coded("HL7_ParticipationType", "RESP");

@@ -80,7 +80,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // set's table of contents.
     assert_eq!(applied("ext").await, 5);
     assert_eq!(applied("clinical").await, 12);
-    assert_eq!(applied("party").await, 19);
+    assert_eq!(applied("party").await, 21);
     assert_eq!(applied("audit").await, 10);
 
     let tables = |schema: &'static str| {
@@ -154,6 +154,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "binding_caller_fact_party",
             "binding_capability",
             "binding_care_validity",
+            "binding_carried_writer",
             "binding_client",
             "binding_grant_stamp",
             "binding_group_revision",
@@ -175,6 +176,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "event_outbox_reader",
             "item_tag",
             "node",
+            "party_pending_step",
             "party_relationship_target",
             "pmir_identity",
             "pmir_merge",

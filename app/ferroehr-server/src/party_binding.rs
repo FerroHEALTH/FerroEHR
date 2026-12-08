@@ -241,6 +241,10 @@ pub async fn prepare(
         "[authz.party_binding] is refused: {}",
         errors.join("; ")
     );
+    service
+        .copying_fences(service.store_memberships_apart())
+        .await
+        .context("storing the memberships party versions hold as relationships of their own")?;
     let Some(lease) = service
         .take_binding_lease(uuid::Uuid::now_v7())
         .await

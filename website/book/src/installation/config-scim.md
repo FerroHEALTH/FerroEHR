@@ -16,7 +16,7 @@ by default.
 | `max_deactivations` | integer | `100` | The most Users one client deactivates or deletes per window. Past it, a deactivation or deletion is **429** with `Retry-After` and logged at `error`. The count is kept in the database, so every replica shares one bound. At least 1. |
 | `deactivation_window` | duration | `"1h"` | The length of that window. At least `"1min"`. |
 | `contact_erasure_delay` | duration | `"0s"` | How long after a User's deletion the contacts of every version of its `PERSON` are erased (GDPR Art. 17). `"0s"` erases them in the deletion itself; at most `"30d"`. |
-| `max_group_members` | integer | `5000` | The most members one Group holds. An add past it is **400** `invalidValue`. A membership change versions only the member's `PERSON`, so its cost does not grow with the Group. At least 1. |
+| `max_group_members` | integer | `5000` | The most members one Group holds. An add past it is **400** `invalidValue`. A membership change creates or deletes only the member's membership relationship, so its cost does not grow with the Group. At least 1. |
 
 Who provisions is CDR data, read on every request: a provisioning client is
 an OAuth client-credentials client of your own authorization server whose
@@ -239,11 +239,12 @@ demographic `GROUP` of the group template:
   with any trailing `/` of the `binding_issuer` dropped first. A deployment
   whose tokens assert groups sets `group_claim` and a
   `group_identifier_issuer` in the table, and that value is the group issuer;
-- each member holds one inline `PARTY_RELATIONSHIP` of the membership
+- each member is the source of one `PARTY_RELATIONSHIP` of the membership
   archetype, with its `PERSON` as `source` and the `GROUP` as `target`,
-  stored in the member's own version (RM demographic §Party Relationships).
-  No `ROLE` is created for a Group, and a `PERSON` in no Group has
-  `relationships` Void.
+  stored as a relationship of its own (RM demographic §Party Relationships;
+  draft access control package, The Relationship Store). A read of the
+  member's `PERSON` shows it in `relationships`. No `ROLE` is created for a
+  Group.
 - its `careTeam`, in FerroEHR's Group extension, says whether it is a care
   team: set at creation, `false` when left out, and never changed (**400**
   `mutability`). A care team is served with `careTeam = true` and the
@@ -285,16 +286,16 @@ sends. RFC 7644 §3.5.2.2 removes "the attribute and all values" when no
 filter is specified; FerroEHR follows Entra only when the `value` list is
 present.
 
-A membership change is a new version of each member's `PERSON` it touches,
-in one CONTRIBUTION, and the `GROUP` gets no version; a change costs the same
-whatever the Group's size. The Group's `ETag` is its `GROUP` version with a
-membership revision that moves with every membership change, so it changes
-whenever its members do (RFC 7644 §3.14). The member User's `ETag` changes
-too, since its `PERSON` holds the membership (RFC 7643 §4.1.2); its body does
-not, because the User serves no `groups` attribute. Deleting a User deletes
-the memberships its `PERSON` holds with it. Deleting a Group drops the
-membership of each active member in the CONTRIBUTION that deletes the
-`GROUP`. A `GROUP` an administrator set `inactive` or `abandoned` keeps its
+A membership change creates or deletes the membership relationship of each
+member it touches, in one CONTRIBUTION, and neither the `GROUP` nor the
+member's `PERSON` gets a version; a change costs the same whatever the
+Group's size. The Group's `ETag` is its `GROUP` version with a membership
+revision that moves with every membership change, so it changes whenever its
+members do (RFC 7644 §3.14). The member User's `ETag` does not change, since
+its `PERSON` gets no version and the User serves no `groups` attribute.
+Deleting a User deletes its plain Group memberships with its `PERSON`.
+Deleting a Group deletes the membership of each active member in the
+CONTRIBUTION that deletes the `GROUP`. A `GROUP` an administrator set `inactive` or `abandoned` keeps its
 version, since the version lifecycle draws no update of either state, and a
 SCIM write to such a Group is **400** `invalidValue`.
 
@@ -302,7 +303,8 @@ SCIM write to such a Group is **400** `invalidValue`.
 update of an `inactive` or `abandoned` `PERSON` (RM common master06 §Version
 Lifecycle), so such a `PERSON` cannot take a membership change, and an
 inactive `PERSON` binds to nothing. Setting a User's `active` to `false`
-therefore drops its memberships in the same version, and each Group's
+therefore deletes its membership relationships in the same CONTRIBUTION,
+and each Group's
 `ETag` changes. A membership of a care-team Group stays, as does every other
 care relationship, since SCIM never changes one ([Deprovisioning a team
 member](../caller-facts.md#deprovisioning-a-team-member)). Microsoft Entra ID often disables a user and then removes it

@@ -14,10 +14,11 @@ use std::time::{Duration, Instant};
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::EXT;
+use crate::common::{BASE, EXT};
 use crate::hospital::build::world;
 use crate::hospital::world::{
-    Answer, World, call, call_matching, care, coded_in, day, party_ref, vo_of,
+    Answer, ROOT, World, call, call_matching, capability, care, client, coded_in, day, party_ref,
+    vo_of,
 };
 
 /// A care relationship of Eva in the role `role`, from today, naming Dr.
@@ -65,7 +66,7 @@ async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
         &world.app,
         "root",
         "GET",
-        &format!("{}/ehr/{}", crate::common::BASE, world.other_ehr),
+        &format!("{BASE}/ehr/{}", world.other_ehr),
         Some("HOPERAT"),
         None,
     )
@@ -414,6 +415,136 @@ async fn the_reverse_reading_finds_the_relationships_that_reach_a_carer() {
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.body);
 }
 
+/// The containers of the relationships the party `answer` shows, sorted.
+fn shown(answer: &Answer) -> Vec<String> {
+    let mut ids: Vec<String> = answer
+        .json()
+        .get("relationships")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|body| body["uid"]["value"].as_str())
+                .map(vo_of)
+                .collect()
+        })
+        .unwrap_or_default();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn a_party_read_shows_a_care_relationship_only_to_who_may_read_it() {
+    let world = Box::pin(world()).await;
+    let eva = format!("{BASE}/demographic/person/{}", world.eva);
+
+    // The ADT system writes the hospital's relationships, so Eva's PERSON
+    // shows her stays to it, each logged by her record (#7190).
+    let writer = read(&world, "client:adt", &eva).await;
+    assert_eq!(writer.status, StatusCode::OK, "{}", writer.body);
+    assert_eq!(shown(&writer), stays(&world), "{}", writer.body);
+    assert!(
+        entries_of(&world, &writer.request_id())
+            .await
+            .contains(&world.ehr),
+        "the revealed subject is logged"
+    );
+
+    // A registry client reads parties but not Eva's record, so no care
+    // relationship of hers reaches it through her PERSON.
+    client(
+        &world.app,
+        ROOT,
+        ("registry", None),
+        &[capability("access_demographic", &[])],
+    )
+    .await;
+    let registry = read(&world, "client:registry", &eva).await;
+    assert_eq!(registry.status, StatusCode::OK, "{}", registry.body);
+    let leaked: Vec<String> = shown(&registry)
+        .into_iter()
+        .filter(|id| stays(&world).contains(id))
+        .collect();
+    assert!(leaked.is_empty(), "{}", registry.body);
+    assert!(
+        !registry.body.contains("under_care_of"),
+        "no care relationship is shown: {}",
+        registry.body
+    );
+}
+
+/// The `OBJECT_VERSION_ID`s of the relationships the party `answer` shows,
+/// sorted.
+fn shown_versions(answer: &Answer) -> Vec<String> {
+    let mut ids: Vec<String> = answer
+        .json()
+        .get("relationships")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|body| body["uid"]["value"].as_str())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn a_party_read_put_back_commits_and_versions_no_relationship() {
+    let world = Box::pin(world()).await;
+    let eva = format!("{BASE}/demographic/person/{}", world.eva);
+
+    // The administrator reads Eva's PERSON, which shows her stays (#7190),
+    // adds the pseudonym her record is filed under and puts it back, as the
+    // hospital deployment probe does: the update commits (#7191) and no
+    // relationship gets a new version.
+    let before = read(&world, ROOT, &eva).await;
+    assert_eq!(before.status, StatusCode::OK, "{}", before.body);
+    let held = shown_versions(&before);
+    assert_eq!(shown(&before), stays(&world), "{}", before.body);
+    let mut body = before.json();
+    let version = body["uid"]["value"]
+        .as_str()
+        .expect("the version uid")
+        .to_owned();
+    body.as_object_mut().expect("a PERSON").remove("uid");
+    let pseudonym = json!({ "_type": "ELEMENT", "archetype_node_id": "id36",
+        "name": coded_in("openehr_access", "record_subject"),
+        "value": { "_type": "DV_IDENTIFIER", "issuer": "urn:oid:2.999.7.1",
+                   "id": "pseudonym-eva", "type": "PI" } });
+    if body.get("details").is_none() {
+        body["details"] = json!({ "_type": "ITEM_TREE", "archetype_node_id": "at0009",
+            "name": { "_type": "DV_TEXT", "value": "details" } });
+    }
+    let items = &mut body["details"]["items"];
+    if !items.is_array() {
+        *items = json!([]);
+    }
+    items
+        .as_array_mut()
+        .expect("the details items")
+        .push(pseudonym);
+    let put = call_matching(
+        &world.app,
+        ROOT,
+        ("PUT", &format!("{BASE}/demographic/person/{version}")),
+        &version,
+        &body,
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::OK, "{}", put.body);
+    let after = read(&world, ROOT, &eva).await;
+    assert_eq!(after.status, StatusCode::OK, "{}", after.body);
+    assert_eq!(
+        shown_versions(&after),
+        held,
+        "no relationship is versioned again: {}",
+        after.body
+    );
+    assert!(after.body.contains("pseudonym-eva"), "{}", after.body);
+}
+
 #[tokio::test]
 async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
     let world = Box::pin(world()).await;
@@ -537,9 +668,217 @@ async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
         &world.app,
         caller,
         "POST",
-        &format!("{}/query/aql", crate::common::BASE),
+        &format!("{BASE}/query/aql"),
         Some("TREAT"),
         Some(&body),
     )
     .await
+}
+
+#[tokio::test]
+async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists() {
+    let world = Box::pin(world()).await;
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        None,
+        Some(&direct(&world, "ATND")),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let stale = created.etag();
+    let id = vo_of(&stale);
+    let generic = format!("{EXT}/demographic/party_relationship/{id}");
+    let care = format!("{EXT}/care_relationship/{id}");
+    let changed = direct(&world, "RESP");
+    let updated = call_matching(&world.app, "client:adt", ("PUT", &care), &stale, &changed).await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    let current = updated.etag();
+    let missing = uuid::Uuid::now_v7();
+
+    // Dr. Bakker may not read Eva's record: every write answers as one to a
+    // relationship that does not exist, whether its If-Match is stale or not.
+    // The generic delete addresses a version, the care delete its container.
+    let generic_delete = format!("{EXT}/demographic/party_relationship/{current}");
+    for (route, uri, delete) in [
+        ("the generic route", &generic, &generic_delete),
+        ("the care route", &care, &care),
+    ] {
+        for (precondition, version) in [
+            ("a stale If-Match", &stale),
+            ("the current If-Match", &current),
+        ] {
+            let answer = put_treating(&world, "bakker", uri, version, &changed).await;
+            hidden(&answer, &format!("a PUT on {route} with {precondition}"));
+        }
+        let deleted = delete_matching(&world, "bakker", delete, &current).await;
+        hidden(&deleted, &format!("a DELETE on {route}"));
+    }
+    let absent = call_matching(
+        &world.app,
+        "client:adt",
+        (
+            "PUT",
+            &format!("{EXT}/demographic/party_relationship/{missing}"),
+        ),
+        &stale.replacen(&id, &missing.to_string(), 1),
+        &changed,
+    )
+    .await;
+    hidden(&absent, "a PUT on a relationship that does not exist");
+
+    // Dr. Jansen reads it and writes no care relationship: the precondition
+    // is judged first, then the writer.
+    let refused = put_treating(&world, "jansen", &generic, &stale, &changed).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::PRECONDITION_FAILED,
+        "a reader's stale If-Match is judged"
+    );
+    assert_eq!(
+        refused.etag(),
+        current,
+        "the refusal names the current version"
+    );
+    // A change of the role is a change of what the relationship says, which
+    // only a writer of care relationships makes.
+    let other_role = direct(&world, "ATND");
+    let unwritten = put_treating(&world, "jansen", &generic, &current, &other_role).await;
+    assert_eq!(
+        unwritten.status,
+        StatusCode::FORBIDDEN,
+        "a reader who writes no care relationship is refused"
+    );
+
+    // The writer's own writes keep their order and succeed.
+    let kept = read(&world, "client:adt", &care).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    assert_eq!(kept.etag(), current, "no refused write changed it");
+}
+
+#[tokio::test]
+async fn every_write_of_a_care_relationship_needs_its_writer_whatever_it_changes() {
+    let world = Box::pin(world()).await;
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        None,
+        Some(&direct(&world, "ATND")),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let current = created.etag();
+    let id = vo_of(&current);
+    let generic = format!("{EXT}/demographic/party_relationship/{id}");
+    let care = format!("{EXT}/care_relationship/{id}");
+    let unchanged = direct(&world, "ATND");
+    let mut renamed = unchanged.clone();
+    renamed["details"]["name"]["value"] = json!("stay details");
+
+    // Dr. Jansen reads Eva's record and holds no write_care_relationship
+    // grant: a version that changes no care fact, or none at all, is still a
+    // write of the relationship, and so is a delete.
+    let generic_delete = format!("{EXT}/demographic/party_relationship/{current}");
+    for (route, uri, delete) in [
+        ("the generic route", &generic, &generic_delete),
+        ("the care route", &care, &care),
+    ] {
+        for (what, body) in [
+            ("an unchanged body", &unchanged),
+            ("a changed field that states no care fact", &renamed),
+        ] {
+            let answer = put_treating(&world, "jansen", uri, &current, body).await;
+            assert_eq!(
+                answer.status,
+                StatusCode::FORBIDDEN,
+                "a PUT of {what} on {route}: {}",
+                answer.body
+            );
+        }
+        let deleted = delete_matching(&world, "jansen", delete, &current).await;
+        assert_eq!(
+            deleted.status,
+            StatusCode::FORBIDDEN,
+            "a DELETE on {route}: {}",
+            deleted.body
+        );
+    }
+    let kept = read(&world, "client:adt", &care).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    assert_eq!(kept.etag(), current, "no refused write committed a version");
+
+    // The writer commits the same unchanged body.
+    let written = call_matching(
+        &world.app,
+        "client:adt",
+        ("PUT", &care),
+        &current,
+        &unchanged,
+    )
+    .await;
+    assert_eq!(written.status, StatusCode::OK, "{}", written.body);
+    assert!(
+        written.etag().ends_with("::2"),
+        "the writer's version is the second"
+    );
+}
+
+/// `answer` is the `404` of a relationship that does not exist, with no
+/// version named in an `ETag`; `what` names the request.
+fn hidden(answer: &Answer, what: &str) {
+    assert_eq!(answer.status, StatusCode::NOT_FOUND, "{what}");
+    assert!(
+        crate::common::header(&answer.headers, http::header::ETAG).is_none(),
+        "{what} names no version"
+    );
+}
+
+/// `PUT uri` of `body` as `caller` declaring treatment, with `If-Match`
+/// naming `version`: a care relationship is read for a care purpose.
+async fn put_treating(
+    world: &World,
+    caller: &str,
+    uri: &str,
+    version: &str,
+    body: &Value,
+) -> Answer {
+    let (status, headers, body) = crate::hospital::world::served(
+        &world.app,
+        crate::common::req("PUT", uri)
+            .auth(crate::hospital::world::credential(caller))
+            .accept("application/json")
+            .header(crate::hospital::world::PURPOSE, "TREAT")
+            .if_match(format!("\"{version}\""))
+            .json(body.to_string())
+            .build(),
+    )
+    .await;
+    Answer {
+        status,
+        headers,
+        body,
+    }
+}
+
+/// `DELETE uri` as `caller` declaring treatment, with `If-Match` naming
+/// `version`.
+async fn delete_matching(world: &World, caller: &str, uri: &str, version: &str) -> Answer {
+    let (status, headers, body) = crate::hospital::world::served(
+        &world.app,
+        crate::common::req("DELETE", uri)
+            .auth(crate::hospital::world::credential(caller))
+            .header(crate::hospital::world::PURPOSE, "TREAT")
+            .if_match(format!("\"{version}\""))
+            .build(),
+    )
+    .await;
+    Answer {
+        status,
+        headers,
+        body,
+    }
 }

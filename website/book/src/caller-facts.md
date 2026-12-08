@@ -49,12 +49,16 @@ token attests in `provider.facility_type`. A [controller
 rule](access-policy.md#controller-rules) names them in an `applies_to` entry's
 `organisation_type`, compared by terminology and code.
 
-**Memberships.** A `PARTY_RELATIONSHIP` in a `PERSON`'s `relationships`
-whose `name` or `details` carry `member_of` of `openehr_access` makes the
-professional a member of the care team or unit its `target` names, for as
-long as its `time_validity` holds. A membership of a party other than a
-`PERSON` or an `ORGANISATION`, and one whose target is no party of this
-store, is refused `422`.
+**Memberships.** A `PARTY_RELATIONSHIP` whose `name` or `details` carry
+`member_of` of `openehr_access`, and whose `source` is a professional's
+`PERSON`, makes the professional a member of the care team or unit its
+`target` names, for as long as its `time_validity` holds. Each membership
+is a relationship of its own, versioned on its own: write it at
+`/demographic/party_relationship`, or hold it in an update of its source
+party, which stores it as a relationship of its own in the same
+contribution with the same effect, as a care relationship is (below). A
+membership whose source is no `PERSON`, `ORGANISATION` or `GROUP` of this
+store, or whose target is no party of this store, is refused `422`.
 
 **Care relationships.** A care relationship is a `PARTY_RELATIONSHIP` of
 its own, written at `/demographic/party_relationship`, each versioned with
@@ -95,7 +99,20 @@ contribution, under the same checks and with the same effect. One carrying
 the `uid` of its stored version, as a read of the `PERSON` shows it, updates
 that relationship, and commits nothing when it is unchanged; a copy older
 than the stored version is refused `409`, naming the relationship. Leaving
-one out removes nothing. A CONTRIBUTION member holding one is refused `422`. The default definitions ship
+one out removes nothing. A CONTRIBUTION member holding one is refused `422`.
+
+A read of a party shows, in its `relationships`, the relationships of their
+own whose source it is, after the ones its version holds, so the party you
+read meets the RM invariant `Source_valid` (RM Demographic §Party
+Relationships). A read of the current version shows them as they stand now,
+and a read of one version, by its id, at a time or as a `VERSION`, shows them
+as they stood when that version was committed. A care relationship is shown
+only to a caller that may read it at `/care_relationship`: one that may read
+the patient's record, or the writer for the relationship's provider. Each
+one shown is logged by the patient's record, or by the patient's `PERSON`
+when there is no record, as a read of `/care_relationship` is; every other
+relationship shown is logged by its own container. A relationship that is a
+policy party is shown to an administrator only. The default definitions ship
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1.0.1` and
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.0.0` as examples
 ([Default demographic definitions](installation/default-demographic-definitions.md)).
@@ -140,8 +157,8 @@ do without episodes. A query can narrow your caseload further to named
 episodes with `caseload_episodes` ([Narrowing a query to your
 caseload](querying-aql.md#narrowing-a-query-to-your-caseload)).
 
-**Group memberships of a provider.** A `PARTY_RELATIONSHIP` in an
-`ORGANISATION`'s `relationships` carrying `member_of` makes that provider a
+**Group memberships of a provider.** A `PARTY_RELATIONSHIP` whose source is
+an `ORGANISATION`, carrying `member_of`, makes that provider a
 member of the `GROUP` its `target` names, such as the providers of a
 regional health network, for as long as its `time_validity` holds. A system
 client acting for the `ORGANISATION` then acts for the `GROUP` too, so a
@@ -156,12 +173,11 @@ memberships.
 security overview asks: "the evaluation of a role category such as 'care
 deliverer' into particular identities ... must be done in each care
 delivery environment, not in the EHR" (BASE Architecture Overview, §The
-Problem of Roles). A care relationship, its change or its deletion, and a
-version of a `PERSON` that adds, changes or removes a membership, commits
-only for a caller holding a `write_care_relationship` grant that covers it,
-such as your hospital's ADT system, or for an administrator; anyone else is
-refused `403`. A version that leaves the memberships as they were needs no
-grant. The grant covers what its elements name (draft access control
+Problem of Roles). A care relationship or a membership, its change or its
+deletion, commits only for a caller holding a `write_care_relationship`
+grant that covers it, such as your hospital's ADT system, or for an
+administrator; anyone else is refused `403`. A party update that leaves its
+memberships as they were needs no grant. The grant covers what its elements name (draft access control
 decision procedure, Writing Relationships):
 
 - **A care relationship** is covered when one `provider` element names its
@@ -207,9 +223,11 @@ deployment uses either or both:
 - **The identity provider** marks a SCIM Group as a care team
   ([Care teams provisioned over SCIM](#care-teams-provisioned-over-scim)).
 
-The two never undo each other: a SCIM Group change touches only
-memberships of the membership archetype, and the ADT system's relationships
-are of its own archetype.
+The two never undo each other: a SCIM Group change creates and deletes only
+membership relationships of the membership archetype, and the ADT system's
+relationships are of its own archetype. A membership whose source is a
+`PERSON` the SCIM client owns is written by that client, an administrator,
+or, carrying `member_of`, the holder of `write_care_relationship`.
 
 **When a change applies.** An admission, a transfer and a discharge decide
 the next request on every replica. The commit stamps the patient whose facts
@@ -230,7 +248,9 @@ extensions root (`/ferroehr/rest/extensions/v1`), after the draft access
 control package (ITS-REST Resources, Care Relationships). Each is the
 `under_care_of` `PARTY_RELATIONSHIP` above in a narrower form, so a write
 needs the same `write_care_relationship` grant and commits a version with its
-audit details in a contribution.
+audit details in a contribution. Every write of a relationship of its own, a
+`PUT` that changes nothing in it and a `DELETE` included, needs that grant, on
+these resources and on `/demographic/party_relationship`.
 
 | Resource | What it does |
 | --- | --- |
@@ -263,7 +283,9 @@ and the `versioned_party_relationship` reads answer `404` for one the caller
 may not read. A demographic AQL query rooted at `PARTY_RELATIONSHIP` leaves
 it out, and a query with `DISTINCT` or an aggregate, which cannot name the
 versions it served, serves no care relationship at all. The
-`reverse_relationships` of a carer or a care team leave it out too.
+`reverse_relationships` of a carer or a care team leave it out too. A `PUT` or
+`DELETE` of one, on either route, answers `404` with no `ETag`, as for a
+relationship that does not exist, before its `If-Match` is judged.
 
 ```sh
 curl "$BASE/ferroehr/rest/extensions/v1/demographic/person/$PATIENT/care_relationship" \

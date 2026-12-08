@@ -94,9 +94,32 @@ pub struct Frontier {
     owed: Reached,
     sealed: Reached,
     xids: u64,
+    pace: Option<Pace>,
+    marked_at: Option<std::time::Instant>,
+}
+
+/// When a round that found a log moved takes a mark: once `every` passed
+/// since the last, or at once when the access log moved `after` ids or more.
+#[derive(Debug, Clone, Copy)]
+struct Pace {
+    every: std::time::Duration,
+    after: i64,
 }
 
 impl Frontier {
+    /// A frontier whose rounds mark at most once every `every`, or at once
+    /// when the access log moved `after` ids or more since the last mark, so
+    /// rounds on a short cadence take an xid only while entries come in
+    /// faster than `after` a period (#7200); `Default` marks every round
+    /// that found a log moved.
+    #[must_use]
+    pub fn paced(every: std::time::Duration, after: i64) -> Self {
+        Self {
+            pace: Some(Pace { every, after }),
+            ..Self::default()
+        }
+    }
+
     /// Notes `mark`.
     pub fn mark(&mut self, mark: Mark) {
         self.marks.push_back(mark);
@@ -176,10 +199,16 @@ impl Frontier {
     pub async fn round(&mut self, conn: &mut PgConnection) -> Result<Reached, sqlx::Error> {
         // NOTE: our own design (#6242), the xid is taken after the values are read: the CASE
         // reads the CTE's row, so the scan that reads the values runs first.
+        let (due, after) = match (self.pace, self.marked_at) {
+            (Some(pace), Some(at)) => (at.elapsed() >= pace.every, pace.after),
+            _ => (true, i64::MAX),
+        };
         let (access_log, system, taken, xmin): (Option<i64>, Option<i64>, Option<String>, String) =
             sqlx::query_as(ROUND)
                 .bind(self.marked.0)
                 .bind(self.marked.1)
+                .bind(due)
+                .bind(after)
                 .fetch_one(&mut *conn)
                 .await?;
         let bound = |text: &str| {
@@ -195,6 +224,7 @@ impl Frontier {
             };
             self.xids = self.xids.saturating_add(1);
             self.marked = (access_log, system);
+            self.marked_at = Some(std::time::Instant::now());
             self.mark(Mark {
                 last_value,
                 xmax: bound(&taken)?.saturating_add(1),
@@ -206,14 +236,16 @@ impl Frontier {
 
 /// One round: each log's last id, the round's own xid when either moved from
 /// `$1` (the access log) or `$2` (the system records), the last ids marked,
-/// and the `xmin` of the statement's snapshot.
+/// and a mark is due (`$3`) or the access log moved `$4` ids or more, and the
+/// `xmin` of the statement's snapshot.
 const ROUND: &str = "WITH x AS MATERIALIZED (SELECT \
        pg_sequence_last_value(pg_get_serial_sequence('audit.access_log_entry', 'id')::regclass) \
          AS a, \
        pg_sequence_last_value(pg_get_serial_sequence('audit.audit_event', 'seq')::regclass) \
          AS s) \
      SELECT x.a, x.s, \
-            CASE WHEN x.a IS DISTINCT FROM $1::bigint OR x.s IS DISTINCT FROM $2::bigint \
+            CASE WHEN (x.a IS DISTINCT FROM $1::bigint OR x.s IS DISTINCT FROM $2::bigint) \
+                      AND ($3::boolean OR x.a - $1::bigint >= $4::bigint) \
                  THEN pg_current_xact_id()::text END, \
             pg_snapshot_xmin(pg_current_snapshot())::text \
        FROM x";
