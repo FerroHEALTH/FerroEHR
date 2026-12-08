@@ -1745,3 +1745,26 @@ checked in every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-08, for 6.0.0-rc7
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc7,
+after `main` at `bdd83767e`. 6.0.0-rc5 and 6.0.0-rc6 were tagged and not
+published, so the reviews for them stand for everything they carried. The
+facts added since, checked in every text in scope:
+
+- **The image findings:** four glibc findings published on 2026-12-08 are judged `not_affected` in the OpenVEX statements (#7337).
+- **Chart 44.1.4-rc7** carries `appVersion` 6.0.0-rc7.
+
+### Changed on 2026-12-08, for 6.0.0-rc7
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 44.1.4-rc7 and image 6.0.0-rc7.
+
+### Read and kept on 2026-12-08, for 6.0.0-rc7
+
+- The [exploitability record](../verifying-releases.md#the-exploitability-record) states that each finding of a release carries the OpenVEX statement that judges it, which the judgements of #7337 keep true; every other text in scope makes no claim this change affects.
+
+### Left open on 2026-12-08, for 6.0.0-rc7
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.
