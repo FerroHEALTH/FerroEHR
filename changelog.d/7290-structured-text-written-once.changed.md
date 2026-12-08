@@ -1,0 +1,1 @@
+- A COMPOSITION read in the STRUCTURED format writes its text straight from the simplified tree, with no JSON document built in between: about 14% fewer allocations per read. The text is unchanged.

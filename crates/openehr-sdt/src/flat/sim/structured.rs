@@ -16,12 +16,14 @@
               (#1694)"
 )]
 
+use std::borrow::Cow;
+
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use crate::flat::error::FlatError;
 use crate::flat::path::FlatKey;
-use crate::flat::sim::doc::{Checked, Doc};
+use crate::flat::sim::doc::{Checked, Doc, map_sorts};
 use crate::flat::sim::{RawDatum, SimDocument, SimNode};
 
 /// The `ctx` grouping property (`master04 §Structured format` rule 4).
@@ -99,6 +101,161 @@ pub fn emit_structured(doc: &SimDocument) -> Value {
         }
     }
     Value::Object(out)
+}
+
+/// The STRUCTURED JSON text of `doc`: the bytes `serde_json::to_string` writes
+/// for [`emit_structured`], with no JSON document built between the tree and
+/// the text.
+///
+/// # Errors
+/// The serializer's refusal, which a JSON datum never raises.
+pub fn write_structured(doc: &SimDocument) -> Result<String, serde_json::Error> {
+    serde_json::to_string(&Part::Root(doc))
+}
+
+/// One value of the STRUCTURED text, as [`write_structured`] writes it.
+enum Part<'a> {
+    /// The document's one object.
+    Root(&'a SimNode),
+    /// A datum part.
+    Value(&'a Value),
+    /// A `|raw` datum as its canonical-JSON value.
+    Owned(Value),
+    /// A data node.
+    Node(&'a SimNode),
+    /// The occurrences of a data child, always an array.
+    Nodes(&'a [SimNode]),
+    /// The `ctx` object.
+    Ctx(&'a SimNode),
+    /// One `ctx` entry.
+    CtxItem(&'a SimNode),
+    /// The occurrences of an indexed `ctx` entry.
+    CtxItems(&'a [SimNode]),
+}
+
+impl serde::Serialize for Part<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Value(value) => value.serialize(serializer),
+            Self::Owned(value) => value.serialize(serializer),
+            Self::Root(doc) => sorted(serializer, root_entries(doc)),
+            Self::Node(node) => match bare(node) {
+                Some(value) => value.serialize(serializer),
+                None => sorted(serializer, node_entries(node, true)),
+            },
+            Self::CtxItem(occ) => match bare(occ) {
+                Some(value) => value.serialize(serializer),
+                None => sorted(serializer, node_entries(occ, false)),
+            },
+            Self::Ctx(ctx) => sorted(serializer, ctx_entries(ctx)),
+            Self::Nodes(occurrences) => array(serializer, occurrences, Part::Node),
+            Self::CtxItems(occurrences) => array(serializer, occurrences, Part::CtxItem),
+        }
+    }
+}
+
+/// Writes `occurrences` as one array, each as `part` makes it.
+fn array<'a, S: serde::Serializer>(
+    serializer: S,
+    occurrences: &'a [SimNode],
+    part: fn(&'a SimNode) -> Part<'a>,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+    let mut seq = serializer.serialize_seq(Some(occurrences.len()))?;
+    for occ in occurrences {
+        seq.serialize_element(&part(occ))?;
+    }
+    seq.end()
+}
+
+/// The bare value of a bare-only leaf, which STRUCTURED writes as a scalar.
+fn bare(node: &SimNode) -> Option<&Value> {
+    if node.is_bare_leaf() {
+        node.attrs.get("")
+    } else {
+        None
+    }
+}
+
+/// The properties of the document's object, as [`emit_structured`] inserts them.
+fn root_entries(doc: &SimNode) -> Vec<(Cow<'_, str>, Part<'_>)> {
+    let mut entries = Vec::with_capacity(doc.children.len());
+    for (name, child) in &doc.children {
+        if name == CTX {
+            if let Some(ctx) = child.occurrences.first() {
+                entries.push((Cow::Borrowed(CTX), Part::Ctx(ctx)));
+            }
+        } else if child.indexed || child.occurrences.len() > 1 {
+            entries.push((
+                Cow::Borrowed(name.as_str()),
+                Part::Nodes(&child.occurrences),
+            ));
+        } else if let Some(occ) = child.occurrences.first() {
+            entries.push((Cow::Borrowed(name.as_str()), Part::Node(occ)));
+        }
+    }
+    entries
+}
+
+/// The properties of a node that is no bare-only leaf, as `emit_node` (with
+/// its `children`) or `emit_ctx_item` inserts them.
+fn node_entries(node: &SimNode, children: bool) -> Vec<(Cow<'_, str>, Part<'_>)> {
+    let mut entries = Vec::with_capacity(node.attrs.len() + node.children.len() + 1);
+    if let Some(raw) = node.raw.as_ref().and_then(RawDatum::to_value) {
+        entries.push((Cow::Borrowed("|raw"), Part::Owned(raw)));
+    }
+    for (chain, value) in &node.attrs {
+        let key = if chain.is_empty() {
+            Cow::Borrowed("")
+        } else {
+            Cow::Owned(format!("|{chain}"))
+        };
+        entries.push((key, Part::Value(value)));
+    }
+    if children {
+        for (name, child) in &node.children {
+            entries.push((
+                Cow::Borrowed(name.as_str()),
+                Part::Nodes(&child.occurrences),
+            ));
+        }
+    }
+    entries
+}
+
+/// The properties of the `ctx` object, as [`emit_ctx`] inserts them.
+fn ctx_entries(ctx: &SimNode) -> Vec<(Cow<'_, str>, Part<'_>)> {
+    let mut entries = Vec::with_capacity(ctx.children.len());
+    for (name, child) in &ctx.children {
+        if child.indexed || child.occurrences.len() > 1 {
+            entries.push((
+                Cow::Borrowed(name.as_str()),
+                Part::CtxItems(&child.occurrences),
+            ));
+        } else if let Some(occ) = child.occurrences.first() {
+            entries.push((Cow::Borrowed(name.as_str()), Part::CtxItem(occ)));
+        }
+    }
+    entries
+}
+
+/// Writes `entries` as one object in the key order a [`Map`] gives them:
+/// insertion order where `serde_json` preserves it, sorted otherwise. The
+/// keys of one node never repeat: a segment name holds no `|` and is never
+/// empty, and a `raw` chain is the node's `|raw` datum (`SimNode::put_datum`).
+fn sorted<S: serde::Serializer>(
+    serializer: S,
+    mut entries: Vec<(Cow<'_, str>, Part<'_>)>,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    if map_sorts() {
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+    let mut map = serializer.serialize_map(Some(entries.len()))?;
+    for (key, part) in &entries {
+        map.serialize_entry(&**key, part)?;
+    }
+    map.end()
 }
 
 // ── data subtree ───────────────────────────────────────────────────────────
@@ -439,6 +596,42 @@ mod tests {
             Some(&json!("image/png"))
         );
         assert_eq!(emit_structured(&tree), structured);
+    }
+
+    /// The text [`write_structured`] writes is the text of the document
+    /// [`emit_structured`] builds, byte for byte: `ctx` scalars, objects and
+    /// arrays, a repeating data root, an interior index hole, a `|raw` part,
+    /// a bare value beside suffixes and keys that sort apart from their order.
+    #[test]
+    fn writes_the_text_of_the_emitted_document() {
+        let flat: Map<String, Value> = [
+            ("ctx/territory", json!("US")),
+            ("ctx/language", json!("en")),
+            ("ctx/participation_name:0", json!("Dr. Marcus Johnson")),
+            ("ctx/participation_name:1", json!("Lara Markham")),
+            ("ctx/work_flow_id|type", json!("ORGANISATION")),
+            ("ctx/work_flow_id|id", json!("567")),
+            ("vital_signs/zeta|unit", json!("°C")),
+            ("vital_signs/zeta|magnitude", json!(37.5)),
+            ("vital_signs/alpha:0/time", json!("2024-01-15T10:30:00Z")),
+            ("vital_signs/alpha:2/time", json!("2024-01-16T10:30:00Z")),
+            ("vital_signs/media", json!("http://x/y.png")),
+            ("vital_signs/media|mediatype", json!("image/png")),
+            (
+                "vital_signs/other|raw",
+                json!({ "_type": "DV_TEXT", "value": "kept whole" }),
+            ),
+            ("second_root:0/note", json!("a")),
+            ("second_root:1/note", json!("b")),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
+        let tree = parse_flat(&flat).unwrap();
+        assert_eq!(
+            write_structured(&tree).unwrap(),
+            serde_json::to_string(&emit_structured(&tree)).unwrap()
+        );
     }
 
     #[test]

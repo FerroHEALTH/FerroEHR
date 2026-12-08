@@ -113,7 +113,8 @@ measured at main `ca8f52cccb`. STRUCTURED goes through the same simplified tree
 as FLAT, but its text passed through a JSON document on both sides. The
 commit now reads its text straight into the tree, a `|raw` part kept as text
 as FLAT keeps it (#7295): 7 to 5 conversions, FLAT's count, and 33,929 to
-32,014 allocations. The read makes 3 conversions to FLAT's 2 (#7290).
+32,014 allocations. The read writes the tree as text with no document between
+them (#7290): 16,159 to 13,862 allocations, below FLAT's 14,729.
 A composition commit's wire is the composition itself:
 199,263 of its 200,397 sent bytes are the one guarded statement. A template
 read is served from the definitions cache once warm, so it sends no
@@ -424,7 +425,7 @@ Steps found when the rest of the mix joined the harness (#7288):
 | Issue | Step | Paths | State |
 |---|---|---|---|
 | #7289 | the CONTRIBUTION read's five statements | contribution read | done: 5 to 2 round trips; to 1 with the ride, the trade #7212 waits on |
-| #7290 | the JSON document between the simplified tree and STRUCTURED text | read STRUCTURED | open |
+| #7290 | the JSON document between the simplified tree and STRUCTURED text | read STRUCTURED | done: 16,159 to 13,862 allocations |
 | #7295 | the JSON document between STRUCTURED text and the simplified tree | commit STRUCTURED | done: 7 to 5 conversions |
 
 No CPU ceiling comes down with this refresh: the shares of the two nightly

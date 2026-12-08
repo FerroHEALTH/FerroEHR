@@ -241,6 +241,21 @@ pub fn rm_to_structured(composition: &Composition, wt: &WebTemplate) -> Value {
     structured::emit_structured(&flatten::flatten_typed(composition, wt))
 }
 
+/// Typed COMPOSITION → STRUCTURED JSON text, the bytes
+/// `serde_json::to_string` writes for [`rm_to_structured`].
+///
+/// # Errors
+/// [`FlatError::Serialize`], which a STRUCTURED datum never raises.
+pub fn rm_to_structured_text(
+    composition: &Composition,
+    wt: &WebTemplate,
+) -> Result<String, FlatError> {
+    Ok(structured::write_structured(&flatten::flatten_typed(
+        composition,
+        wt,
+    ))?)
+}
+
 /// FLAT document of a party template → canonical-JSON party.
 ///
 /// # Errors

@@ -823,9 +823,9 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::ReadStructured,
         conversions: 3,
-        least: 16_159,
-        allocations: 16_219,
-        peak_bytes: 1_396_736,
+        least: 13_862,
+        allocations: 13_922,
+        peak_bytes: 1_229_824,
         round_trips: 1,
         nested: 1,
         notifies: 0,
