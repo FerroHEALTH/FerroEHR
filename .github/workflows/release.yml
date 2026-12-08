@@ -283,7 +283,7 @@ jobs:
       # (https://www.cisa.gov/sbom).
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: syft@1.50.0
+          tool: syft@1.57.2
       - name: Generate the repository SPDX SBOM
         env:
           TAG: ${{ needs.plan.outputs.tag }}
