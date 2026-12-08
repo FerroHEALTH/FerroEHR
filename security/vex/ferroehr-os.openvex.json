@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/distroless-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-07T00:00:00Z",
-  "version": 15,
+  "timestamp": "2026-12-08T00:00:00Z",
+  "version": 16,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -2675,6 +2675,180 @@
         "forbidden_imports": [
           "dlmopen",
           "dlopen"
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-136270"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-136270, and GLIBC-SA-2026-0033: the dynamic loader does not remove the OUTPUT_CHARSET environment variable when it starts an AT_SECURE program (a setuid or setgid executable, or one with file capabilities), so a local user who can run such a program with a crafted OUTPUT_CHARSET may gain its privileges. Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only ELF executable in each image; it is mode 0755 with no setuid or setgid bit, no layer of either image carries a security.capability extended attribute, and no other file in either image has a setuid or setgid bit (the layers of the 6.0.0-rc6 images of 2026-12-08, both architectures). The program runs as the non-root user 65532, so the kernel never starts it AT_SECURE, and there is no privileged program in the image for it or anything else to start. The unsanitised variable therefore never crosses a privilege boundary. Debian fixes it for trixie in glibc 2.41-12+deb13u6 (DSA-6693-1), but the pinned distroless base (gcr.io/distroless/cc-debian13:nonroot@sha256:46bae195…, still the newest digest of that tag on 2026-12-08) carries 2.41-12+deb13u5; the statement goes when the base image carries the fix."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-145112"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-145112, and GLIBC-SA-2026-0034: glibc's regcomp and regexec may read freed memory and free a block twice when an allocation fails while a regular expression is compiled or matched, in another internal function than CVE-2026-100290 (trixie: glibc 2.41-12+deb13u6 unfixed, no DSA, minor issue). Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer, the only ELF executable in each image. On amd64 and arm64 alike its DT_NEEDED list is libgcc_s.so.1, libm.so.6, libc.so.6 and the dynamic loader, with no RPATH or RUNPATH, and it imports no dlopen; the one name it resolves at run time through dlsym is __pthread_get_minstack (Rust std). Every libc function it calls, its statically linked C code included, is an undefined dynamic symbol, so the import table is the complete list of glibc entry points it reaches, and it imports neither regcomp nor regexec (objdump -T on the binaries of the 6.0.0-rc6 images of 2026-12-08, both architectures): its regular expressions are Rust's own engine. No process in either image reaches glibc's matcher.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "dlmopen",
+          "dlopen",
+          "regcomp",
+          "regexec"
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-146837"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-146837, and GLIBC-SA-2026-0035: catopen accepts a LANG value that contains a slash or equals '..' in a program that is not AT_SECURE, so whoever sets LANG for a program that calls catopen can make it load a message catalog from any path, and a crafted catalog can crash the program or supply format strings that do not match its printf arguments (trixie: glibc 2.41-12+deb13u6 unfixed, no DSA, minor issue). Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer, the only ELF executable in each image. On amd64 and arm64 alike its DT_NEEDED list is libgcc_s.so.1, libm.so.6, libc.so.6 and the dynamic loader, with no RPATH or RUNPATH, and it imports no dlopen; the one name it resolves at run time through dlsym is __pthread_get_minstack (Rust std). Every libc function it calls, its statically linked C code included, is an undefined dynamic symbol, so the import table is the complete list of glibc entry points it reaches, and it imports neither catopen nor catgets (objdump -T on the binaries of the 6.0.0-rc6 images of 2026-12-08, both architectures). glibc calls catopen only on a program's behalf, so no process in either image opens a message catalog through it, whatever LANG holds.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "catgets",
+          "catopen",
+          "dlmopen",
+          "dlopen"
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-146838"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-146838, and GLIBC-SA-2026-0036: glibc's locale data gives the CP1255 character set an MB_CUR_MAX of 1, so a program whose LC_CTYPE locale uses CP1255 (only yi_US does) and sizes the output of wcrtomb or wcsrtombs by MB_CUR_MAX can overflow that buffer (trixie: glibc 2.41-12+deb13u6 unfixed, no DSA, minor issue). Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer, the only ELF executable in each image. On amd64 and arm64 alike its DT_NEEDED list is libgcc_s.so.1, libm.so.6, libc.so.6 and the dynamic loader, with no RPATH or RUNPATH, and it imports no dlopen; the one name it resolves at run time through dlsym is __pthread_get_minstack (Rust std). Every libc function it calls, its statically linked C code included, is an undefined dynamic symbol, so the import table is the complete list of glibc entry points it reaches (objdump -T on the binaries of the 6.0.0-rc6 images of 2026-12-08, both architectures). It imports neither wcrtomb nor wcsrtombs nor iconv_open, and it imports none of setlocale, newlocale and uselocale. A process starts in the C locale (ISO C 7.11.1.1) and leaves it only through those three functions, so its LC_CTYPE stays C, whose character set is ASCII with a correct MB_CUR_MAX, and the conversions its fprintf and vsnprintf imports may make run in that locale. Neither image carries compiled locale data (no /usr/lib/locale), so no locale with CP1255 exists to enter.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "dlmopen",
+          "dlopen",
+          "iconv_open",
+          "newlocale",
+          "setlocale",
+          "uselocale",
+          "wcrtomb",
+          "wcsrtombs"
         ]
       }
     }
