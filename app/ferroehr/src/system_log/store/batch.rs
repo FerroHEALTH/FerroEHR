@@ -323,6 +323,31 @@ impl TokenArgs {
         }
         Ok(args)
     }
+
+    /// The tokens of every one of `runs` as one write, the records of each
+    /// run numbered after those of the runs before it.
+    ///
+    /// # Errors
+    /// [`AuditError::TokenCount`] when the runs hold more records than an
+    /// `integer` counts.
+    pub(crate) fn joined(runs: &[Self]) -> Result<Self, AuditError> {
+        let mut args = Self::default();
+        for run in runs {
+            let offset = i64::from(args.count);
+            for record in &run.records {
+                args.records.push(
+                    i32::try_from(offset + i64::from(*record)).map_err(AuditError::TokenCount)?,
+                );
+            }
+            args.parameters.extend(run.parameters.iter().copied());
+            args.systems.extend(run.systems.iter().cloned());
+            args.codes.extend(run.codes.iter().cloned());
+            args.shared.extend(run.shared.iter().copied());
+            args.count =
+                i32::try_from(offset + i64::from(run.count)).map_err(AuditError::TokenCount)?;
+        }
+        Ok(args)
+    }
 }
 
 #[cfg(not(feature = "fhir"))]
