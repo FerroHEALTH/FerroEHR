@@ -340,18 +340,26 @@ mod tests {
         );
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-    async fn expanding_a_32_mib_blob_holds_its_text_once() {
+    #[test]
+    fn expanding_a_32_mib_blob_holds_its_text_once() {
+        // One thread runs the whole expansion, so the counter, which counts the
+        // allocations of its own thread, sees all of it.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
         let engine = engine();
         let raw: Vec<u8> = (0..32 * 1024 * 1024_u32)
             .map(|i| i.to_le_bytes()[0] ^ 0x5a)
             .collect();
         let key = ferroehr_ext::multimedia::blob::BlobKey::of(&raw);
         let size = u64::try_from(raw.len()).expect("the length fits");
-        engine
-            .store()
-            .write_if_absent(&key, size, std::iter::once(Ok(bytes::Bytes::from(raw))))
-            .await
+        runtime
+            .block_on(engine.store().write_if_absent(
+                &key,
+                size,
+                std::iter::once(Ok(bytes::Bytes::from(raw))),
+            ))
             .expect("the blob should go to the store");
         let mut stored = serde_json::json!({
             "_type": "COMPOSITION",
@@ -361,22 +369,14 @@ mod tests {
                 "size": size
             }}]
         });
-        let (start, peak_before) = (
-            crate::TEST_ALLOCATOR.allocated(),
-            crate::TEST_ALLOCATOR.max_allocated(),
-        );
-        engine
-            .expand(&mut stored)
-            .await
-            .expect("the blob should come back");
-        let held = crate::TEST_ALLOCATOR.allocated().saturating_sub(start);
-        let peak = crate::TEST_ALLOCATOR.max_allocated();
+        let expansion = allocation_counter::measure(|| {
+            runtime
+                .block_on(engine.expand(&mut stored))
+                .expect("the blob should come back");
+        });
+        let held = usize::try_from(expansion.bytes_current).expect("the expansion holds its text");
+        let above = usize::try_from(expansion.bytes_max).expect("the peak fits");
         let text = (32 * 1024 * 1024_usize).div_ceil(3) * 4;
-        assert!(
-            peak > peak_before,
-            "the expansion should set the peak of this test"
-        );
-        let above = peak.saturating_sub(start);
         assert!(
             held * 16 < text * 17 && above * 2 < text * 3,
             "the expansion holds {held} bytes, at most {above} at once, for {text} bytes of base64 text"
