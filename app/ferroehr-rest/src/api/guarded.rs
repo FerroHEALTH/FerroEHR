@@ -102,10 +102,11 @@ const COMMITS_AFTER: [&str; 28] = [
 /// shares the clinical database, and a party read's party statement selects
 /// them through the clinical door where the two domains share a database
 /// (#6320). A template example's existence read and a stored query's read or
-/// list select them the same way (#6837); a list of no rows reads them in one
-/// indexed read, as before.
-const READS_AFTER: [&str; 20] = [
+/// list select them the same way (#6837), and so does a CONTRIBUTION read's one
+/// statement; a list of no rows reads them in one indexed read, as before.
+const READS_AFTER: [&str; 21] = [
     "audit_event_search",
+    "contribution_get",
     "definition_query_list",
     "definition_query_list_all",
     "definition_query_version_get",

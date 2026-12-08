@@ -111,19 +111,22 @@ impl FerroEhrService {
         contribution_id: Uuid,
         resolve_refs: bool,
     ) -> Result<ContributionRead, ServiceError> {
-        let mut contribution = get_contribution(
+        let (mut contribution, served) = get_contribution(
             &self.pool,
             self.signer(),
             self.spec_profile,
             ehr_id,
             contribution_id,
             resolve_refs,
+            self.audit_enabled(),
         )
         .await?;
+        let content = served.iter().map(crate::system_log::content_ids).collect();
         if !commits_ehr_access(&contribution) {
             return Ok(ContributionRead {
                 body: contribution,
                 redacted: false,
+                content,
             });
         }
         // NOTE: draft access control decision procedure, Reading and Writing the Settings, the
@@ -142,6 +145,7 @@ impl FerroEhrService {
         Ok(ContributionRead {
             body: contribution,
             redacted,
+            content,
         })
     }
 }

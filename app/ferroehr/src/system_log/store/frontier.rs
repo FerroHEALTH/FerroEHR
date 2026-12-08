@@ -81,11 +81,14 @@ impl AuditStore {
         }
         // NOTE: our own design (#6319), a round that fails to index leaves the entries past the
         // cursor to the readers' key range and the token searches' catch-up, which stay exact.
-        if let Err(error) = self.index_access_log(reached.access_log).await {
-            tracing::error!(
-                error = %crate::error::ErrorChain::new(&error),
-                "the access-log search index did not move; the next round copies its entries"
-            );
+        if frontier.index_due() {
+            match self.index_access_log(reached.access_log).await {
+                Ok(cursor) => frontier.indexed(cursor),
+                Err(error) => tracing::error!(
+                    error = %crate::error::ErrorChain::new(&error),
+                    "the access-log search index did not move; the next round copies its entries"
+                ),
+            }
         }
         let mut sealed = false;
         if seal {
