@@ -41,7 +41,7 @@
 #
 # FerroSMART's configuration is docker/ferrosmart/ferrosmart.toml
 # (FERROSMART_CONFIG_FILE names another). Its own documentation is
-# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.11.0/docs/architecture.md#13-ferrosmart-the-smart-authorization-server
+# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.12.0/docs/architecture.md#13-ferrosmart-the-smart-authorization-server
 
 services:
   identity-issuer:
@@ -101,7 +101,7 @@ services:
     restart: unless-stopped
 
   ferrosmart:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.11.1@sha256:8d7baf13e09bf72ae7eb127ef66d93dc26ce5c93adaec6669d2a88714dcdf433}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.12.0@sha256:7c528c028f5086974373ee80af5838435a3162e0cc547b8d38dfdbfb00937c5e}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart-postgres:
@@ -146,7 +146,7 @@ services:
   # the viewer's, which carries its generated key (`ferrosmart client apply`,
   # FerroSMART docs/architecture.md §13.27). A client that exists is replaced.
   ferrosmart-clients:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.11.1@sha256:8d7baf13e09bf72ae7eb127ef66d93dc26ce5c93adaec6669d2a88714dcdf433}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.12.0@sha256:7c528c028f5086974373ee80af5838435a3162e0cc547b8d38dfdbfb00937c5e}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart:

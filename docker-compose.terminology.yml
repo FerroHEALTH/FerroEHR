@@ -57,8 +57,8 @@
 
 services:
   ferroterm:
-    # Digest-pinned FerroTERM 0.5.0 (resolved 2026-12-06); no `:latest`.
-    image: ghcr.io/ferrohealth/ferroterm:0.5.0@sha256:1ccf92801d0b2c9a6b92bb7493110d2f250c3121addd9af0e554975f11dc996d
+    # Digest-pinned FerroTERM 0.6.0 (resolved 2026-12-08); no `:latest`.
+    image: ghcr.io/ferrohealth/ferroterm:0.6.0@sha256:fb1023473d8c5241c1738dbbd97fc12ea7517ae96965f886875c57418ba6d03b
     # FerroTERM 0.3 reads its configuration tree only (`FERROTERM__…`), and
     # serves no UI of its own: its console is a separate image.
     environment:
@@ -121,7 +121,7 @@ services:
   # never starts it. Same image; the release archive you hold a licence for is
   # mounted read-only and the index lands in the volume the server reads.
   ferroterm-build:
-    image: ghcr.io/ferrohealth/ferroterm:0.5.0@sha256:1ccf92801d0b2c9a6b92bb7493110d2f250c3121addd9af0e554975f11dc996d
+    image: ghcr.io/ferrohealth/ferroterm:0.6.0@sha256:fb1023473d8c5241c1738dbbd97fc12ea7517ae96965f886875c57418ba6d03b
     profiles: [terminology-build]
     entrypoint: ["/usr/local/bin/ferroterm-build"]
     command: ["--rf2", "/rf2/release.zip", "--out", "/data/index"]

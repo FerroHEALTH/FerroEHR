@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 43.2.2-rc4](https://img.shields.io/badge/Version-43.2.2--rc4-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc4](https://img.shields.io/badge/AppVersion-6.0.0--rc4-informational?style=flat-square&logo=helm)
+![Version: 44.0.0-rc5](https://img.shields.io/badge/Version-44.0.0--rc5-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc4](https://img.shields.io/badge/AppVersion-6.0.0--rc4-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 19-native storage, shipped as a
@@ -44,7 +44,7 @@ to add; `helm repo add` does not apply to this chart:
 
 ```console
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 43.2.2-rc4 \
+  --version 44.0.0-rc5 \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
@@ -62,7 +62,7 @@ They are independent SemVer lines and they move independently:
 
 | What | Set with | This release |
 |---|---|---|
-| the **chart** (templates, defaults, this document) | `--version` | `43.2.2-rc4` |
+| the **chart** (templates, defaults, this document) | `--version` | `44.0.0-rc5` |
 | the **server image** | `image.tag` | `6.0.0-rc4` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
@@ -74,7 +74,7 @@ The chart carries two keyless Sigstore artifacts, and they answer different
 questions. A **cosign signature:** who signed this:
 
 ```console
-cosign verify ghcr.io/ferrohealth/charts/ferroehr:43.2.2-rc4 \
+cosign verify ghcr.io/ferrohealth/charts/ferroehr:44.0.0-rc5 \
   --certificate-identity-regexp '^https://github\.com/FerroHEALTH/FerroEHR/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -82,7 +82,7 @@ cosign verify ghcr.io/ferrohealth/charts/ferroehr:43.2.2-rc4 \
 A **SLSA build provenance attestation:** what source it was built from, and how:
 
 ```console
-gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:43.2.2-rc4 \
+gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:44.0.0-rc5 \
   -R FerroHEALTH/FerroEHR
 gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc4 \
   -R FerroHEALTH/FerroEHR
@@ -321,15 +321,15 @@ each one holds.
 | bridge.cdr.oauth.resource | string | `""` | A `resource` parameter (RFC 8707 §2), for an authorization server that selects the CDR by it. Empty sends none. |
 | bridge.cdr.oauth.scope | string | `""` | The `scope` FerroBRIDGE asks for (RFC 6749 §3.3), the SMART `system/` scopes the CDR grants it. Empty sends none. |
 | bridge.cdr.oauth.tokenEndpoint | string | `""` | The token endpoint (RFC 6749 §3.2), for an authorization server whose metadata FerroBRIDGE cannot read at `issuer`. Set, FerroBRIDGE requests its token here and reads no metadata; `issuer` still names the issuer the CDR trusts. |
-| bridge.config | object | `{}` | Further FerroBRIDGE configuration, rendered into its config.toml beside the keys the chart writes (FerroBRIDGE's configuration reference: https://ferrobridge.eu/docs/operate/configuration.html). FerroBRIDGE refuses an unknown key at boot, so a typo here is a crash loop, not a silent default. Refused at render: `cdr.endpoint`, `server.listen`, `terminology` while `terminology.enabled` is on, `mappings.directory` while `mappings.existingConfigMap` is set, `state.url`, `state.url_file`, `state.tls_ca_file` and `state.seal`, which `bridge.state` writes, and any secret-shaped key (a password, a token, `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with `extraVolumes`. With `facade.enabled` the render needs `facade.custodian` (`name`, `identifier_system`, `identifier_value`) and `identity_source` (`pseudonym_domain`, `source_domains`); its `endpoint.url` is this release's FerroPIX while `ferropix.enabled` is on, and yours to name otherwise. A mapping set turns the FHIRconnect operations on, and FerroBRIDGE then refuses to start until an `auth.issuer.<name>` table names the issuer of its callers' tokens, or `auth.enabled` is false. |
+| bridge.config | object | `{}` | Further FerroBRIDGE configuration, rendered into its config.toml beside the keys the chart writes (FerroBRIDGE's configuration reference: https://ferrobridge.eu/docs/operate/configuration.html). FerroBRIDGE refuses an unknown key at boot, so a typo here is a crash loop, not a silent default. Refused at render: `cdr.endpoint`, `server.listen`, `terminology` while `terminology.enabled` is on, `mappings.directory` while `mappings.existingConfigMap` is set, `state.url`, `state.url_file` and `state.seal`, which `bridge.state` writes, and any secret-shaped key (a password, a token, `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with `extraVolumes`. With `facade.enabled` the render needs `facade.custodian` (`name`, `identifier_system`, `identifier_value`) and `identity_source` (`pseudonym_domain`, `source_domains`); its `endpoint.url` is this release's FerroPIX while `ferropix.enabled` is on, and yours to name otherwise. A mapping set turns the FHIRconnect operations on, and FerroBRIDGE then refuses to start until an `auth.issuer.<name>` table names the issuer of its callers' tokens, or `auth.enabled` is false. |
 | bridge.enabled | bool | `false` | Deploy FerroBRIDGE alongside the CDR. Needs `bridge.cdr.oauth`, a client of an issuer in `config.auth.issuer`, `bridge.cdr.existingSecret` with its client secret, and at least one `bridge.networkPolicy.ingressFrom` peer; the render is refused without any of them. |
 | bridge.extraEnv | list | `[]` | Extra environment for FerroBRIDGE (escape hatch). |
 | bridge.extraVolumeMounts | list | `[]` | Extra volume mounts for the FerroBRIDGE container. |
 | bridge.extraVolumes | list | `[]` | Extra volumes for the FerroBRIDGE pod, such as a Secret holding a `_file` credential named in `config`. |
-| bridge.image.digest | string | `"sha256:028f4c834f3c60f3ab9dd49ed6641e4bd966dbfaf581ea963601bee4b57f439f"` | Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an install runs the exact image this chart was validated against. |
+| bridge.image.digest | string | `"sha256:7521bca1b2d28f8de7c76356f5eefb42ad4e9b7822ae7b5c00308d0a7843ed46"` | Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an install runs the exact image this chart was validated against. |
 | bridge.image.pullPolicy | string | `"IfNotPresent"` | Pull policy. |
 | bridge.image.repository | string | `"ghcr.io/ferrohealth/ferrobridge"` | FerroBRIDGE image repository. A separate product on its own release line (https://github.com/FerroHEALTH/FerroBRIDGE), BUSL-1.1 from the same Licensor as FerroEHR. |
-| bridge.image.tag | string | `""` | Image tag. Empty falls back to the FerroBRIDGE release this chart is pinned to (0.0.34), never `.Chart.appVersion`, which is FerroEHR's line. A tag other than that pin is REFUSED while `digest` below is non-empty: the digest wins, so the tag would be inert. Clear `digest` to deploy a tag. |
+| bridge.image.tag | string | `""` | Image tag. Empty falls back to the FerroBRIDGE release this chart is pinned to (0.0.35), never `.Chart.appVersion`, which is FerroEHR's line. A tag other than that pin is REFUSED while `digest` below is non-empty: the digest wins, so the tag would be inert. Clear `digest` to deploy a tag. |
 | bridge.mappings.existingConfigMap | string | `""` | Name of an EXISTING ConfigMap holding the FHIRconnect mapping files FerroBRIDGE serves `$tofhir` and `$toopenehr` with. Empty means no mapping set: FerroBRIDGE starts, and those two operations answer 503. The templates each context names are fetched from this release's CDR at boot, so a template the CDR does not hold stops the start. |
 | bridge.mappings.files | list | `[]` | The keys of `existingConfigMap` to mount, one file each. Required with `existingConfigMap`. Each key is mounted on its own (`subPath`), because a whole ConfigMap volume carries the kubelet's `..data` snapshot directories, which FerroBRIDGE's recursive walk reads as a second and third copy of every file and refuses as duplicate mapping names. A `subPath` mount does not follow later edits to the ConfigMap; the pod's rollout annotation hashes this list, not the ConfigMap's contents, so restart the workload after editing it. |
 | bridge.networkPolicy.extraEgress | list | `[]` | Egress rules beyond the ones the chart writes (this release's CDR, its FerroTERM when that runs, and DNS). Raw NetworkPolicyEgressRule entries, for an upstream you name in `config`, such as an external terminology server. |
@@ -342,9 +342,9 @@ each one holds.
 | bridge.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Resource requests/limits. |
 | bridge.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"privileged":false,"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context. Mirrors the server's. |
 | bridge.service.port | int | `8080` | Service port. The Service is always ClusterIP and the container always listens on 8080. |
-| bridge.state.caConfigMap | string | `""` | An EXISTING ConfigMap holding the CA the database's certificate chains to, read through `[state] tls_ca_file`. Empty mounts none. |
+| bridge.state.caConfigMap | string | `""` | An EXISTING ConfigMap holding the CA the database's certificate chains to, mounted at `/etc/ferrobridge/state-ca/ca.crt`. The DSN names it: `?sslmode=verify-full&sslrootcert=/etc/ferrobridge/state-ca/ca.crt`. Empty mounts none. |
 | bridge.state.caConfigMapKey | string | `"ca.crt"` | Key WITHIN caConfigMap holding the PEM CA certificate. |
-| bridge.state.existingSecret | string | `""` | Name of an EXISTING Secret holding the state store's DSN (`postgres://ferrobridge:...@host:5432/ferrobridge?sslmode=verify-full`; FerroBRIDGE refuses a DSN without `sslmode`). Mounted as a file and read through `[state] url_file`, so the DSN never enters the ConfigMap or the environment. |
+| bridge.state.existingSecret | string | `""` | Name of an EXISTING Secret holding the state store's DSN (`postgres://ferrobridge:...@host:5432/ferrobridge?sslmode=verify-full`; FerroBRIDGE refuses a DSN to a host on the network whose `sslmode` is short of `verify-full`). Mounted as a file and read through `[state] url_file`, so the DSN never enters the ConfigMap or the environment. |
 | bridge.state.existingSecretKey | string | `"url"` | Key WITHIN existingSecret that holds the DSN. |
 | bridge.state.seal.existingSecret | string | `""` | Name of an EXISTING Secret holding the state store's keys: the lookup key under `lookupKeySecretKey` and each seal key under its `keys[].secretKey`, each the base64 of 32 random bytes (`openssl rand -base64 32`). Empty: the chart generates the keys once, in a Secret it never deletes and reuses on every upgrade. Back that Secret up: the store pins the lookup key, so a store whose keys are lost cannot be read again. |
 | bridge.state.seal.keys | list | `[{"id":"chart-1","secretKey":"seal_key_chart_1"}]` | The seal keys, newest first: `id` is the id every sealed row records and `secretKey` the key WITHIN the seal Secret holding its base64. The first key seals and every listed key opens what was sealed under it, so a rotation adds the new key first and keeps the old one. |
@@ -508,10 +508,10 @@ each one holds.
 | terminology.enabled | bool | `false` | Deploy FerroTERM alongside the CDR. |
 | terminology.extraEnv | list | `[]` | Extra environment for FerroTERM (escape hatch). |
 | terminology.failOnError | bool | `false` | What the CDR does when the terminology server cannot answer. `false` (the server's own shipped default) accepts the binding; `true` turns an unreachable server into a 422 refusal. No released openEHR text decides between the two. |
-| terminology.image.digest | string | `"sha256:1ccf92801d0b2c9a6b92bb7493110d2f250c3121addd9af0e554975f11dc996d"` | Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an install runs the exact image this chart was validated against. |
+| terminology.image.digest | string | `"sha256:fb1023473d8c5241c1738dbbd97fc12ea7517ae96965f886875c57418ba6d03b"` | Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an install runs the exact image this chart was validated against. |
 | terminology.image.pullPolicy | string | `"IfNotPresent"` | Pull policy. |
 | terminology.image.repository | string | `"ghcr.io/ferrohealth/ferroterm"` | FerroTERM image repository. A separate product on its own release line (https://github.com/FerroHEALTH/FerroTERM), BUSL-1.1 from the same Licensor as FerroEHR. |
-| terminology.image.tag | string | `""` | Image tag. Empty falls back to the FerroTERM release this chart is pinned to (0.5.0) — never `.Chart.appVersion`, which is FerroEHR's line. A tag other than that pin is REFUSED while `digest` below is non-empty: the digest wins, so the tag would be inert while the values file claimed otherwise. Clear `digest` to deploy a tag. |
+| terminology.image.tag | string | `""` | Image tag. Empty falls back to the FerroTERM release this chart is pinned to (0.6.0) — never `.Chart.appVersion`, which is FerroEHR's line. A tag other than that pin is REFUSED while `digest` below is non-empty: the digest wins, so the tag would be inert while the values file claimed otherwise. Clear `digest` to deploy a tag. |
 | terminology.index.mountPath | string | `"/data/index"` | Directory the index claim is mounted at, read-only. Rendered as `FERROTERM__TERMINOLOGY__INDEX` only when a claim is named. |
 | terminology.index.persistentVolumeClaim | string | `""` | Name of an EXISTING PersistentVolumeClaim holding a built index for a release you hold a licence for. Empty means the shaped seed is served alone. The chart provisions no storage and renders no build Job: build the index off-cluster with `ferroterm-build --rf2 <release.zip> --out <dir>` and fill the claim from that output. |
 | terminology.logFormat | string | `"json"` | Log format (`json` or `pretty`), passed as `FERROTERM__TELEMETRY__FORMAT`. |

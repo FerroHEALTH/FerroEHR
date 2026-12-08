@@ -1712,7 +1712,7 @@
               "type": "string"
             },
             "caConfigMap": {
-              "description": "An EXISTING ConfigMap holding the CA of the database certificate, read through [state] tls_ca_file.",
+              "description": "An EXISTING ConfigMap holding the CA of the database certificate, mounted at /etc/ferrobridge/state-ca/ca.crt for the DSN's sslrootcert.",
               "type": "string"
             },
             "caConfigMapKey": {
