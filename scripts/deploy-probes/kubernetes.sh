@@ -355,7 +355,10 @@ k8s_pf_start() {
       -o jsonpath='{.items[?(@.metadata.deletionTimestamp)].metadata.name}' 2>/dev/null)" ]] && break
     sleep 2
   done
-  kc port-forward "svc/$K8S_RELEASE" "${K8S_PORT}:8080" >/dev/null 2>&1 &
+  # kubectl itself, not the kc function: a backgrounded function is a subshell
+  # whose pid is not the forward's, so k8s_pf_stop would leave the forward
+  # holding the port against a replaced pod (#7322).
+  kubectl -n "$K8S_NS" port-forward "svc/$K8S_RELEASE" "${K8S_PORT}:8080" >/dev/null 2>&1 &
   K8S_PF_PID=$!
   wait_http "$K8S_CDR/health/liveness" 45 || return 1
   k8s_provision
@@ -389,7 +392,7 @@ k8s_runtime_spec() {
 k8s_pf_pod_start() {
   local pod="$1"
   k8s_pf_stop
-  kc port-forward "pod/$pod" "${K8S_PORT}:8080" >/dev/null 2>&1 &
+  kubectl -n "$K8S_NS" port-forward "pod/$pod" "${K8S_PORT}:8080" >/dev/null 2>&1 &
   K8S_PF_PID=$!
   wait_http "$K8S_CDR/health/liveness" 30
 }
@@ -929,7 +932,7 @@ k8s_cdr_pod_states() {
 
 k8s_term_pf_start() {
   k8s_term_pf_stop
-  kc port-forward "svc/$K8S_TERM" "${K8S_TERM_PORT}:8080" >/dev/null 2>&1 &
+  kubectl -n "$K8S_NS" port-forward "svc/$K8S_TERM" "${K8S_TERM_PORT}:8080" >/dev/null 2>&1 &
   K8S_TERM_PF_PID=$!
   wait_http "$K8S_TERM_URL/health" 30
 }
