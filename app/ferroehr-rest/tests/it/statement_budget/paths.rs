@@ -17,7 +17,9 @@
 //! the commit of a PERSON, plain and with ordinal and scale values, the
 //! update and the delete of a COMPOSITION, the directory writes, and the
 //! update and the delete of a PERSON and the create of an ORGANISATION,
-//! GROUP, ROLE and AGENT (#6257).
+//! GROUP, ROLE and AGENT (#6257), and the rest of the cdr-benchmark mix: the
+//! commit and read in STRUCTURED, the CONTRIBUTION read, the `EHR_STATUS`
+//! read at an instant and the directory read (#6239).
 //!
 //! The conversions are the `trace` events under
 //! [`openehr_its::conversion::TARGET`]: the codec entry points record each
@@ -104,6 +106,8 @@ const JSON: &str = "application/json";
 const XML: &str = "application/xml";
 /// The FLAT media type (ITS-REST `Resources.md` §Simplified Formats).
 const FLAT: &str = "application/openehr.wt.flat+json";
+/// The STRUCTURED media type (ITS-REST `Resources.md` §Simplified Formats).
+const STRUCTURED: &str = "application/openehr.wt.structured+json";
 
 /// A hot path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -152,10 +156,20 @@ pub(super) enum Path {
     QueryGet,
     QueryList,
     QueryRun,
+    /// The IPS commit in the STRUCTURED format.
+    CommitStructured,
+    /// The IPS read in the STRUCTURED format.
+    ReadStructured,
+    /// A CONTRIBUTION read by its uid.
+    ContributionRead,
+    /// An `EHR_STATUS` read at an instant.
+    ReadStatusAtTime,
+    /// A directory read.
+    DirectoryRead,
 }
 
 impl Path {
-    pub(super) const ALL: [Self; 39] = [
+    pub(super) const ALL: [Self; 44] = [
         Self::CommitJson,
         Self::CommitXml,
         Self::CommitFlat,
@@ -195,6 +209,11 @@ impl Path {
         Self::QueryGet,
         Self::QueryList,
         Self::QueryRun,
+        Self::CommitStructured,
+        Self::ReadStructured,
+        Self::ContributionRead,
+        Self::ReadStatusAtTime,
+        Self::DirectoryRead,
     ];
 
     /// The measured requests of the path: [`READS`] for a read, else
@@ -218,7 +237,11 @@ impl Path {
             | Self::TemplateExample
             | Self::QueryGet
             | Self::QueryList
-            | Self::QueryRun => READS,
+            | Self::QueryRun
+            | Self::ReadStructured
+            | Self::ContributionRead
+            | Self::ReadStatusAtTime
+            | Self::DirectoryRead => READS,
             _ => REQUESTS,
         }
     }
@@ -266,6 +289,11 @@ impl Path {
             Self::QueryGet => "stored query read",
             Self::QueryList => "stored query list",
             Self::QueryRun => "stored query run",
+            Self::CommitStructured => "commit STRUCTURED",
+            Self::ReadStructured => "read STRUCTURED",
+            Self::ContributionRead => "contribution read",
+            Self::ReadStatusAtTime => "EHR_STATUS read at time",
+            Self::DirectoryRead => "directory read",
         }
     }
 }
@@ -303,7 +331,7 @@ struct Budget {
 // one nested statement more, and sends no party read of its own.
 // NOTE: owner-delegated approval of 2026-12-06 (#7104), an EHR create and a stored query store
 // ride as #6838's commits do: one nested statement more and one party read fewer.
-const BUDGETS: [Budget; 39] = [
+const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::CommitJson,
         conversions: 5,
@@ -780,6 +808,66 @@ const BUDGETS: [Budget; 39] = [
         wal: 1974,
         wire: 5038,
     },
+    Budget {
+        path: Path::CommitStructured,
+        conversions: 5,
+        least: 32_014,
+        allocations: 32_074,
+        peak_bytes: 1_288_192,
+        round_trips: 3,
+        nested: 1,
+        notifies: 0,
+        wal: 176_572,
+        wire: 200_700,
+    },
+    Budget {
+        path: Path::ReadStructured,
+        conversions: 3,
+        least: 13_862,
+        allocations: 13_922,
+        peak_bytes: 1_229_824,
+        round_trips: 1,
+        nested: 1,
+        notifies: 0,
+        wal: 775,
+        wire: 130_362,
+    },
+    Budget {
+        path: Path::ContributionRead,
+        conversions: 5,
+        least: 1012,
+        allocations: 1072,
+        peak_bytes: 132_096,
+        round_trips: 2,
+        nested: 0,
+        notifies: 0,
+        wal: 855,
+        wire: 1972,
+    },
+    Budget {
+        path: Path::ReadStatusAtTime,
+        conversions: 0,
+        least: 724,
+        allocations: 784,
+        peak_bytes: 126_976,
+        round_trips: 1,
+        nested: 1,
+        notifies: 0,
+        wal: 703,
+        wire: 2216,
+    },
+    Budget {
+        path: Path::DirectoryRead,
+        conversions: 0,
+        least: 693,
+        allocations: 753,
+        peak_bytes: 125_952,
+        round_trips: 1,
+        nested: 1,
+        notifies: 0,
+        wal: 711,
+        wire: 2246,
+    },
 ];
 
 /// The paths in the order [`BUDGETS`] measures them, which keeps the access
@@ -978,6 +1066,7 @@ pub(super) struct World {
     ehrs: Vec<(String, String)>,
     xml: String,
     flat: String,
+    structured: String,
     template_id: String,
     party: String,
     person: String,
@@ -1013,6 +1102,9 @@ pub(super) struct World {
     /// The EHRs the administrative deletes remove, one per request, each
     /// with a composition; built right before their path.
     doomed: Mutex<Vec<String>>,
+    /// One CONTRIBUTION of each EHR with its uid, which
+    /// [`Path::ContributionRead`] reads; built right before its path.
+    contributions: Mutex<Vec<(String, String)>>,
 }
 
 /// The stored query the stored-query paths store, read, list and run.
@@ -1062,6 +1154,8 @@ impl World {
         assert_eq!(status, StatusCode::OK, "the XML read: {xml}");
         let (status, _, flat) = plain(app, &read(FLAT)).await;
         assert_eq!(status, StatusCode::OK, "the FLAT read: {flat}");
+        let (status, _, structured) = plain(app, &read(STRUCTURED)).await;
+        assert_eq!(status, StatusCode::OK, "the STRUCTURED read: {structured}");
         let template_id =
             common::ips_canonical_composition()["archetype_details"]["template_id"]["value"]
                 .as_str()
@@ -1108,6 +1202,7 @@ impl World {
         Self {
             xml,
             flat,
+            structured,
             template_id,
             party: object_id(&headers),
             scored: scored(&person),
@@ -1127,6 +1222,7 @@ impl World {
             directories: Mutex::new(Vec::new()),
             parties: Mutex::new(Vec::new()),
             doomed: Mutex::new(Vec::new()),
+            contributions: Mutex::new(Vec::new()),
         }
     }
 
@@ -1213,6 +1309,8 @@ impl World {
             Path::DirectoryCreate => self.directories(app).await,
             Path::PartyUpdate => self.parties(app).await,
             Path::EhrDelete => self.doomed(app).await,
+            Path::ContributionRead => self.contributions(app).await,
+            Path::DirectoryRead => self.held_directories(app).await,
             Path::QueryStore => {
                 let (status, _, body) = plain(app, &self.call(Path::QueryStore, 0)).await;
                 assert!(status.is_success(), "the stored query: {body}");
@@ -1271,17 +1369,7 @@ impl World {
     /// of the directory of the `n`th EHR [`Self::directories`] built.
     fn directory(&self, path: Path, n: usize) -> Call {
         let (ehr, vo, tip) = self.directories.lock().unwrap()[n].clone();
-        let folder = serde_json::json!({
-            "_type": "FOLDER",
-            "name": { "_type": "DV_TEXT", "value": format!("directory {n}") },
-            "archetype_node_id": "openEHR-EHR-FOLDER.directory.v1",
-            "archetype_details": { "_type": "ARCHETYPED",
-                "archetype_id": { "_type": "ARCHETYPE_ID",
-                    "value": "openEHR-EHR-FOLDER.directory.v1" },
-                "rm_version": "1.1.0" },
-            "items": [{ "_type": "OBJECT_REF", "namespace": "local", "type": "COMPOSITION",
-                "id": { "_type": "HIER_OBJECT_ID", "value": vo } }],
-        });
+        let folder = folder(n, &vo);
         let mut headers = vec![("Prefer", "return=minimal".to_owned())];
         if path != Path::DirectoryCreate {
             headers.push(("If-Match", format!("\"{tip}\"")));
@@ -1299,6 +1387,49 @@ impl World {
             headers,
             body,
         }
+    }
+
+    /// Gives each EHR of the shared fixtures a directory, which
+    /// [`Path::DirectoryRead`] reads.
+    async fn held_directories(&self, app: &Router) {
+        for (n, (ehr, vo)) in self.ehrs.iter().enumerate() {
+            let (status, _, body) = plain(
+                app,
+                &Call {
+                    method: "POST",
+                    uri: format!("{BASE}/ehr/{ehr}/directory"),
+                    user: "root",
+                    accept: JSON,
+                    headers: Vec::new(),
+                    body: Some((JSON, folder(n, vo).to_string())),
+                },
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "a directory: {body}");
+        }
+    }
+
+    /// Commits one CONTRIBUTION to each EHR of the shared fixtures, which
+    /// [`Path::ContributionRead`] reads.
+    async fn contributions(&self, app: &Router) {
+        let mut contributions = Vec::new();
+        for (ehr, _) in &self.ehrs {
+            let (status, headers, body) = plain(
+                app,
+                &Call {
+                    method: "POST",
+                    uri: format!("{BASE}/ehr/{ehr}/contribution"),
+                    user: "root",
+                    accept: JSON,
+                    headers: Vec::new(),
+                    body: Some((JSON, contribution().to_string())),
+                },
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "a contribution: {body}");
+            contributions.push((ehr.clone(), etag(&headers)));
+        }
+        *self.contributions.lock().unwrap() = contributions;
     }
 
     /// Builds the EHRs of [`Path::ReadVersion`]: each restricts an object it
@@ -1525,6 +1656,11 @@ impl World {
                 self.directory(path, n)
             }
             Path::ReadVersion => self.read_version(n),
+            Path::CommitStructured
+            | Path::ReadStructured
+            | Path::ContributionRead
+            | Path::ReadStatusAtTime
+            | Path::DirectoryRead => self.rest_of_mix(path, ehr, vo, n),
             _ => self.party_call(path, ehr, n),
         }
     }
@@ -1577,6 +1713,44 @@ impl World {
             Path::QueryGet => get(format!("{BASE}/definition/query/{STORED}"), JSON),
             Path::QueryList => get(format!("{BASE}/definition/query"), JSON),
             _ => get(format!("{BASE}/query/{STORED}?ehr_id={ehr}"), JSON),
+        }
+    }
+
+    /// The `n`th request of a path of the mix the first paths left out: the
+    /// STRUCTURED commit and read, the CONTRIBUTION read, the `EHR_STATUS`
+    /// read at an instant and the directory read, on the EHR `ehr` whose
+    /// composition is `vo`.
+    fn rest_of_mix(&self, path: Path, ehr: &str, vo: &str, n: usize) -> Call {
+        let get = |uri: String, accept| Call {
+            method: "GET",
+            uri,
+            user: "nurse",
+            accept,
+            headers: Vec::new(),
+            body: None,
+        };
+        match path {
+            Path::CommitStructured => Call {
+                method: "POST",
+                uri: format!("{BASE}/ehr/{ehr}/composition"),
+                user: "root",
+                accept: JSON,
+                headers: vec![
+                    ("openehr-template-id", self.template_id.clone()),
+                    ("Prefer", "return=minimal".to_owned()),
+                ],
+                body: Some((STRUCTURED, self.structured.clone())),
+            },
+            Path::ReadStructured => get(format!("{BASE}/ehr/{ehr}/composition/{vo}"), STRUCTURED),
+            Path::ContributionRead => {
+                let (ehr, uid) = self.contributions.lock().unwrap()[n % EHRS].clone();
+                get(format!("{BASE}/ehr/{ehr}/contribution/{uid}"), JSON)
+            }
+            Path::ReadStatusAtTime => get(
+                format!("{BASE}/ehr/{ehr}/ehr_status?version_at_time={}", self.at),
+                JSON,
+            ),
+            _ => get(format!("{BASE}/ehr/{ehr}/directory"), JSON),
         }
     }
 
@@ -1643,6 +1817,21 @@ fn demographic_fixture(kind: &str) -> String {
             .join(format!("../../corpus/fixtures/demographic/{kind}.v1.json")),
     )
     .expect("the demographic fixture")
+}
+
+/// The FOLDER of the `n`th directory, referencing the composition `vo`.
+fn folder(n: usize, vo: &str) -> Value {
+    serde_json::json!({
+        "_type": "FOLDER",
+        "name": { "_type": "DV_TEXT", "value": format!("directory {n}") },
+        "archetype_node_id": "openEHR-EHR-FOLDER.directory.v1",
+        "archetype_details": { "_type": "ARCHETYPED",
+            "archetype_id": { "_type": "ARCHETYPE_ID",
+                "value": "openEHR-EHR-FOLDER.directory.v1" },
+            "rm_version": "1.1.0" },
+        "items": [{ "_type": "OBJECT_REF", "namespace": "local", "type": "COMPOSITION",
+            "id": { "_type": "HIER_OBJECT_ID", "value": vo } }],
+    })
 }
 
 /// The system id in the version uids `uids`.
@@ -1945,6 +2134,7 @@ async fn measure(
         .await
         .expect("the statement counts reset");
     *counter.0.lock().unwrap() = Counts::default();
+    let keeper = super::wal::Keeper::hold(pool).await;
     let mut marks = vec![super::wal::insert_lsn(pool).await];
     let requests = path.requests();
     let mut out = Measure {
@@ -2005,6 +2195,7 @@ async fn measure(
     out.statements =
         sent_ledger(&counts.sent, requests) + &nested_ledger(&statements, nested, background);
     (out.wal, out.wal_ledger) = row_records(pool, &marks).await;
+    keeper.release().await;
     testkit::statements::assert_statements_kept(pool, evicted)
         .await
         .expect("no statement evicted while the test counted them");

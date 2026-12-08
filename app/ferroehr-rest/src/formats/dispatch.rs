@@ -132,9 +132,9 @@ async fn web_template(
 
 /// Parse a FLAT or STRUCTURED request body into the typed COMPOSITION the
 /// commit seam takes, driven by the template named in the
-/// `openehr-template-id` header (#6003). FLAT text is read once into the
-/// simplified tree, which builds typed RM, with no JSON value of the document
-/// between them.
+/// `openehr-template-id` header (#6003). FLAT and STRUCTURED text is read once
+/// into the simplified tree, which builds typed RM, with no JSON value of the
+/// document between them (#7295).
 pub(crate) async fn composition_from_simplified(
     state: &AppState,
     headers: &HeaderMap,
@@ -143,15 +143,16 @@ pub(crate) async fn composition_from_simplified(
 ) -> Result<Composition, RestError> {
     let template_id = header_template_id(headers).ok_or_else(missing_template_id)?;
     if structured {
-        ferroehr::telemetry::conversion::record("text_to_structured");
-        let structured: Value = serde_json::from_slice(body).map_err(|e| {
-            RestError::from(ApiError::BadRequest(format!(
-                "invalid STRUCTURED JSON: {e}"
-            )))
-        })?;
-        let wt = web_template(state, &template_id).await?;
         ferroehr::telemetry::conversion::record("structured_to_rm");
-        return openehr_sdt::flat::convert::submitted_rm_from_structured(&structured, &wt, &now())
+        let tree =
+            openehr_sdt::flat::sim::structured::parse_structured_text(body).map_err(|e| {
+                RestError::from(ApiError::BadRequest(format!(
+                    "invalid STRUCTURED JSON: {e}"
+                )))
+            })?;
+        let wt = web_template(state, &template_id).await?;
+        return tree
+            .and_then(|tree| openehr_sdt::flat::convert::submitted_rm_from_tree(&tree, &wt, &now()))
             .map_err(|e| flat_input_err(&e));
     }
     ferroehr::telemetry::conversion::record("flat_to_rm");
@@ -251,9 +252,8 @@ pub(crate) async fn composition_simplified_typed(
         .ok_or_else(|| internal("composition has no archetype_details/template_id"))?;
     let wt = web_template(state, &template_id).await?;
     let (json, media) = if format == WireFormat::Structured {
-        ferroehr::telemetry::conversion::record("rm_to_structured");
-        let structured = openehr_sdt::flat::convert::rm_to_structured(comp, &wt);
-        let json = serde_json::to_string(&structured)
+        ferroehr::telemetry::conversion::record("rm_to_structured_text");
+        let json = openehr_sdt::flat::convert::rm_to_structured_text(comp, &wt)
             .map_err(|e| internal(format!("STRUCTURED serialization: {e}")))?;
         (json, negotiate::APPLICATION_WT_STRUCTURED_JSON)
     } else {

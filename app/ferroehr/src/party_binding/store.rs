@@ -126,6 +126,15 @@ impl Held {
             prior: Some(party.prior.clone()),
         })
     }
+
+    /// What a change of a CONTRIBUTION read of the versions before it,
+    /// `prior`, its statement having done none of the rest (#7253).
+    pub(crate) fn of_prior(prior: crate::storage::version_repo::gate::Prior) -> Self {
+        Self {
+            prior: Some(prior),
+            ..Self::default()
+        }
+    }
 }
 
 /// Judges the party commit `committed` against the protection rules
@@ -641,7 +650,7 @@ pub(crate) fn parsed(
 
 /// Deletes every side-table row naming any of `vo_ids`, on the erasure
 /// transaction `tx`: an erased party leaves no key, tombstone, membership,
-/// representation or contact-erasure record behind.
+/// representation, contact-erasure record or carried writer behind.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -664,6 +673,10 @@ pub async fn erase(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), Storage
     .execute(&mut *tx)
     .await?;
     sqlx::query("DELETE FROM scim_contact_erasure WHERE party_id = ANY($1)")
+        .bind(vo_ids)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM binding_carried_writer WHERE vo_id = ANY($1) OR writer_id = ANY($1)")
         .bind(vo_ids)
         .execute(&mut *tx)
         .await?;

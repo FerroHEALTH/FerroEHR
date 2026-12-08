@@ -25,9 +25,11 @@ use serde_json::Value;
 
 pub mod blob;
 mod offload;
+mod text;
 
 use crate::multimedia::blob::{BlobError, BlobKey, BlobStore, BlobStoreParams};
-use crate::multimedia::offload::{Base64Text, DV_MULTIMEDIA, Fetched};
+use crate::multimedia::offload::{DV_MULTIMEDIA, Fetched};
+use crate::multimedia::text::Base64Text;
 use openehr_rm::v1_2::access::RmObject;
 
 /// A failure in the multimedia externalization path.
@@ -311,8 +313,8 @@ impl MultimediaEngine {
             return Ok(());
         }
         let mut fetched = BTreeMap::new();
-        for key in keys {
-            let mut text = Base64Text::default();
+        for (key, declared) in keys {
+            let mut text = Base64Text::for_size(declared);
             let size = self
                 .store
                 .read_verified(&key, |chunk| {
@@ -328,7 +330,7 @@ impl MultimediaEngine {
                 },
             );
         }
-        offload::apply_expand(canonical, &fetched, &self.store)
+        offload::apply_expand(canonical, fetched, &self.store)
     }
 
     /// The keys of *our* externalized media referenced anywhere in

@@ -302,3 +302,35 @@ async fn a_kinship_and_a_representation_held_in_a_person_are_stored_on_their_own
     let (_, stored) = versions(&db.pool(), child.0).await;
     assert!(stored.get("relationships").is_none(), "{stored}");
 }
+
+/// A service read of a party shows the relationships stored on their own
+/// whose source it is, beside its own version, as a REST read does (#7252):
+/// a kinship, which any caller reading the party may see.
+#[tokio::test]
+async fn a_service_party_read_shows_the_relationships_whose_source_it_is() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = replica(&db).await;
+    let (adt, _, (patient, _)) = ward_and_patient(&svc).await;
+    let (sibling, _) = create(&svc, PartyKind::Person, &person("Ms E"))
+        .await
+        .expect("the sibling commits");
+    relate(&svc, adt, &kinship(patient, sibling))
+        .await
+        .expect("the kinship commits");
+    let (read, shown) = crate::policy_fixtures::as_admin(async {
+        Box::pin(svc.party_get(
+            PartyKind::Person,
+            crate::fixtures::at(patient.to_string()),
+            None,
+        ))
+        .await
+    })
+    .await
+    .expect("the PERSON reads");
+    assert!(read.meta.is_some(), "the version reads");
+    assert_eq!(shown.bodies.len(), 1, "{:?}", shown.bodies);
+    assert_eq!(
+        shown.bodies[0]["source"]["id"]["value"],
+        json!(patient.to_string())
+    );
+}

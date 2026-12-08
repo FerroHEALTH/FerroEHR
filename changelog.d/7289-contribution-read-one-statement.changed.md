@@ -1,0 +1,1 @@
+- A CONTRIBUTION read (`GET /ehr/{ehr_id}/contribution/{contribution_uid}`) reads its audit, the versions it affected, the categories of its access record and the policy revisions in one statement, and confirms its policy copies after it ran: two round trips where it took five. The answer and the access record are unchanged.

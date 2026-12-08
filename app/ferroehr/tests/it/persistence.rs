@@ -81,7 +81,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     assert_eq!(applied("ext").await, 5);
     assert_eq!(applied("clinical").await, 13);
     assert_eq!(applied("party").await, 21);
-    assert_eq!(applied("audit").await, 10);
+    assert_eq!(applied("audit").await, 11);
 
     let tables = |schema: &'static str| {
         let pool = pool.clone();
@@ -154,6 +154,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "binding_caller_fact_party",
             "binding_capability",
             "binding_care_validity",
+            "binding_carried_writer",
             "binding_client",
             "binding_grant_stamp",
             "binding_group_revision",

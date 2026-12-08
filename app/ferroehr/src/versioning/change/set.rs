@@ -94,7 +94,7 @@ pub(crate) async fn prepare_guarded_set<'a>(
             conn,
             (Some(set.ehr_id), ctx),
             &known,
-            member.placement,
+            member.placement.into(),
             member.change,
         ))
         .await?;

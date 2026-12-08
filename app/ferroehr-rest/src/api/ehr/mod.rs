@@ -196,6 +196,37 @@ pub(super) async fn expand_read_if_requested(
     })
 }
 
+/// Whether the read asked for its externalized media re-inlined.
+pub(super) fn expand_requested(query: Option<&str>) -> bool {
+    query_param(query, "expand_multimedia").as_deref() == Some("true")
+}
+
+/// Builds the answer of a read on the bounded CPU pool when the read was
+/// `expanded`, and where it is otherwise: re-typing a re-inlined 32 MiB
+/// `DV_MULTIMEDIA` for XML, or encoding it, holds a thread for tens of
+/// milliseconds, and on an async worker it would hold every request queued
+/// beside it (#7279).
+///
+/// # Errors
+/// A `500` when the runtime shuts down first.
+pub(super) async fn answered<F>(
+    expanded: bool,
+    answer: F,
+) -> Result<axum::response::Response, RestError>
+where
+    F: FnOnce() -> axum::response::Response + Send + 'static,
+{
+    if !expanded {
+        return Ok(answer());
+    }
+    ferroehr::cpu_pool::run(answer).await.map_err(|e| {
+        RestError::from(crate::overview::error::internal_fault_caused(
+            "build the expanded answer",
+            &e,
+        ))
+    })
+}
+
 /// The canonical JSON text of an expanded `body`, encoded on the bounded CPU
 /// pool, and `body` dropped once it is: a re-inlined 32 MiB `DV_MULTIMEDIA`
 /// is about 43 MiB of text, whose encode would hold an async worker, and
@@ -204,7 +235,7 @@ pub(super) async fn expand_read_if_requested(
 /// # Errors
 /// A `500` when the body does not encode or the runtime shuts down first.
 pub(super) async fn encoded_on_the_pool(body: Value) -> Result<ReadBody, RestError> {
-    let encoded = ferroehr::cpu_pool::run(move || serde_json::to_string(&body))
+    let encoded = ferroehr::cpu_pool::run(move || encoded(body))
         .await
         .map_err(|e| {
             RestError::from(crate::overview::error::internal_fault_caused(
@@ -218,7 +249,58 @@ pub(super) async fn encoded_on_the_pool(body: Value) -> Result<ReadBody, RestErr
             &e,
         ))
     })?;
-    Ok(ReadBody::RawJson(text.into()))
+    Ok(ReadBody::RawJson(
+        String::from_utf8(text)
+            .map_err(|e| {
+                RestError::from(crate::overview::error::internal_fault_caused(
+                    "encode the expanded body",
+                    &e,
+                ))
+            })?
+            .into(),
+    ))
+}
+
+/// The compact JSON text of `body`, written into one buffer sized from it,
+/// with `body` dropped once its text exists.
+///
+/// # Errors
+/// The `serde_json` refusal of a value that does not encode.
+fn encoded(body: Value) -> Result<Vec<u8>, serde_json::Error> {
+    let mut text = Vec::with_capacity(encoded_size(&body));
+    serde_json::to_writer(&mut text, &body)?;
+    drop(body);
+    Ok(text)
+}
+
+/// About the length of the compact JSON text of `value`, a little above it
+/// for text that needs no escapes, so its encode writes into one buffer that
+/// never grows by reallocation, which would hold the old and the new buffer
+/// at once (#7226). Iterative, because the depth of a stored instance is its
+/// committer's choice.
+fn encoded_size(value: &Value) -> usize {
+    let mut pending = vec![value];
+    let mut size: usize = 0;
+    while let Some(node) = pending.pop() {
+        let own = match node {
+            Value::String(text) => text.len().saturating_add(2),
+            Value::Array(items) => {
+                pending.extend(items.iter());
+                items.len().saturating_add(2)
+            }
+            Value::Object(fields) => {
+                fields.iter().for_each(|(_, field)| pending.push(field));
+                fields
+                    .keys()
+                    .map(|key| key.len().saturating_add(4))
+                    .fold(2_usize, usize::saturating_add)
+            }
+            Value::Number(_) => 24,
+            Value::Bool(_) | Value::Null => 5,
+        };
+        size = size.saturating_add(own);
+    }
+    size
 }
 
 /// [`ensure_served_version`] over a read whose body may still be the stored
@@ -290,6 +372,46 @@ mod pool_tests {
         );
     }
 
+    #[test]
+    fn a_decoded_commit_gives_back_its_body() {
+        let (headers, body) = large_commit();
+        let length = u64::try_from(body.len()).expect("the length fits");
+        let mut parts = crate::api::RequestParts {
+            path: indexmap::IndexMap::new(),
+            query: None,
+            headers,
+            body,
+            route: None,
+            composition: crate::api::Decoded::default(),
+        };
+        let decoded =
+            rm_value::<Composition>(&parts.headers, &parts.body).expect("the body should decode");
+        let released = allocation_counter::measure(|| super::composition::release_body(&mut parts));
+        let given_back = released.bytes_current.unsigned_abs();
+        assert!(
+            released.bytes_current < 0,
+            "releasing the body freed no bytes"
+        );
+        assert!(
+            given_back >= length,
+            "releasing a {length}-byte body gave back {given_back} bytes"
+        );
+        drop(decoded);
+    }
+
+    #[test]
+    fn an_encoded_answer_does_not_keep_its_value() {
+        let value = expanded_read();
+        let mut text = None;
+        let encode = allocation_counter::measure(|| text = Some(super::encoded(value)));
+        assert!(
+            encode.bytes_current < 1024 * 1024,
+            "the encode left {} bytes more live than its value held",
+            encode.bytes_current
+        );
+        assert!(text.is_some_and(|t| t.is_ok_and(|t| t.len() > 32 * 1024 * 1024)));
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn the_same_decode_on_the_worker_holds_small_requests_for_its_whole_length() {
         // The control: decoded on the worker, the body holds the one worker.
@@ -330,6 +452,59 @@ mod pool_tests {
         assert!(
             delay * 4 < took,
             "a small request waited {delay:?} while the encode ran for {took:?}"
+        );
+    }
+
+    /// An expanded read's answer as canonical XML: the 32 MiB composition
+    /// re-typed and written as XML.
+    fn xml_answer(value: serde_json::Value) -> axum::response::Response {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ACCEPT, HeaderValue::from_static("application/xml"));
+        let resp = ferroehr::service::response::ServiceResponse {
+            body: value,
+            meta: None,
+        };
+        crate::overview::negotiate::resource::read_rm::<Composition>(&headers, &resp, "composition")
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_32_mib_expanded_xml_answer_is_built_without_holding_small_requests() {
+        let value = expanded_read();
+        let (delay, took) = small_delay_beside(async move {
+            let out = super::answered(true, move || xml_answer(value))
+                .await
+                .expect("the answer should be built");
+            assert!(
+                out.status().is_success(),
+                "the XML answer: {}",
+                out.status()
+            );
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            took >= Duration::from_millis(10),
+            "the answer took {took:?}"
+        );
+        assert!(
+            delay * 4 < took,
+            "a small request waited {delay:?} while the answer took {took:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_same_xml_answer_on_the_worker_holds_small_requests_for_its_whole_length() {
+        // The control: built on the worker, the re-typing holds the one worker.
+        let value = expanded_read();
+        let (delay, took) = small_delay_beside(async move {
+            tokio::task::yield_now().await;
+            assert!(xml_answer(value).status().is_success());
+        })
+        .await
+        .expect("the probe should finish");
+        assert!(
+            delay * 2 > took,
+            "the inline answer should have held the worker: a small request waited {delay:?} of {took:?}"
         );
     }
 

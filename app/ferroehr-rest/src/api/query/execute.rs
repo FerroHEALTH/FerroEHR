@@ -124,19 +124,12 @@ pub(crate) async fn serve(
             query: outcome.statement.clone(),
             ..crate::system_log::middleware::AuditObject::default()
         });
-    if !outcome.served_parties.is_empty() {
-        resp.extensions_mut()
-            .insert(crate::system_log::served::AuditServedParties {
-                parties: outcome.served_parties,
-            });
-    }
-    if !outcome.served_ehrs.is_empty() {
-        resp.extensions_mut()
-            .insert(crate::system_log::served::AuditServedEhrs {
-                served: outcome.served_ehrs,
-                content: outcome.served_ehr_content,
-                query: outcome.statement,
-            });
-    }
+    crate::system_log::served::AuditServedParties::add(&mut resp, outcome.served_parties);
+    crate::system_log::served::AuditServedEhrs::add(
+        &mut resp,
+        outcome.served_ehrs,
+        outcome.served_ehr_content,
+        outcome.statement,
+    );
     Ok(resp)
 }

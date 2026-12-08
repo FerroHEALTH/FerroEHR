@@ -51,19 +51,27 @@ pub(super) async fn committed(
 ) -> Result<(), ServiceError> {
     let mapping = ctx.binding;
     let prior = done.prior.as_ref();
+    // NOTE: our own design (#7251), the delete of a relationship a party delete retires is
+    // that delete's own, so it is judged by no rule of its own.
+    let retired = facts.is_none()
+        && crate::party_binding::protect::retire::retired(tx, committed, prior).await?;
     crate::party_binding::protect::check(tx, mapping, committed, facts, prior).await?;
-    crate::party_binding::protect::representation(tx, mapping, committed, facts, prior).await?;
     let before =
         crate::party_binding::protect::membership::before(tx, mapping, committed, prior).await?;
-    crate::party_binding::protect::membership::membership(
-        tx,
-        mapping,
-        committed,
-        facts,
-        before.as_ref(),
-    )
-    .await?;
-    let changed = grants::caller::writer::check_care(tx, mapping, committed, facts, prior).await?;
+    let changed = if retired {
+        true
+    } else {
+        crate::party_binding::protect::representation(tx, mapping, committed, facts, prior).await?;
+        crate::party_binding::protect::membership::membership(
+            tx,
+            mapping,
+            committed,
+            facts,
+            before.as_ref(),
+        )
+        .await?;
+        grants::caller::writer::check_care(tx, mapping, committed, facts, prior).await?
+    };
     if !done.reverse {
         let targets = facts.map_or(&[][..], |f| f.targets.as_slice());
         party_reverse::replace(tx, committed.vo_id, targets, committed.time_committed).await?;

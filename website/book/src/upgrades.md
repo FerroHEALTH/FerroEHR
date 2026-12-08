@@ -34,8 +34,10 @@ How to move a running deployment to a new release, and how long a release is sup
   first replica to boot after party migration `0021` stores each as a
   relationship of its own, committed by the server in one CONTRIBUTION per
   party, and the other replicas wait for it; a party it cannot move is
-  logged by its id and moved at the next boot. Caller facts, Group members
-  and access decisions are the same before and after.
+  logged by its id and moved at the next boot. A moved membership keeps the
+  writer of the version that held it, so caller facts, Group members and
+  access decisions are the same before and after. Loading an archive written
+  before runs the same step once the archive's parties are in.
 - **Bound the DDL yourself.** Every pooled connection carries the
   `[database] statement_timeout` value (60 seconds by default), and the migration
   step runs on that pool, so a runaway statement is cut off, but there is **no

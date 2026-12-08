@@ -57,6 +57,7 @@ use crate::versioning::Kind;
 use crate::versioning::change::Committed;
 
 pub(crate) mod membership;
+pub mod retire;
 
 task_local! {
     /// The key change the running administrator re-key may make.
@@ -164,8 +165,7 @@ impl Protected {
 /// administrator nor, inside [`provisioning`], the SCIM client that owns it
 /// writes a protected party, other than a `write_care_relationship` holder's
 /// version of a `PERSON` changing only its care relationships, a caller who
-/// is no administrator writes a
-/// policy party, or a write changes a present
+/// is no administrator writes a policy party, or a write changes a present
 /// binding key outside [`rekey`]; [`ServiceError::Unprocessable`] (`422`)
 /// naming the identifier when an administrator's version leaves a protected
 /// identifier out; a storage error when the versions cannot be read.
@@ -186,7 +186,8 @@ pub(crate) async fn check(
     if !(binding || mapping.names_policy()) {
         return Ok(());
     }
-    let mut before = before(tx, mapping, (kind, vo_id, previous), prior).await?;
+    let protectable = previous.filter(|_| binding);
+    let mut before = before(tx, mapping, (kind, vo_id, protectable), prior).await?;
     let mut after = match (current, facts) {
         (Some(_), Some(facts)) => protected(mapping, kind, facts),
         (Some(sys_version), None) => read(tx, mapping, kind, vo_id, sys_version).await?,

@@ -82,10 +82,15 @@ pull requests, so code scanning finds every configuration `main` carries
 The timing lanes judge for a stable signal with no threshold changed:
 perf A/B runs eight load-phase pairs, so a metric breaches in most pairs or
 not at all and one low base sample cannot carry a breach (#6458), and the
-CPU budget runs three rounds on three runners and fails only when two
-breach, since a small write's share moves with the runner host (#6477); a
-round the test refuses as too noisy to judge, which it checks only once
-every path passed, counts as no breach (#6569).
+CPU budget runs three rounds on three runners, each recording its CPU
+model, since a path's share moves with the model (#6477, #7215).
+`scripts/perf/cpu-verdict.sh` leaves a round unjudged when it ran on a
+model `scripts/perf/cpu-budget-models.txt` does not list (while the list is
+empty it judges every model) or when the test refused it as too noisy
+(#6569), and fails when a path's median share over the judged rounds is
+above its ceiling. Ceilings are set from the shares of judged models only;
+the list holds the AMD EPYC 7763, the model whose rounds keep them (#7309),
+and a night whose rounds all ran on other models judges nothing and says so.
 
 A pull request runs the nightly timing lanes when it carries `ci:perf`, and
 every lane of `nightly.yml` when it carries `ci:heavy`. Adding the label

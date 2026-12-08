@@ -77,12 +77,16 @@ async fn serve_folder(
         return Ok(negotiate::body::empty(StatusCode::NO_CONTENT));
     }
     let resp = super::expand_read_if_requested(state, parts.query.as_deref(), resp).await?;
-    Ok(negotiate::resource::read_raw_rm::<Folder>(
-        &parts.headers,
-        resp,
-        openehr_its::xml::LOCATABLE_ROOT,
-        Tree::Ehr,
-    ))
+    let headers = parts.headers.clone();
+    super::answered(super::expand_requested(parts.query.as_deref()), move || {
+        negotiate::resource::read_raw_rm::<Folder>(
+            &headers,
+            resp,
+            openehr_its::xml::LOCATABLE_ROOT,
+            Tree::Ehr,
+        )
+    })
+    .await
 }
 
 /// `directory_update` — commit a new version of the EHR's directory.

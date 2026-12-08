@@ -194,7 +194,7 @@ pub(crate) async fn verdict(
     let end = relationship::effective_end(rules, &written)
         .map_err(|refusal| refused(VALIDITY, &refusal))?;
     if care.self_declared {
-        let writer = writer_of(tx, head.vo_id).await?;
+        let writer = super::store::carried::writer(tx, head.vo_id).await?;
         let target = (care.kind, care.carer);
         relationship::self_declared(rules, &written, end.or(upper), target, writer).map_err(
             |refusal| match refusal {
@@ -342,14 +342,4 @@ async fn provider_and_dates(
         }
     }
     Ok((provider, dates.flatten()))
-}
-
-/// The party that wrote the trunk head of `vo_id` ([`super::store::WRITER`]),
-/// on `tx`.
-async fn writer_of(tx: &mut PgConnection, vo_id: Uuid) -> Result<Option<Uuid>, StorageError> {
-    let statement = format!("SELECT {}", super::store::WRITER);
-    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(statement))
-        .bind(vo_id)
-        .fetch_one(&mut *tx)
-        .await?)
 }

@@ -181,7 +181,7 @@ async fn deprovisioning_a_rostered_professional_needs_no_grant_and_reaches_every
     admitted(&app, key, Some("refused-deprovisioned")).await;
 
     let (earlier, shown) = service
-        .party_get_shown(
+        .party_get(
             PartyKind::Person,
             parse_uid_based_id(&last).expect("a version uid"),
             None,

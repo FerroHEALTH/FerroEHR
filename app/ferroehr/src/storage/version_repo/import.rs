@@ -545,6 +545,8 @@ pub struct ContainerStateRow {
 /// holding it is serialised against concurrent imports and commits of the same
 /// containers until its transaction ends. The fixed order means two imports
 /// sharing several containers wait on each other instead of deadlocking.
+/// One statement takes them all, its aggregate fed from a sorted subquery
+/// (PostgreSQL documentation §4.2.7 Aggregate Expressions) (#7253).
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -552,10 +554,18 @@ pub async fn lock_containers(
     tx: &mut PgConnection,
     vo_ids: impl IntoIterator<Item = VoId>,
 ) -> Result<(), StorageError> {
-    let ordered: std::collections::BTreeSet<VoId> = vo_ids.into_iter().collect();
-    for vo_id in ordered {
-        crate::storage::version_repo::commit::advisory_lock(&mut *tx, vo_id).await?;
+    let ids: Vec<Uuid> = vo_ids.into_iter().map(|id| id.0).collect();
+    if ids.is_empty() {
+        return Ok(());
     }
+    sqlx::query(
+        "SELECT count(pg_advisory_xact_lock(hashtextextended(s.vo_id::text, 0))) \
+         FROM (SELECT DISTINCT u.vo_id FROM unnest($1::uuid[]) AS u (vo_id) \
+               ORDER BY u.vo_id) AS s",
+    )
+    .bind(ids)
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 

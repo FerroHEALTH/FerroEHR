@@ -293,8 +293,9 @@ Group's size. The Group's `ETag` is its `GROUP` version with a membership
 revision that moves with every membership change, so it changes whenever its
 members do (RFC 7644 §3.14). The member User's `ETag` does not change, since
 its `PERSON` gets no version and the User serves no `groups` attribute.
-Deleting a User deletes its plain Group memberships with its `PERSON`.
-Deleting a Group deletes the membership of each active member in the
+Deleting a User deletes every relationship whose source is its `PERSON`
+with it. Deleting a Group deletes the membership of each active member, and a
+care team's own membership of the client's `ORGANISATION`, in the
 CONTRIBUTION that deletes the `GROUP`. A `GROUP` an administrator set `inactive` or `abandoned` keeps its
 version, since the version lifecycle draws no update of either state, and a
 SCIM write to such a Group is **400** `invalidValue`.

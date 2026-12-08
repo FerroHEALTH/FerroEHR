@@ -696,6 +696,7 @@ async fn physical_party_delete_cascades_relationships_and_spares_partner() {
     assert_eq!(
         svc.party_get(PartyKind::Person, crate::fixtures::at(p2.clone()), None)
             .await
+            .map(|(read, _)| read)
             .expect("p2 still readable")
             .into_value_response()
             .expect("the stored body parses")
@@ -793,6 +794,7 @@ async fn archive_marks_vos_idempotently_and_reads_stay_unchanged() {
     let party = svc
         .party_get(PartyKind::Person, crate::fixtures::at(person.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("party still readable after archive")
         .into_value_response()
         .expect("the stored body parses");

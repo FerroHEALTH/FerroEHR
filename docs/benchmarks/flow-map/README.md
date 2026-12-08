@@ -52,9 +52,10 @@ and 45 template example reads per new-EHR job, and one administrative EHR
 delete per 100 jobs.
 
 The template example reads (5.7 per 100 operations), the EHR create, the
-template reads and the stored queries are paths of the harness too. The
-administrative EHR delete is not yet: its statements re-plan on every call,
-which #6834 settles before it joins.
+template reads, the stored queries and the administrative EHR delete (#6834)
+are paths of the harness too, and so are the STRUCTURED format, the
+CONTRIBUTION read, the `EHR_STATUS` read at an instant and the directory read
+(#7288).
 
 | Operation | Share of job operations |
 |---|---|
@@ -101,9 +102,20 @@ which #6834 settles before it joins.
 | population AQL | 2 | 1 | 1 | 4,762 | 5,035 / 543 |
 | demographic AQL | 2 | 2 | 3 | 1,027 | 2,786 / 7,539 |
 | ITI-81 page | 0 | 1 | 1 | 567 | 1,040 / 25,132 |
+| commit STRUCTURED | 5 | 3 | 1 | 176,556 | 200,290 / 395 |
+| read STRUCTURED | 3 | 1 | 1 | 775 | 942 / 129,420 |
+| contribution read | 5 | 2 | 0 | 855 | 1,089 / 883 |
+| `EHR_STATUS` read at time | 0 | 1 | 1 | 703 | 917 / 1,299 |
+| directory read | 0 | 1 | 1 | 711 | 875 / 1,371 |
 
-The STRUCTURED format takes the FLAT path with its own serializer, so it costs
-what FLAT costs. A composition commit's wire is the composition itself:
+The last five rows are the operations of the mix the harness lacked (#7288),
+measured at main `ca8f52cccb`. STRUCTURED goes through the same simplified tree
+as FLAT, but its text passed through a JSON document on both sides. The
+commit now reads its text straight into the tree, a `|raw` part kept as text
+as FLAT keeps it (#7295): 7 to 5 conversions, FLAT's count, and 33,929 to
+32,014 allocations. The read writes the tree as text with no document between
+them (#7290): 16,159 to 13,862 allocations, below FLAT's 14,729.
+A composition commit's wire is the composition itself:
 199,263 of its 200,397 sent bytes are the one guarded statement. A template
 read is served from the definitions cache once warm, so it sends no
 statement for the template (#6840).
@@ -146,8 +158,20 @@ sequenceDiagram
 | render XML or FLAT: parse the stored text, render the format | 0 | 0 | 0 | 0 | required: ITS-REST §Simplified Formats; JSON is served verbatim with no conversion; keep |
 | access-log entry | 1 (audit) | 1 | 775 | 939 / 32 | required: EHDS Annex II 3.2; written once (§The audit step); the 939 bytes it sends are 93% of a read's |
 
-A read writes no clinical row. The EHR read (575 B) and the `EHR_STATUS` read
-(703 B) have the same shape.
+A read writes no clinical row. The EHR read (575 B), the `EHR_STATUS` read
+(703 B), the `EHR_STATUS` read at an instant (703 B) and the directory read
+(711 B) have the same shape.
+
+The CONTRIBUTION read took five round trips: the ride's own party read, the
+up-front policy read, the CONTRIBUTION's audit, the versions it affected with
+their facts, and the content identities its access record is classified by.
+All five are needed (ITS-REST `ehr.md` GET CONTRIBUTION, the exact-reads
+rule, EHDS Annex II 3.2). One statement now reads the audit, the versions,
+the content identities and the policy revisions, and the read confirms its
+policy copies after it ran (#7289): 5 to 2 round trips, 2,213 to 1,972 wire
+bytes. The ride's own party read stays: selecting the party revisions on the
+same statement saves one more round trip for one nested `party_door` call,
+the trade #7212 waits on.
 
 ## Commits (composition create, update, delete, `CONTRIBUTION`)
 
@@ -394,7 +418,15 @@ issue under #6239:
 |---|---|---|---|
 | #7211 | sqlx's release ping on an idle connection | every checkout of every path | open, waits on sqlx |
 | #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | open, its `nested` +1 needs the approval #6838 and #7104 had |
-| #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | open |
+| #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | done (#7218) |
+
+Steps found when the rest of the mix joined the harness (#7288):
+
+| Issue | Step | Paths | State |
+|---|---|---|---|
+| #7289 | the CONTRIBUTION read's five statements | contribution read | done: 5 to 2 round trips; to 1 with the ride, the trade #7212 waits on |
+| #7290 | the JSON document between the simplified tree and STRUCTURED text | read STRUCTURED | done: 16,159 to 13,862 allocations |
+| #7295 | the JSON document between STRUCTURED text and the simplified tree | commit STRUCTURED | done: 7 to 5 conversions |
 
 No CPU ceiling comes down with this refresh: the shares of the two nightly
 runs since #7138 (47713166802 and 47735109293), times 1.4, sit at or above

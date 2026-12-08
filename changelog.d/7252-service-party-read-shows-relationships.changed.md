@@ -1,0 +1,1 @@
+- The relationship route's served OpenAPI text reads without em dashes. The service's party read returns the relationships stored on their own whose source the party is beside its version, the one read the Demographic API and every other caller share.

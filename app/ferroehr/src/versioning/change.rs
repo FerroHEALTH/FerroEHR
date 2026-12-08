@@ -341,6 +341,22 @@ pub(super) struct Preceding {
     pub(super) content_key: i32,
 }
 
+/// What a Modify or Delete holds of its placement before it resolves.
+pub(super) enum Placed {
+    /// The placement a guarded write's gate read already read under the lock.
+    Read(crate::storage::version_repo::placement::Placement),
+    /// The object's advisory lock, which a CONTRIBUTION takes for every target.
+    Locked,
+    /// Neither: the lock and the read both run in [`next_version`].
+    Unlocked,
+}
+
+impl From<Option<crate::storage::version_repo::placement::Placement>> for Placed {
+    fn from(placement: Option<crate::storage::version_repo::placement::Placement>) -> Self {
+        placement.map_or(Self::Unlocked, Self::Read)
+    }
+}
+
 /// The resolved placement of a new version in the version tree.
 struct NextVersion {
     ordinal: i32,
@@ -382,17 +398,18 @@ async fn next_version(
     kind: Kind,
     expected: Option<TreeId>,
     local_system_id: &str,
-    preplaced: Option<crate::storage::version_repo::placement::Placement>,
+    preplaced: Placed,
 ) -> Result<NextVersion, ServiceError> {
     // The caller may already have read the placement in a guarded write's gate
-    // read; otherwise the lock and the read both run here.
-    let placement = if let Some(placement) = preplaced {
+    // read; otherwise the read, and the lock unless the caller holds it, run here.
+    let placement = if let Placed::Read(placement) = preplaced {
         placement
     } else {
-        // Serialize concurrent writers of the same object. A multi-object
-        // CONTRIBUTION already holds it, and a repeated request by the holding
-        // session succeeds (PostgreSQL docs §13.3.5 Advisory Locks).
-        crate::storage::version_repo::commit::advisory_lock(tx, vo_id).await?;
+        // Serialize concurrent writers of the same object; a multi-object
+        // CONTRIBUTION took the lock of every target before its first change.
+        if matches!(preplaced, Placed::Unlocked) {
+            crate::storage::version_repo::commit::advisory_lock(tx, vo_id).await?;
+        }
 
         // ONE statement: preceding tip + next ordinal + the transaction
         // timestamp (the commit instant every row of this transaction stamps).
@@ -665,7 +682,7 @@ async fn resolve_change(
     tx: &mut PgConnection,
     (ehr_id, ctx): (Option<EhrId>, &SigningCtx<'_>),
     known: &restriction::Known,
-    preplaced: Option<crate::storage::version_repo::placement::Placement>,
+    preplaced: Placed,
     change: Change,
 ) -> Result<
     (
@@ -779,28 +796,47 @@ async fn apply_change(
         known,
         preplaced,
     } = scope;
+    let placed = match (preplaced, &contribution) {
+        (None, ContributionCtx::Existing(_)) => Placed::Locked,
+        (preplaced, _) => Placed::from(preplaced),
+    };
     let (mut resolved, access) =
-        Box::pin(resolve_change(tx, (ehr_id, ctx), &known, preplaced, change)).await?;
+        Box::pin(resolve_change(tx, (ehr_id, ctx), &known, placed, change)).await?;
     let references = std::mem::take(&mut resolved.party_refs);
     if skip_identical && let Some(existing) = skipped_resend(&resolved, audit) {
         return Ok((existing, Uuid::nil(), references));
     }
     let party_facts = resolved.party_facts.take();
+    let held = contribution_held(tx, &contribution, &resolved).await?;
     // Boxed: the resolved write and the folded commit hold the whole version in their state,
     // which would otherwise put every caller's future over the size the lint allows.
     let (committed, id) = Box::pin(commit_resolved(tx, ctx, audit, contribution, resolved)).await?;
     let facts = party_facts.as_deref();
     Box::pin(project::committed(
-        tx,
-        ctx,
-        ehr_id,
-        &committed,
-        facts,
-        access,
-        crate::party_binding::store::Held::default(),
+        tx, ctx, ehr_id, &committed, facts, access, held,
     ))
     .await?;
     Ok((committed, id, references))
+}
+
+/// What the binding hooks of the party change `resolved` of a CONTRIBUTION
+/// hold of the versions before it, read here in one statement so each hook
+/// reads none of them (#7253): nothing for a create, whose object has no
+/// version yet. A standalone write's gate read carries its own.
+async fn contribution_held(
+    tx: &mut PgConnection,
+    contribution: &ContributionCtx,
+    resolved: &ResolvedWrite,
+) -> Result<crate::party_binding::store::Held, ServiceError> {
+    use crate::storage::version_repo::gate::{Prior, party_statement::prior};
+    if !matches!(contribution, ContributionCtx::Existing(_)) || !resolved.kind.is_demographic() {
+        return Ok(crate::party_binding::store::Held::default());
+    }
+    let prior = match resolved.preceding_uid {
+        None => Prior::default(),
+        Some(_) => prior(tx, resolved.vo_id).await?,
+    };
+    Ok(crate::party_binding::store::Held::of_prior(prior))
 }
 
 /// Commits a [`ResolvedWrite`]: computes the `VERSION.signature`, writes the

@@ -244,4 +244,8 @@ pub struct ContributionRead {
     /// Whether a resolved `EHR_ACCESS` version in it is served without its
     /// marking and its signature.
     pub redacted: bool,
+    /// The content identities of the versions it committed, each logical
+    /// delete read through to the version it deleted, which its access record
+    /// is classified by; empty when auditing is off.
+    pub content: Vec<crate::system_log::categories::ContentIds>,
 }

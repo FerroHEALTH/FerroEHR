@@ -536,26 +536,22 @@ fn listed(h: &HeaderMap, read: CareRead<Vec<Value>>) -> Response {
 /// one access record for each: by its EHR, an access-log entry, or by its
 /// `PERSON` when it has none.
 pub(super) fn audit_revealed(out: &mut Response, revealed: Revealed) {
-    if !revealed.ehrs.is_empty() {
-        out.extensions_mut().insert(AuditServedEhrs {
-            served: revealed
-                .ehrs
-                .into_iter()
-                .map(|(ehr, count)| (ehr.0.to_string(), count))
-                .collect(),
-            content: BTreeMap::new(),
-            query: None,
-        });
-    }
-    if !revealed.persons.is_empty() {
-        out.extensions_mut().insert(AuditServedParties {
-            parties: revealed
-                .persons
-                .into_iter()
-                .map(|person| person.to_string())
-                .collect(),
-        });
-    }
+    AuditServedEhrs::add(
+        out,
+        revealed
+            .ehrs
+            .into_iter()
+            .map(|(ehr, count)| (ehr.0.to_string(), count)),
+        BTreeMap::new(),
+        None,
+    );
+    AuditServedParties::add(
+        out,
+        revealed
+            .persons
+            .into_iter()
+            .map(|person| person.to_string()),
+    );
 }
 
 /// Marks `out` with each subject the read of a care relationship revealed,

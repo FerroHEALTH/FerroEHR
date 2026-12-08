@@ -764,6 +764,7 @@ pub(crate) async fn memberships(svc: &FerroEhrService, member: VoId, groups: &[V
         None,
     ))
     .await
+    .map(|(read, _)| read)
     .expect("the PERSON reads")
     .into_value_response()
     .expect("the stored body parses");
@@ -1078,6 +1079,7 @@ async fn a_large_group_writes_only_the_rows_a_change_changes() {
         None,
     ))
     .await
+    .map(|(read, _)| read)
     .expect("the PERSON reads")
     .into_value_response()
     .expect("the stored body parses");

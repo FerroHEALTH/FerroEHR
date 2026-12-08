@@ -125,9 +125,8 @@ grammar_pin() {
 
 # One `comp|repo|ref|sha|record` row per spec-docs.sh pin, then the ITS-BMM
 # row from its provenance record line "Pinned commit: `<sha>` (<ref>)", then
-# the two adl-antlr rows: the AM grammars follow master, and the LANG
-# grammars keep a deliberate pin of the LANG 1.1.0 era, which reports as
-# look-ahead.
+# ONE adl-antlr row: the AM and LANG grammar scripts vendor `base_lexer.g4`
+# from the same master commit, so a pin that differs between them fails.
 rolling_rows() {
   local spec_docs=$1 bmm_record=$2 adl_script=$3 lang_script=$4 line sha ref tick=$'\x60'
   grep -E '^  "[A-Z-]+\|' "$spec_docs" | sed -e 's/^  "//' -e 's/"$//' |
@@ -140,9 +139,12 @@ rolling_rows() {
   ref=$(sed -E "s/^Pinned commit: ${tick}[0-9a-f]{40}${tick} \\(([^)]+)\\).*/\\1/" <<<"$line")
   printf 'ITS-BMM|specifications-ITS-BMM|%s|%s|%s\n' "$ref" "$sha" "$bmm_record"
   sha=$(grammar_pin "$adl_script") || return 1
-  printf 'ADL-ANTLR|adl-antlr|master (AM grammars)|%s|%s\n' "$sha" "$adl_script"
-  sha=$(grammar_pin "$lang_script") || return 1
-  printf 'LANG-ANTLR|adl-antlr|Release-1.1.0 era (LANG grammars)|%s|%s\n' "$sha" "$lang_script"
+  ref=$(grammar_pin "$lang_script") || return 1
+  if [[ "$sha" != "$ref" ]]; then
+    echo "spec-update-watcher: $adl_script pins adl-antlr $sha but $lang_script pins $ref" >&2
+    return 1
+  fi
+  printf 'ADL-ANTLR|adl-antlr|master (AM and LANG grammars)|%s|%s, %s\n' "$sha" "$adl_script" "$lang_script"
 }
 
 # The stable title of a component's rolling issue. The branch-pin title is the
@@ -332,7 +334,8 @@ FIXTURE
   printf 'Source: x\nPinned commit: \x60%s\x60 (master)\n' 3333333333333333333333333333333333333333 > "$dir/PROVENANCE.md"
   printf 'Source: x\nPinned commit: 3333 (master)\n' > "$dir/BROKEN.md"
   printf 'ADL_ANTLR_REPO="openEHR/adl-antlr"\nADL_ANTLR_COMMIT="%s" # 2024-04-06\n' 5555555555555555555555555555555555555555 > "$dir/adl.sh"
-  printf 'ADL_ANTLR_COMMIT="%s" # 2024-04-06\n' 6666666666666666666666666666666666666666 > "$dir/lang.sh"
+  printf 'ADL_ANTLR_COMMIT="%s" # 2024-04-06\n' 5555555555555555555555555555555555555555 > "$dir/lang.sh"
+  printf 'ADL_ANTLR_COMMIT="%s" # 2024-04-06\n' 6666666666666666666666666666666666666666 > "$dir/lang-apart.sh"
   check() {
     local what="$1" actual="$2" expected="$3"
     if [[ "$actual" != "$expected" ]]; then
@@ -344,8 +347,7 @@ FIXTURE
   check "rows" "$rows" "RM|specifications-RM|master (RM 1.2.0)|1111111111111111111111111111111111111111|$dir/spec-docs.sh
 ITS-REST|specifications-ITS-REST|Release-1.1.0 (released 19-Jul-2026)|2222222222222222222222222222222222222222|$dir/spec-docs.sh
 ITS-BMM|specifications-ITS-BMM|master|3333333333333333333333333333333333333333|$dir/PROVENANCE.md
-ADL-ANTLR|adl-antlr|master (AM grammars)|5555555555555555555555555555555555555555|$dir/adl.sh
-LANG-ANTLR|adl-antlr|Release-1.1.0 era (LANG grammars)|6666666666666666666666666666666666666666|$dir/lang.sh"
+ADL-ANTLR|adl-antlr|master (AM and LANG grammars)|5555555555555555555555555555555555555555|$dir/adl.sh, $dir/lang.sh"
   if rolling_rows "$dir/spec-docs.sh" "$dir/BROKEN.md" "$dir/adl.sh" "$dir/lang.sh" >/dev/null; then
     echo "self-test: a provenance record without a pinned commit was accepted" >&2
     fail=1
@@ -354,9 +356,13 @@ LANG-ANTLR|adl-antlr|Release-1.1.0 era (LANG grammars)|6666666666666666666666666
     echo "self-test: a grammar script without an adl-antlr pin was accepted" >&2
     fail=1
   fi
+  if rolling_rows "$dir/spec-docs.sh" "$dir/PROVENANCE.md" "$dir/adl.sh" "$dir/lang-apart.sh" 2>/dev/null >/dev/null; then
+    echo "self-test: AM and LANG grammar scripts pinning different adl-antlr commits were accepted" >&2
+    fail=1
+  fi
   check "branch kind" "$(pin_kind "master (RM 1.2.0)")" "branch"
   check "release kind" "$(pin_kind "Release-1.1.0 (released)")" "release"
-  check "LANG grammars kind" "$(pin_kind "Release-1.1.0 era (LANG grammars)")" "release"
+  check "grammars kind" "$(pin_kind "master (AM and LANG grammars)")" "branch"
   if pin_kind "development" >/dev/null; then
     echo "self-test: an unknown ref word was classified" >&2
     fail=1
@@ -494,8 +500,8 @@ component_for_project() {
 }
 label_for_component() { # vendored component dir -> label
   case "$1" in
-    RM) echo "spec:RM" ;; BASE) echo "spec:BASE" ;; AM|ADL-ANTLR) echo "spec:AM" ;;
-    LANG|LANG-ANTLR) echo "spec:LANG" ;; QUERY) echo "spec:QUERY" ;; TERM) echo "spec:TERM" ;;
+    RM) echo "spec:RM" ;; BASE) echo "spec:BASE" ;; AM) echo "spec:AM" ;;
+    ADL-ANTLR) echo "spec:AM,spec:LANG" ;; LANG) echo "spec:LANG" ;; QUERY) echo "spec:QUERY" ;; TERM) echo "spec:TERM" ;;
     CNF) echo "spec:CNF" ;; ITS-*) echo "spec:ITS" ;;
     *) echo "" ;;
   esac

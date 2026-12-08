@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+# The CPU models the hot-path CPU budget's ceilings are calibrated on, one
+# `model name` of /proc/cpuinfo a line (#7215). scripts/perf/cpu-verdict.sh
+# judges a nightly round only on a model listed here; while the list is empty
+# it judges every model. A model is added once the nightly rounds it ran have
+# set or kept the ceilings in app/ferroehr-rest/tests/it/statement_budget/cpu.rs.
+# EPYC 7763 rounds keep every ceiling (run 47992731060, rounds 1 and 2), while
+# Xeon Platinum 8370C, EPYC 9V45 and Xeon 6975P-C rounds breach paths their
+# EPYC 7763 rounds hold well under, with no change in the code (#7309).
+AMD EPYC 7763 64-Core Processor

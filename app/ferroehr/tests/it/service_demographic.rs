@@ -164,6 +164,7 @@ async fn person_is_live(svc: &FerroEhrService, vo_id: ferroehr::ids::VoId) -> bo
             None,
         )
         .await
+        .map(|(read, _)| read)
     {
         Ok(read) => !read.body.is_null(),
         Err(e) => {
@@ -198,6 +199,7 @@ async fn party_typed_calls_round_trip() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .expect("party_get")
         .into_value_response()
         .expect("the stored body parses")
@@ -256,6 +258,7 @@ async fn party_typed_calls_round_trip() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .expect("get after update")
         .into_value_response()
         .expect("the stored body parses")
@@ -288,6 +291,7 @@ async fn party_typed_calls_round_trip() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .expect("a deleted party reads")
         .into_value_response()
         .expect("the stored body parses");
@@ -306,6 +310,7 @@ async fn party_typed_calls_round_trip() {
             None
         )
         .await
+        .map(|(read, _)| read)
         .is_err(),
         "unknown party → error"
     );
@@ -336,6 +341,7 @@ async fn person_lifecycle_end_to_end() {
     let got = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("get person")
         .into_value_response()
         .expect("the stored body parses");
@@ -349,6 +355,7 @@ async fn person_lifecycle_end_to_end() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .expect("get by ovid")
         .into_value_response()
         .expect("the stored body parses");
@@ -385,6 +392,7 @@ async fn person_lifecycle_end_to_end() {
             Some(t_v1.to_string()),
         )
         .await
+        .map(|(read, _)| read)
         .expect("at-time")
         .into_value_response()
         .expect("the stored body parses");
@@ -407,7 +415,8 @@ async fn person_lifecycle_end_to_end() {
     // wrong-kind route → NotFound
     let wrong = svc
         .party_get(PartyKind::Role, crate::fixtures::at(vo.clone()), None)
-        .await;
+        .await
+        .map(|(read, _)| read);
     assert!(
         matches!(
             wrong,
@@ -454,6 +463,7 @@ async fn person_lifecycle_end_to_end() {
     let after = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("get after delete")
         .into_value_response()
         .expect("the stored body parses");
@@ -480,6 +490,7 @@ async fn party_write_responses_match_a_fresh_read() {
     let fresh = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("get person")
         .into_value_response()
         .expect("the stored body parses");
@@ -506,6 +517,7 @@ async fn party_write_responses_match_a_fresh_read() {
     let fresh_v2 = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("get person v2")
         .into_value_response()
         .expect("the stored body parses");
@@ -530,6 +542,7 @@ async fn party_write_responses_match_a_fresh_read() {
     let fresh_org = svc
         .party_get(PartyKind::Organisation, crate::fixtures::at(vo_org), None)
         .await
+        .map(|(read, _)| read)
         .expect("get organisation")
         .into_value_response()
         .expect("the stored body parses");
@@ -598,6 +611,7 @@ async fn update_without_uid_refuses_a_foreign_relationship_source() {
     let after = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo), None)
         .await
+        .map(|(read, _)| read)
         .expect("read after the refused update")
         .into_value_response()
         .expect("the stored body parses");
@@ -761,6 +775,7 @@ async fn update_refuses_a_body_uid_of_another_container() {
     let after = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo), None)
         .await
+        .map(|(read, _)| read)
         .expect("read after the refused update")
         .into_value_response()
         .expect("the stored body parses");
@@ -862,6 +877,7 @@ async fn role_create_and_get() {
     let got = svc
         .party_get(PartyKind::Role, crate::fixtures::at(vo), None)
         .await
+        .map(|(read, _)| read)
         .expect("get role")
         .into_value_response()
         .expect("the stored body parses");
@@ -1161,6 +1177,7 @@ async fn inline_relationships_are_stored_and_served_verbatim() {
     let got = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("read the party back")
         .into_value_response()
         .expect("the stored body parses");
@@ -1217,6 +1234,7 @@ async fn inline_relationship_source_matches_the_version_container_not_the_versio
     let served = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("read the party back")
         .into_value_response()
         .expect("the stored body parses");
@@ -1260,6 +1278,7 @@ async fn inline_relationship_source_matches_the_version_container_not_the_versio
     let mut foreign = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("read v2 back")
         .into_value_response()
         .expect("the stored body parses")
@@ -1604,6 +1623,7 @@ async fn a_person_with_identifiers_is_stored_and_signed_as_committed() {
     let read = svc
         .party_get(PartyKind::Person, crate::fixtures::at(vo_id.clone()), None)
         .await
+        .map(|(read, _)| read)
         .expect("read the person back")
         .into_value_response()
         .expect("the stored body parses")

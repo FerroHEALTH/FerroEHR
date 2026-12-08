@@ -11,8 +11,8 @@ between them. -->
 
 - Source: https://github.com/openEHR/adl-antlr (Apache-2.0; `LICENSE`
   vendored alongside)
-- Commit: `d64ffeb6f2e2c0325558532bfd820dff9a7d8efc` (2026-11-06, the merge of
-  adl-antlr PR 35 after PR 37); `--check` on the vendoring script proves the
+- Commit: `17cc378f4a1d4f29c2be98de0cd91320650c56b6` (2026-12-04, the merge of
+  adl-antlr PR 38, SPECPR-184); `--check` on the vendoring script proves the
   files still match it
 - Files: `src/main/antlr/adl/{odin.g4, odin_values.g4, base_lexer.g4,
   base_expressions.g4}`, copied verbatim.
