@@ -110,6 +110,12 @@ self_test() {
   : > "$work/none.txt"
   printf '# calibrated\nModel A\n' > "$work/a.txt"
 
+  # One table row as the verdict prints it, from its cells.
+  row() {
+    printf '| %s ' "$@"
+    printf '|'
+  }
+
   check() {
     local name="$1" dir="$2" models="$3" want_status="$4" want_line="$5" out status=0
     cases=$((cases + 1))
@@ -123,7 +129,7 @@ self_test() {
 
   # Run 47735109293: round 2 breached three read ceilings, rounds 1 and 3 did
   # not; the median outvotes it.
-  check "47735109293, every model judged" "$data" "$work/none.txt" 0 "| read JSON | 431 | 680 | ok |"
+  check "47735109293, every model judged" "$data" "$work/none.txt" 0 "$(row "read JSON" 431 680 ok)"
   check "47735109293, the breach outvoted" "$data" "$work/none.txt" 0 "0 of the paths are over"
 
   # The same rounds with round 2 on an uncalibrated model: it is unjudged.
@@ -132,14 +138,14 @@ self_test() {
   echo "Model A" > "$work/model/round-1.model"
   echo "Model B" > "$work/model/round-2.model"
   echo "Model A" > "$work/model/round-3.model"
-  check "47735109293, round 2 uncalibrated" "$work/model" "$work/a.txt" 0 "| round-2 | Model B | unjudged: uncalibrated model |"
-  check "47735109293, judged on rounds 1 and 3" "$work/model" "$work/a.txt" 0 "| read JSON | 416.5 | 680 | ok |"
+  check "47735109293, round 2 uncalibrated" "$work/model" "$work/a.txt" 0 "$(row round-2 "Model B" "unjudged: uncalibrated model")"
+  check "47735109293, judged on rounds 1 and 3" "$work/model" "$work/a.txt" 0 "$(row "read JSON" 416.5 680 ok)"
 
   # Two rounds of three over one ceiling: the median is over.
   mkdir "$work/two"
   cp "$data"/round-*.log "$work/two/"
   sed 's/^read JSON | 402 /read JSON | 700 /' "$data/round-1.log" > "$work/two/round-1.log"
-  check "two rounds over one ceiling" "$work/two" "$work/none.txt" 1 "| read JSON | 700 | 680 | **over** |"
+  check "two rounds over one ceiling" "$work/two" "$work/none.txt" 1 "$(row "read JSON" 700 680 "**over**")"
 
   # Every round on an uncalibrated model: nothing judged, a warning.
   mkdir "$work/foreign"
@@ -150,13 +156,13 @@ self_test() {
   mkdir "$work/noisy"
   cp "$data"/round-*.log "$work/noisy/"
   echo "$NOISY: [\"read JSON: 1300 ‰\"]" >> "$work/noisy/round-3.log"
-  check "a noisy round" "$work/noisy" "$work/none.txt" 0 "| round-3 | unrecorded | unjudged: too noisy |"
+  check "a noisy round" "$work/noisy" "$work/none.txt" 0 "$(row round-3 unrecorded "unjudged: too noisy")"
 
   # A lost round judges nothing; with every round lost the verdict fails.
   mkdir "$work/lost" "$work/gone"
   cp "$data"/round-*.log "$work/lost/"
   : > "$work/lost/round-2.log"
-  check "one round lost" "$work/lost" "$work/none.txt" 0 "| round-2 | unrecorded | lost: no table |"
+  check "one round lost" "$work/lost" "$work/none.txt" 0 "$(row round-2 unrecorded "lost: no table")"
   for n in 1 2 3; do : > "$work/gone/round-$n.log"; done
   check "every round lost" "$work/gone" "$work/none.txt" 1 "no round measured: 3 lost"
 
