@@ -751,7 +751,7 @@ async fn party_of(
                     .unwrap_or(false),
                 head_lifecycle: row.try_get("head_lifecycle")?,
                 policy_marked: row.try_get("policy_marked")?,
-                last_body: super::prior::last_body(&row)?,
+                last_body: super::prior::last_body(row)?,
             })
         }
     };

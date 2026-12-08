@@ -1356,50 +1356,114 @@ const ONE_BATCH: u32 = 2_000;
 /// An index round holds the indexing lock only to check its cursor and copy
 /// its rows (#7235): the rendering and the token derivation of a batch run
 /// before it, so the replacement of an entry by its tombstone, which takes the
-/// lock shared, never waits for a whole batch's rendering. A probe takes the
-/// lock shared again and again while one round indexes a full batch, and its
-/// longest wait stays under a quarter of the round.
+/// lock shared, never waits for a whole batch's rendering. Two table locks
+/// hold the round at gates, one in the read its rendering starts with and one
+/// in the copy, and the indexing lock is read at each: free at the first,
+/// the round's alone at the second (#7286).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a test resets the index and probes its lock on a raw pool connection"
+    reason = "a test holds table locks and reads the lock table on raw pool connections"
 )]
 async fn an_index_round_holds_its_lock_only_for_its_copy() {
     let (seeded, last) = unindexed_batch().await;
     let pool = seeded.db.pool();
     let store = seeded.sender.store().clone();
-    let started = std::time::Instant::now();
+    let mut render_gate = pool.begin().await.expect("begin");
+    sqlx::query("LOCK TABLE audit.access_log_shared IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *render_gate)
+        .await
+        .expect("the render gate, a lock the batch's read waits on");
+    let mut copy_gate = pool.begin().await.expect("begin");
+    sqlx::query("LOCK TABLE audit.access_log_index IN SHARE MODE")
+        .execute(&mut *copy_gate)
+        .await
+        .expect("the copy gate, a lock the copy's insert waits on");
     let round = tokio::spawn({
         let store = store.clone();
         async move { store.index_access_log(last).await }
     });
-    let mut longest = Duration::ZERO;
-    let mut probes = 0_u32;
-    while !round.is_finished() {
-        let mut tx = pool.begin().await.expect("begin");
-        let asked = std::time::Instant::now();
-        sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtext('audit.access_log_index'), 0)")
-            .execute(&mut *tx)
-            .await
-            .expect("the indexing lock, shared");
-        longest = longest.max(asked.elapsed());
-        probes += 1;
-        tx.commit().await.expect("commit");
-        tokio::time::sleep(Duration::from_millis(1)).await;
-    }
-    let total = started.elapsed();
+
+    let rendering = held_at(&pool, &mut render_gate, "audit.access_log_shared").await;
+    assert_eq!(
+        index_lock(&pool, rendering).await,
+        (false, true),
+        "while the round reads its batch to render it, it holds no indexing lock and a \
+         tombstone's shared take is granted"
+    );
+    render_gate.commit().await.expect("the render gate opens");
+
+    let copying = held_at(&pool, &mut copy_gate, "INSERT INTO audit.access_log_index").await;
+    assert_eq!(
+        index_lock(&pool, copying).await,
+        (true, false),
+        "while the round copies, it holds the indexing lock and a shared take is refused"
+    );
+    copy_gate.commit().await.expect("the copy gate opens");
+
     let cursor = round
         .await
         .expect("the round task")
         .expect("the round indexes the batch");
-    eprintln!(
-        "index round of {ONE_BATCH} entries: {total:?}, longest lock wait {longest:?} over {probes} probes"
-    );
     assert_eq!(cursor, last, "the round indexes every entry");
-    assert!(
-        longest * 4 < total,
-        "a shared taker waited {longest:?} of the round's {total:?}"
+    assert_eq!(
+        index_lock(&pool, copying).await,
+        (false, true),
+        "the round's commit releases the indexing lock"
     );
+}
+
+/// The backend `gate` holds back in a statement naming `statement`, waited
+/// for in the lock table, never on a clock.
+async fn held_at(pool: &sqlx::PgPool, gate: &mut sqlx::PgConnection, statement: &str) -> i32 {
+    let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *gate)
+        .await
+        .expect("the gate's backend");
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    loop {
+        let held: Option<i32> = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity \
+             WHERE $1 = ANY(pg_blocking_pids(pid)) AND strpos(query, $2) > 0",
+        )
+        .bind(gate_pid)
+        .bind(statement)
+        .fetch_optional(pool)
+        .await
+        .expect("the waiting backends read");
+        if let Some(pid) = held {
+            return pid;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no backend reached the gate on {statement}"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// Whether the backend `pid` holds the indexing lock, and whether a shared
+/// take of it, as a tombstone's, is granted at once.
+async fn index_lock(pool: &sqlx::PgPool, pid: i32) -> (bool, bool) {
+    let held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_locks l \
+           WHERE l.locktype = 'advisory' AND l.pid = $1 AND l.granted \
+             AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+             AND l.classid::int = hashtext('audit.access_log_index') AND l.objid = 0 AND l.objsubid = 2)",
+    )
+    .bind(pid)
+    .fetch_one(pool)
+    .await
+    .expect("the lock table reads");
+    // NOTE: PostgreSQL docs §Advisory Lock Functions, a transaction-level lock taken by a statement outside a
+    // transaction block is released when that statement ends.
+    let granted: bool = sqlx::query_scalar(
+        "SELECT pg_try_advisory_xact_lock_shared(hashtext('audit.access_log_index'), 0)",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the indexing lock, tried shared");
+    (held, granted)
 }
 
 /// A seeded batch whose index is emptied, as before its first round, with the
