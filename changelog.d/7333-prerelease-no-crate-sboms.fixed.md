@@ -1,0 +1,1 @@
+- A pre-release attaches no crate SBOMs and is published without them: the crate SBOM leg runs only for a release, which is the only tag that publishes the `openehr-*` crates. On a pre-release it stamped plan's crate version into a tree that carries another, which `cargo package --locked` refused, and that kept the v6.0.0-rc5 GitHub release a draft.

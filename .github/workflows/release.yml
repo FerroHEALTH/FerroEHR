@@ -434,9 +434,14 @@ jobs:
   # graph, attested against the `.crate` archive crates.io serves and attached
   # to the draft. scripts/release/crate-sbom.sh says how the archive is chosen;
   # the crates leg reads the attestation back from crates.io's own archive.
+  # Real releases only, as the crates leg: a pre-release publishes no crate,
+  # so there is no archive to describe, and stamping plan's version into a
+  # tree that carries another can need a second openEHR model in the lock,
+  # which `--locked` refuses (#7333).
   crate-sboms:
     name: crate SBOM (${{ matrix.crate }})
     needs: [plan, github-release]
+    if: needs.plan.outputs.is-release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -578,6 +583,16 @@ jobs:
   finalize-release:
     name: github release (publish)
     needs: [plan, build-binaries, crate-sboms, vulnerability-record, performance]
+    # A skipped need skips this job unless its condition says otherwise; the
+    # one skip accepted is the crate SBOM leg on a pre-release (#7333).
+    if: >-
+      ${{ !cancelled()
+      && needs.plan.result == 'success'
+      && needs.build-binaries.result == 'success'
+      && needs.vulnerability-record.result == 'success'
+      && needs.performance.result == 'success'
+      && (needs.crate-sboms.result == 'success'
+      || (needs.crate-sboms.result == 'skipped' && needs.plan.outputs.is-release != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -597,6 +612,7 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           CRATES: ${{ needs.plan.outputs.crates }}
           CRATE_VERSION: ${{ needs.plan.outputs.crate-version }}
+          IS_RELEASE: ${{ needs.plan.outputs.is-release }}
         run: |
           set -euo pipefail
           assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
@@ -636,13 +652,15 @@ jobs:
             grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
           done < <(bash scripts/release/definition-assets.sh list)
           # One SBOM with its attestation bundle per published crate (CRA
-          # Annex I Part II(1)).
-          for crate in $(jq -r '.[]' <<<"$CRATES"); do
-            for suffix in ".cdx.json" ".crate.sbom.sigstore.json"; do
-              asset="${crate}-${CRATE_VERSION}${suffix}"
-              grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
+          # Annex I Part II(1)); a pre-release publishes none.
+          if [ "$IS_RELEASE" = "true" ]; then
+            for crate in $(jq -r '.[]' <<<"$CRATES"); do
+              for suffix in ".cdx.json" ".crate.sbom.sigstore.json"; do
+                asset="${crate}-${CRATE_VERSION}${suffix}"
+                grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
+              done
             done
-          done
+          fi
           [ -z "$missing" ] || {
             echo "::error::the draft is missing assets, so it will not be published:$missing"
             exit 1
@@ -1702,8 +1720,8 @@ jobs:
           rows=""
           # A leg is either successful, or skipped where the skip is correct: on
           # a prerelease the sandbox and the docs freeze do not run, because a
-          # prerelease moves neither `:latest` nor /docs/latest/, and the crates
-          # leg does not publish an immutable artifact from a rehearsal. A
+          # prerelease moves neither `:latest` nor /docs/latest/, and neither
+          # the crates leg nor its crate SBOM leg runs for a rehearsal. A
           # DECLINED crates approval is not in that class: GitHub fails a
           # rejected deployment ("If a job is rejected, the workflow will fail"),
           # so a refusal to publish reports red on purpose.
@@ -1723,7 +1741,7 @@ jobs:
           check "plan" "$R_PLAN"
           check "github release (draft)" "$R_GITHUB_RELEASE"
           check "binaries" "$R_BUILD_BINARIES"
-          check "crate SBOMs" "$R_CRATE_SBOMS"
+          check "crate SBOMs" "$R_CRATE_SBOMS" prerelease
           check "vulnerability record" "$R_VULN_RECORD"
           check "github release (published)" "$R_FINALIZE"
           check "image binaries" "$R_BINARY"
