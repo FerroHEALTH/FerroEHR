@@ -10,47 +10,15 @@
 //! openEHR spec governs the copies: our own design.
 
 use http::StatusCode;
-use opentelemetry::metrics::MeterProvider as _;
-use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData, ScopeMetrics, SumDataPoint};
-use opentelemetry_sdk::metrics::{InMemoryMetricExporter, PeriodicReader, SdkMeterProvider};
 use serde_json::{Value, json};
 
 use crate::common::{self, BASE, EXT};
 use crate::hospital::build::{directive, world};
+use crate::hospital::metrics::{instruments, reruns};
 use crate::hospital::replicas::deaf;
 use crate::hospital::world::{
     LAB_TEMPLATE, ROLES, ROOT, World, call, call_matching, coded_in, credential, served,
 };
-
-/// A meter provider whose access-path instruments land in `exporter`.
-fn instruments() -> (SdkMeterProvider, InMemoryMetricExporter) {
-    let exporter = InMemoryMetricExporter::default();
-    let provider = SdkMeterProvider::builder()
-        .with_reader(PeriodicReader::builder(exporter.clone()).build())
-        .build();
-    ferroehr::telemetry::access_path::init(&provider.meter("ferroehr"));
-    (provider, exporter)
-}
-
-/// The reads run again (`access_policy_reruns_total`), every operation summed.
-fn reruns(provider: &SdkMeterProvider, exporter: &InMemoryMetricExporter) -> u64 {
-    provider.force_flush().expect("flush the instruments");
-    let finished = exporter.get_finished_metrics().expect("finished metrics");
-    finished.last().map_or(0, |last| {
-        last.scope_metrics()
-            .flat_map(ScopeMetrics::metrics)
-            .filter(|metric| {
-                metric.name() == ferroehr::telemetry::access_path::ACCESS_POLICY_RERUNS
-            })
-            .map(|metric| match metric.data() {
-                AggregatedMetrics::U64(MetricData::Sum(sum)) => {
-                    sum.data_points().map(SumDataPoint::value).sum::<u64>()
-                }
-                _ => 0,
-            })
-            .sum()
-    })
-}
 
 /// The stored query the reads address.
 const STORED: &str = "org.sint-example::compositions";

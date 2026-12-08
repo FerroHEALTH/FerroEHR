@@ -77,7 +77,8 @@ fn domain_pool(cx: &FerroEhrService, party_only: bool) -> &sqlx::PgPool {
 /// attestation, when a member carries an undeclared key, or when a
 /// body-referenced modification target does not exist (the `400_CONTRIBUTION`
 /// scope); [`ServiceError::Conflict`] for a duplicate EHR singleton/directory;
-/// plus the commit-engine placement/storage/signing errors.
+/// `access-refreshing` (`503`) when the decision rested on policy copies
+/// behind the store; plus the commit-engine placement/storage/signing errors.
 pub(crate) async fn commit_version_set(
     cx: &FerroEhrService,
     ehr_id: Option<EhrId>,
@@ -91,34 +92,7 @@ pub(crate) async fn commit_version_set(
     // it, and the 404 of a missing EHR still answers before a planning refusal
     // (#6256).
     let planned = plan_set(cx, uid, versions, audit);
-    let gate = match ehr_id {
-        Some(ehr_id) => {
-            // NOTE: our own design (#6256), a set that does not plan names no targets; its
-            // refusal answers once the EHR is known to exist.
-            let targets = planned
-                .as_ref()
-                .map(|(_, _, plan)| plan_targets(plan))
-                .unwrap_or_default();
-            let ask = Ask {
-                ehr_id,
-                targets: &targets,
-                shape: Shape::Members,
-                persistent: None,
-                addressed: None,
-                items: &[],
-            };
-            let gate = gate::read(&mut *acquire(&cx.pool).await?, ask).await?;
-            cx.ensure_gate_policy_held().await?;
-            if gate.is_modifiable.is_none() {
-                return Err(ServiceError::not_found(
-                    crate::error::refusal::Missing::Ehr,
-                    format!("EHR {ehr_id}"),
-                ));
-            }
-            Some(gate)
-        }
-        None => None,
-    };
+    let gate = confirmed_gate(cx, ehr_id, planned.as_ref().ok()).await?;
     let (supplied_uid, contribution_audit, plan) = planned?;
 
     let target_kinds = match &gate {
@@ -235,6 +209,48 @@ struct ContributionWrite<'a> {
     /// The set's gate read, which a set of COMPOSITION members commits on
     /// first (#6256); `None` for a demographic set.
     gate: Option<Gate>,
+}
+
+/// The gate read of the EHR `ehr_id` over the targets `planned` names, with
+/// the policy its decision read confirmed; a demographic set (`ehr_id` is
+/// `None`) reads no gate and confirms the policy as a direct party write does.
+///
+/// # Errors
+/// `404` for a missing EHR, `access-refreshing` (`503`) when the decision
+/// rested on policy copies behind the store, and the read's storage error.
+async fn confirmed_gate(
+    cx: &FerroEhrService,
+    ehr_id: Option<EhrId>,
+    planned: Option<&(Option<Uuid>, AuditInput, Vec<PlannedVersion>)>,
+) -> Result<Option<Gate>, ServiceError> {
+    let Some(ehr_id) = ehr_id else {
+        // NOTE: our own design (#7233), a demographic set confirms the policy its
+        // decision read before it writes, as a direct party write does.
+        cx.ensure_party_gate_policy_held().await?;
+        return Ok(None);
+    };
+    // NOTE: our own design (#6256), a set that does not plan names no targets; its
+    // refusal answers once the EHR is known to exist.
+    let targets = planned
+        .map(|(_, _, plan)| plan_targets(plan))
+        .unwrap_or_default();
+    let ask = Ask {
+        ehr_id,
+        targets: &targets,
+        shape: Shape::Members,
+        persistent: None,
+        addressed: None,
+        items: &[],
+    };
+    let gate = gate::read(&mut *acquire(&cx.pool).await?, ask).await?;
+    cx.ensure_gate_policy_held().await?;
+    if gate.is_modifiable.is_none() {
+        return Err(ServiceError::not_found(
+            crate::error::refusal::Missing::Ehr,
+            format!("EHR {ehr_id}"),
+        ));
+    }
+    Ok(Some(gate))
 }
 
 /// Writes the resolved change set in one transaction, with the cross-area

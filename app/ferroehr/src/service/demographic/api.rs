@@ -202,6 +202,9 @@ impl FerroEhrService {
     /// - [`ServiceError`] mapped from `404` — unknown id or wrong kind for the route.
     /// - [`ServiceError`] mapped from `400` — the party is already deleted.
     /// - [`ServiceError`] mapped from `409` — the expected version is stale.
+    ///
+    /// The standalone relationships whose source the party is are deleted in
+    /// the same CONTRIBUTION, under the party delete's own authority (#7251).
     pub async fn party_delete(
         &self,
         kind: PartyKind,
@@ -209,14 +212,9 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_direct_delete(
-            (support::kind_of(kind), vo_id),
-            precondition,
-            request,
-            "PARTY delete",
-        )
-        .await
-        .map_err(ServiceError::flattened)
+        self.commit_party_delete((support::kind_of(kind), vo_id), precondition, request)
+            .await
+            .map_err(ServiceError::flattened)
     }
 
     // ── VERSIONED_PARTY ──────────────────────────────────────────────────────
