@@ -343,11 +343,12 @@ yasna = "0.6.0"                    # DER reading and writing in the server TLS t
 sha2 = "0.11.0"
 # HMAC-SHA-256 for the licence identifier stamp key (`licence::stamp`).
 hmac = "0.13.0"
-opendal = { version = "0.59.5", default-features = false, features = [
+opendal = { version = "0.60.0", default-features = false, features = [
   "services-s3", "layers-retry", "layers-timeout", "layers-concurrent-limit",
   "executors-tokio",
-] }   # the DV_MULTIMEDIA blob store (#5934); S3 only until rsa 0.10 lets azblob and gcs in (#5940)
-opendal-http-transport-reqwest = { version = "0.59.5", default-features = false, features = ["rustls-no-provider"] }   # sends the blob store's requests through our reqwest client
+] }   # the DV_MULTIMEDIA blob store (#5934); S3 only until azblob and gcs land (#5940)
+opendal-core = { version = "0.60.0", default-features = false, features = ["reqsign-default-crypto"] }   # binds reqsign's RustCrypto provider (hmac, sha1, sha2, md-5; no rsa) to the S3 signer, as opendal's default features would
+opendal-http-transport-reqwest = { version = "0.60.0", default-features = false, features = ["rustls-no-provider"] }   # sends the blob store's requests through our reqwest client
 pgp = { version = "0.21.1", default-features = false }   # rPGP, OpenPGP (RFC 9580) packets and the stored classical signatures; default-features off drops bzip2, which detached signatures never need and the licence gate refuses.
 # The family's post-quantum OpenPGP signer (FerroSYS, the same Licensor's
 # BUSL-1.1 code): RFC 9980 ML-DSA-65+Ed25519 (algorithm ID 30) keys and

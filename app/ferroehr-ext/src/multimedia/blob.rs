@@ -343,9 +343,13 @@ impl BlobStore {
         Self::layered(op, bucket.into(), "memory", Limits::default())
     }
 
-    /// Puts the limit, timeout and retry layers on `op`; the retry is outermost,
-    /// so every attempt has its own timeout and its own concurrency permit.
+    /// Installs OpenDAL's Tokio executor once per process, then puts the limit,
+    /// timeout and retry layers on `op`; the retry is outermost, so every
+    /// attempt has its own timeout and its own concurrency permit.
     fn layered(op: Operator, bucket: String, backend: &'static str, limits: Limits) -> Self {
+        // NOTE: OpenDAL 0.60 runs concurrent parts, timeouts and retry sleeps on the process-wide
+        // executor, which only this call installs while `auto-register-services` is off.
+        opendal::install_default();
         let op = op
             .layer(ConcurrentLimitLayer::new(limits.max_concurrent_requests))
             .layer(
@@ -475,7 +479,7 @@ impl BlobStore {
         match stat {
             Ok(meta) => Ok(meta
                 .last_modified()
-                .is_none_or(|written| !older_than(written_at(written), self.limits.refresh_after))),
+                .is_none_or(|written| !older_than(written.into(), self.limits.refresh_after))),
             Err(source) if source.kind() == ErrorKind::NotFound => Ok(false),
             Err(source) => Err(BlobError {
                 op: BlobOp::Exists,
@@ -676,7 +680,10 @@ impl BlobStore {
             // NOTE: an object whose name is not a digest is someone else's, which is absence from our set.
             .filter_map(|entry| {
                 let key = entry.path().parse().ok()?;
-                Some((key, entry.metadata().last_modified().map(written_at)))
+                Some((
+                    key,
+                    entry.metadata().last_modified().map(jiff::Timestamp::from),
+                ))
             })
             .collect();
         keys.sort_unstable_by_key(|(key, _)| *key);
@@ -722,19 +729,6 @@ async fn abort(
 pub fn older_than(written: jiff::Timestamp, age: Duration) -> bool {
     let elapsed = jiff::Timestamp::now().duration_since(written);
     jiff::SignedDuration::try_from(age).is_ok_and(|age| elapsed > age)
-}
-
-/// The write time OpenDAL reports, as a jiff 1.0 timestamp. OpenDAL keeps its
-/// own jiff, so the time crosses as a [`std::time::SystemTime`].
-#[expect(
-    clippy::expect_used,
-    reason = "OpenDAL's timestamp is a jiff Timestamp, whose jiff-core 0.1 bounds (UnixEpochSeconds, \
-              SubsecNanosecond in bounds.rs) are defined as jiff-core 1.0's, so every value it holds \
-              converts"
-)]
-fn written_at(written: opendal::raw::Timestamp) -> jiff::Timestamp {
-    jiff::Timestamp::try_from(std::time::SystemTime::from(written))
-        .expect("an OpenDAL timestamp should lie within jiff's range")
 }
 
 /// A byte count as `u64`; saturates on a platform whose `usize` is wider.
