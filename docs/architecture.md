@@ -1920,7 +1920,10 @@ relationship's own commit audit. The two forms are one model:
   commits the relationship as a member of its own.
 - Leaving a stored relationship out of a party version removes nothing: a
   relationship ends by closing its `time_validity`, or on its own resource
-  (#7191).
+  (#7191). A logical delete of a party deletes the relationships whose source
+  it is in the same contribution, under the delete's own authority
+  (`protect::retire`, #7251), as master02 §Versioning Semantics makes them
+  part of the party's data.
 - A membership is stored one by one and accepted in both forms (#7192). Its
   caller fact is about its source, the member, as a kinship's is about its
   ends, and its commit rewrites the `binding_membership` rows of the

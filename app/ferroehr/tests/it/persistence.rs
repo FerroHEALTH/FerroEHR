@@ -154,6 +154,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "binding_caller_fact_party",
             "binding_capability",
             "binding_care_validity",
+            "binding_carried_writer",
             "binding_client",
             "binding_grant_stamp",
             "binding_group_revision",

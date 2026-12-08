@@ -434,7 +434,7 @@ impl Parser<'_> {
             .src
             .get(self.span_at(open).start..self.span_at(close).end)
             .unwrap_or_default();
-        let Ok(odin) = openehr_lang::v1_1::odin::parse_adl14_dadl(block) else {
+        let Ok(odin) = openehr_lang::v1_1::odin::parse(block) else {
             self.push(SyntaxErrorCode::Sdinv, "invalid dADL in domain block", span);
             return Err(());
         };

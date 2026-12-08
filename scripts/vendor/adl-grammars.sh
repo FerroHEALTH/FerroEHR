@@ -41,7 +41,7 @@ else
 fi
 
 ADL_ANTLR_REPO="openEHR/adl-antlr"
-ADL_ANTLR_COMMIT="d64ffeb6f2e2c0325558532bfd820dff9a7d8efc" # 2026-11-06
+ADL_ANTLR_COMMIT="17cc378f4a1d4f29c2be98de0cd91320650c56b6" # 2026-12-04
 
 fetch() {
   local path="$1" out="$2"

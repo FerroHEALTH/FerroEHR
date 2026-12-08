@@ -260,9 +260,9 @@ behind each bound.
 
 Before each stable release, FerroEHR measures its release candidate against
 the previous release on the quiet reference host (#6815). For 6.0.0 two
-instruments ran: Cadasto's
-[cdr-benchmark](https://github.com/Cadasto/cdr-benchmark), which drives any
-openEHR CDR over ITS-REST and so measures 6.0.0-rc4 and 5.7.0 alike, and
+instruments ran: Cadasto's cdr-benchmark (kept in a private repository, so the
+book cannot link it), which drives any openEHR CDR over ITS-REST and so
+measures 6.0.0-rc4 and 5.7.0 alike, and
 FerroEHR's own capacity harness ([Capacity](capacity.md)), which steps an
 open-loop arrival rate up on the realistic mix with the access check and the
 signed access log on. The harness configures a v6 server, so it measures the

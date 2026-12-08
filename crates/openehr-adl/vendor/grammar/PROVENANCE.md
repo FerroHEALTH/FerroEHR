@@ -2,8 +2,8 @@
 
 - Source: https://github.com/openEHR/adl-antlr (Apache-2.0; `LICENSE`
   vendored alongside)
-- Commit: `d64ffeb6f2e2c0325558532bfd820dff9a7d8efc` (2026-11-06, the merge of
-  adl-antlr PR 35 after PR 37); `--check` on the vendoring script proves the
+- Commit: `17cc378f4a1d4f29c2be98de0cd91320650c56b6` (2026-12-04, the merge of
+  adl-antlr PR 38, SPECPR-184); `--check` on the vendoring script proves the
   files still match it
 - Vendored by: `scripts/vendor/adl-grammars.sh` (re-run it to refresh;
   never hand-edit a grammar file)
@@ -41,6 +41,11 @@ is ever a dependency.
 
 ## Pin history
 
+- `17cc378f4` (2026-12-04), from `d64ffeb6f`: one upstream change, adopted
+  by the lexer. PR 38 (SPECPR-184) rewrites `base_lexer.g4` `TIMEZONE` as
+  `'Z' | ('+'|'-') TZ_HOUR ( ':'? MINUTE )?`, so an ISO 8601 zone is
+  `±hh:mm`, `±hhmm` or `±hh` with a two-digit hour, in every grammar that
+  imports the shared lexer (ADL 2, ADL 1.4, ODIN and BEL).
 - `d64ffeb6f` (2026-11-06), from `8db091ec3`: two upstream changes, both
   adopted by the parser. PR 35 (SPECPR-217, SPECAM-87) lets
   `c_archetype_root` end in `matches { c_attribute_def+ default_value? }`;

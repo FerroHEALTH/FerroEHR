@@ -758,6 +758,75 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
     assert_eq!(kept.etag(), current, "no refused write changed it");
 }
 
+#[tokio::test]
+async fn every_write_of_a_care_relationship_needs_its_writer_whatever_it_changes() {
+    let world = Box::pin(world()).await;
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        None,
+        Some(&direct(&world, "ATND")),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let current = created.etag();
+    let id = vo_of(&current);
+    let generic = format!("{EXT}/demographic/party_relationship/{id}");
+    let care = format!("{EXT}/care_relationship/{id}");
+    let unchanged = direct(&world, "ATND");
+    let mut renamed = unchanged.clone();
+    renamed["details"]["name"]["value"] = json!("stay details");
+
+    // Dr. Jansen reads Eva's record and holds no write_care_relationship
+    // grant: a version that changes no care fact, or none at all, is still a
+    // write of the relationship, and so is a delete.
+    let generic_delete = format!("{EXT}/demographic/party_relationship/{current}");
+    for (route, uri, delete) in [
+        ("the generic route", &generic, &generic_delete),
+        ("the care route", &care, &care),
+    ] {
+        for (what, body) in [
+            ("an unchanged body", &unchanged),
+            ("a changed field that states no care fact", &renamed),
+        ] {
+            let answer = put_treating(&world, "jansen", uri, &current, body).await;
+            assert_eq!(
+                answer.status,
+                StatusCode::FORBIDDEN,
+                "a PUT of {what} on {route}: {}",
+                answer.body
+            );
+        }
+        let deleted = delete_matching(&world, "jansen", delete, &current).await;
+        assert_eq!(
+            deleted.status,
+            StatusCode::FORBIDDEN,
+            "a DELETE on {route}: {}",
+            deleted.body
+        );
+    }
+    let kept = read(&world, "client:adt", &care).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    assert_eq!(kept.etag(), current, "no refused write committed a version");
+
+    // The writer commits the same unchanged body.
+    let written = call_matching(
+        &world.app,
+        "client:adt",
+        ("PUT", &care),
+        &current,
+        &unchanged,
+    )
+    .await;
+    assert_eq!(written.status, StatusCode::OK, "{}", written.body);
+    assert!(
+        written.etag().ends_with("::2"),
+        "the writer's version is the second"
+    );
+}
+
 /// `answer` is the `404` of a relationship that does not exist, with no
 /// version named in an `ETag`; `what` names the request.
 fn hidden(answer: &Answer, what: &str) {

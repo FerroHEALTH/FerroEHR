@@ -38,6 +38,29 @@ pub struct ReverseRelationships {
     pub revealed: Revealed,
 }
 
+/// The container id of the party `row`'s relationship starts from: the
+/// source party that holds an inline relationship, or the party a standalone
+/// relationship's own `source` names (RM `PARTY_RELATIONSHIP.source`).
+///
+/// # Errors
+/// The fault of a standalone relationship whose `source` names no party
+/// container.
+fn source_party(row: &ReverseRelationship) -> Result<String, ServiceError> {
+    if !row.standalone {
+        return Ok(row.source_vo_id.to_string());
+    }
+    row.source_ref
+        .as_deref()
+        .and_then(crate::party_binding::derive::container)
+        .map(|source| source.to_string())
+        .ok_or_else(|| {
+            ServiceError::exception(format!(
+                "relationship {} names no source party container",
+                row.source_vo_id
+            ))
+        })
+}
+
 /// The path of one inline relationship in its source party's data, which
 /// names that one relationship and no sibling.
 ///
@@ -109,7 +132,7 @@ impl FerroEhrService {
                     // the reference needs no path into it.
                     path: (!row.standalone).then(|| relationship_path(row)),
                 }));
-            let source = row.source_vo_id.to_string();
+            let source = source_party(row)?;
             if row.care_text.is_none() && !out.sources.contains(&source) {
                 out.sources.push(source);
             }
@@ -216,6 +239,7 @@ mod tests {
             name_unique: unique.0,
             uid_unique: unique.1,
             standalone: false,
+            source_ref: None,
             care_text: None,
         }
     }

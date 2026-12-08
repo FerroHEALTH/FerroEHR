@@ -136,11 +136,8 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
 - **`src/v1_1/lexer/` is the ONE lexer in the workspace** for the ADL/ODIN/BEL
   family — one `logos` token superset (`lexer::Token`/`Spanned`, the union of
   `base_lexer.g4` + `adl_keywords.g4` + `odin.g4`/`odin_values.g4` +
-  `base_expressions.g4`) read by `lex(Language, src)`, which
-  applies a per-language **reclassification pass** over the shared stream, and
-  by `lex_adl14_dadl(src)`, the ODIN pass plus the `Dadl14Time`/`Dadl14DateTime`
-  tokens: the `±hh:mm` and `±hh` zones ADL 1.4 dADL admits (SPECPR-184) and no
-  other reading does, so every other pass narrows them to the zone-less value. Never add a second lexer, here or in a consuming crate; a language's
+  `base_expressions.g4`) read by one entry point, `lex(Language, src)`, which
+  applies a per-language **reclassification pass** over the shared stream. Never add a second lexer, here or in a consuming crate; a language's
   lexical difference is a rule in `lexer/reclassify.rs`, never a new DFA.
   - Keyword variants stay UNIT variants: a language that does not reserve a
     word gets the identifier variant back, re-tagged from the source slice at
