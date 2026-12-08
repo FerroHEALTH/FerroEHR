@@ -1406,14 +1406,14 @@ terminology:
     # -- Pull policy.
     pullPolicy: IfNotPresent
     # -- Image tag. Empty falls back to the FerroTERM release this chart is
-    # pinned to (0.5.0) — never `.Chart.appVersion`, which is FerroEHR's line.
+    # pinned to (0.6.0) — never `.Chart.appVersion`, which is FerroEHR's line.
     # A tag other than that pin is REFUSED while `digest` below is non-empty:
     # the digest wins, so the tag would be inert while the values file claimed
     # otherwise. Clear `digest` to deploy a tag.
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:1ccf92801d0b2c9a6b92bb7493110d2f250c3121addd9af0e554975f11dc996d
+    digest: sha256:fb1023473d8c5241c1738dbbd97fc12ea7517ae96965f886875c57418ba6d03b
   service:
     # -- Service type. ClusterIP deliberately: the CDR is the only caller.
     type: ClusterIP
@@ -1569,13 +1569,13 @@ bridge:
     # -- Pull policy.
     pullPolicy: IfNotPresent
     # -- Image tag. Empty falls back to the FerroBRIDGE release this chart is
-    # pinned to (0.0.34), never `.Chart.appVersion`, which is FerroEHR's line.
+    # pinned to (0.0.35), never `.Chart.appVersion`, which is FerroEHR's line.
     # A tag other than that pin is REFUSED while `digest` below is non-empty:
     # the digest wins, so the tag would be inert. Clear `digest` to deploy a tag.
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:028f4c834f3c60f3ab9dd49ed6641e4bd966dbfaf581ea963601bee4b57f439f
+    digest: sha256:7521bca1b2d28f8de7c76356f5eefb42ad4e9b7822ae7b5c00308d0a7843ed46
   service:
     # -- Service port. The Service is always ClusterIP and the container always
     # listens on 8080.
@@ -1643,7 +1643,8 @@ bridge:
   state:
     # -- Name of an EXISTING Secret holding the state store's DSN
     # (`postgres://ferrobridge:...@host:5432/ferrobridge?sslmode=verify-full`;
-    # FerroBRIDGE refuses a DSN without `sslmode`). Mounted as a file and read
+    # FerroBRIDGE refuses a DSN to a host on the network whose `sslmode` is
+    # short of `verify-full`). Mounted as a file and read
     # through `[state] url_file`, so the DSN never enters the ConfigMap or the
     # environment.
     existingSecret: ""
@@ -1653,7 +1654,9 @@ bridge:
     # Ignored when existingSecret is set.
     url: ""
     # -- An EXISTING ConfigMap holding the CA the database's certificate chains
-    # to, read through `[state] tls_ca_file`. Empty mounts none.
+    # to, mounted at `/etc/ferrobridge/state-ca/ca.crt`. The DSN names it:
+    # `?sslmode=verify-full&sslrootcert=/etc/ferrobridge/state-ca/ca.crt`.
+    # Empty mounts none.
     caConfigMap: ""
     # -- Key WITHIN caConfigMap holding the PEM CA certificate.
     caConfigMapKey: ca.crt
@@ -1683,7 +1686,7 @@ bridge:
   # silent default. Refused at render: `cdr.endpoint`,
   # `server.listen`, `terminology` while `terminology.enabled` is on,
   # `mappings.directory` while `mappings.existingConfigMap` is set,
-  # `state.url`, `state.url_file`, `state.tls_ca_file` and `state.seal`, which
+  # `state.url`, `state.url_file` and `state.seal`, which
   # `bridge.state` writes, and any secret-shaped key (a password, a token,
   # `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with
   # `extraVolumes`. With `facade.enabled` the render needs

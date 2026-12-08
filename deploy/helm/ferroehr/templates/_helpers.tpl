@@ -744,7 +744,7 @@ FerroTERM is this line plus `terminology.image.digest` in values.yaml; the
 annotation is then checked against both rather than maintained a third time.
 */}}
 {{- define "ferroehr.terminologyPinnedVersion" -}}
-0.5.0
+0.6.0
 {{- end }}
 
 {{/*
@@ -852,7 +852,7 @@ entry in Chart.yaml to it. Bumping FerroBRIDGE is this line plus
 `bridge.image.digest` in values.yaml.
 */}}
 {{- define "ferroehr.bridgePinnedVersion" -}}
-0.0.34
+0.0.35
 {{- end }}
 
 {{/*
@@ -1120,8 +1120,8 @@ config.auth.issuer names, or one of kind `federation`.
 {{- $owned = append $owned "bridge.config.server.listen (the image listens on 0.0.0.0:8080, which the Service, the probes and the NetworkPolicy name)" -}}
 {{- end -}}
 {{- $stateConfig := dig "state" (dict) $config -}}
-{{- range $key := list "url_file" "tls_ca" "tls_ca_file" "seal" -}}
-{{- if hasKey $stateConfig $key -}}{{- $owned = append $owned (printf "bridge.config.state.%s (bridge.state writes the store's DSN, CA and keys)" $key) -}}{{- end -}}
+{{- range $key := list "url_file" "seal" -}}
+{{- if hasKey $stateConfig $key -}}{{- $owned = append $owned (printf "bridge.config.state.%s (bridge.state writes the store's DSN and keys)" $key) -}}{{- end -}}
 {{- end -}}
 {{- $facade := dig "facade" (dict) $config -}}
 {{- $facadeOn := eq (toString (dig "enabled" false $facade)) "true" -}}
@@ -1149,9 +1149,6 @@ config.auth.issuer names, or one of kind `federation`.
 {{- if include "ferroehr.bridgeState" $ -}}
 {{- $state := deepCopy $stateConfig -}}
 {{- $_ := set $state "url_file" (printf "%s/url" (include "ferroehr.bridgeStateDir" $)) -}}
-{{- if $.Values.bridge.state.caConfigMap -}}
-{{- $_ := set $state "tls_ca_file" (printf "%s/ca.crt" (include "ferroehr.bridgeStateCaDir" $)) -}}
-{{- end -}}
 {{- $keys := list -}}
 {{- range $key := $.Values.bridge.state.seal.keys -}}
 {{- $keys = append $keys (dict "id" $key.id "key_file" (printf "%s/%s" (include "ferroehr.bridgeSealDir" $) $key.secretKey)) -}}
