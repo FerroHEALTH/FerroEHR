@@ -185,7 +185,7 @@ impl FerroEhrService {
     }
 
     /// Logically deletes the User `id` of the client of `binding_issuer`:
-    /// its `PERSON`, the plain Group memberships it is the source of, and its
+    /// its `PERSON`, the relationships whose source it is, and its
     /// professional `ROLE`s, in one demographic CONTRIBUTION (RM common
     /// `master06-change_control_package.adoc` §Logical Deletion). `false`
     /// when the id names no User of that client.
@@ -217,19 +217,28 @@ impl FerroEhrService {
         for role in self.professional_roles(&user.body).await? {
             changes.push(Change::delete(role, Kind::Role, None));
         }
-        changes.extend(self.plain_memberships(id).await?);
+        changes.extend(
+            self.relationships_sourced(id)
+                .await?
+                .into_iter()
+                .map(|relationship| Change::delete(relationship, Kind::PartyRelationship, None)),
+        );
         let commit = ScimCommit {
             limit: Some(limit),
             erase: (contact_erasure_minutes == 0).then_some(id),
             ..ScimCommit::new(binding_issuer, change_type::DELETED)
         };
-        self.commit_scim(commit, changes).await?;
+        crate::party_binding::protect::retire::retiring(
+            vec![id.0],
+            self.commit_scim(commit, changes),
+        )
+        .await?;
         Ok(true)
     }
 
     /// The deletion of each Group membership the `PERSON` `id` is the source
-    /// of that is no care relationship, which SCIM never changes; none when
-    /// the party mapping names no membership archetype.
+    /// of that is no care relationship, which a deactivation never changes;
+    /// none when the party mapping names no membership archetype.
     async fn plain_memberships(&self, id: VoId) -> Result<Vec<Change>, ServiceError> {
         let Ok(mapping) = self.scim_group_mapping() else {
             return Ok(Vec::new());

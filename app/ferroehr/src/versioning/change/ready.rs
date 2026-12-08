@@ -81,7 +81,7 @@ pub(crate) async fn prepare_write(
         conn,
         (ehr_id, ctx),
         &known,
-        placement,
+        placement.into(),
         change,
     ))
     .await?;

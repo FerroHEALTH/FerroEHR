@@ -105,13 +105,47 @@ impl Kind {
     }
 }
 
+/// A temporary physical replication slot on a connection of its own, which
+/// keeps the WAL from its creation on until [`Keeper::release`]: the shared
+/// server's other tests write WAL fast enough that a checkpoint may recycle a
+/// segment a measurement reads before it is read (`58P01`, #6035, #7280).
+pub(super) struct Keeper(ferroehr::db::acquire::Checkout);
+
+impl Keeper {
+    /// Creates the slot, reserving the WAL from the current position on.
+    pub(super) async fn hold(pool: &PgPool) -> Self {
+        let mut keeper = ferroehr::db::acquire::acquire(pool)
+            .await
+            .expect("a connection for the slot");
+        sqlx::query(
+            "SELECT /* statement_budget_own */ pg_create_physical_replication_slot( \
+             'statement_budget_wal_' || pg_backend_pid(), true, true)",
+        )
+        .execute(&mut *keeper)
+        .await
+        .expect("a temporary slot keeps the measured WAL");
+        Self(keeper)
+    }
+
+    /// Drops the slot, once every reading of the kept WAL is done.
+    pub(super) async fn release(mut self) {
+        sqlx::query(
+            "SELECT /* statement_budget_own */ pg_drop_replication_slot( \
+             'statement_budget_wal_' || pg_backend_pid())",
+        )
+        .execute(&mut *self.0)
+        .await
+        .expect("the slot drops");
+    }
+}
+
 /// A window of [`REQUESTS`] requests of one kind: the WAL positions before
 /// and after them, flushed, with the temporary slot that keeps its segments
 /// until [`Window::close`].
 pub(super) struct Window {
     pub(super) from: String,
     pub(super) to: String,
-    keeper: ferroehr::db::acquire::Checkout,
+    keeper: Keeper,
 }
 
 impl Window {
@@ -123,18 +157,7 @@ impl Window {
         kind: Kind,
         made: &[(String, String)],
     ) -> Self {
-        // The shared server's other tests write WAL fast enough that a checkpoint may recycle
-        // the window's segments before they are read; a temporary slot keeps them.
-        let mut keeper = ferroehr::db::acquire::acquire(pool)
-            .await
-            .expect("a connection for the slot");
-        sqlx::query(
-            "SELECT /* statement_budget_own */ pg_create_physical_replication_slot( \
-             'statement_budget_wal_' || pg_backend_pid(), true, true)",
-        )
-        .execute(&mut *keeper)
-        .await
-        .expect("a temporary slot keeps the window's WAL");
+        let keeper = Keeper::hold(pool).await;
         let from = insert_lsn(pool).await;
         for (_, (ehr, vo)) in (0..REQUESTS).zip(made.iter().cycle()) {
             kind.send(app, ehr, vo).await;
@@ -146,14 +169,8 @@ impl Window {
     }
 
     /// Drops the slot.
-    pub(super) async fn close(mut self) {
-        sqlx::query(
-            "SELECT /* statement_budget_own */ pg_drop_replication_slot( \
-             'statement_budget_wal_' || pg_backend_pid())",
-        )
-        .execute(&mut *self.keeper)
-        .await
-        .expect("the slot drops");
+    pub(super) async fn close(self) {
+        self.keeper.release().await;
     }
 }
 
@@ -525,30 +542,14 @@ pub(super) async fn commit_window(
     let evicted = testkit::statements::statement_window(pool)
         .await
         .expect("the statement counts reset");
-    let mut keeper = ferroehr::db::acquire::acquire(pool)
-        .await
-        .expect("a connection for the slot");
-    sqlx::query(
-        "SELECT /* statement_budget_own */ pg_create_physical_replication_slot( \
-         'statement_budget_wal_' || pg_backend_pid(), true, true)",
-    )
-    .execute(&mut *keeper)
-    .await
-    .expect("a temporary slot keeps the window's WAL");
+    let keeper = Keeper::hold(pool).await;
     let from = insert_lsn(pool).await;
     commits.await;
     drained(pool).await;
     let to = insert_lsn(pool).await;
     flushed(pool, &to).await;
     let relations = by_relation(pool, &from, &to).await;
-    sqlx::query(
-        "SELECT /* statement_budget_own */ pg_drop_replication_slot( \
-         'statement_budget_wal_' || pg_backend_pid())",
-    )
-    .execute(&mut *keeper)
-    .await
-    .expect("the slot drops");
-    drop(keeper);
+    keeper.release().await;
     (relations, evicted)
 }
 

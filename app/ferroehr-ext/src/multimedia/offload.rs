@@ -57,7 +57,7 @@ const DECODE_WINDOW: usize = 64 * 1024;
 
 /// The base64 (standard, padded) engine openEHR canonical JSON uses for
 /// `Array<Octet>` fields (`data`, `integrity_check`).
-fn b64() -> &'static base64::engine::general_purpose::GeneralPurpose {
+pub(super) fn b64() -> &'static base64::engine::general_purpose::GeneralPurpose {
     &base64::engine::general_purpose::STANDARD
 }
 
@@ -397,20 +397,23 @@ pub(super) fn plan_offload_typed(
     Ok(pending)
 }
 
-/// The keys the read-path expansion must fetch, sorted and each once: every
+/// The keys the read-path expansion must fetch, sorted and each once, with the
+/// unencoded size its record declares (0 when it declares none): every
 /// `DV_MULTIMEDIA` that references one of *our* blobs and is not already
 /// inline.
-pub(super) fn collect_expand_keys(root: &Value, store: &BlobStore) -> Vec<BlobKey> {
+pub(super) fn collect_expand_keys(root: &Value, store: &BlobStore) -> Vec<(BlobKey, u64)> {
     let mut out = Vec::new();
     visit_multimedia(root, &mut |map| {
         if map.get("data").and_then(Value::as_str).is_none()
             && let Some(key) = uri_of(map).and_then(|uri| store.key_from_uri(uri))
         {
-            out.push(key);
+            // NOTE: our own design (#7226), the size only sizes a buffer, and the read proves
+            // the length, so a record that declares none reserves nothing.
+            out.push((key, map.get("size").and_then(Value::as_u64).unwrap_or(0)));
         }
     });
     out.sort_unstable();
-    out.dedup();
+    out.dedup_by_key(|(key, _)| *key);
     out
 }
 
@@ -426,15 +429,20 @@ pub(super) struct Fetched {
 /// `is_inline` and `is_external`, which the RM allows), so a later commit of
 /// the same body stores it verbatim.
 ///
+/// Each blob's text moves into the last value that references it, and only
+/// a blob referenced more than once is copied, so a 32 MiB blob is not held
+/// twice while it is inlined (#7226).
+///
 /// # Errors
 /// [`MultimediaError::Size`] when a value's declared `size` is not the length
 /// of the blob it references (`Size_valid`); nothing is inlined then.
 pub(super) fn apply_expand(
     root: &mut Value,
-    fetched: &BTreeMap<BlobKey, Fetched>,
+    mut fetched: BTreeMap<BlobKey, Fetched>,
     store: &BlobStore,
 ) -> Result<(), MultimediaError> {
     let mut error: Option<MultimediaError> = None;
+    let mut uses: BTreeMap<BlobKey, usize> = BTreeMap::new();
     visit_multimedia(root, &mut |map| {
         if error.is_some() || map.get("data").and_then(Value::as_str).is_some() {
             return;
@@ -445,6 +453,8 @@ pub(super) fn apply_expand(
         let Some(blob) = fetched.get(&key) else {
             return;
         };
+        let counted = uses.entry(key).or_insert(0);
+        *counted = counted.saturating_add(1);
         if let Some(declared) = map.get("size").and_then(Value::as_u64)
             && declared != blob.size
         {
@@ -462,49 +472,23 @@ pub(super) fn apply_expand(
         if map.get("data").and_then(Value::as_str).is_some() {
             return;
         }
-        if let Some(blob) = uri_of(map)
-            .and_then(|uri| store.key_from_uri(uri))
-            .and_then(|key| fetched.get(&key))
-        {
-            map.insert("data".to_owned(), Value::String(blob.data.clone()));
+        let Some(key) = uri_of(map).and_then(|uri| store.key_from_uri(uri)) else {
+            return;
+        };
+        let last = uses.get_mut(&key).is_some_and(|left| {
+            *left = left.saturating_sub(1);
+            *left == 0
+        });
+        let data = if last {
+            fetched.remove(&key).map(|blob| blob.data)
+        } else {
+            fetched.get(&key).map(|blob| blob.data.clone())
+        };
+        if let Some(data) = data {
+            map.insert("data".to_owned(), Value::String(data));
         }
     });
     Ok(())
-}
-
-/// A base64 encoder fed in chunks of any length: it encodes every whole
-/// 3-byte group as it arrives and carries the remainder to the next chunk.
-#[derive(Debug, Default)]
-pub(super) struct Base64Text {
-    out: String,
-    carry: Vec<u8>,
-}
-
-impl Base64Text {
-    /// Appends the encoding of `chunk`.
-    pub(super) fn push(&mut self, mut chunk: &[u8]) {
-        if !self.carry.is_empty() {
-            let wanted = 3 - self.carry.len();
-            let (head, rest) = chunk.split_at(wanted.min(chunk.len()));
-            self.carry.extend_from_slice(head);
-            chunk = rest;
-            if self.carry.len() < 3 {
-                return;
-            }
-            b64().encode_string(&self.carry, &mut self.out);
-            self.carry.clear();
-        }
-        let whole = chunk.len() - chunk.len() % 3;
-        let (groups, tail) = chunk.split_at(whole);
-        b64().encode_string(groups, &mut self.out);
-        self.carry.extend_from_slice(tail);
-    }
-
-    /// The finished, padded text.
-    pub(super) fn finish(mut self) -> String {
-        b64().encode_string(&self.carry, &mut self.out);
-        self.out
-    }
 }
 
 #[cfg(test)]
@@ -515,6 +499,7 @@ impl Base64Text {
 )]
 mod tests {
     use super::*;
+    use crate::multimedia::text::Base64Text;
     use serde_json::json;
 
     fn store() -> BlobStore {
@@ -653,6 +638,34 @@ mod tests {
         let pending = plan_offload(&mut comp, 256, &s).unwrap();
         assert_eq!(pending.len(), 2, "both the media and its thumbnail offload");
     }
+    #[test]
+    fn a_blob_two_values_reference_is_inlined_into_both() {
+        let s = store();
+        let raw = vec![0x42u8; 1000];
+        let key = BlobKey::of(&raw);
+        let mut comp = json!({
+            "_type": "COMPOSITION",
+            "content": [
+                { "_type": "ELEMENT", "value": multimedia(1000) },
+                { "_type": "ELEMENT", "value": multimedia(1000) }
+            ]
+        });
+        plan_offload(&mut comp, 256, &s).unwrap();
+        let fetched = BTreeMap::from([(
+            key,
+            Fetched {
+                data: b64().encode(&raw),
+                size: 1000,
+            },
+        )]);
+        apply_expand(&mut comp, fetched, &s).unwrap();
+        for at in ["/content/0/value/data", "/content/1/value/data"] {
+            assert_eq!(
+                comp.pointer(at).and_then(Value::as_str),
+                Some(b64().encode(&raw).as_str())
+            );
+        }
+    }
 
     #[test]
     fn expand_round_trips_offloaded_value() {
@@ -663,7 +676,7 @@ mod tests {
         plan_offload(&mut comp, 256, &s).unwrap();
 
         let keys = collect_expand_keys(&comp, &s);
-        assert_eq!(keys, vec![key]);
+        assert_eq!(keys, vec![(key, 1000)]);
 
         // The re-inlined data must decode back to the *original* blob bytes.
         let mut text = Base64Text::default();
@@ -679,7 +692,7 @@ mod tests {
                 size: 1000,
             },
         )]);
-        apply_expand(&mut comp, &fetched, &s).unwrap();
+        apply_expand(&mut comp, fetched, &s).unwrap();
 
         let node = comp.pointer("/content/0/value").unwrap();
         assert_eq!(node.get("data").unwrap(), &json!(data));
@@ -702,7 +715,7 @@ mod tests {
                 size: 999,
             },
         )]);
-        let err = apply_expand(&mut comp, &fetched, &s).unwrap_err();
+        let err = apply_expand(&mut comp, fetched, &s).unwrap_err();
         assert!(
             matches!(
                 err,

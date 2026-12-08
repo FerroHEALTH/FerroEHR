@@ -163,7 +163,7 @@ pub(crate) async fn get(
     let pinned = pinned || address.tree().is_some();
     let (resp, held) = state
         .backend()
-        .party_get_shown(kind, address, p.version_at_time)
+        .party_get(kind, address, p.version_at_time)
         .await?;
     // A deleted current version → Null body → 204 (like composition_get).
     if resp.body.is_null() {
@@ -227,7 +227,7 @@ pub(super) async fn read_addressed(
         Some(kind) => kind,
         None => state.backend().party_kind(vo_id).await?,
     };
-    let resp = state
+    let (resp, _) = state
         .backend()
         .party_get(kind, address, p.version_at_time)
         .await?;

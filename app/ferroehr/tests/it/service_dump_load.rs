@@ -1430,6 +1430,7 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .map(|r| r.body)
         .expect("source party")
         .into_value()
@@ -1463,6 +1464,7 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
                 None,
             )
             .await
+            .map(|(read, _)| read)
             .map(|r| r.body)
             .expect("loaded party")
             .into_value()
@@ -1522,6 +1524,7 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .map(|r| r.body)
         .expect("source party")
         .into_value()
@@ -1555,6 +1558,7 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
                 None,
             )
             .await
+            .map(|(read, _)| read)
             .map(|r| r.body)
             .expect("loaded party")
             .into_value()
@@ -1606,6 +1610,7 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .map(|r| r.body)
         .expect("source party")
         .into_value()
@@ -1640,6 +1645,7 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
                 None,
             )
             .await
+            .map(|(read, _)| read)
             .map(|r| r.body)
             .expect("loaded party")
             .into_value()
