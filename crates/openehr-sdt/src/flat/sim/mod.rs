@@ -20,6 +20,7 @@
               (#1694)"
 )]
 
+pub mod doc;
 pub mod flat;
 pub mod structured;
 

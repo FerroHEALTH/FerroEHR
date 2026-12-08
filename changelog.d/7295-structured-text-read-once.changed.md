@@ -1,0 +1,1 @@
+- A COMPOSITION committed in the STRUCTURED format is read from its text straight into the simplified tree, with no JSON document built in between, and a `|raw` part is kept as text as FLAT keeps it: the commit makes as many conversions as a FLAT commit. What a STRUCTURED body is accepted or refused for is unchanged.

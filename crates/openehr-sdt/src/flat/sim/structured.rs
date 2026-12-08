@@ -16,37 +16,60 @@
               (#1694)"
 )]
 
+use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use crate::flat::error::FlatError;
 use crate::flat::path::FlatKey;
-use crate::flat::sim::{RawDatum, SimDocument, SimNode, is_present};
+use crate::flat::sim::doc::{Checked, Doc};
+use crate::flat::sim::{RawDatum, SimDocument, SimNode};
 
 /// The `ctx` grouping property (`master04 §Structured format` rule 4).
 const CTX: &str = "ctx";
 
-/// Parse a STRUCTURED document into the simplified tree; an explicit `:i`
-/// (`master04 §Structured format` rule 2) folds into array position, and a
-/// single occurrence may omit its array.
+/// Parse STRUCTURED JSON text straight into the simplified tree, as
+/// [`parse_structured`] parses the document the text holds.
+///
+/// No JSON document is built: each object and array is read from its slice
+/// of the text, and a `|raw` part is kept as its text. The inner error is the
+/// document's STRUCTURED refusal.
+///
+/// # Errors
+/// The [`serde_json::Error`] of text that is no JSON.
+pub fn parse_structured_text(
+    text: &[u8],
+) -> Result<Result<SimDocument, FlatError>, serde_json::Error> {
+    // The slices below leave numbers and strings undecoded, so the text is first read as a
+    // JSON value reads it and refused where a value parse refuses it.
+    serde_json::from_slice::<Checked>(text)?;
+    let doc: &RawValue = serde_json::from_slice(text)?;
+    Ok(parse_structured(doc))
+}
+
+/// Parse a STRUCTURED document into the simplified tree.
+///
+/// The document is a JSON value or the slice of text it was written as. An
+/// explicit `:i` (`master04 §Structured format` rule 2) folds into array
+/// position, and a single occurrence may omit its array.
 ///
 /// # Errors
 /// [`FlatError::Conversion`] when the document is not a JSON object;
 /// [`FlatError::MalformedPath`] on an invalid property name.
-pub fn parse_structured(doc: &Value) -> Result<SimDocument, FlatError> {
-    let Value::Object(map) = doc else {
+pub fn parse_structured<'a, D: Doc<'a>>(doc: D) -> Result<SimDocument, FlatError> {
+    let Some(entries) = doc.entries()? else {
         return Err(FlatError::Conversion(
             "a STRUCTURED document must be a JSON object".to_owned(),
         ));
     };
     let mut root = SimNode::default();
-    for (key, value) in map {
-        if !is_present(value) {
+    for (key, value) in entries {
+        if !value.present() {
             continue;
         }
         if key == CTX {
             parse_ctx(value, root.occurrence_mut(CTX, None))?;
         } else {
-            parse_child_property(&mut root, key, value)?;
+            parse_child_property(&mut root, &key, value)?;
         }
     }
     root.prune_empty();
@@ -82,15 +105,19 @@ pub fn emit_structured(doc: &SimDocument) -> Value {
 
 /// One child property inside a data node: `name`, `name:i`, `|suffix`
 /// (possibly chained/indexed), or the `""` bare-value property.
-fn parse_child_property(node: &mut SimNode, key: &str, value: &Value) -> Result<(), FlatError> {
+fn parse_child_property<'a, D: Doc<'a>>(
+    node: &mut SimNode,
+    key: &str,
+    value: D,
+) -> Result<(), FlatError> {
     if key.is_empty() {
-        node.attrs.insert(String::new(), value.clone());
+        node.attrs.insert(String::new(), value.value()?);
         return Ok(());
     }
     if let Some(chain) = key.strip_prefix('|') {
         // Validate the suffix-chain syntax by parsing it as a key tail.
         FlatKey::parse(&format!("x|{chain}"))?;
-        node.put_datum(chain.to_owned(), value.clone());
+        put_datum(node, chain, value)?;
         return Ok(());
     }
     // A segment name, optionally `:i`-indexed (rule 2 allows indices to
@@ -109,52 +136,57 @@ fn parse_child_property(node: &mut SimNode, key: &str, value: &Value) -> Result<
                 .to_owned(),
         });
     }
-    match value {
-        Value::Array(items) => {
-            let base = segment.index.unwrap_or(0);
-            if items.len() > 1 || segment.index.is_some() {
-                node.children
-                    .entry(segment.name.clone())
-                    .or_default()
-                    .indexed = true;
-            }
-            for (i, item) in items.iter().enumerate() {
-                if !is_present(item) {
-                    continue;
-                }
-                let occ = node.place_mut(
-                    &segment.name,
-                    base.saturating_add(u32::try_from(i).unwrap_or(u32::MAX)),
-                );
-                parse_occurrence(occ, item)?;
-            }
+    if let Some(items) = value.items()? {
+        let base = segment.index.unwrap_or(0);
+        if items.len() > 1 || segment.index.is_some() {
+            node.children
+                .entry(segment.name.clone())
+                .or_default()
+                .indexed = true;
         }
+        for (i, item) in items.into_iter().enumerate() {
+            if !item.present() {
+                continue;
+            }
+            let occ = node.place_mut(
+                &segment.name,
+                base.saturating_add(u32::try_from(i).unwrap_or(u32::MAX)),
+            );
+            parse_occurrence(occ, item)?;
+        }
+    } else {
         // Lenient: a single occurrence without its array wrapper.
-        other => {
-            let occ = node.occurrence_mut(&segment.name, segment.index);
-            parse_occurrence(occ, other)?;
-        }
+        let occ = node.occurrence_mut(&segment.name, segment.index);
+        parse_occurrence(occ, value)?;
     }
     Ok(())
 }
 
 /// One occurrence value: a scalar (bare-only leaf) or a nested object.
-fn parse_occurrence(occ: &mut SimNode, value: &Value) -> Result<(), FlatError> {
-    match value {
-        Value::Object(map) => {
-            for (key, val) in map {
-                if !is_present(val) {
-                    continue;
-                }
-                parse_child_property(occ, key, val)?;
+fn parse_occurrence<'a, D: Doc<'a>>(occ: &mut SimNode, value: D) -> Result<(), FlatError> {
+    if let Some(entries) = value.entries()? {
+        for (key, val) in entries {
+            if !val.present() {
+                continue;
             }
-            Ok(())
+            parse_child_property(occ, &key, val)?;
         }
-        scalar => {
-            occ.attrs.insert(String::new(), scalar.clone());
-            Ok(())
-        }
+        Ok(())
+    } else {
+        occ.attrs.insert(String::new(), value.value()?);
+        Ok(())
     }
+}
+
+/// Sets the datum part `chain` of `node` to `value`, as
+/// [`SimNode::put_datum`] does, the `|raw` datum in the form `value` keeps.
+fn put_datum<'a, D: Doc<'a>>(node: &mut SimNode, chain: &str, value: D) -> Result<(), FlatError> {
+    if chain == "raw" {
+        node.raw = Some(value.raw()?);
+    } else {
+        node.put_datum(chain.to_owned(), value.value()?);
+    }
+    Ok(())
 }
 
 fn emit_node(node: &SimNode) -> Value {
@@ -189,69 +221,63 @@ fn emit_node(node: &SimNode) -> Value {
 
 // ── ctx subtree ────────────────────────────────────────────────────────────
 
-fn parse_ctx(value: &Value, ctx: &mut SimNode) -> Result<(), FlatError> {
-    let Value::Object(map) = value else {
+fn parse_ctx<'a, D: Doc<'a>>(value: D, ctx: &mut SimNode) -> Result<(), FlatError> {
+    let Some(entries) = value.entries()? else {
         return Err(FlatError::Conversion(
             "the STRUCTURED ctx property must be a JSON object".to_owned(),
         ));
     };
-    for (key, val) in map {
-        if !is_present(val) {
+    for (key, val) in entries {
+        if !val.present() {
             continue;
         }
-        let parsed = FlatKey::parse(key)?;
+        let parsed = FlatKey::parse(&key)?;
         let [segment] = parsed.segments.as_slice() else {
             return Err(FlatError::MalformedPath {
                 path: format!("ctx/{key}"),
                 reason: "a ctx property must be a single key".to_owned(),
             });
         };
-        match val {
-            Value::Array(items) => {
-                ctx.children
-                    .entry(segment.name.clone())
-                    .or_default()
-                    .indexed = true;
-                for (i, item) in items.iter().enumerate() {
-                    if !is_present(item) {
-                        continue;
-                    }
-                    let occ = ctx.place_mut(&segment.name, u32::try_from(i).unwrap_or(u32::MAX));
-                    parse_ctx_item(occ, item, key)?;
+        if let Some(items) = val.items()? {
+            ctx.children
+                .entry(segment.name.clone())
+                .or_default()
+                .indexed = true;
+            for (i, item) in items.into_iter().enumerate() {
+                if !item.present() {
+                    continue;
                 }
+                let occ = ctx.place_mut(&segment.name, u32::try_from(i).unwrap_or(u32::MAX));
+                parse_ctx_item(occ, item, &key)?;
             }
-            other => {
-                let occ = ctx.occurrence_mut(&segment.name, segment.index);
-                parse_ctx_item(occ, other, key)?;
-            }
+        } else {
+            let occ = ctx.occurrence_mut(&segment.name, segment.index);
+            parse_ctx_item(occ, val, &key)?;
         }
     }
     Ok(())
 }
 
-fn parse_ctx_item(occ: &mut SimNode, value: &Value, key: &str) -> Result<(), FlatError> {
-    match value {
-        Value::Object(map) => {
-            for (prop, val) in map {
-                if !is_present(val) {
-                    continue;
-                }
-                let Some(chain) = prop.strip_prefix('|') else {
-                    return Err(FlatError::MalformedPath {
-                        path: format!("ctx/{key}"),
-                        reason: format!(
-                            "ctx object properties must be \"|suffix\" parts, got {prop:?}"
-                        ),
-                    });
-                };
-                occ.put_datum(chain.to_owned(), val.clone());
+fn parse_ctx_item<'a, D: Doc<'a>>(occ: &mut SimNode, value: D, key: &str) -> Result<(), FlatError> {
+    if let Some(entries) = value.entries()? {
+        for (prop, val) in entries {
+            if !val.present() {
+                continue;
             }
-            Ok(())
+            let Some(chain) = prop.strip_prefix('|') else {
+                return Err(FlatError::MalformedPath {
+                    path: format!("ctx/{key}"),
+                    reason: format!(
+                        "ctx object properties must be \"|suffix\" parts, got {prop:?}"
+                    ),
+                });
+            };
+            put_datum(occ, chain, val)?;
         }
-        scalar => {
-            occ.attrs.insert(String::new(), scalar.clone());
-            Ok(())
-        }
+        Ok(())
+    } else {
+        occ.attrs.insert(String::new(), value.value()?);
+        Ok(())
     }
 }
 
