@@ -41,7 +41,7 @@ kubectl -n ferroehr create secret generic ferroehr-db \
   --from-literal=FERROEHR__DATABASE__URL='postgres://ferroehr_clinical:***@pg-host:5432/ferroehr?sslmode=verify-full'
 
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 44.0.1-rc5 -n ferroehr \
+  --version 44.1.0-rc5 -n ferroehr \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
   --set image.tag=6.0.0-rc4 \
@@ -71,7 +71,7 @@ boot would be.
 reference. To read the chart's metadata without installing it:
 
 ```shell
-helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.0.1-rc5
+helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.1.0-rc5
 ```
 
 ### Pin two versions, not one
@@ -84,7 +84,7 @@ against.
 
 | | Selects | Pin with | Line |
 |---|---|---|---|
-| Chart version | templates, values schema, defaults | `--version 44.0.1-rc5` | SemVer over the chart's own contract |
+| Chart version | templates, values schema, defaults | `--version 44.1.0-rc5` | SemVer over the chart's own contract |
 | Image tag | the server binary | `--set image.tag=6.0.0-rc4` (or `image.digest`) | the application's SemVer line |
 
 Always pin the image to an immutable version or, better, a `@sha256` digest,
@@ -184,7 +184,7 @@ image, and FerroTERM.
 > the image itself as the authority:
 >
 > ```shell
-> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.0.1-rc5 \
+> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.1.0-rc5 \
 >   -s templates/configmap.yaml --set database.existingSecret=ferroehr-db \
 >   | sed -n '/ferroehr.toml/,$p' | sed '1d;s/^    //' > /tmp/ferroehr.toml
 > docker run --rm -v /tmp/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro \
@@ -235,7 +235,9 @@ that skips Secrets, and not covered by Secret encryption at rest. The chart
 therefore classifies every key it renders and takes one of two actions.
 
 **A secret the chart routes:** `record.signing.key_passphrase`,
-`record.multimedia.secret_access_key`, a Basic user's `password_hash`, a terminology
+`record.multimedia.s3.secret_access_key`, the Azure Blob Storage `account_key`
+and `sas_token`, the Google Cloud Storage `credential`, a Basic user's
+`password_hash`, a terminology
 `client_secret`, and the two URL-shaped ones (`database.url` and
 `audit.fhir_feed.endpoint.url`) has a `secrets:` key of its own, so
 a value under `config:` is a mistake and fails the render, naming the key that
@@ -337,7 +339,7 @@ are examples.
 Replace them in a values file of your own and pass both:
 
 ```shell
-helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.0.1-rc5 --untar
+helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.1.0-rc5 --untar
 helm install ferroehr ./ferroehr -n ferroehr \
   -f ./ferroehr/values-production.yaml -f my-site-values.yaml
 ```
@@ -482,6 +484,7 @@ it the pod runs under the `non-commercial` grant every build embeds (see
 `secrets:`: `signingKeyPassphrase`,
 `auditFhirFeedUrl`, `basicUserPasswordHashes`,
 `multimediaAccessKeyId`, `multimediaSecretAccessKey`,
+`multimediaAzureAccountKey`, `multimediaAzureSasToken`, `multimediaGcsCredential`,
 `terminologyClientSecret`, and the database DSN comes from
 `database.existingSecret` (key `database.existingSecretKey`, default
 `FERROEHR__DATABASE__URL`). None of these ever reach the ConfigMap, and all but two are
@@ -498,7 +501,10 @@ asks for a read-only volume instead.
 |---|---|
 | the database DSN | mounted at `/etc/ferroehr-secrets/database.url`, reached through `FERROEHR__DATABASE__URL_FILE`, projected from `database.existingSecret` when you supply one, so **the credential that reaches patient data never enters the pod's environment** |
 | `secrets.signingKeyPassphrase` | mounted at `/etc/ferroehr-secrets/record.signing.key_passphrase` |
-| `secrets.multimediaSecretAccessKey` | mounted at `/etc/ferroehr-secrets/record.multimedia.secret_access_key` |
+| `secrets.multimediaSecretAccessKey` | mounted at `/etc/ferroehr-secrets/multimedia.secret_access_key`, reached through `record.multimedia.s3.secret_access_key_file` |
+| `secrets.multimediaAzureAccountKey` | mounted at `/etc/ferroehr-secrets/multimedia.azblob.account_key`, reached through `record.multimedia.azblob.account_key_file` |
+| `secrets.multimediaAzureSasToken` | mounted at `/etc/ferroehr-secrets/multimedia.azblob.sas_token`, reached through `record.multimedia.azblob.sas_token_file` |
+| `secrets.multimediaGcsCredential` | mounted at `/etc/ferroehr-secrets/multimedia.gcs.credential`, reached through `record.multimedia.gcs.credential_file` |
 | `secrets.basicUserPasswordHashes` (per user-id) | mounted at `/etc/ferroehr-secrets/auth.basic.users.<user>.password_hash`; the chart injects the matching `password_hash_file` |
 | `secrets.terminologyClientSecret` | mounted at `/etc/ferroehr-secrets/[terminology].oauth.client_secret`; the chart injects the matching `client_secret_file` into `config.[terminology].oauth`, which must declare the grant |
 | `secrets.auditFhirFeedUrl` | env; `audit.fhir_feed.endpoint.url` is the only credential-bearing key with no `*_file` sibling |

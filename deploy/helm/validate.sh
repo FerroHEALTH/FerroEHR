@@ -285,6 +285,9 @@ secret_leak_gate() {
     "audit.fhir_feed.endpoint.url"
     "record.signing.key_passphrase"
     "record.multimedia.s3.secret_access_key"
+    "record.multimedia.azblob.account_key"
+    "record.multimedia.azblob.sas_token"
+    "record.multimedia.gcs.credential"
     "terminology.endpoint.credentials.oauth.client_secret"
     "auth.basic.users[0].password_hash"
   )
@@ -317,6 +320,7 @@ secret_leak_gate() {
   # which is exactly the deny-by-default case the branch exists for.
   local -a unrouted_paths=(
     "server.future_api_key"
+    "server.future_account_key"
   )
   local moved=0
   for path in "${unrouted_paths[@]}"; do

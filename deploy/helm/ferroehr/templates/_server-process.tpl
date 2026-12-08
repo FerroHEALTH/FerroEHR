@@ -79,6 +79,18 @@ the same configuration (`ferroehr definitions load`).
 - name: FERROEHR__RECORD__MULTIMEDIA__S3__SECRET_ACCESS_KEY_FILE
   value: {{ printf "%s/multimedia.secret_access_key" (include "ferroehr.secretMountPath" .) | quote }}
 {{- end }}
+{{- if .Values.secrets.multimediaAzureAccountKey }}
+- name: FERROEHR__RECORD__MULTIMEDIA__AZBLOB__ACCOUNT_KEY_FILE
+  value: {{ printf "%s/multimedia.azblob.account_key" (include "ferroehr.secretMountPath" .) | quote }}
+{{- end }}
+{{- if .Values.secrets.multimediaAzureSasToken }}
+- name: FERROEHR__RECORD__MULTIMEDIA__AZBLOB__SAS_TOKEN_FILE
+  value: {{ printf "%s/multimedia.azblob.sas_token" (include "ferroehr.secretMountPath" .) | quote }}
+{{- end }}
+{{- if .Values.secrets.multimediaGcsCredential }}
+- name: FERROEHR__RECORD__MULTIMEDIA__GCS__CREDENTIAL_FILE
+  value: {{ printf "%s/multimedia.gcs.credential" (include "ferroehr.secretMountPath" .) | quote }}
+{{- end }}
 {{- with .Values.extraEnv }}
 {{- toYaml . | nindent 0 }}
 {{- end }}

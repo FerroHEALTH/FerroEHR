@@ -161,7 +161,7 @@ when there is at least one secret value to carry).
 {{- $inlineDb := and (not .Values.database.existingSecret) .Values.database.url }}
 {{- $inlineDomain := include "ferroehr.hasInlineDomainDsn" . }}
 {{- $inlineMigrate := and (not .Values.database.migrateExistingSecret) .Values.database.migrateUrl }}
-{{- if or $inlineDb (eq $inlineDomain "true") $inlineMigrate .Values.secrets.basicUserPasswordHashes .Values.secrets.signingKeyPassphrase .Values.secrets.auditFhirFeedUrl .Values.secrets.multimediaAccessKeyId .Values.secrets.multimediaSecretAccessKey .Values.secrets.terminologyClientSecret .Values.secrets.ehrIndexClientSecret -}}
+{{- if or $inlineDb (eq $inlineDomain "true") $inlineMigrate .Values.secrets.basicUserPasswordHashes .Values.secrets.signingKeyPassphrase .Values.secrets.auditFhirFeedUrl .Values.secrets.multimediaAccessKeyId .Values.secrets.multimediaSecretAccessKey .Values.secrets.multimediaAzureAccountKey .Values.secrets.multimediaAzureSasToken .Values.secrets.multimediaGcsCredential .Values.secrets.terminologyClientSecret .Values.secrets.ehrIndexClientSecret -}}
 true
 {{- end -}}
 {{- end }}
@@ -188,7 +188,7 @@ names a Secret nothing created makes the pod fail to mount.
 {{- $inlineDb := and (not .Values.database.existingSecret) .Values.database.url -}}
 {{- $inlineDomain := include "ferroehr.hasInlineDomainDsn" . -}}
 {{- $inlineMigrate := and (not .Values.database.migrateExistingSecret) .Values.database.migrateUrl -}}
-{{- if or $inlineDb (eq $inlineDomain "true") $inlineMigrate .Values.secrets.signingKeyPassphrase .Values.secrets.multimediaSecretAccessKey .Values.secrets.terminologyClientSecret .Values.secrets.ehrIndexClientSecret .Values.secrets.basicUserPasswordHashes -}}
+{{- if or $inlineDb (eq $inlineDomain "true") $inlineMigrate .Values.secrets.signingKeyPassphrase .Values.secrets.multimediaSecretAccessKey .Values.secrets.multimediaAzureAccountKey .Values.secrets.multimediaAzureSasToken .Values.secrets.multimediaGcsCredential .Values.secrets.terminologyClientSecret .Values.secrets.ehrIndexClientSecret .Values.secrets.basicUserPasswordHashes -}}
 true
 {{- end -}}
 {{- end }}
@@ -239,7 +239,7 @@ suffixes are the one exemption class, and they are provably safe: those keys hol
 a PATH, never a credential.
 */}}
 {{- define "ferroehr.secretKeyPattern" -}}
-(password|passphrase|secret|credential|private_key|api_key|(^|_)token$)
+(password|passphrase|secret|credential|private_key|api_key|account_key|(^|_)token$)
 {{- end }}
 
 {{/*
@@ -292,7 +292,7 @@ key, keyed on its leaf name. Unknown ⇒ `unrouted`, which is what makes a secre
 key added upstream tomorrow move to the Secret instead of leaking.
 */}}
 {{- define "ferroehr.secretClass" -}}
-{{- if has . (list "url" "key_passphrase" "secret_access_key" "client_secret" "password_hash") -}}
+{{- if has . (list "url" "key_passphrase" "secret_access_key" "account_key" "sas_token" "credential" "client_secret" "password_hash") -}}
 routed
 {{- else -}}
 unrouted
@@ -307,6 +307,9 @@ The `secrets:` key that carries a routed secret, keyed on its leaf name.
   "url" "route it through the matching `secrets:` key — `auditFhirFeedUrl` (env; that key still has no `*_file` sibling), or `database.existingSecret` for the shared DSN (mounted via database.url_file) and `database.<domain>.existingSecret` for one storage domain's own (mounted via database.<domain>.url_file)"
   "key_passphrase" "set `secrets.signingKeyPassphrase` instead"
   "secret_access_key" "set `secrets.multimediaSecretAccessKey` instead"
+  "account_key" "set `secrets.multimediaAzureAccountKey` instead"
+  "sas_token" "set `secrets.multimediaAzureSasToken` instead"
+  "credential" "set `secrets.multimediaGcsCredential` instead"
   "client_secret" "set `secrets.terminologyClientSecret` (for [terminology.endpoint.credentials.oauth]) or `secrets.ehrIndexClientSecret` (for [pixm.endpoint.credentials.oauth]) instead"
   "password_hash" "set `secrets.basicUserPasswordHashes.<user>` instead, and leave only `user` under `config:` (the chart mounts the hash and injects password_hash_file)"
 -}}

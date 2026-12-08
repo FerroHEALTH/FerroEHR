@@ -434,6 +434,18 @@
         },
         "multimediaSecretAccessKey": {
           "type": "string"
+        },
+        "multimediaAzureAccountKey": {
+          "description": "The Azure storage account key for [record.multimedia.azblob], mounted as its account_key_file.",
+          "type": "string"
+        },
+        "multimediaAzureSasToken": {
+          "description": "The Azure shared access signature for [record.multimedia.azblob], mounted as its sas_token_file.",
+          "type": "string"
+        },
+        "multimediaGcsCredential": {
+          "description": "The Google Cloud service account key file for [record.multimedia.gcs], mounted as its credential_file.",
+          "type": "string"
         }
       }
     },

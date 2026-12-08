@@ -343,6 +343,18 @@ spec:
                     - key: multimedia.secret_access_key
                       path: multimedia.secret_access_key
               {{- end }}
+              {{- if .Values.secrets.multimediaAzureAccountKey }}
+                    - key: multimedia.azblob.account_key
+                      path: multimedia.azblob.account_key
+              {{- end }}
+              {{- if .Values.secrets.multimediaAzureSasToken }}
+                    - key: multimedia.azblob.sas_token
+                      path: multimedia.azblob.sas_token
+              {{- end }}
+              {{- if .Values.secrets.multimediaGcsCredential }}
+                    - key: multimedia.gcs.credential
+                      path: multimedia.gcs.credential
+              {{- end }}
               {{- range $user, $hash := .Values.secrets.basicUserPasswordHashes }}
                     - key: auth.basic.users.{{ $user }}.password_hash
                       path: auth.basic.users.{{ $user }}.password_hash
