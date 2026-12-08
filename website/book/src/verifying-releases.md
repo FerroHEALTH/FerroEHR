@@ -17,7 +17,7 @@ signer identity is one you can pin to a single hardened workflow.
 ## What a release publishes
 
 Substitute the release tag you downloaded for `<tag>` (for example
-`v6.0.0-rc5`) and the architecture for `<arch>` (`x86_64` or `aarch64`) throughout
+`v6.0.0-rc6`) and the architecture for `<arch>` (`x86_64` or `aarch64`) throughout
 this page. Linux is the only published target.
 
 | Asset | What it is |
@@ -31,7 +31,7 @@ this page. Linux is the only published target.
 | `ferroehr-<tag>.spdx.json` | the SPDX SBOM of the source tree at the release commit |
 | `ferroehr-<tag>-vulnerability-record.json` | every finding of a full scan of each image and binary, each with the OpenVEX statement that judges it ([the record](#the-exploitability-record)) |
 | `ferroehr-<tag>-trivy-reports.tar.gz` | the raw Trivy reports the record was joined from |
-| `<crate>-<crate-version>.cdx.json` | the CycloneDX SBOM of each published `openehr-*` crate |
+| `<crate>-<crate-version>.cdx.json` | the CycloneDX SBOM of each published `openehr-*` crate; a pre-release publishes no crate and attaches none |
 | `<crate>-<crate-version>.crate.sbom.sigstore.json` | the Sigstore bundle binding that SBOM to the `.crate` archive crates.io serves |
 | `docker-compose.yml` + the Keycloak and observability overlays | the quickstart stack, so a downloader never has to clone the repository |
 
@@ -190,7 +190,7 @@ carry a Sigstore-signed SLSA provenance attestation, plus the SPDX SBOM and
 provenance the builder writes onto the image index itself.
 
 ```bash
-gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc5 \
+gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc6 \
   -R FerroHEALTH/FerroEHR
 ```
 
@@ -214,7 +214,7 @@ tag once and verify the digest it resolved; otherwise the bytes verified and
 the bytes pulled can differ:
 
 ```bash
-digest=$(docker buildx imagetools inspect ghcr.io/ferrohealth/ferroehr:6.0.0-rc5 \
+digest=$(docker buildx imagetools inspect ghcr.io/ferrohealth/ferroehr:6.0.0-rc6 \
   | awk '/^Digest:/{print $2}')
 gh attestation verify "oci://ghcr.io/ferrohealth/ferroehr@${digest}" \
   -R FerroHEALTH/FerroEHR
@@ -287,7 +287,8 @@ each one answers a different question about a different download:
 | the Helm chart | the chart SBOM | an attestation on the chart's OCI digest in GitHub's attestation store | CycloneDX 1.5 | *which images does this chart deploy?* Each image the chart can deploy, named by repository, tag and the **digest** the tag resolved to when the chart was published, with its platforms. |
 | the source tree | `ferroehr-<tag>.spdx.json` | a release asset per release | SPDX 2.3 | *what am I redistributing, and under what terms?* The attribution and licence-obligation view of the source tree at the release commit, the document a legal or procurement reviewer of a multi-licence redistribution asks for. |
 
-The crate SBOMs ride the server release that ships them, so `<crate-version>`
+The crate SBOMs ride the server release that ships them, and a pre-release
+(`vX.Y.Z-rcN`) ships no crate, so it carries none. `<crate-version>`
 is the crate's own version (the crates run their own SemVer line). A crate
 version that did not change in a release is described again, against the
 archive crates.io already serves. Verify a crate SBOM against the archive you
