@@ -108,7 +108,6 @@ pub mod import;
 pub mod judged;
 pub mod meta;
 pub mod placement;
-pub mod prior;
 pub mod read;
 pub mod served;
 pub mod tier;

@@ -828,7 +828,7 @@ async fn contribution_held(
     contribution: &ContributionCtx,
     resolved: &ResolvedWrite,
 ) -> Result<crate::party_binding::store::Held, ServiceError> {
-    use crate::storage::version_repo::{gate::Prior, prior::prior};
+    use crate::storage::version_repo::gate::{Prior, party_statement::prior};
     if !matches!(contribution, ContributionCtx::Existing(_)) || !resolved.kind.is_demographic() {
         return Ok(crate::party_binding::store::Held::default());
     }
