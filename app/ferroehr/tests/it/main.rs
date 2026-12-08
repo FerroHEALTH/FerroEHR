@@ -158,6 +158,7 @@ mod party_binding_differential;
 mod party_binding_live;
 mod party_binding_source;
 mod party_commit_contention;
+mod party_delete_retires;
 mod party_inline_relationships;
 mod party_key_spaces;
 mod party_mapping;

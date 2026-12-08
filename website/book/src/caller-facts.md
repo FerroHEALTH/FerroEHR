@@ -100,6 +100,8 @@ the `uid` of its stored version, as a read of the `PERSON` shows it, updates
 that relationship, and commits nothing when it is unchanged; a copy older
 than the stored version is refused `409`, naming the relationship. Leaving
 one out removes nothing. A CONTRIBUTION member holding one is refused `422`.
+Deleting a party deletes the relationships whose source it is in the same
+contribution; the delete needs no grant for them beyond its own.
 
 A read of a party shows, in its `relationships`, the relationships of their
 own whose source it is, after the ones its version holds, so the party you

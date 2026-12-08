@@ -145,7 +145,9 @@ impl FerroEhrService {
     }
 
     /// Logically deletes the Group `id` of the client of `writer`: its
-    /// `GROUP`, with the membership relationship of each active member, in one
+    /// `GROUP`, the relationships whose source it is, such as a care team's
+    /// membership of its `ORGANISATION`, and the membership relationship of
+    /// each active member, in one
     /// demographic CONTRIBUTION (RM common
     /// `master06-change_control_package.adoc` §Logical Deletion). `false` when
     /// the id names no Group of that client.
@@ -175,10 +177,19 @@ impl FerroEhrService {
                 .await?;
             changes.extend(change);
         }
+        changes.extend(
+            self.relationships_sourced(id)
+                .await?
+                .into_iter()
+                .map(|relationship| Change::delete(relationship, Kind::PartyRelationship, None)),
+        );
         let commit = ScimCommit::new(writer.client.binding_issuer, change_type::DELETED);
-        self.commit_scim(commit, changes)
-            .await
-            .map_err(service_error)?;
+        crate::party_binding::protect::retire::retiring(
+            vec![id.0],
+            self.commit_scim(commit, changes),
+        )
+        .await
+        .map_err(service_error)?;
         Ok(true)
     }
 
