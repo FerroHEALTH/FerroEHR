@@ -1945,6 +1945,7 @@ async fn measure(
         .await
         .expect("the statement counts reset");
     *counter.0.lock().unwrap() = Counts::default();
+    let keeper = super::wal::Keeper::hold(pool).await;
     let mut marks = vec![super::wal::insert_lsn(pool).await];
     let requests = path.requests();
     let mut out = Measure {
@@ -2005,6 +2006,7 @@ async fn measure(
     out.statements =
         sent_ledger(&counts.sent, requests) + &nested_ledger(&statements, nested, background);
     (out.wal, out.wal_ledger) = row_records(pool, &marks).await;
+    keeper.release().await;
     testkit::statements::assert_statements_kept(pool, evicted)
         .await
         .expect("no statement evicted while the test counted them");

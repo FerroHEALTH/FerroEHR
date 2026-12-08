@@ -114,6 +114,7 @@ async fn measure(
     let evicted = testkit::statements::statement_window(pool)
         .await
         .expect("the statement counts reset");
+    let keeper = super::wal::Keeper::hold(pool).await;
     let from = super::wal::insert_lsn(pool).await;
     let sent_before = round_trips.0.load(Ordering::Relaxed);
     let resolves_before = round_trips.1.load(Ordering::Relaxed);
@@ -166,6 +167,7 @@ async fn measure(
         )
         .unwrap();
     }
+    keeper.release().await;
     out.wal = wal.div_euclid(WRITES);
     writeln!(
         out.ledger,
