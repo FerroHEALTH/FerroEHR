@@ -304,3 +304,35 @@ async fn an_unreachable_endpoint_is_a_store_error_without_credentials() {
     let rendered = format!("{err:?} {err}");
     assert!(!rendered.contains("hunter2"), "{rendered}");
 }
+
+/// With credentials, every request carries an AWS Signature Version 4
+/// `Authorization` header, so the signer has its crypto provider.
+#[tokio::test]
+async fn a_request_with_credentials_is_signed_with_sigv4() {
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("HEAD"))
+        .respond_with(wiremock::ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let mut params = s3(Some(&server.uri()), true);
+    let BackendSettings::S3(settings) = &mut params.backend;
+    settings.access_key_id = Some("AKIDEXAMPLE".to_owned());
+    settings.secret_access_key = Some(SecretString::from("secret"));
+    let store = BlobStore::from_params(params).expect("builds");
+    assert!(
+        !store
+            .exists(&key_of(b"k"))
+            .await
+            .expect("a 404 is an answer")
+    );
+    let requests = server.received_requests().await.expect("recording is on");
+    let authorization = requests
+        .first()
+        .and_then(|request| request.headers.get("authorization"))
+        .and_then(|value| value.to_str().ok())
+        .expect("the request carries an Authorization header");
+    assert!(
+        authorization.starts_with("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/"),
+        "{authorization}"
+    );
+}

@@ -10,6 +10,7 @@
 //! design.
 
 use sqlx::PgPool;
+use sqlx::types::Json;
 
 use crate::db::acquire::acquire;
 use crate::ids::EhrId;
@@ -83,12 +84,25 @@ pub async fn markings_of_subjects(
     .await?)
 }
 
+/// The statement of [`subjects_naming`].
+///
+/// It answers the subjects of the EHRs whose settings facts hold one of `$1`
+/// as an element, each probe a JSON array of one party, which the GIN index
+/// `ix_access_settings_facts` serves (`PostgreSQL` docs, jsonb Containment
+/// and Existence).
+pub const SUBJECTS_NAMING_SQL: &str = "SELECT DISTINCT e.subject_namespace, e.subject_id \
+     FROM access_settings s JOIN ehr e ON e.id = s.ehr_id \
+     WHERE e.subject_id IS NOT NULL AND e.subject_namespace IS NOT NULL \
+       AND s.facts @> ANY ($1::jsonb[]) \
+     ORDER BY 1, 2";
+
 /// The subjects of the EHRs whose `EHR_ACCESS` settings set aside one of
 /// `parties` as a fact.
 ///
 /// They are the EHRs a directive or a gate-keeper may admit a caller acting
-/// as one of them to, read in one statement on the settings projection. An
-/// empty `parties` makes no round trip.
+/// as one of them to, read in one statement on the settings projection by
+/// `ix_access_settings_facts` ([`SUBJECTS_NAMING_SQL`]). An empty `parties`
+/// makes no round trip.
 ///
 /// # Errors
 /// [`StorageError`] when no connection is free or the read fails.
@@ -99,19 +113,22 @@ pub async fn subjects_naming(
     if parties.is_empty() {
         return Ok(Vec::new());
     }
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT DISTINCT e.subject_namespace, e.subject_id FROM access_settings s \
-         JOIN ehr e ON e.id = s.ehr_id \
-         WHERE e.subject_id IS NOT NULL AND e.subject_namespace IS NOT NULL \
-           AND EXISTS (SELECT FROM jsonb_array_elements(s.facts) f \
-                       WHERE jsonb_typeof(f) = 'string' AND f #>> '{}' = ANY($1)) \
-         ORDER BY 1, 2",
-    )
-    .bind(parties)
-    .fetch_all(&mut *acquire(pool).await?)
-    .await?;
+    let rows: Vec<(String, String)> = sqlx::query_as(SUBJECTS_NAMING_SQL)
+        .bind(naming_probes(parties))
+        .fetch_all(&mut *acquire(pool).await?)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(namespace, id)| EhrSubject::new(namespace, id))
         .collect())
+}
+
+/// The probes of [`SUBJECTS_NAMING_SQL`] for `parties`.
+///
+/// Each is a JSON array holding one party alone, which a facts array
+/// contains exactly when the party is one of its elements (`PostgreSQL`
+/// docs, jsonb Containment and Existence).
+#[must_use]
+pub fn naming_probes(parties: &[String]) -> Vec<Json<[&str; 1]>> {
+    parties.iter().map(|party| Json([party.as_str()])).collect()
 }

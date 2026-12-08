@@ -281,9 +281,9 @@ each one answers a different question about a different download:
 
 | Artefact | SBOM | Where | Format | Answers |
 |---|---|---|---|---|
-| the server binary | `ferroehr-<tag>-<arch>-unknown-linux-gnu.cdx.json` | a release asset per architecture, attested against the tarball (`…tar.gz.sbom.sigstore.json`) | CycloneDX 1.5 | *what is inside the binary I am about to run?* Every cargo component with a `pkg:cargo/…` purl and licence, most with checksums, and the **dependency edges**, so "is this crate direct or four levels down" is answerable. This is what a vulnerability scanner consumes. |
+| the server binary | `ferroehr-<tag>-<arch>-unknown-linux-gnu.cdx.json` | a release asset per architecture, attested against the tarball (`…tar.gz.sbom.sigstore.json`) | CycloneDX 1.6 | *what is inside the binary I am about to run?* Every cargo component with a `pkg:cargo/…` purl and licence, most with checksums, and the **dependency edges**, so "is this crate direct or four levels down" is answerable. This is what a vulnerability scanner consumes. |
 | each container image | the image SBOM | written onto each image index by the builder | SPDX | *what is in the image's OS layer?* Which is what matters for `ferroehr-postgres`, built on the upstream `postgres` image. |
-| each `openehr-*` crate | `<crate>-<crate-version>.cdx.json` | a release asset per crate, attested against the `.crate` archive crates.io serves (`<crate>-<crate-version>.crate.sbom.sigstore.json`) | CycloneDX 1.5 | *what does this library pull into my build?* The crate's normal and build dependencies; dev-dependencies are left out, as `cargo package` strips them. |
+| each `openehr-*` crate | `<crate>-<crate-version>.cdx.json` | a release asset per crate, attested against the `.crate` archive crates.io serves (`<crate>-<crate-version>.crate.sbom.sigstore.json`) | CycloneDX 1.6 | *what does this library pull into my build?* The crate's normal and build dependencies; dev-dependencies are left out, as `cargo package` strips them. |
 | the Helm chart | the chart SBOM | an attestation on the chart's OCI digest in GitHub's attestation store | CycloneDX 1.5 | *which images does this chart deploy?* Each image the chart can deploy, named by repository, tag and the **digest** the tag resolved to when the chart was published, with its platforms. |
 | the source tree | `ferroehr-<tag>.spdx.json` | a release asset per release | SPDX 2.3 | *what am I redistributing, and under what terms?* The attribution and licence-obligation view of the source tree at the release commit, the document a legal or procurement reviewer of a multi-licence redistribution asks for. |
 
@@ -311,10 +311,11 @@ gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:<chart-version> 
   --format json --jq '.[].verificationResult.statement.predicate'
 ```
 
-CycloneDX 1.5 is the highest version `cargo-cyclonedx` emits (it accepts 1.3,
-1.4 or 1.5 and defaults to 1.3, so the release lane sets it explicitly); it
-carries everything 1.6 consumers read. The release lane refuses an SBOM that
-is not the format it claims or that names another artefact: the repository
+The server binary and crate SBOMs are CycloneDX 1.6, the version ECMA-424
+standardises (`cargo-cyclonedx` defaults to 1.3, so the release lane sets it
+explicitly). The chart SBOM is CycloneDX 1.5, which every reader of 1.6
+reads. The release lane refuses an SBOM that is not the format it claims or
+that names another artefact: the repository
 SPDX document must name itself `ferroehr` and list at least one package, a
 crate SBOM must describe that crate at that version, and every image in the
 chart SBOM must resolve to a `sha256` digest before the chart is pushed.
