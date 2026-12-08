@@ -320,7 +320,8 @@ struct Budget {
 
 /// The ceilings by path (#6007, #6638): each figure as measured on Linux, the
 /// least request exact, the window average at most 60, the peak 64 KiB and
-/// the WAL 16 bytes.
+/// the WAL 16 bytes, except the four composition commits, whose WAL is exact
+/// once the stored body is left out of it (#7324).
 // NOTE: our own design (#6736), the least request of an aligned window is the gate; the window
 // average is a coarse guard (#6238).
 // NOTE: owner approval of 2026-11-30 (#6851), the access fences raise the party and ROLE commit
@@ -342,7 +343,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 0,
-        wal: 176_605,
+        wal: 163_129,
         wire: 200_754,
     },
     Budget {
@@ -354,7 +355,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 0,
-        wal: 176_617,
+        wal: 163_145,
         wire: 200_754,
     },
     Budget {
@@ -366,7 +367,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 0,
-        wal: 176_500,
+        wal: 163_047,
         wire: 200_750,
     },
     Budget {
@@ -478,7 +479,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 0,
-        wal: 176_992,
+        wal: 163_536,
         // NOTE: our own design (#6989), 15 bytes above the 201,007 every request measures once the
         // fence copier's round counts apart, the guarded writes' margin of the owner approval above.
         wire: 200_958,
@@ -504,7 +505,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 1,
-        wal: 4186,
+        wal: 3738,
         wire: 3728,
     },
     Budget {
@@ -529,7 +530,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 7,
         nested: 7,
         notifies: 1,
-        wal: 5987,
+        wal: 5231,
         wire: 6861,
     },
     Budget {
@@ -565,7 +566,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 7,
         nested: 7,
         notifies: 1,
-        wal: 8450,
+        wal: 7758,
         wire: 9213,
     },
     Budget {
@@ -589,7 +590,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 0,
-        wal: 176_429,
+        wal: 162_969,
         wire: 201_110,
     },
     Budget {
@@ -613,7 +614,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 2,
         notifies: 0,
-        wal: 5197,
+        wal: 4693,
         wire: 4013,
     },
     Budget {
@@ -625,7 +626,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 2,
         notifies: 0,
-        wal: 4155,
+        wal: 3635,
         wire: 3826,
     },
     Budget {
@@ -649,7 +650,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 7,
         nested: 7,
         notifies: 1,
-        wal: 5887,
+        wal: 5135,
         wire: 7890,
     },
     Budget {
@@ -673,7 +674,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 6,
         nested: 4,
         notifies: 0,
-        wal: 6175,
+        wal: 5379,
         wire: 6385,
     },
     Budget {
@@ -685,7 +686,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 6,
         nested: 4,
         notifies: 0,
-        wal: 5971,
+        wal: 5223,
         wire: 6221,
     },
     Budget {
@@ -697,7 +698,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 14,
         nested: 9,
         notifies: 0,
-        wal: 6292,
+        wal: 5396,
         wire: 9804,
     },
     Budget {
@@ -709,7 +710,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 6,
         nested: 4,
         notifies: 0,
-        wal: 5971,
+        wal: 5223,
         wire: 6201,
     },
     Budget {
@@ -721,7 +722,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 0,
-        wal: 8074,
+        wal: 7254,
         wire: 5616,
     },
     Budget {
@@ -733,7 +734,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 8,
         nested: 23,
         notifies: 0,
-        wal: 24_382,
+        wal: 24_004,
         wire: 2038,
     },
     Budget {
@@ -817,7 +818,7 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 3,
         nested: 1,
         notifies: 0,
-        wal: 176_572,
+        wal: 163_119,
         wire: 200_700,
     },
     Budget {
@@ -2017,40 +2018,56 @@ fn head_relation(relation: &str) -> bool {
 ///
 /// The figure is what [`super::wal`] counts for an access-log entry, without
 /// page maintenance and the chain heads, which fall on a request by timing
-/// (#6035). The third smallest of ten requests is judged, since an update
-/// that finds no room on its page writes the whole row depending on what
-/// pruning could clear; what a request itself writes more, every request
-/// writes more.
-async fn row_records(pool: &PgPool, marks: &[String]) -> (u64, String) {
+/// (#6035), and without the stored bodies, whose compressed size moves with
+/// the UUIDs they name ([`super::wal::inline_bodies`], #7324). `times` are
+/// the server's instants at the same points as `marks`. The third smallest of
+/// ten requests is judged, since an update that finds no room on its page
+/// writes the whole row depending on what pruning could clear; what a request
+/// itself writes more, every request writes more.
+async fn row_records(
+    pool: &PgPool,
+    marks: &[String],
+    times: &[jiff_sqlx::Timestamp],
+) -> (u64, String) {
     let (Some(from), Some(to)) = (marks.first(), marks.last()) else {
         return (0, String::new());
     };
     super::wal::flushed(pool, to).await;
     let mut each = Vec::new();
-    for pair in marks.windows(2) {
-        let [before, after] = pair else { continue };
+    let mut bodies = 0;
+    for (pair, span) in marks.windows(2).zip(times.windows(2)) {
+        let ([before, after], [start, end]) = (pair, span) else {
+            continue;
+        };
+        let body = super::wal::inline_bodies(pool, *start, Some(*end)).await;
+        bodies += body;
         each.push(
             super::wal::by_relation(pool, before, after)
                 .await
                 .into_iter()
-                .filter(|(relation, _, _)| !head_relation(relation))
+                .filter(|(relation, _, _)| {
+                    !head_relation(relation) && !super::wal::toast_relation(relation)
+                })
                 .map(|(_, bytes, _)| bytes)
-                .sum::<u64>(),
+                .sum::<u64>()
+                .saturating_sub(body),
         );
     }
     let mut ledger = format!("  each request: {each:?}\n");
+    writeln!(
+        ledger,
+        "  {bodies} B of bodies stored in their rows, left out"
+    )
+    .unwrap();
     for (relation, bytes, records) in super::wal::by_relation(pool, from, to).await {
-        let head = head_relation(&relation);
-        writeln!(
-            ledger,
-            "  {bytes:>8} B {records:>5}  {relation}{}",
-            if head {
-                "  (a chain head, left out)"
-            } else {
-                ""
-            }
-        )
-        .unwrap();
+        let left_out = if head_relation(&relation) {
+            "  (a chain head, left out)"
+        } else if super::wal::toast_relation(&relation) {
+            "  (stored bodies, left out)"
+        } else {
+            ""
+        };
+        writeln!(ledger, "  {bytes:>8} B {records:>5}  {relation}{left_out}").unwrap();
     }
     writeln!(
         ledger,
@@ -2136,6 +2153,7 @@ async fn measure(
     *counter.0.lock().unwrap() = Counts::default();
     let keeper = super::wal::Keeper::hold(pool).await;
     let mut marks = vec![super::wal::insert_lsn(pool).await];
+    let mut times = vec![super::wal::now(pool).await];
     let requests = path.requests();
     let mut out = Measure {
         requests,
@@ -2169,6 +2187,7 @@ async fn measure(
         out.each.push(allocated);
         drained(pool).await;
         marks.push(super::wal::insert_lsn(pool).await);
+        times.push(super::wal::now(pool).await);
         if let Some(wire) = wire {
             let moved = wire.take();
             out.wire_each.push(moved.total().bytes());
@@ -2194,7 +2213,7 @@ async fn measure(
     out.notifies = notifies.div_euclid(requests);
     out.statements =
         sent_ledger(&counts.sent, requests) + &nested_ledger(&statements, nested, background);
-    (out.wal, out.wal_ledger) = row_records(pool, &marks).await;
+    (out.wal, out.wal_ledger) = row_records(pool, &marks, &times).await;
     keeper.release().await;
     testkit::statements::assert_statements_kept(pool, evicted)
         .await

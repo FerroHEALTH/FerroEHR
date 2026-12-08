@@ -29,7 +29,7 @@ const REQUESTS: u64 = 10;
 /// name `pg_notify`, top-level or nested, and the bytes of row records it
 /// writes outside the audit and access-log relations and outside every TOAST
 /// table, where the access-log entry's record goes, less the stored bodies
-/// ([`inline_content`]).
+/// ([`super::wal::inline_bodies`]).
 #[derive(Clone, Copy, Debug)]
 struct Ceiling {
     round_trips: u64,
@@ -287,30 +287,7 @@ async fn a_caseload_query_under_an_episode_relationship_stays_within_its_stateme
 /// Whether `relation` is written by the request itself rather than by the
 /// audit lane beside it.
 fn owned(relation: &str) -> bool {
-    super::wal::commit_relation(relation) && !relation.starts_with("pg_toast")
-}
-
-/// The bytes the stored bodies of the party versions committed since `since`
-/// take in their rows, alignment included: each body in its row less the
-/// same row without it.
-///
-/// A body is the version's content, counted nowhere, as the TOAST tables
-/// [`owned`] leaves out hold the bodies stored apart. One stored in its row
-/// is compressed (`body text COMPRESSION lz4`), and the time-ordered UUIDs
-/// it names compress by a few bytes more or less from run to run, so a
-/// ceiling on the row records that kept it would hold no fixed figure
-/// (#7281).
-async fn inline_content(pool: &sqlx::PgPool, since: jiff_sqlx::Timestamp) -> u64 {
-    let bytes: i64 = sqlx::query_scalar(
-        "SELECT /* statement_budget_own */ coalesce(sum(pg_column_size(v.*) \
-                - pg_column_size(jsonb_populate_record(v, '{\"body\": null}'))), 0)::bigint \
-           FROM party.version v WHERE v.committed_at >= $1 AND v.body IS NOT NULL",
-    )
-    .bind(since)
-    .fetch_one(pool)
-    .await
-    .expect("the stored bodies' sizes read");
-    u64::try_from(bytes).expect("a count")
+    super::wal::commit_relation(relation) && !super::wal::toast_relation(relation)
 }
 
 /// Measures `kind` over [`REQUESTS`] requests after [`WARM`] in a fresh
@@ -348,11 +325,7 @@ async fn measured(kind: Kind) -> (String, bool) {
     }
     let sent_before = round_trips.0.load(Ordering::Relaxed);
     let resolves_before = round_trips.1.load(Ordering::Relaxed);
-    let since: jiff_sqlx::Timestamp =
-        sqlx::query_scalar("SELECT /* statement_budget_own */ clock_timestamp()")
-            .fetch_one(&world.pool)
-            .await
-            .expect("the window's start reads");
+    let since = super::wal::now(&world.pool).await;
     let (relations, evicted) = super::wal::commit_window(&world.pool, async {
         for _ in 0..REQUESTS {
             kind.send(&world, Some(tracing::info_span!(REQUEST_SPAN)))
@@ -378,7 +351,7 @@ async fn measured(kind: Kind) -> (String, bool) {
         .map(|s| s.calls)
         .sum();
     let background = background(&statements, requested);
-    let content = inline_content(&world.pool, since).await;
+    let content = super::wal::inline_bodies(&world.pool, since, None).await;
     let wal: u64 = relations
         .iter()
         .filter(|(name, ..)| owned(name))

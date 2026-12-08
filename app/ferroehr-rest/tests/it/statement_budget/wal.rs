@@ -209,6 +209,57 @@ pub(super) async fn insert_lsn(pool: &PgPool) -> String {
         .expect("the insert position reads")
 }
 
+/// The current instant on the server, which [`inline_bodies`] reads a
+/// request's window by.
+pub(super) async fn now(pool: &PgPool) -> jiff_sqlx::Timestamp {
+    sqlx::query_scalar("SELECT /* statement_budget_own */ clock_timestamp()")
+        .fetch_one(pool)
+        .await
+        .expect("the server's clock reads")
+}
+
+/// Whether `relation` is a TOAST table or its index, where a body too large
+/// for its row is stored.
+pub(super) fn toast_relation(relation: &str) -> bool {
+    relation.starts_with("pg_toast")
+}
+
+/// The bytes the bodies of the clinical and party versions committed from
+/// `from` (until `to`) take in their rows, alignment included: each row less
+/// the same row with the body null, for every body stored in its row.
+///
+/// A body is the version's content. One too large for its row goes to a
+/// TOAST table ([`toast_relation`]); one stored in its row is compressed
+/// (`body text COMPRESSION lz4`). Either way the time-ordered UUIDs it names
+/// compress by a few bytes more or less from run to run, so a WAL figure that
+/// kept the body would hold no fixed value (#7281, #7324).
+pub(super) async fn inline_bodies(
+    pool: &PgPool,
+    from: jiff_sqlx::Timestamp,
+    to: Option<jiff_sqlx::Timestamp>,
+) -> u64 {
+    let bytes: i64 = sqlx::query_scalar(
+        "SELECT /* statement_budget_own */ coalesce(sum(bytes), 0)::bigint FROM ( \
+           SELECT pg_column_size(v.*) \
+                  - pg_column_size(jsonb_populate_record(v, '{\"body\": null}')) AS bytes \
+             FROM clinical.version v \
+            WHERE v.committed_at >= $1 AND ($2::timestamptz IS NULL OR v.committed_at < $2) \
+              AND v.body IS NOT NULL AND pg_column_toast_chunk_id(v.body) IS NULL \
+           UNION ALL \
+           SELECT pg_column_size(v.*) \
+                  - pg_column_size(jsonb_populate_record(v, '{\"body\": null}')) \
+             FROM party.version v \
+            WHERE v.committed_at >= $1 AND ($2::timestamptz IS NULL OR v.committed_at < $2) \
+              AND v.body IS NOT NULL AND pg_column_toast_chunk_id(v.body) IS NULL) b",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_one(pool)
+    .await
+    .expect("the stored bodies' sizes read");
+    u64::try_from(bytes).expect("a count")
+}
+
 /// Waits until the server has flushed its WAL past `to`: `pg_walinspect` reads
 /// only flushed WAL, and the servers commit asynchronously, so their WAL
 /// writer flushes it shortly after.
