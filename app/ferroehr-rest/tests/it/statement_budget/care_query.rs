@@ -5,12 +5,21 @@
 //! census grows (#7223): a clinician who reads only the subjects she cares
 //! for has her care relationships judged before the statement, so the
 //! statements of her query, and the rows they return, stay the same when the
-//! store holds many more subjects in other carers' care. No openEHR spec
+//! store holds many more subjects in other carers' care. The statements are
+//! counted in process, as the requests send them, so the background lanes
+//! of the server beside them count for nothing (#7302). No openEHR spec
 //! governs the statements of a request: our own design.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use http::StatusCode;
 use serde_json::json;
-use sqlx::PgPool;
+use tracing::Instrument as _;
+use tracing_subscriber::layer::{Context, SubscriberExt as _};
+use tracing_subscriber::registry::LookupSpan;
+
+use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
 use crate::common::{self, BASE, EXT};
 use crate::hospital::world::{
@@ -23,45 +32,89 @@ const CENSUS: usize = 30;
 /// The measured queries at each census.
 const REQUESTS: i64 = 5;
 
-/// The statements and the rows they returned in this test's database, its
-/// own reads left out, as `pg_stat_statements` counts them.
-async fn counted(pool: &PgPool) -> (i64, i64) {
-    sqlx::query_as(
-        "SELECT /* statement_budget_own */ coalesce(sum(calls), 0)::bigint, \
-         coalesce(sum(rows), 0)::bigint FROM pg_stat_statements \
-         WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
-         AND toplevel AND query NOT LIKE '%statement_budget_own%' \
-         AND query NOT LIKE '%pg_stat_statements%'",
-    )
-    .fetch_one(pool)
-    .await
-    .expect("pg_stat_statements reads")
+/// Counts the statements sent inside a [`super::REQUEST_SPAN`] span and
+/// outside a connection's session setup, and the rows they returned or
+/// changed.
+#[derive(Clone, Default)]
+struct Sent(Arc<AtomicU64>, Arc<AtomicU64>);
+
+/// The rows one `sqlx::query` event reports, returned and changed.
+#[derive(Default)]
+struct Rows(u64);
+
+impl tracing::field::Visit for Rows {
+    fn record_u64(&mut self, field: &tracing::field::Field, value: u64) {
+        if matches!(field.name(), "rows_returned" | "rows_affected") {
+            self.0 += value;
+        }
+    }
+
+    fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
+}
+
+impl<S> tracing_subscriber::Layer<S> for Sent
+where
+    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+{
+    fn on_event(&self, event: &tracing::Event<'_>, ctx: Context<'_, S>) {
+        if event.metadata().target() != "sqlx::query" {
+            return;
+        }
+        let Some(scope) = ctx.event_scope(event) else {
+            return;
+        };
+        let names: Vec<&str> = scope.map(|span| span.name()).collect();
+        if names.contains(&super::REQUEST_SPAN) && !names.contains(&SESSION_SETUP_SPAN) {
+            let mut rows = Rows::default();
+            event.record(&mut rows);
+            self.0.fetch_add(1, Ordering::Relaxed);
+            self.1.fetch_add(rows.0, Ordering::Relaxed);
+        }
+    }
+}
+
+impl Sent {
+    /// The statements and the rows counted so far.
+    fn now(&self) -> (u64, u64) {
+        (
+            self.0.load(Ordering::Relaxed),
+            self.1.load(Ordering::Relaxed),
+        )
+    }
 }
 
 /// Dr Jansen's query of every `PARTY_RELATIONSHIP`, declaring treatment:
-/// the statements and the rows of [`REQUESTS`] of them, after one more.
-async fn measured(world: &World) -> (i64, i64) {
-    let body = json!({ "q": "SELECT r/uid/value FROM PARTY_RELATIONSHIP r" });
-    let send = || async {
-        let (status, _, answer) = common::send(
+/// the statements and the rows of [`REQUESTS`] of them, after one more
+/// sent outside the count.
+async fn measured(world: &World, sent: &Sent) -> (u64, u64) {
+    let body = json!({ "q": "SELECT r/uid/value FROM PARTY_RELATIONSHIP r" }).to_string();
+    let body = &body;
+    let query = |counted: bool| async move {
+        let request = common::send(
             &world.app,
             common::req("POST", format!("{BASE}/query/aql"))
                 .auth(credential("jansen"))
                 .accept("application/json")
                 .header(PURPOSE, "TREAT")
-                .json(body.to_string())
+                .json(body.clone())
                 .build(),
-        )
-        .await;
+        );
+        let (status, _, answer) = if counted {
+            request
+                .instrument(tracing::info_span!(super::REQUEST_SPAN))
+                .await
+        } else {
+            request.await
+        };
         assert_eq!(status, StatusCode::OK, "{answer}");
         super::drained(&world.pool).await;
     };
-    send().await;
-    let before = counted(&world.pool).await;
+    query(false).await;
+    let before = sent.now();
     for _ in 0..REQUESTS {
-        send().await;
+        query(true).await;
     }
-    let after = counted(&world.pool).await;
+    let after = sent.now();
     (after.0 - before.0, after.1 - before.1)
 }
 
@@ -124,25 +177,22 @@ async fn ehr_of(world: &World, person: &str) {
 /// the same rows whatever the size of the care census.
 #[tokio::test]
 async fn a_care_relationship_query_costs_what_the_caller_reads_not_the_census() {
+    let sent = Sent::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(sent.clone()));
     let world = Box::pin(crate::hospital::build::world()).await;
     super::listening(&world.db, &world.svc).await;
-    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
-        .execute(&world.pool)
-        .await
-        .expect("the server loads pg_stat_statements (shared_preload_libraries)");
-    let (small_calls, small_rows) = measured(&world).await;
+    let (small_calls, small_rows) = measured(&world, &sent).await;
     census(&world).await;
-    let (large_calls, large_rows) = measured(&world).await;
-    // One more statement per request is noise of the background lanes; the
-    // census would add a fact row, and an EHR row, per subject per request.
-    assert!(
-        large_calls <= small_calls + REQUESTS,
+    let (large_calls, large_rows) = measured(&world, &sent).await;
+    assert!(small_calls > 0, "the requests' statements are counted");
+    assert_eq!(
+        large_calls, small_calls,
         "the statements grew with the census: {small_calls} at the start, {large_calls} after \
          {CENSUS} more subjects in care"
     );
-    let census_rows = i64::try_from(CENSUS).expect("a small census") * REQUESTS;
-    assert!(
-        large_rows < small_rows + census_rows,
+    assert_eq!(
+        large_rows, small_rows,
         "the rows read grew with the census: {small_rows} at the start, {large_rows} after \
          {CENSUS} more subjects in care"
     );
