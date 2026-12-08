@@ -251,9 +251,8 @@ pub(crate) async fn composition_simplified_typed(
         .ok_or_else(|| internal("composition has no archetype_details/template_id"))?;
     let wt = web_template(state, &template_id).await?;
     let (json, media) = if format == WireFormat::Structured {
-        ferroehr::telemetry::conversion::record("rm_to_structured");
-        let structured = openehr_sdt::flat::convert::rm_to_structured(comp, &wt);
-        let json = serde_json::to_string(&structured)
+        ferroehr::telemetry::conversion::record("rm_to_structured_text");
+        let json = openehr_sdt::flat::convert::rm_to_structured_text(comp, &wt)
             .map_err(|e| internal(format!("STRUCTURED serialization: {e}")))?;
         (json, negotiate::APPLICATION_WT_STRUCTURED_JSON)
     } else {

@@ -110,8 +110,10 @@ CONTRIBUTION read, the `EHR_STATUS` read at an instant and the directory read
 
 The last five rows are the operations of the mix the harness lacked (#7288),
 measured at main `ca8f52cccb`. STRUCTURED goes through the same simplified tree
-as FLAT, but its text passes through a JSON document on both sides: the
-commit makes 7 conversions to FLAT's 5 and the read 3 to FLAT's 2 (#7290).
+as FLAT, but its text passed through a JSON document on both sides. The read
+now writes the tree as text with no document between them (#7290): 16,159 to
+13,862 allocations, below FLAT's 14,729. The commit still reads the text into
+a document first: 7 conversions to FLAT's 5 (#7295).
 A composition commit's wire is the composition itself:
 199,263 of its 200,397 sent bytes are the one guarded statement. A template
 read is served from the definitions cache once warm, so it sends no
@@ -419,7 +421,8 @@ Steps found when the rest of the mix joined the harness (#7288):
 | Issue | Step | Paths | State |
 |---|---|---|---|
 | #7289 | the CONTRIBUTION read's five statements | contribution read | open: 5 to 1 round trip |
-| #7290 | the JSON document between STRUCTURED text and the simplified tree | commit and read STRUCTURED | open |
+| #7290 | the JSON document between the simplified tree and STRUCTURED text | read STRUCTURED | done: 16,159 to 13,862 allocations |
+| #7295 | the JSON document between STRUCTURED text and the simplified tree | commit STRUCTURED | open |
 
 No CPU ceiling comes down with this refresh: the shares of the two nightly
 runs since #7138 (47713166802 and 47735109293), times 1.4, sit at or above
