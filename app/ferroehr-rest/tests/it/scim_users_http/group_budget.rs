@@ -25,7 +25,7 @@ const ADD: (i64, i64) = (247, 80);
 
 /// The most round trips and nested statements a PATCH removing [`MEMBERS`]
 /// members takes: the measured figures, which only ever come down.
-const REMOVE: (i64, i64) = (326, 80);
+const REMOVE: (i64, i64) = (306, 80);
 
 /// The round trips and the nested statements the test's database ran since
 /// its count began, leaving out the count's own reads of the statement table.
