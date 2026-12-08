@@ -1,0 +1,1 @@
+- A read of a party's `reverse_relationships` gives each standalone `PARTY_RELATIONSHIP` it lists an access record for the party the relationship names as its `source`. It used to record the relationship's own container as the source party, so since memberships became standalone relationships, a read of a team recorded each membership and never its member.
