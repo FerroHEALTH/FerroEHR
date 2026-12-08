@@ -1346,6 +1346,7 @@ async fn a_stale_decomposition_is_reported_and_rebuilt() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .map(|r| r.body)
         .expect("read the fresh party")
         .into_value()
@@ -1420,6 +1421,7 @@ async fn a_stale_decomposition_is_reported_and_rebuilt() {
             None,
         )
         .await
+        .map(|(read, _)| read)
         .map(|r| r.body)
         .expect("read the repaired party")
         .into_value()
