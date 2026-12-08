@@ -205,27 +205,38 @@ still act on it, rather than at the first multimedia commit.
 
 ### On Kubernetes
 
-Every key above is reachable as `config.multimedia.*`
+Every key above is reachable as `config.record.multimedia.*`
 ([Any server setting is reachable](../installation/kubernetes-integrations.md#any-server-setting-is-reachable));
-the S3 credentials go through `secrets.*`, which the chart mounts as files:
+the credentials go through `secrets.*`, which the chart mounts as files. A
+credential set inline under `config:` fails the render, naming the `secrets:`
+key that carries it:
 
 ```yaml
 # values.yaml
 config:
-  multimedia:
-    enabled: true
-    endpoint: https://s3.example.com
-    bucket: openehr-multimedia
-    threshold: 262144
+  record:
+    multimedia:
+      enabled: true
+      threshold: 256KiB
+      s3:
+        url: https://s3.example.com
+        bucket: openehr-multimedia
 secrets:
   multimediaAccessKeyId: "AKIA…"
   multimediaSecretAccessKey: "…"
 ```
 
+For Azure Blob Storage, set `backend: azblob` and the account under
+`config.record.multimedia.azblob`, and the key in
+`secrets.multimediaAzureAccountKey` (or a SAS token in
+`secrets.multimediaAzureSasToken`). For Google Cloud Storage, set
+`backend: gcs` and the bucket under `config.record.multimedia.gcs`, and the
+service account key file, whole, in `secrets.multimediaGcsCredential`.
+
 **Before you enable it:** the bucket must exist (nothing in the chart creates it)
 and, if the chart's default-deny egress policy is on, an egress rule must admit
 the endpoint. **To turn it off**, set `config.record.multimedia.enabled: false` and leave
-the `endpoint` in place so already-externalized content stays readable (see
+the backend's `url` in place so already-externalized content stays readable (see
 [Turning it back off](#turning-it-back-off)).
 
 ## Quick setup with SeaweedFS

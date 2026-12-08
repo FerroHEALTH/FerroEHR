@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 44.0.0-rc5](https://img.shields.io/badge/Version-44.0.0--rc5-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc4](https://img.shields.io/badge/AppVersion-6.0.0--rc4-informational?style=flat-square&logo=helm)
+![Version: 44.1.0-rc5](https://img.shields.io/badge/Version-44.1.0--rc5-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc4](https://img.shields.io/badge/AppVersion-6.0.0--rc4-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 19-native storage, shipped as a
@@ -44,7 +44,7 @@ to add; `helm repo add` does not apply to this chart:
 
 ```console
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 44.0.0-rc5 \
+  --version 44.1.0-rc5 \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
@@ -62,7 +62,7 @@ They are independent SemVer lines and they move independently:
 
 | What | Set with | This release |
 |---|---|---|
-| the **chart** (templates, defaults, this document) | `--version` | `44.0.0-rc5` |
+| the **chart** (templates, defaults, this document) | `--version` | `44.1.0-rc5` |
 | the **server image** | `image.tag` | `6.0.0-rc4` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
@@ -74,7 +74,7 @@ The chart carries two keyless Sigstore artifacts, and they answer different
 questions. A **cosign signature:** who signed this:
 
 ```console
-cosign verify ghcr.io/ferrohealth/charts/ferroehr:44.0.0-rc5 \
+cosign verify ghcr.io/ferrohealth/charts/ferroehr:44.1.0-rc5 \
   --certificate-identity-regexp '^https://github\.com/FerroHEALTH/FerroEHR/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -82,7 +82,7 @@ cosign verify ghcr.io/ferrohealth/charts/ferroehr:44.0.0-rc5 \
 A **SLSA build provenance attestation:** what source it was built from, and how:
 
 ```console
-gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:44.0.0-rc5 \
+gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:44.1.0-rc5 \
   -R FerroHEALTH/FerroEHR
 gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc4 \
   -R FerroHEALTH/FerroEHR
@@ -476,6 +476,9 @@ each one holds.
 | secrets.basicUserPasswordHashes | object | `{}` | Argon2id password hashes for [[auth.basic.users]], keyed by user-id. Each is MOUNTED as /etc/ferroehr-secrets/auth.basic.users.<user>.password_hash and the chart injects the matching `password_hash_file` into the rendered TOML. Declare the user itself — `user` — under config.auth.basic.users; a user-id with no matching entry is a render error. A hash under `config:` is refused: it would reach the ConfigMap. |
 | secrets.ehrIndexClientSecret | string | `""` | The client secret of the identity source's OAuth2 grant ([pixm.endpoint.credentials.oauth]). MOUNTED as /etc/ferroehr-secrets/ehr_index.oauth.client_secret, and the chart injects the matching `client_secret_file` into the rendered TOML. Declare the grant itself (token_endpoint or issuer, client_id, scope) under config.pixm.endpoint.credentials.oauth; a secret with no such declaration is a render error. |
 | secrets.multimediaAccessKeyId | string | `""` | S3 access key id for [record.multimedia.s3] → FERROEHR__RECORD__MULTIMEDIA__S3__ACCESS_KEY_ID env. Not a secret in the server's own model (it is reported unredacted by /management/env); prefer IRSA/Workload-Identity (leave empty) on cloud. |
+| secrets.multimediaAzureAccountKey | string | `""` | Azure storage account key for [record.multimedia.azblob]. MOUNTED as /etc/ferroehr-secrets/multimedia.azblob.account_key (record.multimedia.azblob.account_key_file). Set the account itself as config.record.multimedia.azblob.account_name. At most one of this and multimediaAzureSasToken. |
+| secrets.multimediaAzureSasToken | string | `""` | Azure shared access signature for [record.multimedia.azblob]. MOUNTED as /etc/ferroehr-secrets/multimedia.azblob.sas_token (record.multimedia.azblob.sas_token_file). |
+| secrets.multimediaGcsCredential | string | `""` | Google Cloud service account key file (the JSON document, whole) for [record.multimedia.gcs]. MOUNTED as /etc/ferroehr-secrets/multimedia.gcs.credential (record.multimedia.gcs.credential_file). |
 | secrets.multimediaSecretAccessKey | string | `""` | S3 secret access key for [record.multimedia.s3]. MOUNTED as /etc/ferroehr-secrets/multimedia.secret_access_key (record.multimedia.s3.secret_access_key_file). |
 | secrets.signingKeyPassphrase | string | `""` | PGP key passphrase (config.signing.mode=pgp). MOUNTED as /etc/ferroehr-secrets/signing.key_passphrase (signing.key_passphrase_file). |
 | secrets.terminologyClientSecret | string | `""` | The client secret of the terminology server's OAuth2 grant ([terminology.endpoint.credentials.oauth]). MOUNTED as /etc/ferroehr-secrets/terminology.server.oauth.client_secret, and the chart injects the matching `client_secret_file` into the rendered TOML (a path is not sensitive). Declare the grant itself — token_endpoint or issuer, client_id, scope — under config.terminology.endpoint.credentials.oauth; a secret with no such declaration is a render error. |

@@ -26,7 +26,7 @@ you can judge the exposure rather than reading "secrets" generically.
 | The version-signing passphrase (plus the PGP key via `config.files`) | `config.record.signing.mode: pgp` | the ability to forge version signatures, breaking the integrity guarantee |
 | A terminology `client_secret` | `secrets.terminologyClientSecret` | access to the terminology server as this client |
 | The audit repository URL | `secrets.auditFhirFeedUrl` | the ability to read or forge audit records at the repository |
-| S3 credentials | `secrets.multimediaSecretAccessKey` (with `secrets.multimediaAccessKeyId`) | offloaded `DV_MULTIMEDIA` blobs, which **are PHI** |
+| Object store credentials | `secrets.multimediaSecretAccessKey` (with `secrets.multimediaAccessKeyId`), `secrets.multimediaAzureAccountKey`, `secrets.multimediaAzureSasToken` or `secrets.multimediaGcsCredential` | offloaded `DV_MULTIMEDIA` blobs, which **are PHI** |
 | The viewer's OIDC client secret | `viewer.existingSecret`, when the viewer is enabled | the ability to impersonate the viewer at your identity provider |
 
 The rendered `ferroehr.toml` itself is **not** in that list. Every credential
@@ -62,7 +62,8 @@ them from a secret manager:
   Azure or GCP provider) mounts the value as a file. Point `extraVolumes` and
   `extraVolumeMounts` at it and set the matching `*_file` configuration key;
   `config.record.signing.key_passphrase_file`,
-  `config.record.multimedia.s3.secret_access_key_file`, the terminology grant's
+  `config.record.multimedia.s3.secret_access_key_file` (or the Azure
+  `account_key_file`, `sas_token_file`, or the GCS `credential_file`), the terminology grant's
   `client_secret_file`. Nothing reaches a Kubernetes Secret at all.
 - **An operator that syncs into a Secret** (External Secrets Operator, Vault
   Agent Injector) still lands in etcd, so it buys rotation rather than removal:

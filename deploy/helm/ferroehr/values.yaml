@@ -526,6 +526,21 @@ secrets:
   # /etc/ferroehr-secrets/multimedia.secret_access_key
   # (record.multimedia.s3.secret_access_key_file).
   multimediaSecretAccessKey: ""
+  # -- Azure storage account key for [record.multimedia.azblob]. MOUNTED as
+  # /etc/ferroehr-secrets/multimedia.azblob.account_key
+  # (record.multimedia.azblob.account_key_file). Set the account itself as
+  # config.record.multimedia.azblob.account_name. At most one of this and
+  # multimediaAzureSasToken.
+  multimediaAzureAccountKey: ""
+  # -- Azure shared access signature for [record.multimedia.azblob]. MOUNTED as
+  # /etc/ferroehr-secrets/multimedia.azblob.sas_token
+  # (record.multimedia.azblob.sas_token_file).
+  multimediaAzureSasToken: ""
+  # -- Google Cloud service account key file (the JSON document, whole) for
+  # [record.multimedia.gcs]. MOUNTED as
+  # /etc/ferroehr-secrets/multimedia.gcs.credential
+  # (record.multimedia.gcs.credential_file).
+  multimediaGcsCredential: ""
 
 # ─────────────────────────────────────────────────────────────────────────────
 # The usage report to FerroPULSE, the Cadasto-operated collector (EU). At each
