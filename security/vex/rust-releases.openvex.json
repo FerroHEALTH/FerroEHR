@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/rust-dependencies-of-published-releases",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-07T00:00:00Z",
-  "version": 4,
+  "timestamp": "2026-12-08T00:00:00Z",
+  "version": 5,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -143,7 +143,7 @@
       ],
       "status": "affected",
       "impact_statement": "The server binary and the ferroehr and ferroehr-viewer images of every published release from 3.0.0 to 5.7.0, and of 6.0.0-rc1 to 6.0.0-rc4, lock serde_json 1.0.150, 1.0.151 or 1.0.154 with its raw_value feature compiled in. Through 1.0.156, a RawValue deserialized from a serde_json Map, or from a deserializer of another crate, is not checked to hold one JSON value, so untrusted input can smuggle commas into a document that embeds it. FerroEHR's own code reads RawValue only from JSON text with serde_json::from_str, which the advisory does not reach, but RawValue also passes through dependencies whose deserializers this statement does not trace, so it does not argue the finding away. FerroEHR 6.0.0-rc5 and later lock serde_json 1.0.157, which carries the upstream fix.",
-      "action_statement": "Upgrade to FerroEHR 6.0.0-rc5, or 6.0.0 once released, whose server binary and images carry serde_json 1.0.157; no earlier release receives the fix."
+      "action_statement": "Upgrade to FerroEHR 6.0.0-rc7, or 6.0.0 once released, whose server binary and images carry serde_json 1.0.157; no earlier release receives the fix."
     },
     {
       "vulnerability": {
@@ -195,7 +195,7 @@
       ],
       "status": "affected",
       "impact_statement": "The server binary and the ferroehr and ferroehr-viewer images of every published release from 3.0.0 to 5.7.0, and of 6.0.0-rc1 to 6.0.0-rc4, lock serde_json 1.0.150, 1.0.151 or 1.0.154 with its raw_value feature compiled in. Through 1.0.156, an input that nests the $serde_json::private::RawValue key bypasses the parser's nesting limit of 128, so parsing it into a serde_json::Value can overflow the stack and abort the process. The server parses request bodies into serde_json::Value (the contribution envelope's fallback read, app/ferroehr/src/versioning/envelope.rs, among others), and ferrohealth-smart reads a bearer token's JWS header and payload into a serde_json Map of Values before it checks the signature, so a caller with no credentials can reach the path and stop the server; a 16-layer input of about 6 KB overflows a 2 MiB thread stack under serde_json 1.0.156. FerroEHR 6.0.0-rc5 and later lock serde_json 1.0.157, which carries the upstream fix.",
-      "action_statement": "Upgrade to FerroEHR 6.0.0-rc5, or 6.0.0 once released, whose server binary and images carry serde_json 1.0.157; no earlier release receives the fix. Until the upgrade, cap request bodies at the reverse proxy and restart the server automatically when it exits."
+      "action_statement": "Upgrade to FerroEHR 6.0.0-rc7, or 6.0.0 once released, whose server binary and images carry serde_json 1.0.157; no earlier release receives the fix. Until the upgrade, cap request bodies at the reverse proxy and restart the server automatically when it exits."
     }
   ]
 }
