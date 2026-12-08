@@ -114,11 +114,22 @@ impl AuditStore {
             .iter()
             .map(|(policy, _, _)| Self::registered_digest(policy))
             .collect::<Result<Vec<_>, _>>()?;
+        let mut tokens = Vec::with_capacity(runs.len());
+        for (under, start, end) in &runs {
+            let run = records.get(*start..*end).unwrap_or_default();
+            tokens.push(Self::batch_tokens(under, run).await?);
+        }
+        // NOTE: our own design (#7272), the runs' tokens are stored by one statement, in its one
+        // order, before any run's insert, so no run of the transaction stores one after another.
+        #[cfg(feature = "fhir")]
+        if tokens.len() > 1 {
+            let joined = super::batch::TokenArgs::joined(&tokens)?;
+            crate::system_log::search::stored_tokens(conn, joined).await?;
+        }
         let mut ids = Vec::with_capacity(records.len());
-        for ((under, start, end), policy) in runs.iter().zip(digests) {
+        for (((_, start, end), policy), tokens) in runs.iter().zip(digests).zip(tokens) {
             let run = records.get(*start..*end).unwrap_or_default();
             let run_ends = ends.get(*start..*end).unwrap_or_default();
-            let tokens = Self::batch_tokens(under, run).await?;
             ids.extend(Self::insert_rows(conn, run, run_ends, policy, tokens, reserved_by).await?);
         }
         #[cfg(feature = "fhir")]

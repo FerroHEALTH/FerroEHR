@@ -320,7 +320,23 @@ pub(crate) async fn record_tokens(
     conn: &mut PgConnection,
     records: Vec<BTreeSet<SearchToken>>,
 ) -> Result<Vec<String>, AuditError> {
-    let args = crate::system_log::store::batch::TokenArgs::of(records)?;
+    stored_tokens(
+        conn,
+        crate::system_log::store::batch::TokenArgs::of(records)?,
+    )
+    .await
+}
+
+/// The `search_tokens` value of each record of `args` on `conn`, as the text
+/// of an `integer[]`, storing every token and set the store does not hold
+/// yet.
+///
+/// # Errors
+/// [`AuditError::Store`] when the statement fails.
+pub(crate) async fn stored_tokens(
+    conn: &mut PgConnection,
+    args: crate::system_log::store::batch::TokenArgs,
+) -> Result<Vec<String>, AuditError> {
     Ok(sqlx::query_scalar(RESOLVE)
         .bind(args.records)
         .bind(args.parameters)
