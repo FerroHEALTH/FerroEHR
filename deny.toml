@@ -53,15 +53,16 @@ unmaintained = "all"
 # rather than renewed: pprof's `flamegraph` feature (inferno ^0.11,
 # quick-xml 0.26) is off and the SVG renders through a direct inferno 0.12.
 ignore = [
-  # 2026-08-13: Marvin attack timing sidechannel in `rsa`; no fixed release
-  # exists upstream (0.9.10 is the latest, re-verified 2026-09-10). The
+  # 2026-08-13: Marvin attack timing sidechannel in `rsa` 0.9; rsa 0.10 is
+  # fixed, but pgp 0.22.0, the newest release (re-verified 2026-12-08), still
+  # requires ^0.9.10. The
   # dependency-path argument lives in ONE place — the RUSTSEC-2023-0071
   # statement in security/vex/rust-advisories.toml, whose carrier/root claims
   # scripts/checks/vex-reachability.sh compares against the resolved graph —
-  # never restated here, where nothing checks it. DELETING EVENT: the rsa 0.10
-  # release (upgrade the day it ships).
+  # never restated here, where nothing checks it. DELETING EVENT: a pgp
+  # release on rsa 0.10 (upgrade the day it ships).
   # https://rustsec.org/advisories/RUSTSEC-2023-0071
-  { id = "RUSTSEC-2023-0071", reason = "no fix upstream; the pgp signing path is off by default (digest mode) and key-algorithm-agnostic" },
+  { id = "RUSTSEC-2023-0071", reason = "pgp keeps rsa 0.9; the pgp signing path is off by default (digest mode) and key-algorithm-agnostic" },
   # 2026-10-24 (#3965): crypto-bigint 0.5.5, timing variability in
   # operations meant to be constant-time; only 0.7.6 and later are fixed and
   # no release of pgp or cx448 leaves 0.5. The path argument is the

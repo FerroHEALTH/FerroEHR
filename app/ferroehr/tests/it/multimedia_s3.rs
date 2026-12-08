@@ -33,9 +33,8 @@ use ferroehr::service::admin::types::ExportSpec;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::MultimediaError;
-use ferroehr_ext::multimedia::blob::{
-    BackendSettings, BlobKey, BlobStore, BlobStoreParams, Limits, S3Settings,
-};
+use ferroehr_ext::multimedia::blob::backend::{BackendSettings, S3Settings};
+use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore, BlobStoreParams, Limits};
 
 const BUCKET: &str = "openehr-multimedia";
 /// S3-gateway port `SeaweedFS` listens on.

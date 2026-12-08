@@ -8,6 +8,7 @@ use assert_fs::prelude::*;
 
 use super::tests::{assemble_ok, env, rendered, standalone, toml_file};
 use super::*;
+use ferrohealth_secret::secret::Secret;
 use ferrohealth_secret::secret_url::SecretUrl;
 
 #[test]
@@ -340,6 +341,9 @@ fn redacted_json_masks_every_secret_field() {
     const BASIC_HASH: &str = "$argon2id$BASIC_HASH_SENTINEL_7b2d";
     const PASSPHRASE: &str = "PASSPHRASE_SENTINEL_1d5a";
     const S3_KEY: &str = "S3_SECRET_SENTINEL_8c6b";
+    const AZURE_KEY: &str = "AZURE_KEY_SENTINEL_40d1";
+    const AZURE_SAS: &str = "AZURE_SAS_SENTINEL_6f2e";
+    const GCS_KEY: &str = "GCS_KEY_SENTINEL_b7a3";
 
     let mut c = standalone();
     c.database.url = SecretUrl::new(format!(
@@ -357,11 +361,16 @@ fn redacted_json_masks_every_secret_field() {
     c.record.signing.key_passphrase = Some(Secret::new(PASSPHRASE));
     c.record.multimedia.s3.secret_access_key = Some(Secret::new(S3_KEY));
     c.record.multimedia.s3.access_key_id = Some("AKIA_PUBLIC_ID".to_owned());
+    c.record.multimedia.azblob.account_key = Some(Secret::new(AZURE_KEY));
+    c.record.multimedia.azblob.sas_token = Some(Secret::new(AZURE_SAS));
+    c.record.multimedia.gcs.credential = Some(Secret::new(GCS_KEY));
 
     let value = c.to_redacted_json().expect("render redacted json");
     let rendered = serde_json::to_string(&value).expect("stringify");
 
-    for sentinel in [DB_PW, BASIC_HASH, PASSPHRASE, S3_KEY] {
+    for sentinel in [
+        DB_PW, BASIC_HASH, PASSPHRASE, S3_KEY, AZURE_KEY, AZURE_SAS, GCS_KEY,
+    ] {
         assert!(
             !rendered.contains(sentinel),
             "secret leaked into GET /admin/config body: {sentinel} in {rendered}"
@@ -375,6 +384,12 @@ fn redacted_json_masks_every_secret_field() {
         value["record"]["multimedia"]["s3"]["secret_access_key"],
         "***"
     );
+    assert_eq!(
+        value["record"]["multimedia"]["azblob"]["account_key"],
+        "***"
+    );
+    assert_eq!(value["record"]["multimedia"]["azblob"]["sas_token"], "***");
+    assert_eq!(value["record"]["multimedia"]["gcs"]["credential"], "***");
     assert_eq!(
         value["database"]["url"],
         "postgres://***@db.internal:5432/ferroehr"
@@ -487,6 +502,67 @@ fn an_unknown_table_is_refused_without_rendering_its_userinfo() {
         assert!(
             !refused.contains("COLOUR_PW_SENTINEL"),
             "{table}: {refused}"
+        );
+    }
+}
+
+/// The Azure and GCS blob store secrets resolve from their `*_file` siblings,
+/// a set pair is refused, and none of them renders.
+#[test]
+fn the_object_store_secrets_resolve_from_files_and_never_render() {
+    const ACCOUNT_KEY: &str = "AZURE_KEY_SENTINEL_5e1c";
+    const SAS: &str = "sv=2025-11-05&sig=SAS_SENTINEL_92fa";
+    const SERVICE_ACCOUNT: &str = r#"{"type":"service_account","private_key":"GCS_SENTINEL_3d07"}"#;
+    let secret_file = |name: &str, contents: &str| {
+        let f = assert_fs::NamedTempFile::new(name).expect("temp");
+        f.write_str(&format!("{contents}\n")).expect("write");
+        f
+    };
+    let key = secret_file("account-key", ACCOUNT_KEY);
+    let sas = secret_file("sas", SAS);
+    let credential = secret_file("gcs.json", SERVICE_ACCOUNT);
+    let file = toml_file(&format!(
+        "[record.multimedia.azblob]\naccount_name = \"acct\"\naccount_key_file = \"{}\"\n\
+         sas_token_file = \"{}\"\n[record.multimedia.gcs]\ncredential_file = \"{}\"\n",
+        key.path().display(),
+        sas.path().display(),
+        credential.path().display()
+    ));
+    let c = assemble_ok(Some(file.path()), &env(&[]), &[]);
+    let azblob = &c.record.multimedia.azblob;
+    assert_eq!(
+        azblob.account_key.as_ref().map(Secret::expose),
+        Some(ACCOUNT_KEY)
+    );
+    assert_eq!(azblob.sas_token.as_ref().map(Secret::expose), Some(SAS));
+    assert_eq!(
+        c.record
+            .multimedia
+            .gcs
+            .credential
+            .as_ref()
+            .map(Secret::expose),
+        Some(SERVICE_ACCOUNT)
+    );
+    let shown = format!(
+        "{} {} {:?}",
+        rendered(&c),
+        serde_json::to_string(&c.to_redacted_json().expect("redacted json")).expect("json"),
+        c
+    );
+    for sentinel in [ACCOUNT_KEY, "SAS_SENTINEL_92fa", "GCS_SENTINEL_3d07"] {
+        assert!(!shown.contains(sentinel), "{sentinel} rendered: {shown}");
+    }
+
+    for both in [
+        "[record.multimedia.azblob]\naccount_key = \"a\"\naccount_key_file = \"/dev/null\"\n",
+        "[record.multimedia.azblob]\nsas_token = \"a\"\nsas_token_file = \"/dev/null\"\n",
+        "[record.multimedia.gcs]\ncredential = \"{}\"\ncredential_file = \"/dev/null\"\n",
+    ] {
+        let file = toml_file(both);
+        assert!(
+            assemble(Some(file.path()), &env(&[]), &[]).is_err(),
+            "{both}"
         );
     }
 }

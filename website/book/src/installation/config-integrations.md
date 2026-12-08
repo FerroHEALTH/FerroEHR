@@ -472,7 +472,7 @@ read back from it.
 |---|---|---|---|
 | `enabled` | bool | `false` | Externalize large multimedia data. |
 | `threshold` | size | `"256KiB"` | Decoded size strictly above which data is offloaded; at or below it stays inline. |
-| `backend` | `"s3"` | `"s3"` | The storage service. S3 is the one this release offers; its settings are the `[record.multimedia.s3]` table below. |
+| `backend` | `"s3"`, `"azblob"` or `"gcs"` | `"s3"` | The storage service: an S3-compatible store, Azure Blob Storage or Google Cloud Storage. Its settings are the table of the same name below. |
 | `max_concurrent_requests` | integer | `64` | The most requests to the blob store in flight at once, across every request the server serves. |
 | `request_timeout` | duration | `"30s"` | How long one request to the blob store, or one chunk of its body, may take. A request that fails with a temporary error is retried twice. |
 | `part_size` | size | `"8MiB"` | A blob larger than this is uploaded as a multipart upload in parts of this size, and read in ranged chunks of it. |
@@ -491,6 +491,37 @@ read back from it.
 
 The server takes S3 credentials from this table only. It reads no `AWS_*`
 environment variable, no profile file and no instance metadata.
+
+### `[record.multimedia.azblob]`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `url` | secret URL | unset ⇒ `https://<account_name>.blob.core.windows.net` | The blob service endpoint. Azurite takes its path-style form, `http://azurite:10000/<account_name>`. The same URL rules as the S3 `url` apply. |
+| `container` | string | `openehr-multimedia` | Target container for content-addressed blobs. |
+| `account_name` | string | unset | The storage account. Required with `account_key`, and names the endpoint when `url` is unset. |
+| `account_key` / `account_key_file` | secret / path | unset | The storage account key, base64 as the Azure portal shows it. Requests are signed with it (Shared Key). At most one of the pair. |
+| `sas_token` / `sas_token_file` | secret / path | unset | A shared access signature for the container, with read, write, delete and list permissions. At most one of the pair. |
+
+Set at most one of `account_key` and `sas_token`; with neither, the requests
+go unsigned, which only a container open to anonymous access answers. The
+server reads no `AZURE_*` environment variable, no managed identity and no
+workload identity.
+
+### `[record.multimedia.gcs]`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `url` | secret URL | unset ⇒ `https://storage.googleapis.com` | The JSON API endpoint, for an emulator such as fake-gcs-server. The same URL rules as the S3 `url` apply. |
+| `bucket` | string | `openehr-multimedia` | Target bucket for content-addressed blobs. |
+| `credential` / `credential_file` | secret / path | unset | The service account key: the JSON key file Google Cloud issues, given whole. `credential_file` takes the path of the downloaded file. At most one of the pair. A value that is not a credential file (a JSON object naming its `type`) is a boot error. |
+
+With no `credential`, the requests go unsigned, the mode an emulator accepts.
+The server reads no `GOOGLE_APPLICATION_CREDENTIALS` variable, no well-known
+credentials file and no metadata server.
+
+Every backend writes the same record form, `s3://<bucket>/<sha256>` with the
+bucket or container name, so a record names its blob the same way whichever
+service holds it.
 
 An enabled integration whose `url` is set but blank, not an absolute URL,
 or carries a scheme other than `http`/`https` is a **boot error**. That case is

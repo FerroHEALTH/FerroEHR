@@ -365,7 +365,9 @@ error naming the pair:
 | a Basic user's Argon2 hash | `auth.basic.users[].password_hash_file` |
 | the PGP signing-key passphrase | `record.signing.key_passphrase_file` |
 | a terminology OAuth2 client secret | `[terminology].oauth.client_secret_file` |
-| the object-store secret key | `multimedia.secret_access_key_file` |
+| the object-store secret key | `record.multimedia.s3.secret_access_key_file` |
+| the Azure Blob Storage account key or SAS token | `record.multimedia.azblob.account_key_file`, `record.multimedia.azblob.sas_token_file` |
+| the Google Cloud Storage service account key | `record.multimedia.gcs.credential_file` |
 
 (The TLS `certificate_file` / `client_ca_file` settings and a static key
 set's `auth.jwks_file` are paths by nature and have no inline form at all,

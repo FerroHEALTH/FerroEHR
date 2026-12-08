@@ -223,9 +223,8 @@ mod blobs {
 
     use bytes::Bytes;
     use ferroehr::decommission::{DecommissionError, Erasure};
-    use ferroehr_ext::multimedia::blob::{
-        BackendSettings, BlobKey, BlobStore, BlobStoreParams, Limits, S3Settings,
-    };
+    use ferroehr_ext::multimedia::blob::backend::{BackendSettings, S3Settings};
+    use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore, BlobStoreParams, Limits};
 
     use super::{decommission, remaining, rows_per_domain, seed_every_domain};
 

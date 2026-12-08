@@ -80,6 +80,7 @@ products = [
 [[accepted]]
 id = "RUSTSEC-2023-0071"
 crate = "rsa"
+version = "0.9.10"
 aliases = ["CVE-2023-49092", "GHSA-c38w-74pg-36hr", "GHSA-4grx-2x9w-596c"]
 carriers = ["pgp"]
 workspace_roots = [
@@ -124,10 +125,12 @@ The scale-test seeder (`scaleseed`, `publish = false`, never shipped) \
 reaches it through the platform library and signs in the default `digest` \
 mode. The configuration reference generator (`config-reference`, \
 `publish = false`, never shipped) reaches it through the platform library \
-and signs nothing: it only renders the configuration schema. No \
-upstream fix exists — `rsa` has no patched release — so this is not a deferred \
-upgrade. Re-evaluate if a release beyond rsa 0.9 ships, or if the default \
-signing mode changes.\
+and signs nothing: it only renders the configuration schema. The \
+fixed line, rsa 0.10, is in the build too, as the RSA signer of the Azure Blob \
+Storage and Google Cloud Storage backends (`reqsign-crypto-rustcrypto`); this \
+statement covers the 0.9 line, which `pgp` 0.21 and 0.22 still require. \
+Re-evaluate when a `pgp` release moves to rsa 0.10, or if the default signing \
+mode changes.\
 """
 
 [[accepted]]

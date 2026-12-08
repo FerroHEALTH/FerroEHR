@@ -552,14 +552,33 @@ impl FerroEhrConfig {
     /// Every secret that can be given inline or by file is given exactly one
     /// way.
     fn validate_key_sources(&self, errors: &mut Vec<ConfigError>) {
-        if self.record.multimedia.s3.secret_access_key.is_some()
-            && self.record.multimedia.s3.secret_access_key_file.is_some()
-        {
-            errors.push(ConfigError::semantic(
-                "set only one of record.multimedia.s3.secret_access_key / \
-                 secret_access_key_file"
-                    .to_owned(),
-            ));
+        let multimedia = &self.record.multimedia;
+        let pairs = [
+            (
+                multimedia.s3.secret_access_key.is_some(),
+                multimedia.s3.secret_access_key_file.is_some(),
+                "record.multimedia.s3.secret_access_key / secret_access_key_file",
+            ),
+            (
+                multimedia.azblob.account_key.is_some(),
+                multimedia.azblob.account_key_file.is_some(),
+                "record.multimedia.azblob.account_key / account_key_file",
+            ),
+            (
+                multimedia.azblob.sas_token.is_some(),
+                multimedia.azblob.sas_token_file.is_some(),
+                "record.multimedia.azblob.sas_token / sas_token_file",
+            ),
+            (
+                multimedia.gcs.credential.is_some(),
+                multimedia.gcs.credential_file.is_some(),
+                "record.multimedia.gcs.credential / credential_file",
+            ),
+        ];
+        for (inline, file, keys) in pairs {
+            if inline && file {
+                errors.push(ConfigError::semantic(format!("set only one of {keys}")));
+            }
         }
     }
 }
@@ -570,23 +589,23 @@ const fn is_unreserved(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~')
 }
 
-/// The `record.multimedia.s3.url` semantic checks of an enabled integration.
+/// The semantic checks of an enabled multimedia store: the configured
+/// backend's `url` and credentials.
 ///
-/// A blank or scheme-less endpoint would boot clean and fail on the first
-/// `DV_MULTIMEDIA` commit, so it is refused at boot.
+/// A blank or scheme-less endpoint, or a credential that cannot sign, would
+/// boot clean and fail on the first `DV_MULTIMEDIA` commit, so it is refused at
+/// boot.
 fn multimedia_endpoint_errors(
     config: &crate::extensions::multimedia::config::MultimediaConfig,
 ) -> Vec<ConfigError> {
     if !config.enabled {
         return Vec::new();
     }
-    let endpoint = match config.backend {
-        crate::extensions::multimedia::config::Backend::S3 => config.s3.endpoint_url(),
-    };
-    match endpoint {
-        Ok(_) => Vec::new(),
-        Err(e) => vec![ConfigError::semantic(e.to_string())],
-    }
+    config
+        .backend_errors()
+        .into_iter()
+        .map(ConfigError::semantic)
+        .collect()
 }
 
 /// The refusal of `[auth] described_issuer` when `ferrohealth-smart`'s

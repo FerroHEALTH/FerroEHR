@@ -142,6 +142,40 @@ With both the access key and the secret unset, the client runs unsigned
 (anonymous), the mode a local development SeaweedFS gateway accepts with no
 credentials. Set both to make signed requests against a real store.
 
+### Azure Blob Storage and Google Cloud Storage
+
+Set `backend = "azblob"` or `backend = "gcs"` to keep the blobs in Azure Blob
+Storage or Google Cloud Storage instead. Each has its own table,
+`[record.multimedia.azblob]` and `[record.multimedia.gcs]`, described on
+[Integrations](../installation/config-integrations.md#recordmultimediaazblob):
+
+```toml
+[record.multimedia]
+enabled = true
+backend = "azblob"
+
+[record.multimedia.azblob]
+account_name = "examplestorage"
+container = "openehr-multimedia"
+account_key_file = "/run/secrets/azure-account-key"
+```
+
+```toml
+[record.multimedia]
+enabled = true
+backend = "gcs"
+
+[record.multimedia.gcs]
+bucket = "openehr-multimedia"
+credential_file = "/run/secrets/gcs-service-account.json"
+```
+
+Azure takes the account key or a SAS token; Google Cloud Storage takes a
+service account key file. Neither reads credentials from the environment or a
+metadata service. The records keep the `s3://<bucket>/<hash>` form on every
+backend, with the container or bucket name. As with S3, the container or bucket
+must exist before you enable the integration.
+
 An enabled integration is refused at **boot** when its `endpoint` is set but
 blank, relative, or carrying a scheme other than `http` or `https`. That case is
 easy to reach by accident (an unset Compose variable expanding to nothing, an
