@@ -618,6 +618,7 @@ async fn the_sweep_deletes_an_orphan_past_the_grace_and_nothing_a_version_refere
     let party = party_blob_key(
         &svc.party_get(PartyKind::Person, crate::fixtures::at(person), None)
             .await
+            .map(|(read, _)| read)
             .expect("read the person")
             .into_value_response()
             .expect("the stored body parses")
@@ -749,6 +750,7 @@ async fn physical_party_delete_collects_its_blobs_but_keeps_shared_ones() {
     let solo_key = party_blob_key(
         &svc.party_get(PartyKind::Person, crate::fixtures::at(solo.clone()), None)
             .await
+            .map(|(read, _)| read)
             .expect("read solo")
             .into_value_response()
             .expect("the stored body parses")
@@ -757,6 +759,7 @@ async fn physical_party_delete_collects_its_blobs_but_keeps_shared_ones() {
     let shared_key = party_blob_key(
         &svc.party_get(PartyKind::Person, crate::fixtures::at(sharer.clone()), None)
             .await
+            .map(|(read, _)| read)
             .expect("read sharer")
             .into_value_response()
             .expect("the stored body parses")

@@ -29,16 +29,17 @@ use crate::versioning::Kind;
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 
 /// Refuses the commit `committed` of a `PERSON`, an `ORGANISATION`, a
-/// `GROUP` or a `PARTY_RELATIONSHIP` when its version changes the
-/// memberships, care relationships or record subjects and its caller may not
-/// ([`check_care_writer`]), and returns whether the commit changed them.
+/// `GROUP` or a `PARTY_RELATIONSHIP` its caller may not write
+/// ([`check_care_writer`]), and returns whether the commit changed the
+/// memberships, care relationships or record subjects.
 ///
-/// `facts` is compared with the last earlier version that holds a body, a
-/// relationship by kind, content and `time_validity`, a subject by namespace
-/// and id (#5640). A logical deletion of a party changes none (RM common
-/// `master06-change_control_package.adoc` §Logical Deletion); one of a care
-/// relationship removes it. A lifecycle state alone needs no grant (#5628).
-/// Our own design.
+/// A party's version is judged on what `facts` changes against the last
+/// earlier body (#5640); its logical deletion changes none (RM common
+/// `master06-change_control_package.adoc` §Logical Deletion), nor does a
+/// lifecycle state alone (#5628). Every version of a standalone relationship,
+/// a deletion included, is judged on each relationship it held or holds,
+/// whatever it changes (draft access control decision procedure, Writing
+/// Relationships). Our own design over that procedure.
 ///
 /// # Errors
 /// The `403` of [`check_care_writer`], and a storage failure.
@@ -86,11 +87,38 @@ pub(crate) async fn check_care(
     };
     let changed = care_changes(&before.facts, &after.facts);
     let subjects = !same_subjects(&before.subjects, &after.subjects);
-    if changed.is_empty() && !subjects {
+    let written = if standalone {
+        held_care(&before.facts, &after.facts)
+    } else {
+        changed.clone()
+    };
+    if written.is_empty() && !subjects {
         return Ok(false);
     }
-    check_care_writer(tx, mapping, committed.vo_id.0, &changed).await?;
-    Ok(true)
+    check_care_writer(tx, mapping, committed.vo_id.0, &written).await?;
+    Ok(!changed.is_empty() || subjects)
+}
+
+/// Whether `fact` is a care relationship, a membership or a kinship: what
+/// only a writer of care relationships writes.
+fn is_care(fact: &CallerFact) -> bool {
+    matches!(
+        fact.value,
+        FactValue::Team(_) | FactValue::Care(_) | FactValue::Kin(_)
+    )
+}
+
+/// The care relationships and memberships `before` or `after` holds, each
+/// once: what a write of a standalone relationship writes, whether or not it
+/// changes them.
+fn held_care<'f>(before: &'f [CallerFact], after: &'f [CallerFact]) -> Vec<&'f FactValue> {
+    let mut held: Vec<&FactValue> = Vec::new();
+    for fact in before.iter().chain(after).filter(|fact| is_care(fact)) {
+        if !held.contains(&&fact.value) {
+            held.push(&fact.value);
+        }
+    }
+    held
 }
 
 /// The care relationships and memberships among `before` and `after` that
@@ -100,15 +128,9 @@ pub(super) fn care_changes<'f>(
     before: &'f [CallerFact],
     after: &'f [CallerFact],
 ) -> Vec<&'f FactValue> {
-    let care = |fact: &&CallerFact| {
-        matches!(
-            fact.value,
-            FactValue::Team(_) | FactValue::Care(_) | FactValue::Kin(_)
-        )
-    };
-    let mut added: Vec<&CallerFact> = after.iter().filter(care).collect();
+    let mut added: Vec<&CallerFact> = after.iter().filter(|fact| is_care(fact)).collect();
     let mut removed = Vec::new();
-    for fact in before.iter().filter(care) {
+    for fact in before.iter().filter(|fact| is_care(fact)) {
         let found = added.iter().position(|other| {
             other.kind == fact.kind
                 && other.value == fact.value
@@ -143,7 +165,7 @@ pub(super) fn same_subjects(
     sorted(before) == sorted(after)
 }
 
-/// Refuses a commit that changed the care relationships, memberships or
+/// Refuses a commit that wrote the care relationships, memberships or
 /// record subjects of `party` when its caller is no administrator of
 /// `mapping` and no [`Operation::WriteCareRelationship`] grant covers each of
 /// `changed`.
@@ -230,7 +252,7 @@ async fn membership_providers(
 /// grant that changed what the party `party` says.
 fn no_grant(party: Uuid) -> ServiceError {
     ServiceError::not_permitted(format!(
-        "this version changes the care relationships of party {party} ({}::{} or {}::{}), a \
+        "this version writes the care relationships of party {party} ({}::{} or {}::{}), a \
          kinship ({TERMINOLOGY}::related_to) or the record subjects it declares \
          ({TERMINOLOGY}::{}): only a caller holding the {} \
          grant, such as the care delivery environment's ADT system, or an administrator \

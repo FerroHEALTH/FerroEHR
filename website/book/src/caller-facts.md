@@ -100,6 +100,8 @@ the `uid` of its stored version, as a read of the `PERSON` shows it, updates
 that relationship, and commits nothing when it is unchanged; a copy older
 than the stored version is refused `409`, naming the relationship. Leaving
 one out removes nothing. A CONTRIBUTION member holding one is refused `422`.
+Deleting a party deletes the relationships whose source it is in the same
+contribution; the delete needs no grant for them beyond its own.
 
 A read of a party shows, in its `relationships`, the relationships of their
 own whose source it is, after the ones its version holds, so the party you
@@ -248,7 +250,9 @@ extensions root (`/ferroehr/rest/extensions/v1`), after the draft access
 control package (ITS-REST Resources, Care Relationships). Each is the
 `under_care_of` `PARTY_RELATIONSHIP` above in a narrower form, so a write
 needs the same `write_care_relationship` grant and commits a version with its
-audit details in a contribution.
+audit details in a contribution. Every write of a relationship of its own, a
+`PUT` that changes nothing in it and a `DELETE` included, needs that grant, on
+these resources and on `/demographic/party_relationship`.
 
 | Resource | What it does |
 | --- | --- |

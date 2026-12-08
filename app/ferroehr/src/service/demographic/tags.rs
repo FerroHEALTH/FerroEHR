@@ -76,21 +76,6 @@ impl FerroEhrService {
             .collect::<Result<Vec<_>, _>>()
     }
 
-    /// Both `ITEM_TAG` collections of a party in one read: the container's,
-    /// and the VERSION `version` names' (its `tag_target_tail`), `None` when
-    /// it names none.
-    ///
-    /// # Errors
-    /// [`ServiceError`] on a storage/database fault reading the tag store.
-    pub(super) async fn party_tag_sets(
-        &self,
-        vo_id: VoId,
-        version: Option<&str>,
-    ) -> Result<(Vec<ItemTag>, Option<Vec<ItemTag>>), ServiceError> {
-        let sets = tag_repo::list_tag_sets(&self.demographic_pool, None, vo_id, version).await?;
-        self.party_tag_rows(sets, version.is_some())
-    }
-
     /// The `ITEM_TAG`s of the stored rows of a party's container and of the
     /// version a read serves, the version's `None` when the read names none
     /// (`versioned`).

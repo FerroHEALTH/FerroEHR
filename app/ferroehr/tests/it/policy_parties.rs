@@ -728,8 +728,16 @@ async fn only_an_administrator_reads_a_policy_party() {
         (PartyKind::Agent, agent, &agent_uid),
         (PartyKind::Role, role, &role_uid),
     ] {
-        assert_policy_refusal(as_clinician(svc.party_get(kind, at(vo.to_string()), None)).await);
-        assert_policy_refusal(as_clinician(svc.party_get(kind, at(uid), None)).await);
+        assert_policy_refusal(
+            as_clinician(svc.party_get(kind, at(vo.to_string()), None))
+                .await
+                .map(|(read, _)| read),
+        );
+        assert_policy_refusal(
+            as_clinician(svc.party_get(kind, at(uid), None))
+                .await
+                .map(|(read, _)| read),
+        );
         assert_policy_refusal(as_clinician(svc.versioned_party_get(vo)).await);
         assert_policy_refusal(as_clinician(svc.versioned_party_revision_history(vo)).await);
         assert_policy_refusal(
@@ -738,6 +746,7 @@ async fn only_an_administrator_reads_a_policy_party() {
         assert_policy_refusal(as_clinician(svc.party_tags_get(kind, at(vo.to_string()))).await);
         as_admin(svc.party_get(kind, at(vo.to_string()), None))
             .await
+            .map(|(read, _)| read)
             .expect("an administrator reads the policy party")
             .into_value_response()
             .expect("the stored body parses");
@@ -749,6 +758,7 @@ async fn only_an_administrator_reads_a_policy_party() {
     // A party of no policy definition stays anyone's to read.
     as_clinician(svc.party_get(PartyKind::Organisation, at(&provider_uid), None))
         .await
+        .map(|(read, _)| read)
         .expect("the provider is no policy party")
         .into_value_response()
         .expect("the stored body parses");
@@ -825,6 +835,7 @@ async fn a_professional_credentials_capability_is_never_read_as_a_grant() {
         .expect("an administrator grants the professional ROLE");
     as_clinician(svc.party_get(PartyKind::Role, at(role.to_string()), None))
         .await
+        .map(|(read, _)| read)
         .expect("a professional ROLE is no policy party")
         .into_value_response()
         .expect("the stored body parses");
@@ -886,7 +897,9 @@ async fn a_deployments_version_and_specialisation_are_policy_parties() {
             .await
             .unwrap_or_else(|e| panic!("an administrator grants under {template_id}: {e:?}"));
         assert_policy_refusal(
-            as_clinician(svc.party_get(PartyKind::Role, at(vo.to_string()), None)).await,
+            as_clinician(svc.party_get(PartyKind::Role, at(vo.to_string()), None))
+                .await
+                .map(|(read, _)| read),
         );
     }
 

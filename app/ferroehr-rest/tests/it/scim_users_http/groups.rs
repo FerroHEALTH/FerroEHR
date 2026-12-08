@@ -32,7 +32,7 @@ fn key(n: u32) -> String {
 }
 
 /// Creates the `n`th User of `client`; its id.
-async fn user(app: &Router, client: &str, n: u32) -> String {
+pub(super) async fn user(app: &Router, client: &str, n: u32) -> String {
     created(app, client, &format!("user{n}"), &key(n)).await.0
 }
 
@@ -51,7 +51,12 @@ fn group_body(name: &str, external_id: Option<&str>, members: &[&str]) -> Value 
 
 /// Creates the Group `name` of `client` with `members`; its id and entity
 /// tag.
-async fn group(app: &Router, client: &str, name: &str, members: &[&str]) -> (String, String) {
+pub(super) async fn group(
+    app: &Router,
+    client: &str,
+    name: &str,
+    members: &[&str],
+) -> (String, String) {
     let (status, headers, body) = call(
         app,
         "POST",
@@ -94,7 +99,12 @@ fn sorted(ids: &[&str]) -> Vec<String> {
 
 /// Sends a PATCH of `operations` to the Group `id` of `client`; the status and the
 /// entity tag.
-async fn patch(app: &Router, client: &str, id: &str, operations: Value) -> (StatusCode, String) {
+pub(super) async fn patch(
+    app: &Router,
+    client: &str,
+    id: &str,
+    operations: Value,
+) -> (StatusCode, String) {
     let (status, headers, body) = call(
         app,
         "PATCH",

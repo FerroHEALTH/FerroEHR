@@ -203,10 +203,22 @@ pub(super) fn reclassify(
             Language::Bel => (!text.contains('?')).then(|| token.clone()),
         },
         Token::Iso8601Duration(_) => Some(token.clone()),
-        // Only the ADL 1.4 dADL reading takes these, before this table
-        // (`super::classify`); every other reading narrows to the zone-less
-        // value and reads the zone as before.
-        Token::Dadl14Time(_) | Token::Dadl14DateTime(_) => None,
+        // `base_lexer.g4` `TIMEZONE` takes `±hh:mm` and `±hh` since SPECPR-184;
+        // EL's `PrimitiveTypesLexer.g4` `TIMEZONE` is still `±hhmm` only.
+        Token::Iso8601TimeWideZone(text) => match language {
+            Language::Adl | Language::Odin | Language::Bel => reclassify(
+                language,
+                &Token::Iso8601Time(text.clone()),
+                slice,
+                src,
+                start,
+            ),
+            Language::El => None,
+        },
+        Token::Iso8601DateTimeWideZone(text) => match language {
+            Language::Adl | Language::Odin | Language::Bel => iso_date_time(language, text),
+            Language::El => None,
+        },
 
         // ── composed primitives ──
         // `CONTAINED_REGEXP` is a cADL/BEL constraint form; ODIN has no `{`.

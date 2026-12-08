@@ -697,42 +697,6 @@ const PARTY_CREATE_DOOR: &str = concat!(
     "now() AS ts, NULL::uuid AS target"
 );
 
-/// The statement of [`party`] for an existing target `$1`.
-static PARTY: LazyLock<String> = LazyLock::new(|| party_statement(""));
-
-/// [`PARTY`] reading the policy and definition revisions through the
-/// clinical door (#6252).
-static PARTY_DOOR: LazyLock<String> = LazyLock::new(|| party_statement(policy_revisions!()));
-
-/// The statement of [`party`] for an existing target `$1`, selecting `door`
-/// first.
-fn party_statement(door: &'static str) -> String {
-    let mut sql = SqlText::new();
-    sql.push("SELECT ")
-        .push(door)
-        .push("now() AS ts, ")
-        .push(TIP_COLUMNS)
-        .push(concat!(
-            ", (SELECT n.body IS NOT NULL FROM version n WHERE n.vo_id = t.vo_id ",
-            " ORDER BY n.sys_version DESC LIMIT 1) AS newest_held, ",
-            "(SELECT h.lifecycle_state FROM vo_head h WHERE h.vo_id = t.vo_id) AS head_lifecycle, ",
-            "COALESCE((SELECT h.policy_party_at IS NOT NULL FROM vo_head h ",
-            "          WHERE h.vo_id = t.vo_id), false) AS policy_marked, ",
-            "lb.sys_version AS last_body_version, lb.lifecycle_state AS last_body_lifecycle, ",
-            "lb.body AS last_body ",
-            "FROM (VALUES (1)) AS one (x) "
-        ));
-    tip_join(&mut sql, &one_target(1));
-    sql.push(concat!(
-        " LEFT JOIN LATERAL ( ",
-        "    SELECT b.sys_version, b.lifecycle_state, b.body FROM version b ",
-        "    WHERE b.vo_id = t.vo_id AND b.body IS NOT NULL ",
-        "    ORDER BY b.sys_version DESC LIMIT 1 ",
-        ") lb ON true"
-    ));
-    sql.finish()
-}
-
 /// Runs the gate read of a party write of `target` on `conn` ([`PartyGate`]).
 ///
 /// # Errors
@@ -746,15 +710,29 @@ pub async fn party(
         (None, false) => sqlx::query(PARTY_CREATE).fetch_one(&mut *conn).await?,
         (None, true) => sqlx::query(PARTY_CREATE_DOOR).fetch_one(&mut *conn).await?,
         (Some(vo_id), door) => {
-            let statement = if door { &PARTY_DOOR } else { &PARTY };
+            let statement = if door {
+                &party_statement::PARTY_DOOR
+            } else {
+                &party_statement::PARTY
+            };
             sqlx::query(sqlx::AssertSqlSafe(statement.as_str()))
                 .bind(vo_id)
                 .fetch_one(&mut *conn)
                 .await?
         }
     };
+    party_of(conn, &row, door).await
+}
+
+/// The gate of a party write that read `row`, through the clinical door
+/// when `door`.
+async fn party_of(
+    conn: &mut PgConnection,
+    row: &sqlx::postgres::PgRow,
+    door: bool,
+) -> Result<PartyGate, StorageError> {
     let revisions = if door {
-        crate::storage::access_projection::observe_revisions(&row)?;
+        crate::storage::access_projection::observe_revisions(row)?;
         row.try_get::<Option<(i64, i64)>, _>("policy_revisions")?
     } else {
         None
@@ -763,25 +741,17 @@ pub async fn party(
     let target = match row.try_get::<Option<Uuid>, _>("target")? {
         None => None,
         Some(vo_id) => {
-            if archived(&row)? {
+            if archived(row)? {
                 promote(conn, &[vo_id]).await?;
             }
-            let last_body = match row.try_get::<Option<i32>, _>("last_body_version")? {
-                Some(version) => Some((
-                    version,
-                    row.try_get("last_body_lifecycle")?,
-                    row.try_get("last_body")?,
-                )),
-                None => None,
-            };
             Some(PartyTarget {
-                target: self::target(&row, VoId(vo_id), now, Shape::Plain)?,
+                target: target(row, VoId(vo_id), now, Shape::Plain)?,
                 newest_held: row
                     .try_get::<Option<bool>, _>("newest_held")?
                     .unwrap_or(false),
                 head_lifecycle: row.try_get("head_lifecycle")?,
                 policy_marked: row.try_get("policy_marked")?,
-                last_body,
+                last_body: super::prior::last_body(&row)?,
             })
         }
     };
@@ -791,3 +761,5 @@ pub async fn party(
         revisions,
     })
 }
+
+pub mod party_statement;

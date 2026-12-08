@@ -57,6 +57,7 @@ use crate::versioning::Kind;
 use crate::versioning::change::Committed;
 
 pub(crate) mod membership;
+pub mod retire;
 
 task_local! {
     /// The key change the running administrator re-key may make.

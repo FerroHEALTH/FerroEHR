@@ -191,12 +191,58 @@ impl FerroEhrService {
         request: WriteRequest,
         description: &'static str,
     ) -> Result<ServiceResponse, ServiceError> {
-        let (request, precondition) = (&request, &precondition);
+        Box::pin(self.commit_delete((kind, vo_id), precondition, request, (description, false)))
+            .await
+    }
+
+    /// Commits the logical delete of the party `vo_id` of `kind`, with the
+    /// delete of each standalone relationship whose source it is in the same
+    /// CONTRIBUTION (#7251): the gate read finds them, so a party with none is
+    /// deleted as [`Self::commit_direct_delete`] deletes it.
+    ///
+    /// # Errors
+    /// As [`Self::commit_direct_delete`].
+    pub(super) async fn commit_party_delete(
+        &self,
+        (kind, vo_id): (Kind, VoId),
+        precondition: Precondition,
+        request: WriteRequest,
+    ) -> Result<ServiceResponse, ServiceError> {
+        Box::pin(self.commit_delete((kind, vo_id), precondition, request, ("PARTY delete", true)))
+            .await
+    }
+
+    /// The delete of [`Self::commit_direct_delete`], whose gate read finds the
+    /// relationships the delete retires when `retiring`.
+    async fn commit_delete(
+        &self,
+        (kind, vo_id): (Kind, VoId),
+        precondition: Precondition,
+        request: WriteRequest,
+        (description, retiring): (&'static str, bool),
+    ) -> Result<ServiceResponse, ServiceError> {
+        let found: std::sync::OnceLock<Vec<VoId>> = std::sync::OnceLock::new();
+        let (request_ref, precondition_ref) = (&request, &precondition);
+        let found_ref = &found;
         let committed = self
             .on_party_pool(self.commit_gated(&self.demographic_pool, move || {
                 async move |conn| {
-                    let (target, prior, revisions) =
-                        judged(conn, (kind, vo_id), precondition).await?;
+                    let (request, precondition) = (request_ref, precondition_ref);
+                    let (target, prior, revisions) = if retiring {
+                        let (gate, sourced) =
+                            gate::party_statement::party_retiring(conn, vo_id).await?;
+                        if !sourced.is_empty() {
+                            // NOTE: our own design (#7251), a party with relationships of its own is
+                            // deleted with them in a set, so this single write stops here.
+                            found_ref.get_or_init(|| sourced);
+                            return Err(ServiceError::exception(
+                                "a party delete found relationships to retire with it",
+                            ));
+                        }
+                        split_judged(gate, (kind, vo_id), precondition)?
+                    } else {
+                        judged(conn, (kind, vo_id), precondition).await?
+                    };
                     self.ensure_party_gate_policy_held().await?;
                     let tip = target
                         .placement
@@ -223,11 +269,111 @@ impl FerroEhrService {
                     Ok(self.guarded(write, target, (prior, revisions)))
                 }
             }))
-            .await??;
+            .await?;
+        let sourced = found.into_inner().unwrap_or_default();
+        let committed = match committed {
+            Err(_) if !sourced.is_empty() => {
+                return Box::pin(self.commit_retiring_delete(
+                    (kind, vo_id),
+                    precondition,
+                    request,
+                    sourced,
+                ))
+                .await;
+            }
+            other => other?,
+        };
         Ok(ServiceResponse::deleted(ResourceMeta::new(
             String::new(),
             object_version_id(vo_id, &committed.creating_system_id, committed.tree),
         )))
+    }
+
+    /// Commits the logical delete of the party `vo_id` of `kind` with the
+    /// delete of each of `retired`, the standalone relationships whose source
+    /// it is, in one CONTRIBUTION (#7251); `precondition` is judged against
+    /// the tip as [`Self::commit_direct_delete`] judges it.
+    ///
+    /// # Errors
+    /// As [`Self::commit_direct_delete`].
+    pub(super) async fn commit_retiring_delete(
+        &self,
+        (kind, vo_id): (Kind, VoId),
+        precondition: Precondition,
+        request: WriteRequest,
+        retired: Vec<VoId>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let (target, ..) = self
+            .on_party_pool(async {
+                let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+                judged(&mut conn, (kind, vo_id), &precondition).await
+            })
+            .await??;
+        self.ensure_party_gate_policy_held().await?;
+        let tip = target
+            .placement
+            .tip
+            .as_ref()
+            .ok_or_else(|| missing(kind, vo_id))?;
+        if tip.lifecycle_state == DELETED {
+            return Err(ServiceError::precondition(format!(
+                "{} {vo_id} is already deleted",
+                kind.as_str()
+            )));
+        }
+        precondition.check_tree(tip)?;
+        let tree = crate::versioning::object_version_id::TreeId::from_columns(
+            tip.trunk_version,
+            tip.branch_number,
+            tip.branch_version,
+        );
+        let audit =
+            self.commit_audit(request.audit.as_ref(), change_type::DELETED, "PARTY delete")?;
+        let relationship = self.commit_audit(
+            request.audit.as_ref(),
+            change_type::DELETED,
+            "PARTY_RELATIONSHIP delete",
+        )?;
+        let mut set = vec![(audit.clone(), Change::delete(vo_id, kind, Some(tree)))];
+        set.extend(retired.into_iter().map(|container| {
+            (
+                relationship.clone(),
+                Change::delete(container, Kind::PartyRelationship, None),
+            )
+        }));
+        let committed = crate::party_binding::protect::retire::retiring(
+            vec![vo_id.0],
+            self.commit_party_set(&audit, set, Vec::new()),
+        )
+        .await?;
+        let version = committed
+            .versions
+            .iter()
+            .find(|version| version.vo_id == vo_id)
+            .ok_or_else(|| {
+                ServiceError::exception(format!(
+                    "the CONTRIBUTION of a {} delete landed no version of it",
+                    kind.as_str()
+                ))
+            })?;
+        Ok(ServiceResponse::deleted(ResourceMeta::new(
+            String::new(),
+            object_version_id(vo_id, &version.creating_system_id, version.tree),
+        )))
+    }
+
+    /// The live standalone relationships whose source is the party `vo_id`.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub(super) async fn relationships_sourced(
+        &self,
+        vo_id: VoId,
+    ) -> Result<Vec<VoId>, ServiceError> {
+        let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+        let held =
+            crate::storage::party_source::relationships_of(&mut conn, vo_id, None, true).await?;
+        Ok(held.into_iter().map(|held| held.container).collect())
     }
 
     /// `write` of the existing `target` guarded, placed and marked as its
@@ -277,8 +423,27 @@ async fn judged(
     conn: &mut sqlx::PgConnection,
     (kind, vo_id): (Kind, VoId),
     precondition: &Precondition,
-) -> Result<(Target, Prior, Option<(i64, i64)>), ServiceError> {
-    let gate = gate::party(conn, Some(vo_id)).await?;
+) -> Result<Judged, ServiceError> {
+    split_judged(
+        gate::party(conn, Some(vo_id)).await?,
+        (kind, vo_id),
+        precondition,
+    )
+}
+
+/// What a direct write's gate read found: its target, the versions before and
+/// the revisions it read through the clinical door.
+type Judged = (Target, Prior, Option<(i64, i64)>);
+
+/// What [`judged`] makes of the gate read `gate`.
+///
+/// # Errors
+/// As [`judged`].
+fn split_judged(
+    gate: gate::PartyGate,
+    (kind, vo_id): (Kind, VoId),
+    precondition: &Precondition,
+) -> Result<Judged, ServiceError> {
     let revisions = gate.revisions;
     let (target, prior) = gate.split();
     let target = addressed(target, kind, vo_id)?;

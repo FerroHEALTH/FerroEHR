@@ -526,13 +526,7 @@ impl Outer<'_> {
         }
         let byte_span = self.span_at(body.start).start..self.span_at(body.end - 1).end;
         let text = self.src.get(byte_span.clone()).unwrap_or("");
-        // ADL 1.4 sections are dADL, which admits more time zones than ODIN
-        // (`ADL1.4/master04-dadl.adoc` §Dates and Times).
-        let parsed = match self.dialect {
-            Dialect::Adl14 => openehr_lang::v1_1::odin::parse_adl14_dadl(text),
-            Dialect::Adl2 => openehr_lang::v1_1::odin::parse(text),
-        };
-        match parsed {
+        match openehr_lang::v1_1::odin::parse(text) {
             Ok(v) => Some(v),
             Err(e) => {
                 // Offset the ODIN-local byte span into the whole-file source.

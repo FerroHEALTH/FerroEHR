@@ -38,42 +38,6 @@ use crate::versioning::object_version_id::{TreeId, UidAddress};
 use openehr_rm::prelude::{Party, PartyRelationship};
 
 impl FerroEhrService {
-    /// Attach the party's stored `ITEM_TAG`s (RM `common.item_tag`) to a response's
-    /// metadata seam ([`ResourceMeta::item_tags`]), from which the ITS-REST
-    /// adapter derives the `openehr-item-tag`/`openehr-version-item-tag` response
-    /// headers. A response without metadata (a deleted read → `Null` body) is
-    /// left unchanged. The tags are read from the same store `party_tags_get`
-    /// serves, so the header and the tags sub-resource agree.
-    ///
-    /// # Errors
-    /// [`ServiceError`] on a storage/database fault reading the tag store.
-    async fn attach_party_item_tags(
-        &self,
-        vo_id: VoId,
-        meta: &mut Option<ResourceMeta>,
-    ) -> Result<(), ServiceError> {
-        if meta.is_none() {
-            return Ok(());
-        }
-        // The two response headers carry DISTINCT collections (overview
-        // §"openehr-item-tag and openehr-version-item-tag"): the container's
-        // set rides `openehr-item-tag`, the served VERSION's own set rides
-        // `openehr-version-item-tag`. The version tail comes from the response
-        // metadata's own OBJECT_VERSION_ID.
-        // NOTE: a meta uid that is no OBJECT_VERSION_ID names no version, so no version set rides.
-        let served = meta
-            .as_ref()
-            .and_then(|m| ObjectVersionId::from_str(&m.uid).ok());
-        let (container, version) = self
-            .party_tag_sets(vo_id, tag_target_tail(served.as_ref()))
-            .await?;
-        if let Some(meta) = meta.as_mut() {
-            meta.item_tags = Some(container);
-            meta.version_item_tags = version;
-        }
-        Ok(())
-    }
-
     // ── PARTY CRUD (wire seam) ────────────────────────────────────────────────
 
     /// Create a party of the routed [`PartyKind`], with the party's stored `ITEM_TAG`s surfaced on the
@@ -104,8 +68,13 @@ impl FerroEhrService {
 
     /// Read a party of the routed [`PartyKind`] by uid-based id (bare
     /// `HIER_OBJECT_ID` or full `OBJECT_VERSION_ID`), optionally time-travelled
-    /// to `version_at_time`; the stored `ITEM_TAG`s ride the metadata seam. A
-    /// deleted current version reads `Null` (→ `204`).
+    /// to `version_at_time`, with the standalone relationships whose source it
+    /// is that the running request may read
+    /// ([`Self::party_source_relationships`]): as they stand now, or, for a
+    /// read by version id or at a time, as they stood at the commit of the
+    /// version it serves, read in the statement that reads its `ITEM_TAG`s,
+    /// which ride the metadata seam (#7190). A deleted current version reads
+    /// `Null` (→ `204`).
     ///
     /// # Errors
     /// - [`ServiceError::Forbidden`] (`403`) — a policy party and a caller who is
@@ -114,31 +83,9 @@ impl FerroEhrService {
     ///   parse.
     /// - [`ServiceError`] mapped from `404` — unknown id, wrong kind for the route,
     ///   or no version at the requested version/instant.
-    /// - [`ServiceError`] on a storage/database fault during the read.
+    /// - [`ServiceError`] on a storage/database fault during the read, and the
+    ///   refusals of [`Self::party_source_relationships`].
     pub async fn party_get(
-        &self,
-        kind: PartyKind,
-        address: UidAddress,
-        version_at_time: Option<String>,
-    ) -> Result<RawServiceResponse, ServiceError> {
-        let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
-        let mut resp = self.read_party_raw(kind, vo_id, version, at).await?;
-        // Attach the party's stored ITEM_TAGs for the item-tag response headers
-        // (person_get.yaml). A deleted read carries no metadata → no-op.
-        self.attach_party_item_tags(vo_id, &mut resp.meta).await?;
-        Ok(resp)
-    }
-
-    /// Read a party as [`Self::party_get`] does, with the standalone
-    /// relationships whose source it is that the running request may read
-    /// ([`Self::party_source_relationships`]): as they stand now, or, for a
-    /// read by version id or at a time, as they stood at the commit of the
-    /// version it serves, read in the statement that reads its `ITEM_TAG`s
-    /// (#7190).
-    ///
-    /// # Errors
-    /// As [`Self::party_get`] and [`Self::party_source_relationships`].
-    pub async fn party_get_shown(
         &self,
         kind: PartyKind,
         address: UidAddress,
@@ -202,6 +149,9 @@ impl FerroEhrService {
     /// - [`ServiceError`] mapped from `404` — unknown id or wrong kind for the route.
     /// - [`ServiceError`] mapped from `400` — the party is already deleted.
     /// - [`ServiceError`] mapped from `409` — the expected version is stale.
+    ///
+    /// The standalone relationships whose source the party is are deleted in
+    /// the same CONTRIBUTION, under the party delete's own authority (#7251).
     pub async fn party_delete(
         &self,
         kind: PartyKind,
@@ -209,14 +159,9 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_direct_delete(
-            (support::kind_of(kind), vo_id),
-            precondition,
-            request,
-            "PARTY delete",
-        )
-        .await
-        .map_err(ServiceError::flattened)
+        self.commit_party_delete((support::kind_of(kind), vo_id), precondition, request)
+            .await
+            .map_err(ServiceError::flattened)
     }
 
     // ── VERSIONED_PARTY ──────────────────────────────────────────────────────
