@@ -653,12 +653,21 @@ async fn a_former_policy_party_stays_hidden_on_both_read_paths() {
 
     for (kind, uid) in &turned {
         let vo = vo_of(uid);
-        assert_policy_refusal(as_clinician(svc.party_get(*kind, at(vo.to_string()), None)).await);
-        assert_policy_refusal(as_clinician(svc.party_get(*kind, at(uid), None)).await);
+        assert_policy_refusal(
+            as_clinician(svc.party_get(*kind, at(vo.to_string()), None))
+                .await
+                .map(|(read, _)| read),
+        );
+        assert_policy_refusal(
+            as_clinician(svc.party_get(*kind, at(uid), None))
+                .await
+                .map(|(read, _)| read),
+        );
         assert_policy_refusal(as_clinician(svc.versioned_party_get(vo)).await);
         assert_policy_refusal(as_clinician(svc.versioned_party_revision_history(vo)).await);
         as_admin(svc.party_get(*kind, at(uid), None))
             .await
+            .map(|(read, _)| read)
             .expect("an administrator reads the former policy party")
             .into_value_response()
             .expect("the stored body parses");
@@ -992,15 +1001,21 @@ async fn a_deployments_own_archetypes_carrying_the_codes_are_policy_parties() {
         (PartyKind::Role, &grant_uid),
         (PartyKind::Person, &acting_uid),
     ] {
-        assert_policy_refusal(as_clinician(svc.party_get(kind, at(uid), None)).await);
+        assert_policy_refusal(
+            as_clinician(svc.party_get(kind, at(uid), None))
+                .await
+                .map(|(read, _)| read),
+        );
         as_admin(svc.party_get(kind, at(uid), None))
             .await
+            .map(|(read, _)| read)
             .expect("an administrator reads it")
             .into_value_response()
             .expect("the stored body parses");
     }
     as_clinician(svc.party_get(PartyKind::Role, at(&ordinary_uid), None))
         .await
+        .map(|(read, _)| read)
         .expect("the ordinary ROLE stays anyone's to read")
         .into_value_response()
         .expect("the stored body parses");

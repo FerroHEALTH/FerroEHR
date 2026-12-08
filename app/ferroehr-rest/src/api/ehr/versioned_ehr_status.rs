@@ -103,11 +103,11 @@ where
     // The envelope carries the same externalized media the bare
     // resource does, so it re-inlines on the same request.
     resp.body = super::expand_multimedia_if_requested(&state, q, resp.body).await?;
-    Ok(negotiate::resource::read_rm::<Version<T>>(
-        h,
-        &resp,
-        VERSION_ROOT_TAG,
-    ))
+    let headers = h.clone();
+    super::answered(super::expand_requested(q), move || {
+        negotiate::resource::read_rm::<Version<T>>(&headers, &resp, VERSION_ROOT_TAG)
+    })
+    .await
 }
 
 /// The `versioned_ehr_status_version_get_by_id` operation, for the versioned
@@ -138,9 +138,9 @@ where
     // The VERSION envelope carries the same externalized media the bare
     // resource does, so it re-inlines on the same request.
     resp.body = super::expand_multimedia_if_requested(&state, q, resp.body).await?;
-    Ok(negotiate::resource::read_rm::<Version<T>>(
-        h,
-        &resp,
-        VERSION_ROOT_TAG,
-    ))
+    let headers = h.clone();
+    super::answered(super::expand_requested(q), move || {
+        negotiate::resource::read_rm::<Version<T>>(&headers, &resp, VERSION_ROOT_TAG)
+    })
+    .await
 }

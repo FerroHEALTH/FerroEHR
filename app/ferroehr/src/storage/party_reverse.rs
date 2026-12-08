@@ -49,6 +49,8 @@ macro_rules! reverse_columns {
                 r.rel ->> 'archetype_node_id' AS node_id, \
                 r.rel -> 'name' ->> 'value' AS name, \
                 v.kind = 'PARTY_RELATIONSHIP' AS standalone, \
+                CASE WHEN v.kind = 'PARTY_RELATIONSHIP' \
+                     THEN r.rel -> 'source' -> 'id' ->> 'value' END AS source_ref, \
                 r.rel -> 'uid' ->> 'value' AS uid, \
                 r.ord AS position, \
                 (SELECT count(*) = 1 FROM jsonb_array_elements(v.body::jsonb -> 'relationships') sib(rel) \
@@ -163,6 +165,9 @@ pub struct ReverseRelationship {
     /// Whether the relationship is a standalone `PARTY_RELATIONSHIP`
     /// container, `source_vo_id` then being that container.
     pub standalone: bool,
+    /// The `source/id/value` of a standalone relationship, which names the
+    /// source party's container; `None` for one a party carries inline.
+    pub source_ref: Option<String>,
     /// The relationship's `uid/value`.
     pub uid: Option<String>,
     /// The relationship's 1-based position in the source's `relationships`.
@@ -237,6 +242,7 @@ pub async fn reverse_of(
             node_id: row.try_get("node_id")?,
             name: row.try_get("name")?,
             standalone: row.try_get("standalone")?,
+            source_ref: row.try_get("source_ref")?,
             uid: row.try_get("uid")?,
             position: row.try_get("position")?,
             name_unique: row.try_get("name_unique")?,

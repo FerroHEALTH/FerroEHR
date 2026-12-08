@@ -142,3 +142,68 @@ async fn each_reverse_reference_names_one_relationship() {
         );
     }
 }
+
+/// The access record of a `reverse_relationships` read names the party each
+/// relationship starts from (#7271): the source that holds an inline
+/// relationship, and the party a standalone `PARTY_RELATIONSHIP` names as its
+/// `source`, never the standalone container itself.
+#[tokio::test]
+async fn each_reverse_source_is_the_party_the_relationship_starts_from() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let create = async |name: &str| {
+        let created = svc
+            .party_create(PartyKind::Person, WriteRequest::new(typed(&person(name))))
+            .await
+            .unwrap_or_else(|e| panic!("create {name}: {e:?}"));
+        created.body["uid"]["value"]
+            .as_str()
+            .expect("uid.value")
+            .to_owned()
+    };
+    let inline_uid = create("Inline").await;
+    let member_uid = create("Member").await;
+    let target_uid = create("Target").await;
+    let inline = inline_uid.split("::").next().expect("a container id");
+    let member = member_uid.split("::").next().expect("a container id");
+    let target = target_uid.split("::").next().expect("a container id");
+
+    let mut body = person("Inline");
+    body["relationships"] = json!([relationship("carer", None, inline, target)]);
+    svc.party_update(
+        PartyKind::Person,
+        crate::fixtures::object(inline),
+        crate::fixtures::if_match(&inline_uid),
+        WriteRequest::new(typed(&body)),
+    )
+    .await
+    .expect("the inline source names the target");
+    let standalone = svc
+        .party_relationship_create(WriteRequest::new(typed(&relationship(
+            "member-of",
+            None,
+            member,
+            target,
+        ))))
+        .await
+        .expect("a standalone relationship from the member to the target");
+    let standalone = standalone.body["uid"]["value"]
+        .as_str()
+        .and_then(|uid| uid.split("::").next())
+        .expect("the standalone container id")
+        .to_owned();
+
+    let reverse = svc
+        .party_reverse_relationships(crate::fixtures::object(target), None)
+        .await
+        .expect("the reverse relationships");
+    assert_eq!(reverse.references.len(), 2, "both relationships are listed");
+    let mut sources = reverse.sources.clone();
+    sources.sort();
+    let mut expected = vec![inline.to_owned(), member.to_owned()];
+    expected.sort();
+    assert_eq!(sources, expected, "each source is the party it starts from");
+    assert!(
+        !reverse.sources.contains(&standalone),
+        "the standalone container is never a source party"
+    );
+}
