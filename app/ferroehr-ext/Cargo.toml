@@ -15,6 +15,7 @@ multimedia = [
     "dep:base64",
     "dep:bytes",
     "dep:opendal",
+    "dep:opendal-core",
     "dep:opendal-http-transport-reqwest",
     "dep:reqwest",
     "dep:futures",
@@ -44,6 +45,7 @@ bytes = { workspace = true, optional = true }
 futures = { workspace = true, optional = true }
 jiff = { workspace = true, optional = true }
 opendal = { workspace = true, optional = true }
+opendal-core = { workspace = true, optional = true }   # named for its reqsign-default-crypto feature alone; the code imports it through opendal
 opendal-http-transport-reqwest = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 secrecy = { workspace = true, optional = true }
@@ -60,3 +62,8 @@ tokio = { workspace = true }
 # blob store standing in for S3.
 base64 = { workspace = true }
 serde_json = { workspace = true }
+wiremock = { workspace = true }   # a stand-in S3 endpoint that records what the signer sent
+
+[package.metadata.cargo-machete]
+# Named for a feature it turns on, never imported (see its dependency line).
+ignored = ["opendal-core"]
