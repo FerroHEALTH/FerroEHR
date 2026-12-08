@@ -10,9 +10,8 @@
 //! exchange. The outbound integration client also verifies an ML-DSA chain
 //! (RFC 9881) to its trust roots and presents an ML-DSA client identity.
 
-use ferroehr_ext::multimedia::blob::{
-    BackendSettings, BlobKey, BlobStore, BlobStoreParams, Limits, S3Settings,
-};
+use ferroehr_ext::multimedia::blob::backend::{BackendSettings, S3Settings};
+use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore, BlobStoreParams, Limits};
 use ferrohealth_smart::client::outbound::OutboundClient;
 use ferrohealth_smart::config::ServerTls;
 use ferrohealth_smart::config::endpoint::EndpointSection;

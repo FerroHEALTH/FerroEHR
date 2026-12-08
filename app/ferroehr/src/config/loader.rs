@@ -13,15 +13,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use crate::db::DbConfig;
-use crate::db::domain::Domain;
 use ferrohealth_config::libpq;
 use ferrohealth_config::loader::{Loaded, Loader};
-use ferrohealth_secret::file::{SecretError, read_secret, read_secret_file};
-use ferrohealth_secret::secret_url::SecretUrl;
+use ferrohealth_secret::file::SecretError;
 use ferrohealth_usage_report::section::{CI_VARIABLES, ci_of};
 
 use super::FerroEhrConfig;
+
+mod secret_files;
 
 /// Names under the `FERROEHR_` prefix that set no configuration key and pass
 /// the strict sweep: the build-time variables and
@@ -205,7 +204,7 @@ pub fn assemble_from<S: std::hash::BuildHasher>(
 /// derived from another key ([`derive_identifiers`]).
 fn finish(mut config: FerroEhrConfig) -> Result<FerroEhrConfig, ConfigErrors> {
     let mut errors = Vec::new();
-    resolve_secret_files(&mut config, &mut errors);
+    secret_files::resolve_all(&mut config, &mut errors);
     derive_identifiers(&mut config);
     if errors.is_empty() {
         Ok(config)
@@ -229,121 +228,6 @@ fn derive_identifiers(config: &mut FerroEhrConfig) {
             .and_then(|url| url.host_str().map(str::to_owned))
     {
         config.api.system_id = Some(host);
-    }
-}
-
-/// Resolves every `*_file` sibling into its secret field.
-///
-/// The key-or-file rule is `ferrohealth-secret`'s: a file's trailing line
-/// ending is removed, an empty file is refused, and both set is refused.
-fn resolve_secret_files(config: &mut FerroEhrConfig, errors: &mut Vec<ConfigError>) {
-    let signing = &mut config.record.signing;
-    resolve(
-        "record.signing.key_passphrase",
-        &mut signing.key_passphrase,
-        signing.key_passphrase_file.take().as_deref(),
-        errors,
-    );
-    let s3 = &mut config.record.multimedia.s3;
-    resolve(
-        "record.multimedia.s3.secret_access_key",
-        &mut s3.secret_access_key,
-        s3.secret_access_key_file.take().as_deref(),
-        errors,
-    );
-    if let Some(basic) = config.auth.shared.basic.as_mut() {
-        for user in &mut basic.users {
-            let key = format!("auth.basic.users[{:?}].password_hash", user.user);
-            let file = user.password_hash_file.take();
-            resolve(&key, &mut user.password_hash, file.as_deref(), errors);
-        }
-    }
-
-    // The credential-bearing URLs with a non-empty dev default: "the operator
-    // set it" means "it differs from that default".
-    let default_dsn = DbConfig::default().url;
-    let database = &mut config.database;
-    let file = database.url_file.take();
-    resolve_defaulted(
-        "database.url",
-        &mut database.url,
-        &default_dsn,
-        file.as_deref(),
-        errors,
-    );
-    for domain in Domain::ALL {
-        let settings = database.domain_mut(domain);
-        let file = settings.url_file.take();
-        resolve(
-            &format!("database.{domain}.url"),
-            &mut settings.url,
-            file.as_deref(),
-            errors,
-        );
-        let file = settings.migrate_url_file.take();
-        resolve(
-            &format!("database.{domain}.migrate_url"),
-            &mut settings.migrate_url,
-            file.as_deref(),
-            errors,
-        );
-        let file = settings.listen_url_file.take();
-        resolve(
-            &format!("database.{domain}.listen_url"),
-            &mut settings.listen_url,
-            file.as_deref(),
-            errors,
-        );
-    }
-    resolve(
-        "database.listen_url",
-        &mut database.listen_url,
-        database.listen_url_file.take().as_deref(),
-        errors,
-    );
-    resolve(
-        "database.migrate_url",
-        &mut database.migrate_url,
-        database.migrate_url_file.take().as_deref(),
-        errors,
-    );
-}
-
-/// Resolves the optional secret `key` from its inline value or its file.
-fn resolve<T: From<secrecy::SecretString>>(
-    key: &str,
-    target: &mut Option<T>,
-    file: Option<&Path>,
-    errors: &mut Vec<ConfigError>,
-) {
-    match read_secret(key, target.take(), file) {
-        Ok(value) => *target = value,
-        Err(error) => errors.push(error.into()),
-    }
-}
-
-/// Resolves the URL `key`, whose unset state is its own default value, from
-/// its file.
-fn resolve_defaulted(
-    key: &str,
-    target: &mut SecretUrl,
-    default: &SecretUrl,
-    file: Option<&Path>,
-    errors: &mut Vec<ConfigError>,
-) {
-    let Some(path) = file else { return };
-    if target.expose() != default.expose() {
-        errors.push(
-            SecretError::Both {
-                key: key.to_owned(),
-            }
-            .into(),
-        );
-        return;
-    }
-    match read_secret_file(key, path) {
-        Ok(url) => *target = SecretUrl::from(url),
-        Err(error) => errors.push(error.into()),
     }
 }
 

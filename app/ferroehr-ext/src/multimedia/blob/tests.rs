@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The blob store over the memory service, and the S3 configuration refusals.
+//! The blob store over the memory service, and the backend configuration
+//! refusals.
 
 use super::*;
+use crate::multimedia::blob::backend::{AzblobCredential, AzblobSettings, GcsSettings, S3Settings};
+use base64::Engine as _;
+use secrecy::SecretString;
 
 fn key_of(bytes: &[u8]) -> BlobKey {
     BlobKey::of(bytes)
@@ -224,16 +228,33 @@ async fn delete_all_content_removes_our_blobs_and_leaves_foreign_objects() {
     assert_eq!(s.delete_all_content().await.unwrap(), 0);
 }
 
+fn s3_settings(endpoint: Option<&str>, allow_http: bool) -> S3Settings {
+    S3Settings {
+        endpoint: endpoint.map(|e| url::Url::parse(e).expect("parses as a URL")),
+        bucket: "b".to_owned(),
+        region: "us-east-1".to_owned(),
+        access_key_id: None,
+        secret_access_key: None,
+        allow_http,
+    }
+}
+
 fn s3(endpoint: Option<&str>, allow_http: bool) -> BlobStoreParams {
+    params(BackendSettings::S3(s3_settings(endpoint, allow_http)))
+}
+
+/// The S3 settings of [`s3`], signed with the example access key id and `secret`.
+fn s3_signed(endpoint: Option<&str>, allow_http: bool, secret: &str) -> BlobStoreParams {
+    params(BackendSettings::S3(S3Settings {
+        access_key_id: Some("AKIDEXAMPLE".to_owned()),
+        secret_access_key: Some(SecretString::from(secret)),
+        ..s3_settings(endpoint, allow_http)
+    }))
+}
+
+fn params(backend: BackendSettings) -> BlobStoreParams {
     BlobStoreParams {
-        backend: BackendSettings::S3(S3Settings {
-            endpoint: endpoint.map(|e| url::Url::parse(e).expect("parses as a URL")),
-            bucket: "b".to_owned(),
-            region: "us-east-1".to_owned(),
-            access_key_id: None,
-            secret_access_key: None,
-            allow_http,
-        }),
+        backend,
         limits: Limits::default(),
     }
 }
@@ -280,21 +301,14 @@ fn an_absolute_http_endpoint_still_builds() {
 /// With no endpoint, the store addresses the AWS endpoint of its region.
 #[test]
 fn no_endpoint_builds_against_the_regional_aws_endpoint() {
-    let mut params = s3(None, false);
-    let BackendSettings::S3(settings) = &mut params.backend;
-    settings.access_key_id = Some("AKIDEXAMPLE".to_owned());
-    settings.secret_access_key = Some(SecretString::from("secret"));
-    assert!(BlobStore::from_params(params).is_ok());
+    assert!(BlobStore::from_params(s3_signed(None, false, "secret")).is_ok());
 }
 
 /// A closed port is a typed store failure that names the operation and
 /// the key, after the bounded retries, and never renders a credential.
 #[tokio::test]
 async fn an_unreachable_endpoint_is_a_store_error_without_credentials() {
-    let mut params = s3(Some("http://127.0.0.1:9"), true);
-    let BackendSettings::S3(settings) = &mut params.backend;
-    settings.access_key_id = Some("AKIDEXAMPLE".to_owned());
-    settings.secret_access_key = Some(SecretString::from("hunter2"));
+    let mut params = s3_signed(Some("http://127.0.0.1:9"), true, "hunter2");
     params.limits.request_timeout = Duration::from_secs(2);
     let store = BlobStore::from_params(params).expect("builds");
     let key = key_of(b"k");
@@ -314,11 +328,8 @@ async fn a_request_with_credentials_is_signed_with_sigv4() {
         .respond_with(wiremock::ResponseTemplate::new(404))
         .mount(&server)
         .await;
-    let mut params = s3(Some(&server.uri()), true);
-    let BackendSettings::S3(settings) = &mut params.backend;
-    settings.access_key_id = Some("AKIDEXAMPLE".to_owned());
-    settings.secret_access_key = Some(SecretString::from("secret"));
-    let store = BlobStore::from_params(params).expect("builds");
+    let store =
+        BlobStore::from_params(s3_signed(Some(&server.uri()), true, "secret")).expect("builds");
     assert!(
         !store
             .exists(&key_of(b"k"))
@@ -335,4 +346,182 @@ async fn a_request_with_credentials_is_signed_with_sigv4() {
         authorization.starts_with("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/"),
         "{authorization}"
     );
+}
+
+/// A stand-in endpoint that answers every request 404, so a stat finds no
+/// blob, and records what it was sent.
+async fn not_found_server() -> wiremock::MockServer {
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::any())
+        .respond_with(wiremock::ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    server
+}
+
+/// The first request `server` received.
+async fn first_request(server: &wiremock::MockServer) -> wiremock::Request {
+    server
+        .received_requests()
+        .await
+        .expect("recording is on")
+        .into_iter()
+        .next()
+        .expect("the store sent a request")
+}
+
+fn azblob(endpoint: &str, credential: AzblobCredential) -> BlobStoreParams {
+    params(BackendSettings::Azblob(AzblobSettings {
+        endpoint: url::Url::parse(endpoint).expect("parses as a URL"),
+        container: "media".to_owned(),
+        credential,
+        allow_http: true,
+    }))
+}
+
+fn gcs(endpoint: Option<&str>, credential: Option<&str>) -> BlobStoreParams {
+    params(BackendSettings::Gcs(GcsSettings {
+        endpoint: endpoint.map(|e| url::Url::parse(e).expect("parses as a URL")),
+        bucket: "media".to_owned(),
+        credential: credential.map(SecretString::from),
+        allow_http: true,
+    }))
+}
+
+/// With a shared key, an Azure request carries the `SharedKey` authorization
+/// of its account (Azure Storage, "Authorize with Shared Key").
+#[tokio::test]
+async fn an_azure_request_with_a_shared_key_is_signed_with_it() {
+    let server = not_found_server().await;
+    let key = base64::engine::general_purpose::STANDARD.encode(b"a synthetic account key, 32 byte");
+    let credential = AzblobCredential::SharedKey {
+        account_name: "ferroehrtest".to_owned(),
+        account_key: SecretString::from(key),
+    };
+    let store = BlobStore::from_params(azblob(
+        &format!("{}/ferroehrtest", server.uri()),
+        credential,
+    ))
+    .expect("builds");
+    assert_eq!(store.bucket(), "media");
+    assert!(
+        !store
+            .exists(&key_of(b"k"))
+            .await
+            .expect("a 404 is an answer")
+    );
+    let request = first_request(&server).await;
+    let authorization = request
+        .headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .expect("the request carries an Authorization header");
+    assert!(
+        authorization.starts_with("SharedKey ferroehrtest:"),
+        "{authorization}"
+    );
+}
+
+/// With a SAS token, an Azure request carries the token's query parameters
+/// and no `Authorization` header.
+#[tokio::test]
+async fn an_azure_request_with_a_sas_token_carries_it() {
+    let server = not_found_server().await;
+    let token = SecretString::from("sv=2025-11-05&sr=c&sp=racwdl&sig=synthetic");
+    let store = BlobStore::from_params(azblob(
+        &format!("{}/ferroehrtest", server.uri()),
+        AzblobCredential::SasToken(token),
+    ))
+    .expect("builds");
+    assert!(
+        !store
+            .exists(&key_of(b"k"))
+            .await
+            .expect("a 404 is an answer")
+    );
+    let request = first_request(&server).await;
+    let query = request.url.query().unwrap_or_default();
+    assert!(query.contains("sig=synthetic"), "{query}");
+    assert!(request.headers.get("authorization").is_none());
+}
+
+/// An anonymous Azure or GCS store sends its requests unsigned.
+#[tokio::test]
+async fn an_anonymous_azure_or_gcs_request_is_unsigned() {
+    for build in [
+        |uri: &str| azblob(&format!("{uri}/ferroehrtest"), AzblobCredential::Anonymous),
+        |uri: &str| gcs(Some(uri), None),
+    ] {
+        let server = not_found_server().await;
+        let store = BlobStore::from_params(build(&server.uri())).expect("builds");
+        assert!(
+            !store
+                .exists(&key_of(b"k"))
+                .await
+                .expect("a 404 is an answer")
+        );
+        assert!(
+            first_request(&server)
+                .await
+                .headers
+                .get("authorization")
+                .is_none()
+        );
+    }
+}
+
+/// A GCS store with a service account key signs with it: a key whose private
+/// key cannot sign fails the request, and nothing goes out unsigned.
+#[tokio::test]
+async fn a_gcs_store_with_a_key_never_falls_back_to_unsigned() {
+    let server = not_found_server().await;
+    let key = format!(
+        r#"{{"type":"service_account","client_email":"blob@example.iam.gserviceaccount.com","private_key":"not a key","token_uri":"{}/token"}}"#,
+        server.uri()
+    );
+    let store = BlobStore::from_params(gcs(Some(&server.uri()), Some(&key))).expect("builds");
+    assert!(store.exists(&key_of(b"k")).await.is_err());
+    let requests = server.received_requests().await.expect("recording is on");
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.url.path().contains("/storage/")),
+        "no storage request was sent: {:?}",
+        requests
+            .iter()
+            .map(|request| request.url.path().to_owned())
+            .collect::<Vec<_>>()
+    );
+}
+
+/// With no endpoint, a GCS store builds against Google's own.
+#[test]
+fn a_gcs_store_with_no_endpoint_builds() {
+    assert!(BlobStore::from_params(gcs(None, None)).is_ok());
+}
+
+/// A non-http(s) Azure or GCS endpoint is refused naming its own key, and the
+/// refusal never quotes `userinfo`.
+#[test]
+fn a_non_http_azure_or_gcs_endpoint_is_refused_by_its_key() {
+    for (built, key) in [
+        (
+            BlobStore::from_params(azblob(
+                "ftp://user:hunter2@host/acct",
+                AzblobCredential::Anonymous,
+            )),
+            "record.multimedia.azblob.url",
+        ),
+        (
+            BlobStore::from_params(gcs(Some("ftp://user:hunter2@host"), None)),
+            "record.multimedia.gcs.url",
+        ),
+    ] {
+        let err = built.expect_err("refused");
+        assert!(
+            matches!(&err, MultimediaError::Config(message) if message.contains(key)),
+            "{err}"
+        );
+        assert!(!format!("{err} {err:?}").contains("hunter2"), "{err:?}");
+    }
 }

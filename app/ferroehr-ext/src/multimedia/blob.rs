@@ -24,14 +24,15 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use futures::TryStreamExt as _;
 use opendal::layers::{ConcurrentLimitLayer, RetryLayer, TimeoutLayer};
-use opendal::services::{Memory, S3};
-use opendal::{ErrorKind, HttpTransporter, OperationContext, Operator};
-use opendal_http_transport_reqwest::ReqwestTransport;
-use secrecy::{ExposeSecret as _, SecretString};
+use opendal::services::Memory;
+use opendal::{ErrorKind, Operator};
 use sha2::{Digest as _, Sha256};
 use tracing::Instrument as _;
 
 use super::MultimediaError;
+use crate::multimedia::blob::backend::BackendSettings;
+
+pub mod backend;
 
 /// The URI scheme our externalized `DV_MULTIMEDIA.uri` values use.
 pub const URI_SCHEME: &str = "s3";
@@ -173,32 +174,6 @@ impl BlobError {
     }
 }
 
-/// How the S3 backend is reached; built by the platform from
-/// `[record.multimedia.s3]`.
-#[derive(Debug)]
-pub struct S3Settings {
-    /// The endpoint, already parsed by the platform's one validation of the
-    /// key; `None` is the AWS endpoint of `region`.
-    pub endpoint: Option<url::Url>,
-    /// The bucket the blobs live in.
-    pub bucket: String,
-    /// The signing region (S3 requires one even for non-AWS endpoints).
-    pub region: String,
-    /// The access key id; `None` with no secret sends requests unsigned.
-    pub access_key_id: Option<String>,
-    /// The secret access key, paired with `access_key_id`; never rendered.
-    pub secret_access_key: Option<SecretString>,
-    /// Whether a plain-HTTP endpoint is accepted (dev and test).
-    pub allow_http: bool,
-}
-
-/// The storage backend, one variant per service the build offers.
-#[derive(Debug)]
-pub enum BackendSettings {
-    /// An S3-compatible object store (AWS S3, MinIO, SeaweedFS and others).
-    S3(S3Settings),
-}
-
 /// How hard the store may drive its backend.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -239,8 +214,6 @@ pub struct BlobStoreParams {
     pub limits: Limits,
 }
 
-/// How long establishing a connection to the backend may take.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How many times a request that failed with an error OpenDAL marks temporary
 /// is sent again, with jittered exponential backoff, before its failure is
 /// reported.
@@ -276,56 +249,18 @@ impl BlobStore {
     /// concurrency limit, the per-request timeout and the bounded retry, with
     /// the requests sent through one pooled `reqwest` client.
     ///
-    /// The S3 backend reads no environment variable, profile file or instance
+    /// No backend reads an environment variable, profile file or instance
     /// metadata: its credentials come from the configuration or it runs
-    /// unsigned, the mode a keyless dev SeaweedFS accepts.
+    /// unsigned, the mode a keyless dev SeaweedFS or an emulator accepts.
     ///
     /// # Errors
     /// [`MultimediaError::Config`] for an endpoint whose scheme is not `http`
     /// or `https`; [`MultimediaError::ConfigFailed`] when the HTTP client or
     /// the backend cannot be built. No message quotes the endpoint.
     pub fn from_params(params: BlobStoreParams) -> Result<Self, MultimediaError> {
-        let BackendSettings::S3(s3) = params.backend;
-        let mut builder = S3::default()
-            .bucket(&s3.bucket)
-            .region(&s3.region)
-            .disable_config_load()
-            .disable_ec2_metadata();
-        let endpoint = match s3.endpoint {
-            Some(mut endpoint) => {
-                // The scheme is judged again because the type does not carry it; the
-                // refusal names the scheme alone, so it can never quote `userinfo`.
-                if !matches!(endpoint.scheme(), "http" | "https") {
-                    return Err(MultimediaError::Config(format!(
-                        "record.multimedia.s3.url has scheme {:?}: an S3 endpoint must be http or https",
-                        endpoint.scheme()
-                    )));
-                }
-                // NOTE: a URL whose scheme is http(s) always takes empty userinfo, so both results are Ok.
-                let _cleared = (endpoint.set_username(""), endpoint.set_password(None));
-                endpoint.to_string()
-            }
-            None => format!("https://s3.{}.amazonaws.com", s3.region),
-        };
-        builder = builder.endpoint(&endpoint);
-        builder = match (&s3.access_key_id, &s3.secret_access_key) {
-            (Some(id), Some(secret)) => builder
-                .access_key_id(id)
-                .secret_access_key(secret.expose_secret()),
-            _ => builder.skip_signature(),
-        };
-        let http = reqwest::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .https_only(!s3.allow_http)
-            .build()
-            .map_err(|e| MultimediaError::ConfigFailed(Box::new(e.without_url())))?;
-        let op = Operator::new(builder)
-            .map_err(|e| MultimediaError::ConfigFailed(Box::new(e)))?
-            .with_context(
-                OperationContext::new()
-                    .with_http_transport(HttpTransporter::new(ReqwestTransport::new(http))),
-            );
-        Ok(Self::layered(op, s3.bucket, "s3", params.limits))
+        let backend = params.backend.name();
+        let (op, bucket) = params.backend.operator()?;
+        Ok(Self::layered(op, bucket, backend, params.limits))
     }
 
     /// A store held in this process's memory, for tests.
