@@ -73,20 +73,17 @@ async fn seed(pool: &PgPool, ehr: ferroehr::ids::EhrId) {
         .expect("vacuum and analyze the settings projection");
 }
 
-/// The plan of [`SUBJECTS_NAMING_SQL`] for `parties`, executed.
+/// The `EXPLAIN (FORMAT JSON)` document of [`SUBJECTS_NAMING_SQL`] for
+/// `parties`, executed.
 async fn explained(pool: &PgPool, parties: &[String]) -> Value {
-    let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "{}{SUBJECTS_NAMING_SQL}",
         crate::storage_plans::EXPLAIN
     )))
     .bind(naming_probes(parties))
     .fetch_one(pool)
     .await
-    .expect("explain the read");
-    plan.get(0)
-        .and_then(|root| root.get("Plan"))
-        .cloned()
-        .expect("an EXPLAIN (FORMAT JSON) document carries its plan")
+    .expect("explain the read")
 }
 
 /// Among [`SETTINGS`] settings rows, the read of the EHRs whose settings name
@@ -121,8 +118,12 @@ async fn the_ehrs_naming_a_party_are_found_by_index_among_many_settings() {
         "the one EHR whose settings name the guardian"
     );
 
-    let plan = explained(&pool, std::slice::from_ref(&party)).await;
-    let scans = crate::storage_plans::scans(&plan);
+    let explain = explained(&pool, std::slice::from_ref(&party)).await;
+    let scans = crate::storage_plans::scans(&explain);
+    let plan = explain
+        .get(0)
+        .and_then(|root| root.get("Plan"))
+        .expect("an EXPLAIN (FORMAT JSON) document carries its plan");
     let settings: Vec<_> = scans
         .iter()
         .filter(|scan| scan.relation == "access_settings")
