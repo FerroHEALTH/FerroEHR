@@ -90,9 +90,9 @@ const CPU_BUDGETS: [(Path, u64); 44] = [
     (Path::QueryRun, 1070),
     (Path::CommitStructured, 8220),
     (Path::ReadStructured, 2740),
-    (Path::ContributionRead, 1360),
-    (Path::ReadStatusAtTime, 740),
-    (Path::DirectoryRead, 740),
+    (Path::ContributionRead, 890),
+    (Path::ReadStatusAtTime, 520),
+    (Path::DirectoryRead, 530),
 ];
 
 /// How far, in thousandths, a path's [`Reference`] may read above the
