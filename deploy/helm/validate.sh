@@ -349,6 +349,26 @@ secret_leak_gate() {
   else
     FAIL=1
   fi
+
+  # A BOOLEAN is never a credential, whatever its name: `api.cors.allow_credentials`
+  # matches the secret-name shape and must still render into the ConfigMap,
+  # leaving the configuration where an operator expects it (#7326).
+  local flag_render flag_cm
+  if ! flag_render="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" \
+                      -f "${CI_DIR}/default-values.yaml" \
+                      --set config.api.cors.allow_credentials=true 2>&1)"; then
+    red "  config.api.cors.allow_credentials=true failed to render:"
+    echo "$flag_render" | sed -n 1,3p
+    FAIL=1
+  else
+    flag_cm="$(yq -r 'select(.kind == "ConfigMap" and ((.data // {}) | has("ferroehr.toml"))) | .data["ferroehr.toml"]' <<<"$flag_render")"
+    if grep -qE '^[[:space:]]*allow_credentials = true$' <<<"$flag_cm"; then
+      echo "  a boolean named like a secret (api.cors.allow_credentials) stays in the ConfigMap"
+    else
+      red "  config.api.cors.allow_credentials=true did not render into the ConfigMap's ferroehr.toml"
+      FAIL=1
+    fi
+  fi
 }
 secret_leak_gate
 
