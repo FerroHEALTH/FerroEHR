@@ -1691,3 +1691,33 @@ every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory; the benchmark before the final release is #6815.
+
+## The review of 2026-12-08, for 6.0.0-rc5
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc5,
+after `main` at `7cd269828`. The facts added since 6.0.0-rc4, checked in
+every text in scope:
+
+- **Care relationships** are decided per subject on every path that reads them, a write to one the caller may not read answers `404`, and every write of one needs the `write_care_relationship` grant (#7205, #7216, #7262, GHSA-rjw3-cghq-45jm).
+- **A party read** shows the relationships whose source it is (#7190).
+- **The multimedia blob store** keeps its bytes in S3, Azure Blob Storage or Google Cloud Storage, and the chart carries their secrets (#5940, #7317).
+- **The access log** keeps every served subject's record when two writers mark one response, and its search index follows the log every tenth of a second under load (#7232, #7166, #7307).
+- **The logging component** runs on FerroAUDIT 0.44.1 (#7274).
+- **The family pins:** FerroTERM 0.6.0, FerroBRIDGE 0.0.35, FerroPIX 0.0.61 and FerroSMART 0.12.0 (#7258, #7319).
+- **Chart 44.1.2-rc5** carries `appVersion` 6.0.0-rc5.
+
+### Changed on 2026-12-08, for 6.0.0-rc5
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 44.1.2-rc5 and image 6.0.0-rc5.
+- **The multimedia store:** the repository `README.md`, [beyond the core](../beyond-core/index.md) and the opening of [S3 multimedia](../beyond-core/s3-multimedia.md) named S3-compatible stores alone; they now name Azure Blob Storage and Google Cloud Storage beside them.
+- **The logging component's pin:** the [hazard log](hazard-log.md) named `ehds-logging` and `ihe-atna` 0.32.0, and the technical documentation 0.43.0; both name 0.44.1.
+
+### Read and kept on 2026-12-08, for 6.0.0-rc5
+
+- **[Access control](../access-control.md)** and [caller facts](../caller-facts.md) already state that care relationships are written under the `write_care_relationship` grant; no text in scope claimed a care relationship was readable past the subject's record.
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-08, for 6.0.0-rc5
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.

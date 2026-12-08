@@ -3,7 +3,8 @@
 Clinical records sometimes carry large binary attachments (scanned documents,
 images, waveforms) as `DV_MULTIMEDIA` values. Keeping big blobs inline in the
 database bloats storage and slows queries. FerroEHR can offload large multimedia
-blobs to any S3-compatible object store, keeping a small content-addressed
+blobs to any S3-compatible object store, Azure Blob Storage or Google Cloud
+Storage, keeping a small content-addressed
 reference in the composition, and re-materialize them on demand when a record is
 read back.
 

@@ -95,7 +95,7 @@ need structured, queryable clinical data.
 
 - [Terminology](https://ferroehr.eu/docs/latest/beyond-core/terminology.html) through any FHIR terminology server, such as FerroTERM
 - [Change events](https://ferroehr.eu/docs/latest/beyond-core/outbox-feed.html) for every commit over a cursor feed, without patient data, which FerroBRIDGE 0.0.15 and later deliver on to an AMQP broker
-- [Multimedia storage](https://ferroehr.eu/docs/latest/beyond-core/s3-multimedia.html) in any S3-compatible store, with integrity checks
+- [Multimedia storage](https://ferroehr.eu/docs/latest/beyond-core/s3-multimedia.html) in any S3-compatible store, Azure Blob Storage or Google Cloud Storage, with integrity checks
 - [The FerroEHR Viewer](https://ferroehr.eu/docs/latest/viewer/index.html), a web interface over the same public API
 - [The `openehr-*` Rust crates](https://ferroehr.eu/docs/latest/crates.html), the openEHR specifications as libraries (listed below)
 

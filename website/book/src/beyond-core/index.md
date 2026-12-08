@@ -92,7 +92,8 @@ for the exact list of settings a slim binary rejects.
   changes instead of polling. FerroBRIDGE delivers the events on to an AMQP
   broker.
 - **[S3 multimedia](s3-multimedia.md):** threshold-based, content-addressed
-  offload of large `DV_MULTIMEDIA` blobs to any S3-compatible object store, with
+  offload of large `DV_MULTIMEDIA` blobs to any S3-compatible object store, Azure
+  Blob Storage or Google Cloud Storage, with
   integrity verification on the way back in.
 
 Security, instance separation and the audit trail are covered in
