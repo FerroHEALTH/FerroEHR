@@ -368,11 +368,11 @@ async fn render_read(
     // `ETag` and `Last-Modified` both SHOULD accompany a resource with a
     // unique state identifier (§"ETag and Last-Modified").
     let resp = ServiceResponse { body, meta };
-    Ok(negotiate::resource::read_rm::<Composition>(
-        h,
-        &resp,
-        "composition",
-    ))
+    let headers = h.clone();
+    super::answered(expand, move || {
+        negotiate::resource::read_rm::<Composition>(&headers, &resp, "composition")
+    })
+    .await
 }
 
 /// `out` with the version-identity headers of `meta`, when the read has one.

@@ -71,12 +71,16 @@ pub(crate) async fn get_by_version_id<T: EhrObjectType>(
     // three-part identity, case-insensitively (overview `Resources.md`
     // §Identifier types; BASE master05 §Composite Identifiers and Case).
     super::ensure_served_read_version(&p.version_uid, &resp)?;
-    Ok(negotiate::resource::read_raw_rm::<T>(
-        h,
-        resp,
-        openehr_its::xml::LOCATABLE_ROOT,
-        Tree::Ehr,
-    ))
+    let headers = h.clone();
+    super::answered(super::expand_requested(q), move || {
+        negotiate::resource::read_raw_rm::<T>(
+            &headers,
+            resp,
+            openehr_its::xml::LOCATABLE_ROOT,
+            Tree::Ehr,
+        )
+    })
+    .await
 }
 
 /// The `ehr_status_get_at_time` operation, and the read of the same shape the
@@ -102,12 +106,16 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
         .ehr_object_raw(ehr_id, T::OBJECT, p.version_at_time)
         .await?;
     let resp = super::expand_read_if_requested(&state, q, resp).await?;
-    Ok(negotiate::resource::read_raw_rm::<T>(
-        h,
-        resp,
-        openehr_its::xml::LOCATABLE_ROOT,
-        Tree::Ehr,
-    ))
+    let headers = h.clone();
+    super::answered(super::expand_requested(q), move || {
+        negotiate::resource::read_raw_rm::<T>(
+            &headers,
+            resp,
+            openehr_its::xml::LOCATABLE_ROOT,
+            Tree::Ehr,
+        )
+    })
+    .await
 }
 
 /// The `ehr_status_update` operation.
