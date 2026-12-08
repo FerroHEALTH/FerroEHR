@@ -1,4 +1,4 @@
-# Provenance: ZITADEL v4.20.7 documentation and sources (excerpt)
+# Provenance: ZITADEL v4.21.0 documentation and sources (excerpt)
 
 - Source: <https://github.com/zitadel/zitadel>, the documentation under
   `apps/docs/content/`, the setup steps `cmd/setup/steps.yaml`, the official
@@ -6,11 +6,11 @@
   OIDC server under `internal/api/oidc/`; and
   <https://github.com/zitadel/oidc>, the OIDC library ZITADEL's `go.mod`
   pins at `v3.47.5`, under `zitadel-oidc/`
-- Version: ZITADEL v4.20.7, the newest stable release when retrieved; tag
-  `v4.20.7` resolves to commit `2957e4fe80974d4098093d72e58eb5de90bd85fc` (2026-11-30T08:30:08Z). zitadel/oidc
+- Version: ZITADEL v4.21.0, the newest stable release when retrieved; tag
+  `v4.21.0` resolves to commit `09bc53d6b7ff8008fa412aa785abde111fe775dd` (2026-12-01T08:50:50Z). zitadel/oidc
   tag `v3.47.5` resolves to commit `fb9fbfe7d0d7c74e2e54ecc7356106dbd741dd7c`. The script
   fetches both commits, each file checked against the sha256 below
-- Retrieved: 2026-11-30
+- Retrieved: 2026-12-08
 - Upstream licences: the repository is AGPL-3.0-only (`LICENSE`, vendored).
   Its `LICENSING.md`, also vendored, reads: "The following files and
   directories, including their subdirectories, are licensed under the Apache
@@ -19,7 +19,7 @@
   `deploy/compose/docker-compose.yml` and the `internal/api/oidc/` files
   are AGPL-3.0-only, copied verbatim for citation and never built, linked or
   modified. zitadel/oidc is Apache-2.0, its `LICENSE` vendored under
-  `zitadel-oidc/`. Read 2026-11-30.
+  `zitadel-oidc/`. Read 2026-12-08.
 - Images run, never vendored: `ghcr.io/zitadel/zitadel` (the server,
   AGPL-3.0-only) and `ghcr.io/zitadel/zitadel-login` (the Login v2 UI from
   `apps/login/`, MIT), both pinned by digest in `docs/VERSIONS.md` and run

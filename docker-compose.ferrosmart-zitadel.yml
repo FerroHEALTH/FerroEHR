@@ -16,7 +16,7 @@
 # `clinician`'s, which ZITADEL's password policy holds to an upper case
 # letter, a digit and a symbol (`cmd/defaults.yaml`).
 #
-# WHAT RUNS. ZITADEL v4.20.7 (pinned in docs/VERSIONS.md) on its own
+# WHAT RUNS. ZITADEL v4.21.0 (pinned in docs/VERSIONS.md) on its own
 # PostgreSQL, its Login v2 UI, and `zitadel-bootstrap` once:
 # docker/ferrosmart/zitadel/bootstrap.sh makes the project, its roles, the
 # application and the user, and writes FerroSMART's configuration with the
@@ -90,7 +90,7 @@ services:
     restart: unless-stopped
 
   ferrosmart-zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.20.7@sha256:8afcc157c0b9ba233cfe73fbd10903f35cc89c7ba6c926cd3992696046167b0c
+    image: ghcr.io/zitadel/zitadel:v4.21.0@sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4
     network_mode: service:identity-issuer
     user: "${FERROSMART_ZITADEL_UID:-0}"
     command: start-from-init --masterkeyFile /run/secrets/ferrosmart_zitadel_masterkey
@@ -141,7 +141,7 @@ services:
       start_period: 20s
 
   ferrosmart-zitadel-login:
-    image: ghcr.io/zitadel/zitadel-login:v4.20.7@sha256:bd2e5dc03e638bd8c8185fe790da42208c5318b29534f4bc1a334dc258ce2f3d
+    image: ghcr.io/zitadel/zitadel-login:v4.21.0@sha256:1a549d603810df9086c54b95c30f2d1a9e38f7e85a8dc30aa650f18eb5dcf24c
     network_mode: service:identity-issuer
     user: "${FERROSMART_ZITADEL_UID:-0}"
     depends_on:

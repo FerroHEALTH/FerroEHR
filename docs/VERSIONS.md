@@ -113,11 +113,11 @@ issue per image behind.
 | Image | Pin | Licence |
 |---|---|---|
 | `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.11.1@sha256:8d7baf13e09bf72ae7eb127ef66d93dc26ce5c93adaec6669d2a88714dcdf433` | BUSL-1.1 (FerroHEALTH) |
-| `keycloak` | `quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3` | Apache-2.0, the pin of `docker-compose.keycloak.yml` |
-| `zitadel` | `ghcr.io/zitadel/zitadel:v4.20.7@sha256:8afcc157c0b9ba233cfe73fbd10903f35cc89c7ba6c926cd3992696046167b0c` | AGPL-3.0-only, run unmodified |
-| `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.20.7@sha256:bd2e5dc03e638bd8c8185fe790da42208c5318b29534f4bc1a334dc258ce2f3d` | MIT (`apps/login/`) |
+| `keycloak` | `quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43` | Apache-2.0, the pin of `docker-compose.keycloak.yml` |
+| `zitadel` | `ghcr.io/zitadel/zitadel:v4.21.0@sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4` | AGPL-3.0-only, run unmodified |
+| `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.21.0@sha256:1a549d603810df9086c54b95c30f2d1a9e38f7e85a8dc30aa650f18eb5dcf24c` | MIT (`apps/login/`) |
 
-The ZITADEL digests were resolved from `ghcr.io` on 2026-11-30 and the
+The ZITADEL digests were resolved from `ghcr.io` on 2026-12-08 and the
 FerroSMART 0.11.1 digest on 2026-12-06, each checked against the sha256 of the index
 manifest it names. FerroSMART's and ZITADEL's PostgreSQL is the `postgres:19.0`
 digest the quickstart pins.
