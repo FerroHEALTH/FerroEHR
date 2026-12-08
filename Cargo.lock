@@ -1941,9 +1941,9 @@ dependencies = [
 
 [[package]]
 name = "ehds-logging"
-version = "0.43.0"
+version = "0.44.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d53495ec5eb6705a4c887e3d3f7e195303c795266dd0eaca3ada96fc7b5b25cf"
+checksum = "3b600060d9c7bb78fa8d37eb1c6082d6492d1599a797c0954a0b8d291114b304"
 dependencies = [
  "async-trait",
  "http",
@@ -3506,9 +3506,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-atna"
-version = "0.43.0"
+version = "0.44.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2884bbcb1a00c29969be63f890d52711590353941499058f6a57cbac44b7273"
+checksum = "33e2794875ec5818c857c75a928f484f6cccb0df25b3106fe68b1af8649f1992"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3532,9 +3532,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-iti"
-version = "0.38.1"
+version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ab0a7fc5d2f1dd0f7dddcccab81b84716ce17a34a806fd9cb21afe2f4d0f243"
+checksum = "5c91017e20e31587a4ef4c95889b20436bb8b1b17e5bb0413c82636c6390408d"
 dependencies = [
  "ferrohealth-smart",
  "fhir-search",
