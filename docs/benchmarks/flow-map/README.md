@@ -52,9 +52,10 @@ and 45 template example reads per new-EHR job, and one administrative EHR
 delete per 100 jobs.
 
 The template example reads (5.7 per 100 operations), the EHR create, the
-template reads and the stored queries are paths of the harness too. The
-administrative EHR delete is not yet: its statements re-plan on every call,
-which #6834 settles before it joins.
+template reads, the stored queries and the administrative EHR delete (#6834)
+are paths of the harness too, and so are the STRUCTURED format, the
+CONTRIBUTION read, the `EHR_STATUS` read at an instant and the directory read
+(#7288).
 
 | Operation | Share of job operations |
 |---|---|
@@ -101,9 +102,17 @@ which #6834 settles before it joins.
 | population AQL | 2 | 1 | 1 | 4,762 | 5,035 / 543 |
 | demographic AQL | 2 | 2 | 3 | 1,027 | 2,786 / 7,539 |
 | ITI-81 page | 0 | 1 | 1 | 567 | 1,040 / 25,132 |
+| commit STRUCTURED | 7 | 3 | 1 | 176,556 | 200,290 / 395 |
+| read STRUCTURED | 3 | 1 | 1 | 775 | 942 / 129,420 |
+| contribution read | 5 | 5 | 0 | 855 | 1,241 / 972 |
+| `EHR_STATUS` read at time | 0 | 1 | 1 | 703 | 917 / 1,299 |
+| directory read | 0 | 1 | 1 | 711 | 875 / 1,371 |
 
-The STRUCTURED format takes the FLAT path with its own serializer, so it costs
-what FLAT costs. A composition commit's wire is the composition itself:
+The last five rows are the operations of the mix the harness lacked (#7288),
+measured at main `ca8f52cccb`. STRUCTURED goes through the same simplified tree
+as FLAT, but its text passes through a JSON document on both sides: the
+commit makes 7 conversions to FLAT's 5 and the read 3 to FLAT's 2 (#7290).
+A composition commit's wire is the composition itself:
 199,263 of its 200,397 sent bytes are the one guarded statement. A template
 read is served from the definitions cache once warm, so it sends no
 statement for the template (#6840).
@@ -146,8 +155,17 @@ sequenceDiagram
 | render XML or FLAT: parse the stored text, render the format | 0 | 0 | 0 | 0 | required: ITS-REST §Simplified Formats; JSON is served verbatim with no conversion; keep |
 | access-log entry | 1 (audit) | 1 | 775 | 939 / 32 | required: EHDS Annex II 3.2; written once (§The audit step); the 939 bytes it sends are 93% of a read's |
 
-A read writes no clinical row. The EHR read (575 B) and the `EHR_STATUS` read
-(703 B) have the same shape.
+A read writes no clinical row. The EHR read (575 B), the `EHR_STATUS` read
+(703 B), the `EHR_STATUS` read at an instant (703 B) and the directory read
+(711 B) have the same shape.
+
+The CONTRIBUTION read is the one read of the mix with more than one
+statement. It takes five round trips: the ride's own party read and the
+up-front policy read, because none of its statements selects the revisions,
+then the CONTRIBUTION's audit, the versions it affected with their facts,
+and the content identities its access record is classified by. All five are
+needed (ITS-REST `ehr.md` GET CONTRIBUTION, the exact-reads rule, EHDS Annex
+II 3.2), and one statement can read them all: merge, #7289.
 
 ## Commits (composition create, update, delete, `CONTRIBUTION`)
 
@@ -394,7 +412,14 @@ issue under #6239:
 |---|---|---|---|
 | #7211 | sqlx's release ping on an idle connection | every checkout of every path | open, waits on sqlx |
 | #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | open, its `nested` +1 needs the approval #6838 and #7104 had |
-| #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | open |
+| #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | done (#7218) |
+
+Steps found when the rest of the mix joined the harness (#7288):
+
+| Issue | Step | Paths | State |
+|---|---|---|---|
+| #7289 | the CONTRIBUTION read's five statements | contribution read | open: 5 to 1 round trip |
+| #7290 | the JSON document between STRUCTURED text and the simplified tree | commit and read STRUCTURED | open |
 
 No CPU ceiling comes down with this refresh: the shares of the two nightly
 runs since #7138 (47713166802 and 47735109293), times 1.4, sit at or above
