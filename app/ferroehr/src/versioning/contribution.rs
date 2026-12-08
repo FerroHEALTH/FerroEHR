@@ -31,6 +31,7 @@ use uuid::Uuid;
 use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
+use crate::storage::version_repo::content::ServedContent;
 use crate::versioning::attestation::{AttestationInput, AttestationParts, PendingAttest};
 use crate::versioning::audit::{
     AuditInput, change_type, change_type_code, decode_description, party_proxy, plain_audit,
@@ -816,9 +817,11 @@ fn parse_preceding(preceding: Option<&ObjectVersionId>) -> Result<(VoId, TreeId)
 }
 
 /// Retrieve a CONTRIBUTION by id (scoped to the EHR), with its audit and the
-/// `OBJECT_REF`s of the versions it committed. With `resolve_refs` the
-/// `versions` list carries the resolved `ORIGINAL_VERSION` objects instead of
-/// `OBJECT_REF`s (ITS-REST `Prefer: resolve_refs`).
+/// `OBJECT_REF`s of the versions it committed, in one statement with, when
+/// `content`, the content identities its access record is classified by.
+/// With `resolve_refs` the `versions` list carries the resolved
+/// `ORIGINAL_VERSION` objects instead of `OBJECT_REF`s (ITS-REST
+/// `Prefer: resolve_refs`).
 ///
 /// # Errors
 /// [`ServiceError::NotFound`] when the CONTRIBUTION does not exist in `ehr_id`,
@@ -831,11 +834,19 @@ pub(crate) async fn get_contribution(
     ehr_id: EhrId,
     contribution_id: Uuid,
     resolve_refs: bool,
-) -> Result<Value, ServiceError> {
-    let audit = crate::storage::version_repo::contribution::contribution_audit(
+    content: bool,
+) -> Result<(Value, Vec<ServedContent>), ServiceError> {
+    // CONTRIBUTION.versions lists the affected VERSION objects (master06
+    // §Contributions); a 666 attestation commits no new version but still
+    // affects an existing one, so the storage query unions the versions
+    // referenced by this contribution's `vo_attestation` rows (dedup).
+    let withheld = crate::system_log::access_context::access_delay_enforced_on(ehr_id);
+    let found = crate::storage::version_repo::contribution::ehr_contribution_read(
         pool,
         contribution_id,
-        Some(ehr_id),
+        ehr_id,
+        withheld,
+        content,
     )
     .await?
     .ok_or_else(|| {
@@ -844,19 +855,8 @@ pub(crate) async fn get_contribution(
             format!("CONTRIBUTION {contribution_id}"),
         )
     })?;
+    let (audit, referenced) = (found.audit, found.refs);
     let time_committed = audit.time_committed;
-
-    // CONTRIBUTION.versions lists the affected VERSION objects (master06
-    // §Contributions); a 666 attestation commits no new version but still
-    // affects an existing one, so the storage query unions the versions
-    // referenced by this contribution's `vo_attestation` rows (dedup).
-    let withheld = crate::system_log::access_context::access_delay_enforced_on(ehr_id);
-    let referenced = crate::storage::version_repo::contribution::contribution_version_refs(
-        pool,
-        contribution_id,
-        withheld,
-    )
-    .await?;
 
     // Resolved members load in ONE batched statement (never one point read
     // per member — a K-member CONTRIBUTION resolves with K+2 statements
@@ -918,12 +918,15 @@ pub(crate) async fn get_contribution(
     // NOTE: a JSON-literal envelope over already-canonical parts — `versions`
     // holds EITHER `OBJECT_REF`s OR whole resolved VERSION envelopes, which the
     // generated `Contribution.versions: Vec<ObjectRef>` cannot express.
-    Ok(json!({
-        "_type": "CONTRIBUTION",
-        "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(contribution_id)),
-        "audit": audit_details,
-        "versions": versions
-    }))
+    Ok((
+        json!({
+            "_type": "CONTRIBUTION",
+            "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(contribution_id)),
+            "audit": audit_details,
+            "versions": versions
+        }),
+        found.content,
+    ))
 }
 
 /// Inside a CONTRIBUTION commit the modification/deletion target is

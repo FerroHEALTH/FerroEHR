@@ -435,30 +435,6 @@ impl FerroEhrService {
         Ok(served.iter().map(content_ids).collect())
     }
 
-    /// The content identities a CONTRIBUTION read is classified by: those of
-    /// the versions it committed, each logical delete read through to the
-    /// version it deleted.
-    ///
-    /// Empty without a reading when auditing is off.
-    ///
-    /// # Errors
-    /// [`ServiceError`] when the read fails.
-    pub async fn audit_content_of_contribution(
-        &self,
-        contribution_id: uuid::Uuid,
-    ) -> Result<Vec<categories::ContentIds>, ServiceError> {
-        if !self.audit_enabled() {
-            return Ok(Vec::new());
-        }
-        let served = crate::storage::version_repo::content::content_of_contribution(
-            &self.pool,
-            contribution_id,
-        )
-        .await
-        .map_err(ServiceError::from)?;
-        Ok(served.iter().map(content_ids).collect())
-    }
-
     /// Whether the local Audit Record Repository is available (the store is
     /// wired), i.e. the ITI-81 retrieval surface can be served.
     #[must_use]
@@ -540,7 +516,7 @@ fn stamp_caller(event: &mut AuditEvent) {
 }
 
 /// The classifier's identities of one stored content tuple.
-fn content_ids(
+pub(crate) fn content_ids(
     served: &crate::storage::version_repo::content::ServedContent,
 ) -> categories::ContentIds {
     categories::ContentIds::of_kind(

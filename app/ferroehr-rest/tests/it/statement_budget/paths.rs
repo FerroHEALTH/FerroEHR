@@ -835,14 +835,14 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::ContributionRead,
         conversions: 5,
-        least: 1048,
-        allocations: 1108,
+        least: 1012,
+        allocations: 1072,
         peak_bytes: 132_096,
-        round_trips: 5,
+        round_trips: 2,
         nested: 0,
         notifies: 0,
         wal: 855,
-        wire: 2213,
+        wire: 1972,
     },
     Budget {
         path: Path::ReadStatusAtTime,
