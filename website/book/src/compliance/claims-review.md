@@ -1721,3 +1721,27 @@ every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-08, for 6.0.0-rc6
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc6,
+after `main` at `ea1cd3d8f`. 6.0.0-rc5 was tagged and not published, so the
+review for it stands for everything it carried. The facts added since,
+checked in every text in scope:
+
+- **The release run** runs the crate SBOM leg only for a release, so a pre-release attaches no crate SBOMs and is published without them (#7333).
+- **Chart 44.1.3-rc6** carries `appVersion` 6.0.0-rc6.
+
+### Changed on 2026-12-08, for 6.0.0-rc6
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 44.1.3-rc6 and image 6.0.0-rc6.
+- **The crate SBOMs:** [verifying releases](../verifying-releases.md) and the [CRA user information](cra-user-information.md) said every release carries a CycloneDX SBOM per `openehr-*` crate; they now say a pre-release publishes no crate and carries none.
+
+### Read and kept on 2026-12-08, for 6.0.0-rc6
+
+- The SBOM row of the [CRA risk assessment](cra-risk-assessment.md) names an SBOM per published artefact, which a pre-release without crates still meets; every other text in scope makes no claim this change affects.
+
+### Left open on 2026-12-08, for 6.0.0-rc6
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.

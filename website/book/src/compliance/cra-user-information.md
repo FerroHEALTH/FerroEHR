@@ -343,7 +343,8 @@ accessed."
 Cadasto B.V. makes the software bills of materials available. Each release
 publishes a CycloneDX SBOM per server binary, an SPDX SBOM of the source tree,
 an SBOM on each container image, a CycloneDX SBOM per `openehr-*` crate and an
-SBOM attested on the Helm chart. Where each one is and how to verify it is in
+SBOM attested on the Helm chart. A pre-release publishes no crate, so it
+carries no crate SBOM. Where each one is and how to verify it is in
 [the SBOMs, one per published artefact](../verifying-releases.md#the-sboms-one-per-published-artefact).
 
 ## Related
