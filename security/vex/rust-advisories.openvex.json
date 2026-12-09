@@ -18,7 +18,9 @@
           "ferroehr-server",
           "ferroehr-viewer",
           "openehr-adl",
+          "openehr-cds",
           "openehr-its",
+          "openehr-proc",
           "openehr-rm",
           "openehr-sdt",
           "scaleseed",
@@ -78,7 +80,9 @@
           "ferroehr-server",
           "ferroehr-viewer",
           "openehr-adl",
+          "openehr-cds",
           "openehr-its",
+          "openehr-proc",
           "openehr-rm",
           "openehr-sdt",
           "scaleseed",
@@ -132,7 +136,9 @@
           "ferroehr-server",
           "ferroehr-viewer",
           "openehr-adl",
+          "openehr-cds",
           "openehr-its",
+          "openehr-proc",
           "openehr-rm",
           "openehr-sdt",
           "scaleseed",
@@ -188,7 +194,9 @@
           "ferroehr-server",
           "ferroehr-viewer",
           "openehr-adl",
+          "openehr-cds",
           "openehr-its",
+          "openehr-proc",
           "openehr-rm",
           "openehr-sdt",
           "scaleseed",
@@ -229,7 +237,7 @@
       }
     }
   ],
-  "timestamp": "2026-11-25T00:00:00Z",
+  "timestamp": "2026-12-09T00:00:00Z",
   "tooling": "scripts/security/vex-generate.sh from security/vex/rust-advisories.toml + deny.toml",
-  "version": 15
+  "version": 16
 }
