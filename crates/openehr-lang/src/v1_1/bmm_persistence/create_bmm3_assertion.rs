@@ -58,7 +58,7 @@ use crate::v1_1::bmm3::statement::bmm_assertion::BmmAssertion;
 use crate::v1_1::el::ElBuilder;
 use crate::v1_1::el::ElError;
 use crate::v1_1::el::ElOperator;
-use crate::v1_1::el::parse_boolean_expression_with;
+use crate::v1_1::el::parse_expression_with;
 
 /// What a bare name may resolve against while an assertion of one class is
 /// materialised.
@@ -114,7 +114,7 @@ fn build_assertion(
         scope,
         visiting: BTreeSet::new(),
     };
-    let parsed = parse_boolean_expression_with(expression, &mut builder)?;
+    let parsed = parse_expression_with(expression, &mut builder)?;
     Ok(BmmAssertion {
         // `EL_BOOLEAN_EXPRESSION` is the `EL_CONSTRAINED` form whose
         // `base_expression` is the first-order expression it constrains to
@@ -188,11 +188,6 @@ impl Bmm3ElBuilder<'_, '_, '_> {
             }),
         }
     }
-}
-
-/// Whether a readonly-variable reference is the `Self` variable.
-fn variable_is_self(variable: &ElReadonlyVariable) -> bool {
-    matches!(variable.definition, BmmReadonlyVariable::BmmSelf(_))
 }
 
 /// Lifts an expression into the `EL_VALUE_GENERATOR` union a scoper must be
@@ -325,14 +320,9 @@ impl ElBuilder for Bmm3ElBuilder<'_, '_, '_> {
         args: Option<Vec<ElExpression>>,
         at: usize,
     ) -> Result<ElExpression, ElError> {
-        // `Self` denotes the owning class, so a `Self.`-scoped name resolves
-        // against exactly the features an unscoped one does
-        // (`LANG/docs/EL/master04-terminal_entities.adoc` §Self).
-        let owner_scoped = match &scoper {
-            None => true,
-            Some(ElExpression::ElReadonlyVariable(variable)) => variable_is_self(variable),
-            Some(_) => false,
-        };
+        // An unscoped name resolves against the owning class; `elBareRef` has
+        // no `Self`, so nothing else names it.
+        let owner_scoped = scoper.is_none();
         let scoper = match scoper {
             None => None,
             Some(expression) => match as_value_generator(expression) {
@@ -438,7 +428,7 @@ impl ElBuilder for Bmm3ElBuilder<'_, '_, '_> {
         let Some(generator) = as_value_generator(operand) else {
             return Err(ElError::Unsupported {
                 at,
-                message: "the `exists` operand is not an EL_VALUE_GENERATOR".to_owned(),
+                message: "the `\u{2203}` operand is not an EL_VALUE_GENERATOR".to_owned(),
             });
         };
         Ok(ElExpression::ElAttached(ElAttached { operand: generator }))
@@ -460,6 +450,22 @@ impl ElBuilder for Bmm3ElBuilder<'_, '_, '_> {
                  (`LANG/docs/bmm3/master10-expressions.adoc` §Existential and Universal \
                  Quantifier Invariants), whose signature this reader does not infer"
             ),
+        })
+    }
+
+    fn conditional(
+        &mut self,
+        _condition: ElExpression,
+        _then: ElExpression,
+        _otherwise: ElExpression,
+        at: usize,
+    ) -> Result<ElExpression, ElError> {
+        Err(ElError::Unsupported {
+            at,
+            message:
+                "a ternary is an EL_CONDITION_CHAIN (`LANG/docs/bmm3/master10-expressions.adoc` \
+                      §Decision Tables), which this materialisation does not construct"
+                    .to_owned(),
         })
     }
 

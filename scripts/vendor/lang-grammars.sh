@@ -45,7 +45,7 @@ fi
 ADL_ANTLR_REPO="openEHR/adl-antlr"
 ADL_ANTLR_COMMIT="17cc378f4a1d4f29c2be98de0cd91320650c56b6" # 2026-12-04
 ANTLR4_REPO="openEHR/openEHR-antlr4"
-ANTLR4_COMMIT="3494da942f3ed35963279837447b3039dd098e20" # master 2025-12-15
+ANTLR4_COMMIT="767ce2137eef5fbf4e74251280244a831c2c874c" # master 2026-10-09
 
 fetch() {
   local repo="$1" commit="$2" path="$3" out="$4"
@@ -62,8 +62,13 @@ for f in odin.g4 odin_values.g4 base_lexer.g4 base_expressions.g4; do
   fetch "${ADL_ANTLR_REPO}" "${ADL_ANTLR_COMMIT}" "src/main/antlr/adl/${f}" "${DEST}/${f}"
 done
 
-# EL + transitive imports (openEHR-antlr4)
-for f in ElLexer.g4 ElParser.g4 Cadl2Lexer.g4 Cadl2Parser.g4 SymbolsLexer.g4 GeneralIdsLexer.g4; do
+# EL + its complete transitive import closure (openEHR-antlr4): ElLexer imports
+# Cadl2Lexer, SymbolsLexer, GeneralIdsLexer; ElParser imports Cadl2Parser, which
+# imports Cadl2PrimitiveConstraintsParser (-> PrimitiveValuesParser) and
+# AdlPathParser; the lexers below are those grammars' imports and tokenVocabs.
+for f in ElLexer.g4 ElParser.g4 Cadl2Lexer.g4 Cadl2Parser.g4 SymbolsLexer.g4 GeneralIdsLexer.g4 \
+  Cadl2PrimitiveConstraintsLexer.g4 Cadl2PrimitiveConstraintsParser.g4 PrimitiveValuesLexer.g4 \
+  PrimitiveValuesParser.g4 PrimitiveTypesLexer.g4 OpenehrIdsLexer.g4 AdlPathLexer.g4 AdlPathParser.g4; do
   fetch "${ANTLR4_REPO}" "${ANTLR4_COMMIT}" "reader_common/src/main/antlr/${f}" "${DEST}/${f}"
 done
 fetch "${ANTLR4_REPO}" "${ANTLR4_COMMIT}" "LICENSE" "${ROOT}/LICENSE-openEHR-antlr4"

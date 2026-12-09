@@ -137,7 +137,46 @@ pub fn lex(language: Language, src: &str) -> Result<Vec<Spanned>, LexError> {
     if language == Language::Odin {
         retag_odin_value_words_in_key_position(src, &mut out);
     }
+    if language == Language::El {
+        check_el_dashes(src, &out)?;
+        out.retain(|spanned| spanned.token != Token::ElComment);
+    }
     Ok(out)
+}
+
+/// Refuses a `--` the shared DFA skipped as a comment, unless it opens an EL
+/// decision-table row.
+///
+/// `ElLexer.g4` (openEHR-antlr4 `767ce213`) comments with `||` and lexes `--`
+/// as `SYM_DOUBLE_MINUS`, which no `ElParser.g4` production reaches; only
+/// `BLOCK_ROW : '----' '-'* EOL` is a comment there. The skipped text sits in
+/// the gaps between tokens, which hold nothing else but white space.
+fn check_el_dashes(src: &str, tokens: &[Spanned]) -> Result<(), LexError> {
+    let ends = std::iter::once(0).chain(tokens.iter().map(|t| t.span.end));
+    let starts = tokens
+        .iter()
+        .map(|t| t.span.start)
+        .chain(std::iter::once(src.len()));
+    for (from, to) in ends.zip(starts) {
+        let gap = src.get(from..to).unwrap_or_default();
+        let mut offset = 0;
+        while let Some(found) = gap.get(offset..).and_then(|rest| rest.find("--")) {
+            let at = offset + found;
+            let line = gap.get(at..).unwrap_or_default();
+            let line = line.split_inclusive('\n').next().unwrap_or_default();
+            let row = line.trim_end_matches('\n').trim_end_matches('\r');
+            let is_block_row =
+                line.ends_with('\n') && row.len() >= 4 && row.bytes().all(|b| b == b'-');
+            if !is_block_row {
+                return Err(LexError {
+                    span: from + at..from + at + 2,
+                    text: "--".to_owned(),
+                });
+            }
+            offset = at + line.len();
+        }
+    }
+    Ok(())
 }
 
 /// Emit the longest prefix of `src[start..limit]` that IS a single token of

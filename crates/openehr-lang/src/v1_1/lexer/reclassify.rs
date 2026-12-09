@@ -56,9 +56,6 @@ pub(super) fn reclassify(
             &["or", "\u{2228}"],
             &["or", "OR", "\u{2228}"],
         ),
-        // `⊻` is not in `ElLexer.g4` `SYM_XOR`; the EL Logical Operators table
-        // (`LANG/docs/EL/master05-expressions.adoc` §Primitive Operators)
-        // lists it as the symbol form, and the docs text is the oracle.
         Token::SymXor => shared_keyword(
             language,
             token,
@@ -71,8 +68,11 @@ pub(super) fn reclassify(
             token,
             slice,
             &["not", "~", "\u{223C}", "\u{00AC}", "!"],
-            &["not", "NOT", "!", "~", "\u{00AC}"],
+            &["not", "NOT", "~", "\u{00AC}"],
         ),
+        // `SymbolsLexer.g4` `SYM_ARROW : '->'` is the EL condition-table
+        // arrow; `ElLexer.g4` `SYM_IMPLIES` has no `->` spelling.
+        Token::SymImplies if language == Language::El && slice == "->" => Some(Token::SymArrow),
         Token::SymImplies => shared_keyword(
             language,
             token,
@@ -87,9 +87,9 @@ pub(super) fn reclassify(
             &["for_all", "\u{2200}"],
             &["for_all", "\u{2200}"],
         ),
-        Token::SymExists => {
-            shared_keyword(language, token, slice, &["exists"], &["exists", "\u{25A1}"])
-        }
+        // `ElLexer.g4` declares no `SYM_EXISTS`; EL writes the non-null test
+        // as `∃ x` (`ElParser.g4` `elExprVoidComparison`).
+        Token::SymExists => shared_keyword(language, token, slice, &["exists"], &[]),
         Token::SymThereExists => shared_keyword(
             language,
             token,
@@ -105,20 +105,48 @@ pub(super) fn reclassify(
             Language::Adl | Language::Odin => demote_word(language, slice),
         },
 
-        // ── EL-only operators (`ElLexer.g4` `SYM_IFF`, `SYM_BROKEN_BAR`) ──
-        Token::SymIff | Token::SymBrokenBar => match language {
+        // ── EL-only symbols (`ElLexer.g4` `SYM_IFF`, `SYM_BROKEN_BAR`,
+        //    `SYM_INTERROGATION`, the guillemets, `SYM_DOUBLE_PLUS`, and the
+        //    imported `LOCAL_TERM_CODE_ID`, `QUALIFIED_TERM_CODE_ID`,
+        //    `REAL_PERCENT` and `P10_SUFFIX` numbers) ──
+        Token::SymIff
+        | Token::SymBrokenBar
+        | Token::SymInterrogation
+        | Token::SymLeftGuillemet
+        | Token::SymRightGuillemet
+        | Token::SymDoublePlus
+        | Token::ElComment
+        | Token::LocalTermCodeId(_)
+        | Token::QualifiedTermCodeId(_)
+        | Token::RealPercent(_)
+        | Token::PowerOfTen(_) => match language {
             Language::El => Some(token.clone()),
             Language::Adl | Language::Odin | Language::Bel => None,
         },
+        // `BLOCK_DELIM : '====' '='* EOL` ends at a line break.
+        Token::BlockDelim => match language {
+            Language::El => src
+                .get(start + slice.len()..)
+                .is_some_and(|rest| rest.starts_with('\n') || rest.starts_with("\r\n"))
+                .then(|| token.clone()),
+            Language::Adl | Language::Odin | Language::Bel => None,
+        },
+        // `STRING_LIT : '"""' STRING_LIT_CHAR*? '"""'` needs its closer.
+        Token::StringLit(text) => match language {
+            Language::El => (text.len() >= 6 && text.ends_with("\"\"\"")).then(|| token.clone()),
+            Language::Adl | Language::Odin | Language::Bel => None,
+        },
 
-        // ── the EL-only word keywords, re-tagged off the identifier the
+        // ── the EL-only word keywords and the arrow, re-tagged off what the
         //    shared DFA produced (`ElLexer.g4` `SYM_SELF`/`SYM_RESULT`/
-        //    `SYM_CASE`/`SYM_CHOICE`/`SYM_ASSERT`) ──
+        //    `SYM_CASE`/`SYM_WHEN`/`SYM_ASSERT`, `SymbolsLexer.g4`
+        //    `SYM_ARROW`) ──
         Token::SymSelf
         | Token::SymResult
         | Token::SymCase
-        | Token::SymChoice
-        | Token::SymAssert => None,
+        | Token::SymWhen
+        | Token::SymAssert
+        | Token::SymArrow => None,
 
         // ── cADL-only keywords: identifiers everywhere else ──
         Token::SymNotMatches
@@ -378,7 +406,7 @@ fn el_word(slice: &str, token: &Token) -> Token {
         "Self" => Token::SymSelf,
         "Result" => Token::SymResult,
         "case" => Token::SymCase,
-        "choice" => Token::SymChoice,
+        "when" => Token::SymWhen,
         "assert" => Token::SymAssert,
         _ => token.clone(),
     }

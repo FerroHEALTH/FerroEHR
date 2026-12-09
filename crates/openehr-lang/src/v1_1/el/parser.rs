@@ -4,10 +4,12 @@
 
 //! The EL recursive-descent parser, generic over an [`ElBuilder`].
 //!
-//! Grammar: `crates/openehr-lang/vendor/grammar/v1_1/ElParser.g4` (the normative EL
-//! syntax; `docs/specs/openehr/LANG/docs/EL/masterAppA-syntax.adoc` is an
-//! include of it). Precedence comes from the EL operator tables — see
-//! [`crate::v1_1::el::parse_boolean_expression_with`].
+//! Grammar: `crates/openehr-lang/vendor/grammar/v1_1/ElParser.g4` at
+//! openEHR-antlr4 `767ce213` (the normative EL syntax;
+//! `docs/specs/openehr/LANG/docs/EL/masterAppA-syntax.adoc` is an include of
+//! it), with the primitive productions of its imports `PrimitiveValuesParser.g4`
+//! and `Cadl2PrimitiveConstraintsParser.g4`. Precedence comes from the EL
+//! operator tables, see [`crate::v1_1::el::parse_expression_with`].
 
 use crate::nesting::{Nested, Nesting, NestingExceeded};
 use crate::v1_1::el::{ElBuilder, ElError, ElLiteral, ElOperator};
@@ -52,7 +54,11 @@ impl<B: ElBuilder> Nested for Parser<'_, '_, B> {
 impl<B: ElBuilder> Parser<'_, '_, B> {
     // ── cursor helpers ────────────────────────────────────────────────────
     fn peek(&self) -> Option<&Token> {
-        self.toks.get(self.pos).map(|s| &s.token)
+        self.peek_at(0)
+    }
+
+    fn peek_at(&self, ahead: usize) -> Option<&Token> {
+        self.toks.get(self.pos + ahead).map(|s| &s.token)
     }
 
     fn at(&self) -> usize {
@@ -70,11 +76,16 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
         }
     }
 
+    fn expect(&mut self, want: &Token, what: &str) -> Result<(), ElError> {
+        if self.eat(want) {
+            Ok(())
+        } else {
+            self.err(format!("expected {what}"))
+        }
+    }
+
     fn err<T>(&self, message: impl Into<String>) -> Result<T, ElError> {
-        Err(ElError::Parse {
-            at: self.at(),
-            message: message.into(),
-        })
+        Err(self.parse_err(message))
     }
 
     fn unsupported<T>(&self, message: impl Into<String>) -> Result<T, ElError> {
@@ -82,456 +93,6 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
             at: self.at(),
             message: message.into(),
         })
-    }
-
-    /// `elBooleanExpr` over the whole input.
-    pub(crate) fn parse_whole_boolean_expression(&mut self) -> Result<B::Expr, ElError> {
-        if self.peek().is_none() {
-            return self.err("expected a boolean expression, found empty input");
-        }
-        let expr = self.parse_boolean()?;
-        if self.peek().is_some() {
-            return self.err("unexpected trailing input after the boolean expression");
-        }
-        Ok(expr)
-    }
-
-    /// `elExpression` over the whole input: a terminal, an operator
-    /// expression or a tuple. The operator ladder below reaches all three, so
-    /// this differs from [`Self::parse_whole_boolean_expression`] only in
-    /// what it names.
-    pub(crate) fn parse_whole_expression(&mut self) -> Result<B::Expr, ElError> {
-        if self.peek().is_none() {
-            return self.err("expected an expression, found empty input");
-        }
-        let expr = self.parse_boolean()?;
-        if self.peek().is_some() {
-            return self.err("unexpected trailing input after the expression");
-        }
-        Ok(expr)
-    }
-
-    // ── boolean ladder (EL table order: not > and > or > xor > implies) ───
-    /// The lowest boolean level: `implies`, then the `⇔` equivalence the
-    /// grammar puts beside it (`ElParser.g4` `elBooleanExpr`). Every nested
-    /// sub-expression re-enters here, so this is where nesting is counted.
-    fn parse_boolean(&mut self) -> Result<B::Expr, ElError> {
-        self.nested(Self::parse_implies)
-    }
-
-    fn parse_implies(&mut self) -> Result<B::Expr, ElError> {
-        let mut left = self.parse_xor()?;
-        while let Some(operator) = self
-            .peek()
-            .filter(|t| matches!(t, Token::SymImplies | Token::SymIff))
-            .and_then(ElOperator::of)
-        {
-            let at = self.at();
-            self.pos += 1;
-            let right = self.parse_xor()?;
-            left = self.builder.binary(operator, left, right, at)?;
-        }
-        Ok(left)
-    }
-
-    fn parse_xor(&mut self) -> Result<B::Expr, ElError> {
-        let mut left = self.parse_or()?;
-        while self.peek() == Some(&Token::SymXor) {
-            let at = self.at();
-            self.pos += 1;
-            let right = self.parse_or()?;
-            left = self
-                .builder
-                .binary(operator_of(&Token::SymXor)?, left, right, at)?;
-        }
-        Ok(left)
-    }
-
-    fn parse_or(&mut self) -> Result<B::Expr, ElError> {
-        let mut left = self.parse_and()?;
-        while self.peek() == Some(&Token::SymOr) {
-            let at = self.at();
-            self.pos += 1;
-            let right = self.parse_and()?;
-            left = self
-                .builder
-                .binary(operator_of(&Token::SymOr)?, left, right, at)?;
-        }
-        Ok(left)
-    }
-
-    fn parse_and(&mut self) -> Result<B::Expr, ElError> {
-        let mut left = self.parse_not()?;
-        while self.peek() == Some(&Token::SymAnd) {
-            let at = self.at();
-            self.pos += 1;
-            let right = self.parse_not()?;
-            left = self
-                .builder
-                .binary(operator_of(&Token::SymAnd)?, left, right, at)?;
-        }
-        Ok(left)
-    }
-
-    fn parse_not(&mut self) -> Result<B::Expr, ElError> {
-        if self.peek() == Some(&Token::SymNot) {
-            let at = self.at();
-            self.pos += 1;
-            let operand = self.nested(Self::parse_not)?;
-            return self
-                .builder
-                .unary(operator_of(&Token::SymNot)?, operand, at);
-        }
-        self.parse_comparison()
-    }
-
-    /// `elArithmeticComparisonExpr` / `elObjectComparisonExpr` /
-    /// `elArithmeticConstraintExpr` / `elGeneralConstraintExpr` — one
-    /// comparison or `matches` over arithmetic-level operands.
-    fn parse_comparison(&mut self) -> Result<B::Expr, ElError> {
-        let left = self.parse_additive()?;
-        if self.peek() == Some(&Token::SymMatches) {
-            let at = self.at();
-            self.pos += 1;
-            let (raw, raw_at) = self.constraint_rhs()?;
-            let right = self.builder.constraint(&raw, raw_at)?;
-            return self
-                .builder
-                .binary(operator_of(&Token::SymMatches)?, left, right, at);
-        }
-        let comparison = self.peek().filter(|t| {
-            matches!(
-                t,
-                Token::SymEq
-                    | Token::SymNe
-                    | Token::SymLt
-                    | Token::SymLe
-                    | Token::SymGt
-                    | Token::SymGe
-            )
-        });
-        let Some(operator) = comparison.and_then(ElOperator::of) else {
-            return Ok(left);
-        };
-        let at = self.at();
-        self.pos += 1;
-        let right = self.parse_additive()?;
-        self.builder.binary(operator, left, right, at)
-    }
-
-    // ── arithmetic ladder (`ElParser.g4` `elArithmeticExpr`) ──────────────
-    fn parse_additive(&mut self) -> Result<B::Expr, ElError> {
-        let mut left = self.parse_multiplicative()?;
-        while let Some(operator) = self
-            .peek()
-            .filter(|t| matches!(t, Token::SymPlus | Token::SymMinus))
-            .and_then(ElOperator::of)
-        {
-            let at = self.at();
-            self.pos += 1;
-            let right = self.parse_multiplicative()?;
-            left = self.builder.binary(operator, left, right, at)?;
-        }
-        Ok(left)
-    }
-
-    fn parse_multiplicative(&mut self) -> Result<B::Expr, ElError> {
-        let mut left = self.parse_exponent()?;
-        while let Some(operator) = self
-            .peek()
-            .filter(|t| matches!(t, Token::SymStar | Token::SymSlash | Token::SymPercent))
-            .and_then(ElOperator::of)
-        {
-            let at = self.at();
-            self.pos += 1;
-            let right = self.parse_exponent()?;
-            left = self.builder.binary(operator, left, right, at)?;
-        }
-        Ok(left)
-    }
-
-    /// `^` — right-associative (`ElParser.g4` `<assoc=right>`).
-    fn parse_exponent(&mut self) -> Result<B::Expr, ElError> {
-        let left = self.parse_unary()?;
-        if self.peek() == Some(&Token::SymCarat) {
-            let at = self.at();
-            self.pos += 1;
-            let right = self.nested(Self::parse_exponent)?;
-            return self
-                .builder
-                .binary(operator_of(&Token::SymCarat)?, left, right, at);
-        }
-        Ok(left)
-    }
-
-    /// A prefix sign. `ElParser.g4` has no unary-minus alternative; the
-    /// `SYM_MINUS` of a negative numeric literal is folded into the literal
-    /// here so `-1` reads as one value (`ElLexer.g4` INTEGER is unsigned).
-    fn parse_unary(&mut self) -> Result<B::Expr, ElError> {
-        if self.peek() == Some(&Token::SymMinus) {
-            let at = self.at();
-            self.pos += 1;
-            let operand = self.nested(Self::parse_unary)?;
-            return self
-                .builder
-                .unary(operator_of(&Token::SymMinus)?, operand, at);
-        }
-        if self.eat(&Token::SymPlus) {
-            return self.nested(Self::parse_unary);
-        }
-        self.parse_leaf()
-    }
-
-    /// `elBooleanLeaf` / `elArithmeticLeaf` / `elSimpleTerminal`.
-    fn parse_leaf(&mut self) -> Result<B::Expr, ElError> {
-        let at = self.at();
-        match self.peek().cloned() {
-            Some(Token::LParen) => {
-                self.pos += 1;
-                let inner = self.parse_boolean()?;
-                if !self.eat(&Token::RParen) {
-                    return self.err("expected ')'");
-                }
-                Ok(inner)
-            }
-            Some(Token::LBracket) => self.parse_tuple(),
-            Some(Token::SymForAll) => self.parse_quantified(true),
-            Some(Token::SymThereExists) => self.parse_quantified(false),
-            Some(Token::SymExists) => {
-                self.pos += 1;
-                let operand = self.parse_value_generator()?;
-                self.builder.attached(operand, at)
-            }
-            Some(Token::SymCase | Token::SymChoice) => self.unsupported(
-                "decision tables (`ElParser.g4` dlCaseTable/dlConditionTable) are not realized",
-            ),
-            Some(Token::SymTrue) => {
-                self.pos += 1;
-                self.builder.literal(ElLiteral::Boolean(true), at)
-            }
-            Some(Token::SymFalse) => {
-                self.pos += 1;
-                self.builder.literal(ElLiteral::Boolean(false), at)
-            }
-            Some(Token::Integer(text)) => {
-                self.pos += 1;
-                let value = text
-                    .parse::<i64>()
-                    .map_err(|e| self.parse_err(format!("invalid integer {text:?}: {e}")))?;
-                self.builder.literal(ElLiteral::Integer(value), at)
-            }
-            Some(Token::Real(text)) => {
-                self.pos += 1;
-                let value = text
-                    .parse::<f64>()
-                    .map_err(|e| self.parse_err(format!("invalid real {text:?}: {e}")))?;
-                self.builder.literal(ElLiteral::Real(value), at)
-            }
-            Some(Token::String(text)) => {
-                self.pos += 1;
-                self.builder
-                    .literal(ElLiteral::String(decode_string(&text)), at)
-            }
-            Some(Token::Character(text)) => {
-                self.pos += 1;
-                self.builder
-                    .literal(ElLiteral::Character(decode_char(&text)), at)
-            }
-            Some(Token::Iso8601Date(text)) => {
-                self.pos += 1;
-                self.builder.literal(ElLiteral::Date(text), at)
-            }
-            Some(Token::Iso8601Time(text)) => {
-                self.pos += 1;
-                self.builder.literal(ElLiteral::Time(text), at)
-            }
-            Some(Token::Iso8601DateTime(text)) => {
-                self.pos += 1;
-                self.builder.literal(ElLiteral::DateTime(text), at)
-            }
-            Some(Token::Iso8601Duration(text)) => {
-                self.pos += 1;
-                self.builder.literal(ElLiteral::Duration(text), at)
-            }
-            Some(Token::TermCodeRef(text) | Token::LocalTermCodeRef(text)) => {
-                self.pos += 1;
-                self.builder.literal(ElLiteral::TermCode(text), at)
-            }
-            _ => self.parse_value_generator(),
-        }
-    }
-
-    /// `elTuple : '[' elExpression ( ',' elExpression )+ ']'`.
-    fn parse_tuple(&mut self) -> Result<B::Expr, ElError> {
-        let at = self.at();
-        self.pos += 1;
-        let mut items = vec![self.parse_boolean()?];
-        while self.eat(&Token::SymComma) {
-            items.push(self.parse_boolean()?);
-        }
-        if !self.eat(&Token::RBracket) {
-            return self.err("expected ']' closing a tuple");
-        }
-        if items.len() < 2 {
-            return self.err("a tuple needs at least two items");
-        }
-        self.builder.tuple(items, at)
-    }
-
-    /// `elForAllExpr` / `elThereExistsExpr`: `SYM elLocalVariableId ':'
-    /// elValueGenerator '¦' elBooleanExpr`.
-    fn parse_quantified(&mut self, universal: bool) -> Result<B::Expr, ElError> {
-        let at = self.at();
-        self.pos += 1;
-        let Some(Token::AlphaLcId(variable)) = self.peek().cloned() else {
-            return self.err("expected a binding variable name after the quantifier");
-        };
-        self.pos += 1;
-        if !self.eat(&Token::SymColon) {
-            return self.err("expected ':' after the quantifier variable");
-        }
-        let collection = self.parse_value_generator()?;
-        if !self.eat(&Token::SymBrokenBar) {
-            return self.err("expected '\u{00A6}' before the quantified condition");
-        }
-        let condition = self.parse_boolean()?;
-        self.builder
-            .quantified(universal, &variable, collection, condition, at)
-    }
-
-    /// `elValueGenerator : SYM_SELF | elBareRef | elScopedFeatureRef`, with
-    /// `elScoper` folded in: each `.`-separated element scopes the next.
-    fn parse_value_generator(&mut self) -> Result<B::Expr, ElError> {
-        let at = self.at();
-        let mut current = match self.peek().cloned() {
-            Some(Token::SymSelf) => {
-                self.pos += 1;
-                self.builder.self_ref(at)?
-            }
-            Some(Token::SymResult) => {
-                self.pos += 1;
-                self.builder.result_ref(at)?
-            }
-            Some(Token::VariableId(name)) => {
-                self.pos += 1;
-                self.builder
-                    .bound_variable(name.trim_start_matches('$'), at)?
-            }
-            // `elScoper : '{' typeId '}' '.' …`
-            Some(Token::LCurly) => {
-                self.pos += 1;
-                let type_id = self.parse_type_id()?;
-                if !self.eat(&Token::RCurly) {
-                    return self.err("expected '}' closing a type scoper");
-                }
-                self.builder.type_ref(&type_id, at)?
-            }
-            Some(Token::AlphaLcId(_) | Token::AlphaUcId(_)) => self.parse_bare_ref(None)?,
-            _ => return self.err("expected a value reference (Self, $variable, name, or {Type})"),
-        };
-        while self.peek() == Some(&Token::SymDot) {
-            self.pos += 1;
-            current = self.parse_bare_ref(Some(current))?;
-        }
-        Ok(current)
-    }
-
-    /// `elBareRef : elInstantiableRef | elFunctionCall | elConstantId`, in
-    /// the scope of `scoper` when there is one.
-    fn parse_bare_ref(&mut self, scoper: Option<B::Expr>) -> Result<B::Expr, ElError> {
-        let at = self.at();
-        let name = match self.peek().cloned() {
-            Some(Token::AlphaLcId(name) | Token::AlphaUcId(name)) => name,
-            Some(Token::SymResult) if scoper.is_none() => {
-                self.pos += 1;
-                return self.builder.result_ref(at);
-            }
-            _ => return self.err("expected a feature name"),
-        };
-        self.pos += 1;
-        // `elFunctionCall : LC_ID ( '(' elExprList ')' )?` — an argument list
-        // is optional, and `elExprList` is non-empty, so `f()` has no
-        // production. It is accepted here as the zero-argument call the
-        // openEHR schemas write (`signature().result /= Void`).
-        let args = if self.peek() == Some(&Token::LParen) {
-            self.pos += 1;
-            let mut list = Vec::new();
-            if self.peek() != Some(&Token::RParen) {
-                loop {
-                    list.push(self.parse_boolean()?);
-                    if !self.eat(&Token::SymComma) {
-                        break;
-                    }
-                }
-            }
-            if !self.eat(&Token::RParen) {
-                return self.err("expected ')' closing an argument list");
-            }
-            Some(list)
-        } else {
-            None
-        };
-        self.builder.feature_ref(scoper, &name, args, at)
-    }
-
-    /// `typeId : UC_ID ( '<' typeId ( ',' typeId )* '>' )?`, reconstructed
-    /// flat (`List<Real>`, `Hash<String,Integer>`).
-    fn parse_type_id(&mut self) -> Result<String, ElError> {
-        let Some(Token::AlphaUcId(root)) = self.peek().cloned() else {
-            return self.err("expected a type name");
-        };
-        self.pos += 1;
-        if !self.eat(&Token::SymLt) {
-            return Ok(root);
-        }
-        let mut parameters = vec![self.nested(Self::parse_type_id)?];
-        while self.eat(&Token::SymComma) {
-            parameters.push(self.nested(Self::parse_type_id)?);
-        }
-        if !self.eat(&Token::SymGt) {
-            return self.err("expected '>' closing the generic type parameters");
-        }
-        Ok(format!("{root}<{}>", parameters.join(",")))
-    }
-
-    /// Captures the verbatim `{ … }` source of a `matches` right-hand side by
-    /// brace depth, or the single `CONTAINED_REGEXP` token.
-    #[expect(
-        clippy::expect_used,
-        reason = "`self.src` IS the string the token spans were produced from (parse_boolean_expression_with lexes `src` and hands the same `src` to Parser::new), and the range runs from an opening token's span start to a later token's span end, so it is always an in-bounds, char-boundary slice"
-    )]
-    fn constraint_rhs(&mut self) -> Result<(String, usize), ElError> {
-        if let Some(Token::ContainedRegexp(raw)) = self.peek().cloned() {
-            let at = self.at();
-            self.pos += 1;
-            return Ok((raw, at));
-        }
-        let Some(open) = self.toks.get(self.pos) else {
-            return self.err("expected '{' or a regex after 'matches'");
-        };
-        if open.token != Token::LCurly {
-            return self.err("expected '{' or a regex after 'matches'");
-        }
-        let start = open.span.start;
-        let mut depth = 0i32;
-        while let Some(entry) = self.toks.get(self.pos) {
-            let end = entry.span.end;
-            if entry.token == Token::LCurly {
-                depth += 1;
-            } else if entry.token == Token::RCurly {
-                depth -= 1;
-            }
-            self.pos += 1;
-            if depth == 0 {
-                let raw = self
-                    .src
-                    .get(start..end)
-                    .expect("a token span range should slice the source it was lexed from")
-                    .to_owned();
-                return Ok((raw, start));
-            }
-        }
-        self.err("unterminated '{ … }' constraint after 'matches'")
     }
 
     /// A positional parse diagnostic at the current token.
@@ -545,36 +106,664 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
             message: message.into(),
         }
     }
+
+    /// `elExpression` over the whole input.
+    pub(crate) fn parse_whole_expression(&mut self) -> Result<B::Expr, ElError> {
+        if self.peek().is_none() {
+            return self.err("expected an expression, found empty input");
+        }
+        let expr = self.parse_expression()?;
+        if self.peek().is_some() {
+            return self.err("unexpected trailing input after the expression");
+        }
+        Ok(expr)
+    }
+
+    /// `elExpression : elExprTernary | elTuple`. Every nested sub-expression
+    /// re-enters here, so this is where nesting is counted.
+    fn parse_expression(&mut self) -> Result<B::Expr, ElError> {
+        self.nested(|parser| {
+            if parser.peek() == Some(&Token::LBracket) && parser.bracket_is_whole_expression() {
+                parser.parse_tuple()
+            } else {
+                parser.parse_ternary()
+            }
+        })
+    }
+
+    /// Whether the `[ … ]` group at the cursor ends where an `elExpression`
+    /// ends, so it is an `elTuple` rather than the start of an operator
+    /// expression over a primitive array.
+    fn bracket_is_whole_expression(&self) -> bool {
+        let mut depth = 0usize;
+        let mut index = self.pos;
+        while let Some(entry) = self.toks.get(index) {
+            match entry.token {
+                Token::LBracket | Token::LParen | Token::LCurly => depth += 1,
+                Token::RBracket | Token::RParen | Token::RCurly => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return !self
+                            .toks
+                            .get(index + 1)
+                            .is_some_and(|next| continues_an_operator_expression(&next.token));
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        true
+    }
+
+    /// `elTuple : '[' elExpression ( ',' elExpression )+ ']'`.
+    fn parse_tuple(&mut self) -> Result<B::Expr, ElError> {
+        let at = self.at();
+        self.pos += 1;
+        let mut items = vec![self.parse_expression()?];
+        while self.eat(&Token::SymComma) {
+            items.push(self.parse_expression()?);
+        }
+        self.expect(&Token::RBracket, "']' closing a tuple")?;
+        if items.len() < 2 {
+            return Err(ElError::Parse {
+                at,
+                message: "a tuple needs at least two items".to_owned(),
+            });
+        }
+        self.builder.tuple(items, at)
+    }
+
+    /// `elExprTernary : elExprImplies ( '?' elSimpleTerminal ':'
+    /// elSimpleTerminal )?`.
+    fn parse_ternary(&mut self) -> Result<B::Expr, ElError> {
+        let condition = self.parse_implies()?;
+        if self.peek() != Some(&Token::SymInterrogation) {
+            return Ok(condition);
+        }
+        let at = self.at();
+        self.pos += 1;
+        let then = self.parse_simple_terminal()?;
+        self.expect(&Token::SymColon, "':' between the two results of '?'")?;
+        let otherwise = self.parse_simple_terminal()?;
+        self.builder.conditional(condition, then, otherwise, at)
+    }
+
+    // ── the operator ladder ───────────────────────────────────────────────
+    //
+    // NOTE: LANG EL `master05-expressions.adoc` §Precedence and Parentheses
+    // makes the operator tables govern where `ElParser.g4` 3494da94 and
+    // 767ce213 order the operators otherwise.
+
+    fn parse_implies(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(&[Token::SymImplies], Self::parse_xor)
+    }
+
+    fn parse_xor(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(&[Token::SymXor], Self::parse_or)
+    }
+
+    fn parse_or(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(&[Token::SymOr], Self::parse_and)
+    }
+
+    fn parse_and(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(&[Token::SymAnd], Self::parse_not)
+    }
+
+    fn parse_not(&mut self) -> Result<B::Expr, ElError> {
+        if self.peek() == Some(&Token::SymNot) {
+            let at = self.at();
+            self.pos += 1;
+            let operand = self.nested(Self::parse_not)?;
+            return self
+                .builder
+                .unary(operator_of(&Token::SymNot, at)?, operand, at);
+        }
+        self.parse_relational()
+    }
+
+    /// The Relational Operators table, "equal precedence": `elEqualityBinop`
+    /// and `elComparisonBinop` on one left-associative level.
+    fn parse_relational(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(
+            &[
+                Token::SymEq,
+                Token::SymNe,
+                Token::SymLt,
+                Token::SymLe,
+                Token::SymGt,
+                Token::SymGe,
+            ],
+            Self::parse_additive,
+        )
+    }
+
+    /// `elExprAddSub` over `elAddSubBinop`.
+    fn parse_additive(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(
+            &[Token::SymPlus, Token::SymMinus],
+            Self::parse_multiplicative,
+        )
+    }
+
+    /// `elExprMultDiv` over `elMultDivBinop`.
+    fn parse_multiplicative(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(
+            &[Token::SymStar, Token::SymSlash, Token::SymPercent],
+            Self::parse_exponent,
+        )
+    }
+
+    /// `elExprExp : elExprNot ( '^' elExprExp )?`, right-associative.
+    fn parse_exponent(&mut self) -> Result<B::Expr, ElError> {
+        let left = self.parse_terminal()?;
+        if self.peek() != Some(&Token::SymCarat) {
+            return Ok(left);
+        }
+        let at = self.at();
+        self.pos += 1;
+        let right = self.nested(Self::parse_exponent)?;
+        self.builder
+            .binary(operator_of(&Token::SymCarat, at)?, left, right, at)
+    }
+
+    /// One left-associative level: `operand ( op operand )*`.
+    fn left_associative(
+        &mut self,
+        operators: &[Token],
+        operand: fn(&mut Self) -> Result<B::Expr, ElError>,
+    ) -> Result<B::Expr, ElError> {
+        let mut left = operand(self)?;
+        while let Some(token) = self.peek().filter(|t| operators.contains(t)).cloned() {
+            let at = self.at();
+            self.pos += 1;
+            let right = operand(self)?;
+            left = self
+                .builder
+                .binary(operator_of(&token, at)?, left, right, at)?;
+        }
+        Ok(left)
+    }
+
+    // ── terminals ─────────────────────────────────────────────────────────
+
+    /// `elExprTerminal`: the void comparison, a parenthesised expression, an
+    /// atom, a `matches` constraint, a quantifier, or a decision table.
+    fn parse_terminal(&mut self) -> Result<B::Expr, ElError> {
+        let at = self.at();
+        match self.peek() {
+            Some(Token::LParen) => {
+                self.pos += 1;
+                let inner = self.parse_expression()?;
+                if self.peek() == Some(&Token::SymComma) {
+                    return self.unsupported(
+                        "a list literal (`PrimitiveValuesParser.g4` primitiveList) is not realised",
+                    );
+                }
+                self.expect(&Token::RParen, "')'")?;
+                Ok(inner)
+            }
+            Some(Token::SymForAll | Token::SymThereExists)
+                if self.peek_at(1) != Some(&Token::LParen) =>
+            {
+                self.parse_quantifier_or_void_comparison()
+            }
+            Some(Token::SymCase | Token::SymWhen) => self.unsupported(
+                "decision tables (`ElParser.g4` dlCaseTable, dlConditionTable) are not realised",
+            ),
+            Some(Token::LBracket | Token::LCurly | Token::SymIvlDelim) => self.unsupported(
+                "a structured literal (`PrimitiveValuesParser.g4` primitiveStructure) is not realised",
+            ),
+            _ => {
+                if let Some(literal) = self.literal()? {
+                    return self.builder.literal(literal, at);
+                }
+                let generator = self.parse_value_generator()?;
+                if self.peek() == Some(&Token::SymMatches) {
+                    return self.parse_matches(generator);
+                }
+                Ok(generator)
+            }
+        }
+    }
+
+    /// `elSimpleTerminal`: a primitive literal or a value generator, each
+    /// result of a ternary.
+    fn parse_simple_terminal(&mut self) -> Result<B::Expr, ElError> {
+        let at = self.at();
+        if matches!(self.peek(), Some(Token::Character(_))) {
+            return self.err("`elSimpleTerminal` takes no character literal");
+        }
+        if matches!(
+            self.peek(),
+            Some(Token::LBracket | Token::LCurly | Token::LParen | Token::SymIvlDelim)
+        ) {
+            return self.unsupported(
+                "a structured literal (`PrimitiveValuesParser.g4` primitiveStructure) is not realised",
+            );
+        }
+        if let Some(literal) = self.literal()? {
+            return self.builder.literal(literal, at);
+        }
+        self.parse_value_generator()
+    }
+
+    /// `elExprMatches : elValueGenerator SYM_MATCHES '{'
+    /// primitiveObjectMatcher '}'`, its right-hand side captured verbatim.
+    fn parse_matches(&mut self, subject: B::Expr) -> Result<B::Expr, ElError> {
+        let at = self.at();
+        self.pos += 1;
+        let (raw, raw_at) = self.constraint_rhs()?;
+        let right = self.builder.constraint(&raw, raw_at)?;
+        self.builder
+            .binary(operator_of(&Token::SymMatches, at)?, subject, right, at)
+    }
+
+    /// `elExprForAll`, `elExprThereExists` and `elExprVoidComparison`: a
+    /// quantifier binds `elVariableId ':'`; anything else after `∃` is the
+    /// value generator of a void comparison.
+    fn parse_quantifier_or_void_comparison(&mut self) -> Result<B::Expr, ElError> {
+        let at = self.at();
+        let universal = self.peek() == Some(&Token::SymForAll);
+        self.pos += 1;
+        let binding = self
+            .lc_name(0)
+            .filter(|_| self.peek_at(1) == Some(&Token::SymColon));
+        let Some(variable) = binding else {
+            if universal {
+                return self.err("expected `variable :` after `for_all`");
+            }
+            let operand = self.parse_value_generator()?;
+            return self.builder.attached(operand, at);
+        };
+        self.pos += 2;
+        let collection = self.parse_value_generator()?;
+        self.expect(
+            &Token::SymBrokenBar,
+            "'\u{00A6}' before the quantified condition",
+        )?;
+        let condition = self.parse_expression()?;
+        self.builder
+            .quantified(universal, &variable, collection, condition, at)
+    }
+
+    /// The literal at the cursor (`elAtom`'s primitive alternatives), consumed,
+    /// or `None` when the cursor is not on one.
+    fn literal(&mut self) -> Result<Option<ElLiteral>, ElError> {
+        let negative = match self.peek() {
+            Some(Token::SymMinus) => Some(true),
+            Some(Token::SymPlus) => Some(false),
+            _ => None,
+        };
+        if let Some(negative) = negative {
+            // `integerValue`, `realValue` and `durationValue` take one
+            // leading sign; no other operand does.
+            let signed = match self.peek_at(1) {
+                Some(
+                    Token::Integer(text)
+                    | Token::Real(text)
+                    | Token::RealPercent(text)
+                    | Token::PowerOfTen(text),
+                ) => number(text, negative).map_err(|message| self.parse_err(message))?,
+                Some(Token::Iso8601Duration(text)) => {
+                    let magnitude = text.trim_start_matches('-');
+                    let flips = negative != text.starts_with('-');
+                    ElLiteral::Duration(if flips {
+                        format!("-{magnitude}")
+                    } else {
+                        magnitude.to_owned()
+                    })
+                }
+                _ => return self.err("a sign applies only to a number or a duration"),
+            };
+            self.pos += 2;
+            return Ok(Some(signed));
+        }
+        let literal = match self.peek() {
+            Some(Token::SymTrue) => ElLiteral::Boolean(true),
+            Some(Token::SymFalse) => ElLiteral::Boolean(false),
+            Some(
+                Token::Integer(text)
+                | Token::Real(text)
+                | Token::RealPercent(text)
+                | Token::PowerOfTen(text),
+            ) => number(text, false).map_err(|message| self.parse_err(message))?,
+            Some(Token::String(text)) => {
+                ElLiteral::String(decode_string(text).map_err(|message| self.parse_err(message))?)
+            }
+            Some(Token::StringLit(text)) => ElLiteral::String(
+                text.get(3..text.len().saturating_sub(3))
+                    .unwrap_or_default()
+                    .to_owned(),
+            ),
+            Some(Token::Character(text)) => {
+                ElLiteral::Character(decode_char(text).map_err(|message| self.parse_err(message))?)
+            }
+            Some(Token::Iso8601Date(text)) => ElLiteral::Date(text.clone()),
+            Some(Token::Iso8601Time(text)) => ElLiteral::Time(text.clone()),
+            Some(Token::Iso8601DateTime(text)) => ElLiteral::DateTime(text.clone()),
+            Some(Token::Iso8601Duration(text)) => ElLiteral::Duration(text.clone()),
+            Some(
+                Token::TermCodeRef(text)
+                | Token::LocalTermCodeRef(text)
+                | Token::LocalTermCodeId(text)
+                | Token::QualifiedTermCodeId(text),
+            ) => ElLiteral::TermCode(text.clone()),
+            _ => return Ok(None),
+        };
+        self.pos += 1;
+        Ok(Some(literal))
+    }
+
+    // ── value generators ──────────────────────────────────────────────────
+
+    /// `elValueGenerator : SYM_SELF | elBareRef | elScopedFeatureRef`, with
+    /// `elScoper : ( typeId '.' )? ( elBareRef '.' )+`.
+    fn parse_value_generator(&mut self) -> Result<B::Expr, ElError> {
+        let at = self.at();
+        if self.eat(&Token::SymSelf) {
+            return self.builder.self_ref(at);
+        }
+        let mut current = if let Some(type_id) = self.type_scoper()? {
+            let scoper = self.builder.type_ref(&type_id, at)?;
+            let first = self.parse_bare_ref(Some(scoper))?;
+            self.expect(
+                &Token::SymDot,
+                "'.' and a feature: a type scoper qualifies at least two references",
+            )?;
+            self.parse_bare_ref(Some(first))?
+        } else {
+            self.parse_bare_ref(None)?
+        };
+        while self.eat(&Token::SymDot) {
+            current = self.parse_bare_ref(Some(current))?;
+        }
+        Ok(current)
+    }
+
+    /// A `typeId '.'` scoper at the cursor, consumed with its `.`, or `None`
+    /// with the cursor untouched.
+    ///
+    /// NOTE: `ElParser.g4` cannot tell a plain `UC_ID` type scoper from an
+    /// `elConstantId` scoper (the TODO on its `elValueGenerator`); a plain
+    /// name reads as the constant, a generic or value-constrained one as a type.
+    fn type_scoper(&mut self) -> Result<Option<String>, ElError> {
+        if !matches!(self.peek(), Some(Token::AlphaUcId(_)))
+            || !matches!(
+                self.peek_at(1),
+                Some(Token::SymLt | Token::SymLeftGuillemet)
+            )
+        {
+            return Ok(None);
+        }
+        let start = self.pos;
+        match self.nested(Self::parse_type_id) {
+            Ok(type_id) if self.eat(&Token::SymDot) => Ok(Some(type_id)),
+            Ok(_) | Err(ElError::Parse { .. }) => {
+                self.pos = start;
+                Ok(None)
+            }
+            Err(other) => Err(other),
+        }
+    }
+
+    /// `typeId : simpleTypeId | genericTypeId`, rendered back to its text
+    /// (`List<Real>`, `String«org.example.codes»`).
+    fn parse_type_id(&mut self) -> Result<String, ElError> {
+        let Some(Token::AlphaUcId(name)) = self.peek().cloned() else {
+            return self.err("expected a type name");
+        };
+        self.pos += 1;
+        if self.eat(&Token::SymLt) {
+            let mut parameters = vec![self.nested(Self::parse_type_id)?];
+            while self.eat(&Token::SymComma) {
+                parameters.push(self.nested(Self::parse_type_id)?);
+            }
+            self.expect(&Token::SymGt, "'>' closing the generic type parameters")?;
+            return Ok(format!("{name}<{}>", parameters.join(",")));
+        }
+        if self.peek() == Some(&Token::SymLeftGuillemet) {
+            let namespace = self.namespace_id()?;
+            return Ok(format!("{name}\u{00AB}{namespace}\u{00BB}"));
+        }
+        Ok(name)
+    }
+
+    /// `typeValueConstraint : '«' namespaceId '»'`, with `namespaceId :
+    /// namespaceSegmentId ( '.' namespaceSegmentId )+` and `namespaceSegmentId
+    /// : LC_ID | UC_ID | WEB_ID`, read from the source between the guillemets.
+    fn namespace_id(&mut self) -> Result<String, ElError> {
+        let open_end = self.toks.get(self.pos).map_or(0, |t| t.span.end);
+        self.pos += 1;
+        let close = self
+            .toks
+            .get(self.pos..)
+            .unwrap_or_default()
+            .iter()
+            .position(|t| t.token == Token::SymRightGuillemet);
+        let Some(close) = close else {
+            return self.err("expected '\u{00BB}' closing a type value constraint");
+        };
+        let close_start = self
+            .toks
+            .get(self.pos + close)
+            .map_or(open_end, |t| t.span.start);
+        let text = self.src.get(open_end..close_start).unwrap_or_default();
+        let segments: Vec<&str> = text.split('.').collect();
+        let well_formed = segments.len() >= 2
+            && segments.iter().all(|segment| {
+                !segment.is_empty()
+                    && segment
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    && !segment.starts_with('-')
+            });
+        if !well_formed {
+            return self
+                .err("a type value constraint names a dotted namespace of at least two segments");
+        }
+        self.pos += close + 1;
+        Ok(text.to_owned())
+    }
+
+    /// `elBareRef : elInstantiableRef | elFunctionCall | elConstantId`, in the
+    /// scope of `scoper` when there is one.
+    fn parse_bare_ref(&mut self, scoper: Option<B::Expr>) -> Result<B::Expr, ElError> {
+        let at = self.at();
+        match self.peek().cloned() {
+            Some(Token::SymResult) if scoper.is_none() => {
+                self.pos += 1;
+                return self.builder.result_ref(at);
+            }
+            Some(Token::VariableId(name)) if scoper.is_none() => {
+                self.pos += 1;
+                return self
+                    .builder
+                    .bound_variable(name.trim_start_matches('$'), at);
+            }
+            Some(Token::AlphaUcId(name)) => {
+                self.pos += 1;
+                return self.builder.feature_ref(scoper, &name, None, at);
+            }
+            _ => {}
+        }
+        let Some(name) = self.lc_name(0) else {
+            return self.err("expected a feature name");
+        };
+        self.pos += 1;
+        // `elFunctionCall : elLcId '(' elArgsList? ')'`; a bare `elLcId` is
+        // an `elVariableId`.
+        let args = if self.eat(&Token::LParen) {
+            let mut list = Vec::new();
+            if self.peek() != Some(&Token::RParen) {
+                loop {
+                    list.push(self.parse_expression()?);
+                    if !self.eat(&Token::SymComma) {
+                        break;
+                    }
+                }
+            }
+            self.expect(&Token::RParen, "')' closing an argument list")?;
+            Some(list)
+        } else {
+            None
+        };
+        self.builder.feature_ref(scoper, &name, args, at)
+    }
+
+    /// The `elLcId` `ahead` tokens past the cursor: an `LC_ID`, or one of
+    /// the keywords `ElParser.g4` admits as routine names (`for_all`,
+    /// `there_exists`, `matches`, `assert`), spelled as written.
+    fn lc_name(&self, ahead: usize) -> Option<String> {
+        let entry = self.toks.get(self.pos + ahead)?;
+        match &entry.token {
+            Token::AlphaLcId(name) => Some(name.clone()),
+            Token::SymForAll | Token::SymThereExists | Token::SymMatches | Token::SymAssert => {
+                let text = self.src.get(entry.span.clone())?;
+                text.starts_with(|c: char| c.is_ascii_lowercase())
+                    .then(|| text.to_owned())
+            }
+            _ => None,
+        }
+    }
+
+    /// Captures the verbatim `{ … }` source of a `matches` right-hand side by
+    /// brace depth, or the single `CONTAINED_REGEXP` token.
+    fn constraint_rhs(&mut self) -> Result<(String, usize), ElError> {
+        if let Some(Token::ContainedRegexp(raw)) = self.peek().cloned() {
+            let at = self.at();
+            self.pos += 1;
+            return Ok((raw, at));
+        }
+        let Some(open) = self.toks.get(self.pos) else {
+            return self.err("expected '{' or a regex after 'matches'");
+        };
+        if open.token != Token::LCurly {
+            return self.err("expected '{' or a regex after 'matches'");
+        }
+        let start = open.span.start;
+        let mut depth = 0usize;
+        while let Some(entry) = self.toks.get(self.pos) {
+            let end = entry.span.end;
+            if entry.token == Token::LCurly {
+                depth += 1;
+            } else if entry.token == Token::RCurly {
+                depth = depth.saturating_sub(1);
+            }
+            self.pos += 1;
+            if depth == 0 {
+                let Some(raw) = self.src.get(start..end) else {
+                    return self.err("a constraint's token spans do not slice the source");
+                };
+                return Ok((raw.to_owned(), start));
+            }
+        }
+        self.err("unterminated '{ … }' constraint after 'matches'")
+    }
+}
+
+/// Whether `token`, right after a closing `]`, `)` or `}`, continues an
+/// operator expression.
+fn continues_an_operator_expression(token: &Token) -> bool {
+    matches!(
+        token,
+        Token::SymImplies
+            | Token::SymXor
+            | Token::SymOr
+            | Token::SymAnd
+            | Token::SymEq
+            | Token::SymNe
+            | Token::SymLt
+            | Token::SymLe
+            | Token::SymGt
+            | Token::SymGe
+            | Token::SymPlus
+            | Token::SymMinus
+            | Token::SymStar
+            | Token::SymSlash
+            | Token::SymPercent
+            | Token::SymCarat
+            | Token::SymInterrogation
+            | Token::SymMatches
+    )
 }
 
 /// The [`ElOperator`] of a token the caller has already matched.
-fn operator_of(token: &Token) -> Result<ElOperator, ElError> {
+fn operator_of(token: &Token, at: usize) -> Result<ElOperator, ElError> {
     ElOperator::of(token).ok_or_else(|| ElError::Parse {
-        at: 0,
+        at,
         message: format!("{token:?} is not an EL operator"),
     })
 }
 
-/// Decodes a double-quoted EL string literal (strip delimiters, decode the
-/// `master03` escapes).
-#[expect(
-    clippy::expect_used,
-    reason = "`Token::String` only exists when the lexer's validate_string ran crate::v1_1::escape::validate over the same body and it succeeded, so this decode of that body cannot fail"
-)]
-fn decode_string(raw: &str) -> String {
-    crate::v1_1::escape::decode_string_literal(raw)
-        .expect("a lexer-validated string literal should decode")
+/// The numeric literal a number token spells, negated when `negative`.
+///
+/// `PrimitiveTypesLexer.g4`: `INTEGER` and `SCI_INTEGER` (an `E` or `x 10^`
+/// exponent) are integers; `REAL`, `SCI_REAL` and `REAL_PERCENT` are reals.
+fn number(text: &str, negative: bool) -> Result<ElLiteral, String> {
+    let sign: i8 = if negative { -1 } else { 1 };
+    if let Some(percent) = text.strip_suffix('%') {
+        // NOTE: LANG EL `master04-terminal_entities.adoc` §Literals lists
+        // `22.5%` as a `Real`; it reads here as the fraction it denotes.
+        let value = percent
+            .parse::<f64>()
+            .map_err(|e| format!("invalid percentage {text:?}: {e}"))?;
+        return Ok(ElLiteral::Real(f64::from(sign) * value / 100.0));
+    }
+    let (mantissa, exponent) = split_exponent(text)?;
+    if mantissa.contains('.') {
+        let value = format!("{mantissa}e{exponent}")
+            .parse::<f64>()
+            .map_err(|e| format!("invalid real {text:?}: {e}"))?;
+        return Ok(ElLiteral::Real(f64::from(sign) * value));
+    }
+    let base = mantissa
+        .parse::<i64>()
+        .map_err(|e| format!("invalid integer {text:?}: {e}"))?;
+    // NOTE: `SCI_INTEGER` admits a negative exponent, which names no integer;
+    // it is refused rather than rounded.
+    let scale = u32::try_from(exponent)
+        .ok()
+        .and_then(|power| 10i64.checked_pow(power))
+        .ok_or_else(|| format!("{text:?} is not an integer value in range"))?;
+    base.checked_mul(scale)
+        .and_then(|value| value.checked_mul(i64::from(sign)))
+        .map(ElLiteral::Integer)
+        .ok_or_else(|| format!("integer {text:?} is out of range"))
 }
 
-/// Decodes a single-quoted character literal to a `char`.
-#[expect(
-    clippy::expect_used,
-    reason = "`Token::Character` only exists when the lexer's validate_char admitted the body, which restricts an escape to the six quoted forms none of which can fail to decode; the same token regex admits one body character or one two-character escape, each decoding to exactly one char, so the literal is never empty"
-)]
-fn decode_char(raw: &str) -> char {
-    crate::v1_1::escape::decode_character_literal(raw)
-        .expect("a lexer-validated character literal should decode")
-        .chars()
-        .next()
-        .expect("a lexer-validated character literal should decode to one character")
+/// Splits a number into its mantissa and its `E` or `x 10^` exponent.
+fn split_exponent(text: &str) -> Result<(&str, i64), String> {
+    let (mantissa, power) = if let Some((mantissa, power)) = text.split_once('x') {
+        let power = power.trim_start().strip_prefix("10").unwrap_or(power);
+        let power = power.trim_start().strip_prefix('^').unwrap_or(power);
+        (mantissa.trim_end(), power.trim())
+    } else if let Some((mantissa, power)) = text.split_once(['e', 'E']) {
+        (mantissa, power)
+    } else {
+        return Ok((text, 0));
+    };
+    let exponent = power
+        .parse::<i64>()
+        .map_err(|e| format!("invalid exponent in {text:?}: {e}"))?;
+    Ok((mantissa, exponent))
+}
+
+/// Decodes a double-quoted EL string literal (strip delimiters, decode the
+/// `master03` escapes).
+fn decode_string(raw: &str) -> Result<String, String> {
+    crate::v1_1::escape::decode_string_literal(raw)
+        .map_err(|e| format!("invalid string literal {raw:?}: {e}"))
+}
+
+/// Decodes a single-quoted character literal to its one `char`.
+fn decode_char(raw: &str) -> Result<char, String> {
+    let text = crate::v1_1::escape::decode_character_literal(raw)
+        .map_err(|e| format!("invalid character literal {raw:?}: {e}"))?;
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(only), None) => Ok(only),
+        _ => Err(format!("{raw:?} is not one character")),
+    }
 }
