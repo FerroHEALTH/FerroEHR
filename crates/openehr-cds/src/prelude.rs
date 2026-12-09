@@ -23,6 +23,7 @@ pub use crate::v2_0::expression::operator::Operator;
 pub use crate::v2_0::expression::operator_kind::OperatorKind;
 pub use crate::v2_0::expression::ordinal_constant::OrdinalConstant;
 pub use crate::v2_0::expression::quantity_constant::QuantityConstant;
+pub use crate::v2_0::expression::real_constant::RealConstant;
 pub use crate::v2_0::expression::statement::Statement;
 pub use crate::v2_0::expression::string_constant::StringConstant;
 pub use crate::v2_0::expression::unary_operator::UnaryOperator;

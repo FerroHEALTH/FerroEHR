@@ -3,7 +3,7 @@
   "rm_publisher": "openehr",
   "schema_name": "cds",
   "rm_release": "2.0.1",
-  "schema_revision": "2.0.1.1",
+  "schema_revision": "2.0.1.2",
   "schema_lifecycle_state": "unofficial",
   "schema_description": "openEHR Guideline Definition Language v2 (CDS Release-2.0.1, specifications-CDS tag Release-2.0.1 at 99f5bb10), the guideline, expression and terminology packages, as a P_BMM schema authored by FerroHEALTH from the specification's class tables. Unofficial: openEHR publishes no BMM for CDS. Class and attribute names, types, existence and inheritance follow the class tables except for the corrections FerroEHR's openehr-codegen test lists; every documentation string is a section reference.",
   "schema_author": "FerroHEALTH (FerroHEALTH/FerroEHR#7361), unofficial: openEHR publishes no BMM for this specification",
@@ -46,6 +46,7 @@
         "OPERATOR_KIND",
         "ORDINAL_CONSTANT",
         "QUANTITY_CONSTANT",
+        "REAL_CONSTANT",
         "STATEMENT",
         "STRING_CONSTANT",
         "UNARY_OPERATOR",
@@ -605,6 +606,22 @@
           "documentation": "`QUANTITY_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/quantity_constant.adoc`.",
           "is_mandatory": true,
           "type": "DV_QUANTITY"
+        }
+      }
+    },
+    "REAL_CONSTANT": {
+      "name": "REAL_CONSTANT",
+      "documentation": "FerroHEALTH addition to CDS Release-2.0.1 GDL2 §5.3.2 (`docs/GDL2/master05-model.adoc`) for the decimal literals of the §4.3.3 examples, which no class table covers (FerroTASK erratum ERR-GDL2-009); modelled on the class table `docs/UML/classes/integer_constant.adoc`, with the literal's decimal text as the value. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`REAL_CONSTANT.value`, the decimal literal's text, exact: BASE 1.2.0 defines no exact decimal type (FerroTASK erratum ERR-GDL2-009).",
+          "is_mandatory": true,
+          "type": "String"
         }
       }
     },

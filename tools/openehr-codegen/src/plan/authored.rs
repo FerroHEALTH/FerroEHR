@@ -30,7 +30,8 @@ pub(crate) struct Correction {
     /// Why, citing the vendored text.
     pub ground: &'static str,
     /// The `FerroTASK` erratum or upstream report that records the defect, if
-    /// one does (FerroHEALTH/FerroTASK issue numbers).
+    /// one does (FerroHEALTH/FerroTASK issue numbers, or an erratum id of
+    /// `FerroTASK`'s `docs/profile/errata.yaml`).
     pub errata: Option<&'static str>,
 }
 
@@ -96,6 +97,13 @@ pub(crate) enum Change {
     KeepClass {
         class: &'static str,
         attributes: usize,
+    },
+    /// A class no table carries, added by the schema with its ancestors and
+    /// its attributes as name, mandatory and type.
+    AddClass {
+        class: &'static str,
+        ancestors: &'static [&'static str],
+        attributes: &'static [(&'static str, bool, &'static str)],
     },
     /// An enumeration an erratum questions, kept with the table's literals.
     KeepLiterals {
@@ -399,6 +407,18 @@ const CDS_CORRECTIONS: &[Correction] = &[
         ground: "GDL2 §5.2.2.3, §4.3.5 and the `RULE` description disagree on what a `when` \
                  reads, a semantic point the class structure leaves open",
         errata: Some("FerroTASK #138"),
+    },
+    Correction {
+        change: Change::AddClass {
+            class: "REAL_CONSTANT",
+            ancestors: &["CONSTANT"],
+            attributes: &[("value", true, "String")],
+        },
+        ground: "GDL2 §5.3.2 defines no real constant, while the §4.3.3 examples divide and \
+                 multiply by decimal literals; the value is the literal's text, since BASE \
+                 1.2.0 `Real` and `Double` are floating point and BASE and LANG define no \
+                 exact decimal type",
+        errata: Some("FerroTASK ERR-GDL2-009"),
     },
 ];
 

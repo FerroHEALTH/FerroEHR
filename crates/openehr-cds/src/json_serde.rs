@@ -986,6 +986,9 @@ impl ::serde::Serialize for crate::v2_0::expression::constant::Constant {
             crate::v2_0::expression::constant::Constant::QuantityConstant(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
+            crate::v2_0::expression::constant::Constant::RealConstant(__x) => {
+                ::serde::Serialize::serialize(__x, __serializer)
+            }
             crate::v2_0::expression::constant::Constant::StringConstant(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
@@ -1006,6 +1009,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::constant::Const
             __A5,
             __A6,
             __A7,
+            __A8,
         }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
@@ -1027,7 +1031,8 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::constant::Const
                         "INTEGER_CONSTANT" => ::core::option::Option::Some(__Arm::__A4),
                         "ORDINAL_CONSTANT" => ::core::option::Option::Some(__Arm::__A5),
                         "QUANTITY_CONSTANT" => ::core::option::Option::Some(__Arm::__A6),
-                        "STRING_CONSTANT" => ::core::option::Option::Some(__Arm::__A7),
+                        "REAL_CONSTANT" => ::core::option::Option::Some(__Arm::__A7),
+                        "STRING_CONSTANT" => ::core::option::Option::Some(__Arm::__A8),
                         _ => ::core::option::Option::None,
                     },
                 )?;
@@ -1140,6 +1145,21 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::constant::Const
                         }
                         __Arm::__A7 => {
                             let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("REAL_CONSTANT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(
+                                crate::v2_0::expression::constant::Constant::RealConstant(
+                                    ::openehr_base::serde_support::FromTagged::from_tagged(
+                                        "REAL_CONSTANT",
+                                        __rest,
+                                    )?,
+                                ),
+                            )
+                        }
+                        __Arm::__A8 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                 Some("STRING_CONSTANT"),
                                 __buffered,
                                 __map,
@@ -1158,13 +1178,13 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::constant::Const
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "CONSTANT",
                             &__other,
-                            "BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, STRING_CONSTANT",
+                            "BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, REAL_CONSTANT, STRING_CONSTANT",
                         ))
                     }
                     None => {
                         ::core::result::Result::Err(::openehr_base::serde_support::missing_type(
                             "CONSTANT",
-                            "BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, STRING_CONSTANT",
+                            "BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, REAL_CONSTANT, STRING_CONSTANT",
                         ))
                     }
                 }
@@ -1217,6 +1237,11 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
                 ),
             ),
+            "REAL_CONSTANT" => ::core::result::Result::Ok(
+                crate::v2_0::expression::constant::Constant::RealConstant(
+                    ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
+                ),
+            ),
             "STRING_CONSTANT" => ::core::result::Result::Ok(
                 crate::v2_0::expression::constant::Constant::StringConstant(
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
@@ -1225,7 +1250,7 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
             __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                 "CONSTANT",
                 __other,
-                "BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, STRING_CONSTANT",
+                "BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, REAL_CONSTANT, STRING_CONSTANT",
             )),
         }
     }
@@ -1605,6 +1630,9 @@ impl ::serde::Serialize for crate::v2_0::expression::expression_item::Expression
             crate::v2_0::expression::expression_item::ExpressionItem::QuantityConstant(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
+            crate::v2_0::expression::expression_item::ExpressionItem::RealConstant(__x) => {
+                ::serde::Serialize::serialize(__x, __serializer)
+            }
             crate::v2_0::expression::expression_item::ExpressionItem::StringConstant(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
@@ -1635,6 +1663,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::expression_item
             __A9,
             __A10,
             __A11,
+            __A12,
         }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
@@ -1658,9 +1687,10 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::expression_item
                         "INTEGER_CONSTANT" => ::core::option::Option::Some(__Arm::__A6),
                         "ORDINAL_CONSTANT" => ::core::option::Option::Some(__Arm::__A7),
                         "QUANTITY_CONSTANT" => ::core::option::Option::Some(__Arm::__A8),
-                        "STRING_CONSTANT" => ::core::option::Option::Some(__Arm::__A9),
-                        "UNARY_OPERATOR" => ::core::option::Option::Some(__Arm::__A10),
-                        "VARIABLE" => ::core::option::Option::Some(__Arm::__A11),
+                        "REAL_CONSTANT" => ::core::option::Option::Some(__Arm::__A9),
+                        "STRING_CONSTANT" => ::core::option::Option::Some(__Arm::__A10),
+                        "UNARY_OPERATOR" => ::core::option::Option::Some(__Arm::__A11),
+                        "VARIABLE" => ::core::option::Option::Some(__Arm::__A12),
                         _ => ::core::option::Option::None,
                     },
                 )?;
@@ -1741,13 +1771,21 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::expression_item
                             }
                             __Arm::__A9 => {
                                 let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                    Some("REAL_CONSTANT"),
+                                    __buffered,
+                                    __map,
+                                );
+                                ::core::result::Result::Ok(crate::v2_0::expression::expression_item::ExpressionItem::RealConstant(::openehr_base::serde_support::FromTagged::from_tagged("REAL_CONSTANT", __rest)?))
+                            }
+                            __Arm::__A10 => {
+                                let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                     Some("STRING_CONSTANT"),
                                     __buffered,
                                     __map,
                                 );
                                 ::core::result::Result::Ok(crate::v2_0::expression::expression_item::ExpressionItem::StringConstant(::openehr_base::serde_support::FromTagged::from_tagged("STRING_CONSTANT", __rest)?))
                             }
-                            __Arm::__A10 => {
+                            __Arm::__A11 => {
                                 let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                     Some("UNARY_OPERATOR"),
                                     __buffered,
@@ -1755,7 +1793,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::expression_item
                                 );
                                 ::core::result::Result::Ok(crate::v2_0::expression::expression_item::ExpressionItem::UnaryOperator(::openehr_base::serde_support::FromTagged::from_tagged("UNARY_OPERATOR", __rest)?))
                             }
-                            __Arm::__A11 => {
+                            __Arm::__A12 => {
                                 let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                     Some("VARIABLE"),
                                     __buffered,
@@ -1769,13 +1807,13 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::expression_item
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "EXPRESSION_ITEM",
                             &__other,
-                            "BINARY_OPERATOR, BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, FUNCTION_CALL, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, STRING_CONSTANT, UNARY_OPERATOR, VARIABLE",
+                            "BINARY_OPERATOR, BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, FUNCTION_CALL, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, REAL_CONSTANT, STRING_CONSTANT, UNARY_OPERATOR, VARIABLE",
                         ))
                     }
                     None => {
                         ::core::result::Result::Err(::openehr_base::serde_support::missing_type(
                             "EXPRESSION_ITEM",
-                            "BINARY_OPERATOR, BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, FUNCTION_CALL, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, STRING_CONSTANT, UNARY_OPERATOR, VARIABLE",
+                            "BINARY_OPERATOR, BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, FUNCTION_CALL, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, REAL_CONSTANT, STRING_CONSTANT, UNARY_OPERATOR, VARIABLE",
                         ))
                     }
                 }
@@ -1838,6 +1876,11 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
                 ),
             ),
+            "REAL_CONSTANT" => ::core::result::Result::Ok(
+                crate::v2_0::expression::expression_item::ExpressionItem::RealConstant(
+                    ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
+                ),
+            ),
             "STRING_CONSTANT" => ::core::result::Result::Ok(
                 crate::v2_0::expression::expression_item::ExpressionItem::StringConstant(
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
@@ -1856,7 +1899,7 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
             __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                 "EXPRESSION_ITEM",
                 __other,
-                "BINARY_OPERATOR, BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, FUNCTION_CALL, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, STRING_CONSTANT, UNARY_OPERATOR, VARIABLE",
+                "BINARY_OPERATOR, BOOLEAN_CONSTANT, CODED_TEXT_CONSTANT, CODE_PHRASE_CONSTANT, DATE_TIME_CONSTANT, FUNCTION_CALL, INTEGER_CONSTANT, ORDINAL_CONSTANT, QUANTITY_CONSTANT, REAL_CONSTANT, STRING_CONSTANT, UNARY_OPERATOR, VARIABLE",
             )),
         }
     }
@@ -3483,6 +3526,146 @@ const _: () = {
             ::serde::Deserializer::deserialize_struct(
                 __rest.without_tag(),
                 "QUANTITY_CONSTANT",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
+
+impl ::serde::Serialize for crate::v2_0::expression::real_constant::RealConstant {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 3usize;
+        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "REAL_CONSTANT", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "REAL_CONSTANT")?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "name", &self.name)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "value", &self.value)?;
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &["name", "value"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "name" => ::core::result::Result::Ok(__Field::__F0),
+                        "value" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "REAL_CONSTANT",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::v2_0::expression::real_constant::RealConstant;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `REAL_CONSTANT` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("REAL_CONSTANT"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("name"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("value"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::v2_0::expression::real_constant::RealConstant {
+                name: __s0
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
+                value: __s1
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("value"))?,
+            })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::real_constant::RealConstant {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "REAL_CONSTANT",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::v2_0::expression::real_constant::RealConstant
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("REAL_CONSTANT", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "REAL_CONSTANT",
                 __FIELDS,
                 __Visitor { __tagged: true },
             )
