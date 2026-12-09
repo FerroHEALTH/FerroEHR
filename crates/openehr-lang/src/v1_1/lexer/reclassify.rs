@@ -123,14 +123,12 @@ pub(super) fn reclassify(
             Language::El => Some(token.clone()),
             Language::Adl | Language::Odin | Language::Bel => None,
         },
-        // NOTE: FerroTASK #248: `BLOCK_DELIM` ends at a line break or at the
-        // end of the input.
+        // NOTE: FerroTASK #248: `BLOCK_DELIM : '====' '='* EOL` ends at a line
+        // break, so the end of the input does not close it.
         Token::BlockDelim => match language {
             Language::El => src
                 .get(start + slice.len()..)
-                .is_some_and(|rest| {
-                    rest.is_empty() || rest.starts_with('\n') || rest.starts_with("\r\n")
-                })
+                .is_some_and(|rest| rest.starts_with('\n') || rest.starts_with("\r\n"))
                 .then(|| token.clone()),
             Language::Adl | Language::Odin | Language::Bel => None,
         },

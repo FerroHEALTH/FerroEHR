@@ -839,11 +839,19 @@ fn a_condition_table_reads_its_branches_in_order() -> Result<(), ElError> {
          #luminal_A) ((conjunction er_positive her2_positive) #luminal_B_HER2_positive) \
          (else #none))"
     );
-    // No default branch; the closing delimiter may end the input.
+    // No default branch.
     assert_eq!(
-        syntax("when\n====\na -> 1,\nb -> 2\n====")?,
+        syntax("when\n====\na -> 1,\nb -> 2\n====\n")?,
         "(when (a 1) (b 2))"
     );
+    // `BLOCK_DELIM : '====' '='* EOL`: the end of the input is no line break,
+    // so a closing delimiter without one does not close the table.
+    for unclosed in [
+        "when\n====\na -> 1,\nb -> 2\n====",
+        "case x in\n====\n1: a,\n*: b\n=========",
+    ] {
+        assert!(syntax(unclosed).is_err(), "{unclosed:?}");
+    }
     Ok(())
 }
 
