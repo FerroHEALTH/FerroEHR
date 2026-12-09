@@ -252,10 +252,7 @@ pub fn routes(state: AppState, authenticator: &Arc<Authenticator>) -> Router {
                 .layer(SetSensitiveRequestHeadersLayer::new(std::iter::once(
                     AUTHORIZATION,
                 )))
-                .layer(cors)
-                .layer(axum::middleware::from_fn(
-                    authn::certificate::from_connection,
-                )),
+                .layer(cors),
         )
         .with_state(state);
 

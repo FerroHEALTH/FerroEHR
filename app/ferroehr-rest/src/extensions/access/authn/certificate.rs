@@ -9,22 +9,19 @@
 //! resource "MUST obtain, from its TLS implementation layer, the client
 //! certificate"). No openEHR spec governs this: our own design.
 
-use axum::extract::Request;
-use axum::middleware::Next;
-use axum::response::Response;
 use ferrohealth_server::tls::PeerCertificates;
 use ferrohealth_smart::sender::ClientCertificate;
+use http::Extensions;
 
-/// Puts the leaf of the connection's client certificate chain on `req` as
-/// the certificate the authenticator holds a bound token to.
-pub(crate) async fn from_connection(mut req: Request, next: Next) -> Response {
-    let leaf = req
-        .extensions()
+/// Puts the leaf of the connection's client certificate chain in
+/// `extensions` as the certificate the gate holds a bound token to; a request
+/// with no client certificate is left as it is.
+pub(super) fn bind(extensions: &mut Extensions) {
+    let leaf = extensions
         .get::<PeerCertificates>()
         .and_then(|chain| chain.0.first())
         .map(|der| ClientCertificate::from_der(der));
     if let Some(certificate) = leaf {
-        req.extensions_mut().insert(certificate);
+        extensions.insert(certificate);
     }
-    next.run(req).await
 }

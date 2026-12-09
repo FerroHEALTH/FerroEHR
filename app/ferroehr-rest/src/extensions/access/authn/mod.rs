@@ -40,7 +40,7 @@
 pub(crate) mod assurance;
 pub(crate) mod attested;
 mod build;
-pub(crate) mod certificate;
+mod certificate;
 pub(crate) mod declared;
 pub(crate) mod described;
 pub(crate) mod gates;
