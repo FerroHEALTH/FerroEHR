@@ -1,0 +1,1 @@
+- `openehr-proc` names `TASK_NOTIFICATION_RECORD.receiver` on the canonical-JSON wire as in Rust, following the FerroTASK patch that corrects the PROC Release-1.7.0 spelling `reciever` (erratum ERR-TP-006), and refuses `reciever`. The authored BMM corrections now cite FerroTASK errata ids.

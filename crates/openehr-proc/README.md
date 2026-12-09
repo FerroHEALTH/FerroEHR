@@ -29,8 +29,9 @@ the RM; FerroEHR's codegen test checks every class and attribute against the
 vendored tables and lists each departure. In short:
 
 - `EVENT` is `TP_EVENT`, because RM 1.1.0 already defines `EVENT`.
-- `TASK_NOTIFICATION_RECORD.reciever` keeps its published spelling on the
-  wire; the Rust field is `receiver`.
+- `TASK_NOTIFICATION_RECORD.reciever` is `receiver`, in Rust and on the
+  canonical-JSON wire, as FerroTASK's patched text (erratum ERR-TP-006)
+  spells it; `reciever` is refused.
 - `SYSTEM_CALL.definition` is absent: the table types it `@@`.
 - The context-value classes name their generic parameter `T`, bound to LANG
   1.0.0 `EL_TYPE_DEF`; the Task and event-wait parameters carry the bounds the

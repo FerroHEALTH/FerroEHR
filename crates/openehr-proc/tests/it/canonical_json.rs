@@ -4,7 +4,7 @@
 
 //! A `TASK_PLAN` with one performable Task and a notification record
 //! round-trip through the emitted canonical-JSON impls, and an undeclared or
-//! corrected attribute name is refused.
+//! misspelt attribute name is refused.
 
 use openehr_proc::v1_7::task_planning::definition::task_plan::TaskPlan;
 use serde_json::{Value, json};
@@ -53,11 +53,11 @@ fn an_undeclared_attribute_is_refused() {
 }
 
 #[test]
-fn a_notification_record_keeps_the_published_wire_name_reciever() {
+fn a_notification_record_reads_and_writes_receiver_and_refuses_reciever() {
     use openehr_proc::v1_7::task_planning::history::task_notification_record::TaskNotificationRecord;
     let value = json!({
         "_type": "TASK_NOTIFICATION_RECORD",
-        "reciever": {
+        "receiver": {
             "_type": "PARTY_SELF"
         },
         "receiver_task_plan": "plan-2",
@@ -70,8 +70,8 @@ fn a_notification_record_keeps_the_published_wire_name_reciever() {
         serde_json::to_value(&read).expect("the record writes"),
         value
     );
-    let mut corrected = value;
-    let party = corrected["reciever"].take();
-    corrected["receiver"] = party;
-    assert!(serde_json::from_value::<TaskNotificationRecord>(corrected).is_err());
+    let mut misspelt = value;
+    let party = misspelt["receiver"].take();
+    misspelt["reciever"] = party;
+    assert!(serde_json::from_value::<TaskNotificationRecord>(misspelt).is_err());
 }

@@ -14,7 +14,7 @@ use openehr_rm::v1_1::common::generic::party_proxy::PartyProxy;
 #[doc(alias = "TASK_NOTIFICATION_RECORD")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskNotificationRecord {
-    /// `TASK_NOTIFICATION_RECORD.reciever`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`. The published spelling, kept as the wire name; the Rust field is `receiver`.
+    /// `TASK_NOTIFICATION_RECORD.receiver`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`, which spells it `reciever`; FerroTASK erratum ERR-TP-006 corrects the text.
     pub receiver: PartyProxy,
     /// `TASK_NOTIFICATION_RECORD.receiver_task_plan`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`.
     pub receiver_task_plan: String,

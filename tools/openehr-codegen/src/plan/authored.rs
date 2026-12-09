@@ -29,9 +29,8 @@ pub(crate) struct Correction {
     pub change: Change,
     /// Why, citing the vendored text.
     pub ground: &'static str,
-    /// The `FerroTASK` erratum or upstream report that records the defect, if
-    /// one does (FerroHEALTH/FerroTASK issue numbers, or an erratum id of
-    /// `FerroTASK`'s `docs/profile/errata.yaml`).
+    /// The `FerroTASK` errata that record the defect, if one does: the ids of
+    /// its `docs/profile/errata.yaml`, such as `FerroTASK ERR-TP-006`.
     pub errata: Option<&'static str>,
 }
 
@@ -125,12 +124,12 @@ macro_rules! context_tt {
             Correction {
                 change: Change::RenameGenericParameter { class: $class, from: "TT", to: "T" },
                 ground: CONTEXT_VALUE_GROUND,
-                errata: Some("FerroTASK #103"),
+                errata: Some("FerroTASK ERR-TP-011"),
             },
             Correction {
                 change: Change::Bound { class: $class, parameter: "T", bound: "EL_TYPE_DEF" },
                 ground: CONTEXT_VALUE_GROUND,
-                errata: Some("FerroTASK #103"),
+                errata: Some("FerroTASK ERR-TP-011"),
             },
         )*]
     };
@@ -162,15 +161,14 @@ const PROC_CORRECTIONS: &[Correction] = &[
         errata: None,
     },
     Correction {
-        change: Change::KeepAttribute {
+        change: Change::RenameAttribute {
             class: "TASK_NOTIFICATION_RECORD",
-            attribute: "reciever",
-            type_name: "PARTY_PROXY",
+            from: "reciever",
+            to: "receiver",
         },
-        ground: "TP §10.2.5 spells the attribute `reciever`, a misspelling of `receiver`, kept \
-                 as published because the attribute name is the canonical-JSON wire name; the \
-                 Rust field is `receiver` (`plan::field_names`)",
-        errata: Some("FerroTASK #104"),
+        ground: "TP §10.2.5 spells the attribute `reciever`, a misspelling of `receiver` that \
+                 FerroTASK patches in the text; the schema and the wire carry `receiver` only",
+        errata: Some("FerroTASK ERR-TP-006"),
     },
     Correction {
         change: Change::DropAttribute {
@@ -179,7 +177,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
         },
         ground: "TP §5.3.3.1 types `SYSTEM_CALL.definition` with the placeholder `@@`, which \
                  names no type",
-        errata: Some("FerroTASK #103"),
+        errata: Some("FerroTASK ERR-TP-005"),
     },
     Correction {
         change: Change::Bound {
@@ -188,7 +186,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             bound: "EL_TYPE_DEF",
         },
         ground: CONTEXT_VALUE_GROUND,
-        errata: Some("FerroTASK #103"),
+        errata: Some("FerroTASK ERR-TP-011"),
     },
     Correction {
         change: Change::Bound {
@@ -234,7 +232,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
         ground: "TP §11.4.3 and §11.4.4 repeat the `I_WORK_PLAN_DEFINITION` and \
                  `I_TASK_PLAN_MATERIALISED` tables, and `I_WORK_PLAN_DEFINITION.plan()` \
                  returns this class, which only the UML export's table defines",
-        errata: Some("FerroTASK #102"),
+        errata: Some("FerroTASK ERR-TP-004"),
     },
     Correction {
         change: Change::ExportTable {
@@ -242,7 +240,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
         },
         ground: "TP §11.4: the second pair of interface sections repeats the first; the UML \
                  export carries this class's own table",
-        errata: Some("FerroTASK #102"),
+        errata: Some("FerroTASK ERR-TP-004"),
     },
     Correction {
         change: Change::DropFunction {
@@ -250,7 +248,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             function: "etc",
         },
         ground: "the export table of `I_TASK_PLAN_DEFINITION` lists `etc`, a placeholder",
-        errata: Some("FerroTASK #102"),
+        errata: Some("FerroTASK ERR-TP-004"),
     },
     Correction {
         change: Change::RenameFunction {
@@ -259,7 +257,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             to: "link_performed_action",
         },
         ground: "the export table of `I_TASK_PLAN_DEFINITION` misspells `performed`",
-        errata: Some("FerroTASK #102"),
+        errata: Some("FerroTASK ERR-TP-012"),
     },
     Correction {
         change: Change::ExportTable {
@@ -307,7 +305,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             type_name: "CONTEXT_EXPRESSION",
         },
         ground: "TP §7.1.3 evaluates `DECISION_GROUP.test`; the §6.7.5.6 table has `value`",
-        errata: Some("FerroTASK #100"),
+        errata: Some("FerroTASK ERR-TP-002"),
     },
     Correction {
         change: Change::KeepClass {
@@ -316,7 +314,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
         },
         ground: "TP §8.1.1 and §10.1 name `EXECUTION_HISTORY`; the §10.2.1 table is \
                  `TASK_PLAN_EXECUTION_HISTORY`",
-        errata: Some("FerroTASK #101"),
+        errata: Some("FerroTASK ERR-TP-003"),
     },
     Correction {
         change: Change::KeepClass {
@@ -324,7 +322,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             attributes: 0,
         },
         ground: "TP §6.3.7.4 `EXECUTION_RULE` has no attributes",
-        errata: Some("FerroTASK #137"),
+        errata: Some("FerroTASK ERR-TP-010"),
     },
     Correction {
         change: Change::KeepAttribute {
@@ -334,7 +332,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
         },
         ground: "TP §5.2 names `EXPR_TYPE_DEF`; the §5.3.3.2 table's `EL_TYPE_DEF` resolves in \
                  LANG 1.0.0 `obsolete-elom`, the release its link names",
-        errata: Some("FerroTASK #103"),
+        errata: Some("FerroTASK ERR-TP-011"),
     },
     Correction {
         change: Change::KeepLiterals {
@@ -351,7 +349,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
         },
         ground: "TP §7.3 and §6.2.3.2 name an initial state the §6.2.3.1 enumeration lacks, \
                  and its transitions exist only in Figure 13",
-        errata: Some("FerroTASK #99, #105"),
+        errata: Some("FerroTASK ERR-TP-001, ERR-TP-007"),
     },
 ];
 
@@ -375,7 +373,7 @@ const CDS_CORRECTIONS: &[Correction] = &[
         },
         ground: "GDL2 §5.2.2.4 names `DATA_BINDING.bindings`, while every example of the \
                  release (`docs/GDL2/examples/`) carries `elements`",
-        errata: Some("FerroTASK #108"),
+        errata: Some("FerroTASK ERR-GDL2-002"),
     },
     Correction {
         change: Change::RetypeResult {
@@ -386,7 +384,7 @@ const CDS_CORRECTIONS: &[Correction] = &[
         },
         ground: "GDL2 §5.4.2.1 types the result `boolean`, which BASE does not define; the \
                  sibling `has_language` has `Boolean`",
-        errata: None,
+        errata: Some("FerroTASK ERR-GDL2-018"),
     },
     Correction {
         change: Change::RetypeResult {
@@ -397,7 +395,7 @@ const CDS_CORRECTIONS: &[Correction] = &[
         },
         ground: "GDL2 §5.4.2.1 types the result `boolean`, which BASE does not define; the \
                  sibling `has_language` has `Boolean`",
-        errata: None,
+        errata: Some("FerroTASK ERR-GDL2-018"),
     },
     Correction {
         change: Change::KeepClass {
@@ -406,7 +404,7 @@ const CDS_CORRECTIONS: &[Correction] = &[
         },
         ground: "GDL2 §5.2.2.3, §4.3.5 and the `RULE` description disagree on what a `when` \
                  reads, a semantic point the class structure leaves open",
-        errata: Some("FerroTASK #138"),
+        errata: Some("FerroTASK ERR-GDL2-004"),
     },
     Correction {
         change: Change::AddClass {
