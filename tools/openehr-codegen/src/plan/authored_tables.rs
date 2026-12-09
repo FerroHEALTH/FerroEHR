@@ -361,31 +361,6 @@ fn compare(want: &Table, got: &BmmClass, bounds: &BTreeMap<(&str, &str), &str>) 
     diffs
 }
 
-/// The table an [`Change::AddClass`] declares.
-fn added_table(
-    class: &str,
-    ancestors: &[&str],
-    attributes: &[(&'static str, bool, &'static str)],
-) -> Table {
-    Table {
-        name: class.to_owned(),
-        generics: Vec::new(),
-        is_enumeration: false,
-        is_abstract: false,
-        inherit: ancestors.iter().map(|a| (*a).to_owned()).collect(),
-        attributes: attributes
-            .iter()
-            .map(|(name, mandatory, type_name)| Attribute {
-                name: (*name).to_owned(),
-                mandatory: *mandatory,
-                type_name: (*type_name).to_owned(),
-            })
-            .collect(),
-        functions: Vec::new(),
-        literals: Vec::new(),
-    }
-}
-
 /// Every difference between `schema`'s BMM and its class tables that no
 /// correction declares, and every correction that matched nothing.
 fn check(schema: &AuthoredSchema) -> Vec<String> {
@@ -415,17 +390,8 @@ fn check_bmm(schema: &AuthoredSchema, bmm: &BmmSchema) -> Vec<String> {
         .collect();
     let mut files = included_tables(schema);
     let mut used = BTreeSet::new();
-    let mut added = Vec::new();
     for (i, c) in all.iter().enumerate() {
         match c.change {
-            Change::AddClass {
-                class,
-                ancestors,
-                attributes,
-            } => {
-                added.push((added_table(class, ancestors, attributes), c.errata));
-                used.insert(i);
-            }
             Change::ExportTable { class } => {
                 files.insert(format!("{}.adoc", class.to_lowercase()));
                 used.insert(i);
@@ -446,19 +412,6 @@ fn check_bmm(schema: &AuthoredSchema, bmm: &BmmSchema) -> Vec<String> {
         match bmm.classes.get(&want.name) {
             Some(got) => diffs.extend(compare(&want, got, &bounds)),
             None => diffs.push(format!("{}: in the tables, not in the BMM", want.name)),
-        }
-    }
-    for (want, errata) in &added {
-        expected_names.insert(want.name.clone());
-        let Some(got) = bmm.classes.get(&want.name) else {
-            diffs.push(format!("{}: declared added, not in the BMM", want.name));
-            continue;
-        };
-        diffs.extend(compare(want, got, &bounds));
-        let reference = errata.and_then(|e| e.strip_prefix("FerroTASK "));
-        let doc = got.documentation.as_deref().unwrap_or_default();
-        if !reference.is_some_and(|r| doc.contains(r)) {
-            diffs.push(format!("{}: documentation names no erratum", want.name));
         }
     }
     for (name, class) in &bmm.classes {
@@ -543,27 +496,4 @@ fn an_undeclared_difference_is_reported() {
         &BTreeMap::new(),
     );
     assert_eq!(diffs.len(), 1, "{diffs:?}");
-}
-
-#[test]
-fn an_added_class_is_checked_against_its_declaration() {
-    let schema = &AUTHORED[1];
-    let mut bmm = load_bmm(schema.file).expect("the CDS BMM loads");
-    let diffs = check_bmm(schema, &bmm);
-    assert_eq!(diffs, Vec::<String>::new());
-    let real = bmm.classes.get_mut("REAL_CONSTANT").expect("REAL_CONSTANT");
-    real.properties
-        .iter_mut()
-        .find(|p| p.name == "value")
-        .expect("REAL_CONSTANT.value")
-        .kind = BmmPropKind::Single(BmmType::Simple("Real".to_owned()));
-    let diffs = check_bmm(schema, &bmm);
-    assert_eq!(diffs.len(), 1, "{diffs:?}");
-    bmm.classes.remove("REAL_CONSTANT");
-    let diffs = check_bmm(schema, &bmm);
-    assert_eq!(
-        diffs,
-        ["REAL_CONSTANT: declared added, not in the BMM"],
-        "{diffs:?}"
-    );
 }

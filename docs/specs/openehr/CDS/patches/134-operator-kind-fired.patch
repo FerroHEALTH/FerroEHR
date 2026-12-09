@@ -10,4 +10,4 @@ publication.
 +
 +h|
 +|FIRED
-+a|Rule-fired operator ('fired'). Its operand is the gt-code of a rule of the same guideline, and it is `True` when that rule fired earlier in the same execution of the guideline, `False` otherwise.
++a|Rule-fired operator ('fired'). Its operand is a `VARIABLE` whose `_code_` is the gt-code of a rule of the same guideline. It is `True` if and only if that rule fired earlier in the same execution of the guideline, and `False` otherwise, so a reference to the rule itself or to a rule that executes later is `False`.

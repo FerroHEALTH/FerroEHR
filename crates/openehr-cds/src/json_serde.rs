@@ -4224,6 +4224,9 @@ impl ::serde::Serialize for crate::v2_0::expression::statement::Statement {
             crate::v2_0::expression::statement::Statement::Assignment(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
+            crate::v2_0::expression::statement::Statement::UseTemplate(__x) => {
+                ::serde::Serialize::serialize(__x, __serializer)
+            }
         }
     }
 }
@@ -4235,6 +4238,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::statement::Stat
         enum __Arm {
             __A0,
             __A1,
+            __A2,
         }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
@@ -4251,6 +4255,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::statement::Stat
                     |__v: &str| match __v {
                         "ASSERTION" => ::core::option::Option::Some(__Arm::__A0),
                         "ASSIGNMENT" => ::core::option::Option::Some(__Arm::__A1),
+                        "USE_TEMPLATE" => ::core::option::Option::Some(__Arm::__A2),
                         _ => ::core::option::Option::None,
                     },
                 )?;
@@ -4286,18 +4291,33 @@ impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::statement::Stat
                                 ),
                             )
                         }
+                        __Arm::__A2 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("USE_TEMPLATE"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(
+                                crate::v2_0::expression::statement::Statement::UseTemplate(
+                                    ::openehr_base::serde_support::FromTagged::from_tagged(
+                                        "USE_TEMPLATE",
+                                        __rest,
+                                    )?,
+                                ),
+                            )
+                        }
                     },
                     Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "STATEMENT",
                             &__other,
-                            "ASSERTION, ASSIGNMENT",
+                            "ASSERTION, ASSIGNMENT, USE_TEMPLATE",
                         ))
                     }
                     None => {
                         ::core::result::Result::Err(::openehr_base::serde_support::missing_type(
                             "STATEMENT",
-                            "ASSERTION, ASSIGNMENT",
+                            "ASSERTION, ASSIGNMENT, USE_TEMPLATE",
                         ))
                     }
                 }
@@ -4325,10 +4345,15 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
                 ),
             ),
+            "USE_TEMPLATE" => ::core::result::Result::Ok(
+                crate::v2_0::expression::statement::Statement::UseTemplate(
+                    ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
+                ),
+            ),
             __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                 "STATEMENT",
                 __other,
-                "ASSERTION, ASSIGNMENT",
+                "ASSERTION, ASSIGNMENT, USE_TEMPLATE",
             )),
         }
     }
@@ -5430,6 +5455,155 @@ const _: () = {
             ::serde::Deserializer::deserialize_struct(
                 __rest.without_tag(),
                 "UNARY_OPERATOR",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
+
+impl ::serde::Serialize for crate::v2_0::expression::use_template::UseTemplate {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 2usize;
+        if self.assignments.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "USE_TEMPLATE", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "USE_TEMPLATE")?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "template_id",
+            &self.template_id,
+        )?;
+        if let Some(__v) = &self.assignments
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "assignments", __v)?;
+        }
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &["assignments", "template_id"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "template_id" => ::core::result::Result::Ok(__Field::__F0),
+                        "assignments" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "USE_TEMPLATE",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::v2_0::expression::use_template::UseTemplate;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `USE_TEMPLATE` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("USE_TEMPLATE"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("template_id"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("assignments"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::v2_0::expression::use_template::UseTemplate {
+                template_id: __s0
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("template_id"))?,
+                assignments: __s1,
+            })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::v2_0::expression::use_template::UseTemplate {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "USE_TEMPLATE",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::v2_0::expression::use_template::UseTemplate
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("USE_TEMPLATE", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "USE_TEMPLATE",
                 __FIELDS,
                 __Visitor { __tagged: true },
             )

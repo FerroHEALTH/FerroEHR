@@ -27,6 +27,7 @@ pub use crate::v2_0::expression::real_constant::RealConstant;
 pub use crate::v2_0::expression::statement::Statement;
 pub use crate::v2_0::expression::string_constant::StringConstant;
 pub use crate::v2_0::expression::unary_operator::UnaryOperator;
+pub use crate::v2_0::expression::use_template::UseTemplate;
 pub use crate::v2_0::expression::variable::Variable;
 pub use crate::v2_0::guideline::data_binding::DataBinding;
 pub use crate::v2_0::guideline::gdl2_element::Gdl2Element;

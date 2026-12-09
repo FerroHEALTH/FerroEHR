@@ -1,0 +1,52 @@
+Issue: #231
+Requires: #123 and #138 applied first; it numbers USE_TEMPLATE after REAL_CONSTANT and extends the RULE.then meaning #138 patches.
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/GDL2/master04-language.adoc
++++ b/docs/GDL2/master04-language.adoc
+@@ -171 +171 @@
+-The actions performed when a GDL2 rule is fired consist of assignments, which result in a value being set in a location of an output data set.
++The actions performed when a GDL2 rule is fired consist of assignments, which result in a value being set in a location of an output data set or in a local variable, and `use_template` statements (`USE_TEMPLATE`), each of which renders a reporting template.
+--- a/docs/GDL2/master05-model.adoc
++++ b/docs/GDL2/master05-model.adoc
+@@ -69,0 +70 @@
++include::{uml_export_dir}/classes/use_template.adoc[leveloffset=+1]
+--- a/docs/UML/classes/rule.adoc
++++ b/docs/UML/classes/rule.adoc
+@@ -28 +28 @@
+-|*then*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<link:/releases/CDS/{cds_release}/expression.html#_assignment_class[ASSIGNMENT^]>`
++|*then*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<link:/releases/CDS/{cds_release}/expression.html#_statement_class[STATEMENT^]>`
+@@ -30,0 +31,2 @@
++Each action is a `STATEMENT`, either an `ASSIGNMENT` or a `USE_TEMPLATE`, and the actions execute in the order given.
++
+--- /dev/null
++++ b/docs/UML/classes/use_template.adoc
+@@ -0,0 +1,25 @@
++=== USE_TEMPLATE Class
++
++[cols="^1,3,5"]
++|===
++h|*Class*
++2+^h|*USE_TEMPLATE*
++
++h|*Description*
++2+a|A statement of the form `use_template($gtNNNN)` or `use_template($gtNNNN($gtA=expr;$gtB=expr))` that renders an output template of the guideline for reporting (<<Reporting>>). Each execution of the statement renders the template once, when it executes: its template-local assignments are evaluated in the order given, and every `{}` mention in the template's `_object_` is substituted with the current value of its variable, a template-local variable taking the value its assignment set. The renderings join the guideline's output in the order they were made.
++
++h|*Inherit*
++2+|`<<_statement_class,STATEMENT>>`
++
++h|*Attributes*
++^h|*Signature*
++^h|*Meaning*
++
++h|*1..1*
++|*template_id*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
++a|The gt-code of the output template, a key of `GUIDELINE_DEFINITION._templates_`.
++
++h|*0..1*
++|*assignments*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<<<_assignment_class,ASSIGNMENT>>>`
++a|Template-local assignments. The variable of each holds its value only within the rendering this execution makes, and no other statement reads it.
++|===

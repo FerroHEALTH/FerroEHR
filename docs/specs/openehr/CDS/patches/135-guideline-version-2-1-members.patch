@@ -15,7 +15,7 @@ publication.
 +
 +h|*0..1*
 +|*uuid*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
-+a|Universally unique identifier of the guideline.
++a|Identifier of the guideline, meant to be universally unique. It is a `String` with no constraint on its form, so the empty string is a value.
 +
 +h|*0..1*
 +|*date*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`

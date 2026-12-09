@@ -47,8 +47,16 @@ a patch that no longer applies; the vendored text is never written.
 | `PROC/patches/220-link-performed-action.patch` | `I_TASK_PLAN_DEFINITION.link_performed_action` |
 | `PROC/patches/225-i-task-plan-definition-etc.patch` | `I_TASK_PLAN_DEFINITION` without the placeholder function `etc` |
 | `CDS/patches/108-data-binding-elements.patch` | `DATA_BINDING.elements` |
+| `CDS/patches/123-real-constant.patch` | `REAL_CONSTANT`, a `CONSTANT` with `value: Real` |
+| `CDS/patches/134-operator-kind-fired.patch` | `OPERATOR_KIND.FIRED` |
+| `CDS/patches/135-guideline-version-2-1-members.patch` | `GUIDELINE.uuid`, `date`, `tags`, `keywords`, `translatedKeywords` and `translatedDescriptions`, with `TRANSLATED_KEYWORDS` and `TRANSLATED_DESCRIPTION` |
+| `CDS/patches/138-rule-when-sequential.patch` | what a `RULE.when` reads and a `RULE.then` assigns |
 | `CDS/patches/191-rule-gt0026-variable-reference.patch` | the §2.3 example reads `$gt0009.value` |
 | `CDS/patches/221-terminology-boolean.patch` | `TERMINOLOGY.has_terminology()` and `has_term_code()` return `Boolean` |
+| `CDS/patches/230-guideline-ontology.patch` | `GUIDELINE.ontology` |
+| `CDS/patches/231-rule-then-statements.patch` | `USE_TEMPLATE`, a `STATEMENT`; `RULE.then` is a `List<STATEMENT>` |
+| `CDS/patches/45-data-binding-predicates-paths.patch` | what a `DATA_BINDING.predicates` entry may name |
+| `CDS/patches/48-assertion-no-exception.patch` | what a false `ASSERTION` does |
 
 ## Modelling choices
 
@@ -72,7 +80,6 @@ does not declare.
 | Choice | Ground | FerroTASK |
 |---|---|---|
 | `ELEMENT` is `GDL2_ELEMENT` | RM 1.1.0 defines `ELEMENT`, and a BMM schema merged with its includes holds one class per name | none |
-| added: `REAL_CONSTANT`, a `CONSTANT` whose `name` is the decimal literal's exact spelling and whose `value` is a `Double` | §5.3.2 defines no real constant, while the §4.3.3 examples use decimal literals; BASE and LANG define no exact decimal type | #123 |
 
 The other FerroTASK reports (#106, #107, #109 to #114) concern the expression
 grammars, licences, examples and execution semantics, and change no class
