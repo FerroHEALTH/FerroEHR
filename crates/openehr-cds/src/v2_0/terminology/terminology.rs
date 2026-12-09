@@ -6,22 +6,15 @@
 //! The openEHR `TERMINOLOGY` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::v2_0::terminology::term::Term;
 use crate::v2_0::terminology::term_binding::TermBinding;
+use crate::v2_0::terminology::term_definitions::TermDefinitions;
 
 /// CDS Release-2.0.1 GDL2 §5.4.2.1 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/terminology.adoc`. Structure only: read the specification for the meaning.
 #[doc(alias = "TERMINOLOGY")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Terminology {
-    /// `TERMINOLOGY.is_differential`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.
-    pub is_differential: bool,
-    /// `TERMINOLOGY.original_language`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.
-    pub original_language: String,
-    /// `TERMINOLOGY.concept_code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.
-    pub concept_code: String,
     /// `TERMINOLOGY.term_definitions`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.
-    pub term_definitions:
-        std::collections::BTreeMap<String, std::collections::BTreeMap<String, Term>>,
+    pub term_definitions: std::collections::BTreeMap<String, TermDefinitions>,
     /// `TERMINOLOGY.term_bindings`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.
     pub term_bindings: Option<std::collections::BTreeMap<String, TermBinding>>,
 }

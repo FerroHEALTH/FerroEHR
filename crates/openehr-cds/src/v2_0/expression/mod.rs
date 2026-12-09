@@ -17,6 +17,7 @@ pub mod expression_item;
 pub mod function_call;
 pub mod function_kind;
 pub mod integer_constant;
+pub mod null_constant;
 pub mod operator;
 pub mod operator_kind;
 pub mod ordinal_constant;

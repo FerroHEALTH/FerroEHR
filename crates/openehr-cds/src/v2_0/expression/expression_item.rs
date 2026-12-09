@@ -13,6 +13,7 @@ use crate::v2_0::expression::coded_text_constant::CodedTextConstant;
 use crate::v2_0::expression::date_time_constant::DateTimeConstant;
 use crate::v2_0::expression::function_call::FunctionCall;
 use crate::v2_0::expression::integer_constant::IntegerConstant;
+use crate::v2_0::expression::null_constant::NullConstant;
 use crate::v2_0::expression::ordinal_constant::OrdinalConstant;
 use crate::v2_0::expression::quantity_constant::QuantityConstant;
 use crate::v2_0::expression::real_constant::RealConstant;
@@ -40,6 +41,8 @@ pub enum ExpressionItem {
     FunctionCall(FunctionCall),
     /// The `INTEGER_CONSTANT` subtype of `EXPRESSION_ITEM`.
     IntegerConstant(IntegerConstant),
+    /// The `NULL_CONSTANT` subtype of `EXPRESSION_ITEM`.
+    NullConstant(NullConstant),
     /// The `ORDINAL_CONSTANT` subtype of `EXPRESSION_ITEM`.
     OrdinalConstant(OrdinalConstant),
     /// The `QUANTITY_CONSTANT` subtype of `EXPRESSION_ITEM`.

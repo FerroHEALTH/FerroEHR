@@ -6,36 +6,23 @@
 //! The openEHR `GUIDELINE` spec class, generated from the vendored BMM
 //! meta-model.
 
+use crate::v2_0::guideline::gdl2_resource_description::Gdl2ResourceDescription;
 use crate::v2_0::guideline::guideline_definition::GuidelineDefinition;
+use crate::v2_0::guideline::guideline_language::GuidelineLanguage;
 use crate::v2_0::guideline::translated_description::TranslatedDescription;
 use crate::v2_0::guideline::translated_keywords::TranslatedKeywords;
-use crate::v2_0::resource::resource_description::ResourceDescription;
 use crate::v2_0::terminology::terminology::Terminology;
-use openehr_rm::v1_1::common::generic::revision_history::RevisionHistory;
-use openehr_rm::v1_1::common::resource::translation_details::TranslationDetails;
-use openehr_rm::v1_1::data_types::text::code_phrase::CodePhrase;
 
 /// CDS Release-2.0.1 GDL2 §5.2.2.1 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/guideline.adoc`. Structure only: read the specification for the meaning.
 #[doc(alias = "GUIDELINE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Guideline {
-    // inherited: AUTHORED_RESOURCE
-    /// Language in which this resource was initially authored.
-    ///
-    /// Although there is no language primacy of resources overall, the language of original authoring is required to ensure natural language translations can preserve quality. Language is relevant in both the description and ontology sections.
-    pub original_language: CodePhrase,
-    /// True if this resource is under any kind of change control (even file copying), in which case revision history is created.
-    pub is_controlled: Option<bool>,
-    /// List of details for each natural-language translation made of this resource, keyed by language.
-    ///
-    /// For each translation listed here, there must be corresponding sections in all language-dependent parts of the resource. The `_original_language_` does not appear in this list.
-    pub translations: Option<std::collections::BTreeMap<String, TranslationDetails>>,
-    /// Description and lifecycle information of the resource.
-    pub description: Option<Box<ResourceDescription>>,
-    /// The revision history of the resource. Only required if `_is_controlled_ = True` (avoids large revision histories for informal or private editing situations).
-    pub revision_history: Option<RevisionHistory>,
     /// `GUIDELINE.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
     pub id: String,
+    /// `GUIDELINE.language`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub language: GuidelineLanguage,
+    /// `GUIDELINE.description`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub description: Option<Gdl2ResourceDescription>,
     /// `GUIDELINE.gdl_version`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
     pub gdl_version: Option<String>,
     /// `GUIDELINE.concept`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.

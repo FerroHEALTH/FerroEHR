@@ -12,8 +12,9 @@ openEHR publishes no BMM for CDS, so the schema is unofficial.
   packages: `guideline` (guidelines, rules, data bindings and output
   templates), `expression` (the expression tree, operators, functions and
   constants) and `terminology`.
-- `AUTHORED_RESOURCE` and `RESOURCE_DESCRIPTION`, re-emitted in this crate,
-  because `GUIDELINE` extends `AUTHORED_RESOURCE`.
+- The guideline header of the GDL2 JSON form: `GUIDELINE_LANGUAGE`,
+  `GDL2_RESOURCE_DESCRIPTION` and `GDL2_RESOURCE_DESCRIPTION_ITEM`, which
+  `GUIDELINE` carries directly; it extends no BASE resource class.
 - Canonical-JSON `serde` impls for every type, emitted beside them.
 
 The model resolves against RM 1.1.0 and BASE 1.2.0 (`openehr-rm::v1_1`,

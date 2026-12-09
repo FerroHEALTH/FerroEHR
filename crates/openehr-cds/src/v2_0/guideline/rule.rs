@@ -15,6 +15,8 @@ use crate::v2_0::expression::statement::Statement;
 pub struct Rule {
     /// `RULE.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.
     pub id: String,
+    /// `RULE.description`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.
+    pub description: Option<String>,
     /// `RULE.when`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.
     pub when: Option<Vec<Assertion>>,
     /// `RULE.then`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.

@@ -13,7 +13,7 @@ pub struct OutputTemplate {
     /// `OUTPUT_TEMPLATE.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.
     pub id: String,
     /// `OUTPUT_TEMPLATE.name`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.
-    pub name: String,
+    pub name: Option<String>,
     /// `OUTPUT_TEMPLATE.model_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.
     pub model_id: String,
     /// `OUTPUT_TEMPLATE.template_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.
