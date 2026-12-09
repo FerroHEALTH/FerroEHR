@@ -9,7 +9,7 @@
 //! include of it). Precedence comes from the EL operator tables — see
 //! [`crate::v1_1::el::parse_boolean_expression_with`].
 
-use crate::nesting::Nesting;
+use crate::nesting::{Nested, Nesting, NestingExceeded};
 use crate::v1_1::el::{ElBuilder, ElError, ElLiteral, ElOperator};
 use crate::v1_1::lexer::{Spanned, Token};
 
@@ -32,22 +32,24 @@ impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
             nesting: Nesting::ROOT,
         }
     }
+}
 
-    /// Runs `production` one nesting level deeper, refusing past the bound.
-    fn nested<T>(
-        &mut self,
-        production: impl FnOnce(&mut Self) -> Result<T, ElError>,
-    ) -> Result<T, ElError> {
-        let outer = self.nesting;
-        self.nesting = outer.descend().map_err(|e| ElError::NestingTooDeep {
-            at: self.at(),
-            limit: e.limit,
-        })?;
-        let result = production(self);
-        self.nesting = outer;
-        result
+impl<B: ElBuilder> Nested for Parser<'_, '_, B> {
+    type Error = ElError;
+
+    fn nesting_mut(&mut self) -> &mut Nesting {
+        &mut self.nesting
     }
 
+    fn too_deep(&self, exceeded: NestingExceeded) -> ElError {
+        ElError::NestingTooDeep {
+            at: self.at(),
+            limit: exceeded.limit,
+        }
+    }
+}
+
+impl<B: ElBuilder> Parser<'_, '_, B> {
     // ── cursor helpers ────────────────────────────────────────────────────
     fn peek(&self) -> Option<&Token> {
         self.toks.get(self.pos).map(|s| &s.token)

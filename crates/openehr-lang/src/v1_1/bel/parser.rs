@@ -17,7 +17,7 @@
 //! grammar); a future EL parser must take its precedence from the EL tables,
 //! never from this ordering.
 
-use crate::nesting::Nesting;
+use crate::nesting::{Nested, Nesting, NestingExceeded};
 use crate::v1_1::bel::{BelBuilder, BelError, BelLiteral};
 use crate::v1_1::beom::core::operator_kind::OperatorKind;
 use crate::v1_1::lexer::{Spanned, Token};
@@ -41,22 +41,24 @@ impl<'a, 'b, B: BelBuilder> Parser<'a, 'b, B> {
             nesting: Nesting::ROOT,
         }
     }
+}
 
-    /// Run `production` one nesting level deeper, refusing past the bound.
-    fn nested<T>(
-        &mut self,
-        production: impl FnOnce(&mut Self) -> Result<T, BelError>,
-    ) -> Result<T, BelError> {
-        let outer = self.nesting;
-        self.nesting = outer.descend().map_err(|e| BelError::NestingTooDeep {
-            at: self.at(),
-            limit: e.limit,
-        })?;
-        let result = production(self);
-        self.nesting = outer;
-        result
+impl<B: BelBuilder> Nested for Parser<'_, '_, B> {
+    type Error = BelError;
+
+    fn nesting_mut(&mut self) -> &mut Nesting {
+        &mut self.nesting
     }
 
+    fn too_deep(&self, exceeded: NestingExceeded) -> BelError {
+        BelError::NestingTooDeep {
+            at: self.at(),
+            limit: exceeded.limit,
+        }
+    }
+}
+
+impl<B: BelBuilder> Parser<'_, '_, B> {
     // ── cursor helpers ────────────────────────────────────────────────────
     fn peek(&self) -> Option<&Token> {
         self.toks.get(self.pos).map(|s| &s.token)
