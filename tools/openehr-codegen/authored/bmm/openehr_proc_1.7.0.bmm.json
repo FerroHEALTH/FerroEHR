@@ -2278,7 +2278,7 @@
         "receiver": {
           "_type": "P_BMM_SINGLE_PROPERTY",
           "name": "receiver",
-          "documentation": "`TASK_NOTIFICATION_RECORD.receiver`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`, which spells it `reciever`; FerroTASK #104 patches the text.",
+          "documentation": "`TASK_NOTIFICATION_RECORD.receiver`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`.",
           "is_mandatory": true,
           "type": "PARTY_PROXY"
         },
