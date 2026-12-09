@@ -1,6 +1,6 @@
 ---
 name: ci-under-20-minutes
-description: "Owner 2026-11-09: every pull-request and merge-group run of ci.yml under 20 minutes, queue included; owner 2026-11-25: a merge-group run is light (build, guards, a smoke set), the full suite runs on the pull request"
+description: "Owner 2026-11-09: every pull-request and merge-group run of ci.yml under 20 minutes, queue included; owner 2026-11-25: a merge-group run is light (build, guards, a smoke set), the full suite runs on the pull request; owner 2026-12-09: clippy runs in the merge group again"
 metadata:
   type: feedback
 ---
@@ -11,7 +11,9 @@ its conclusion, runner queue included.
 
 The merge queue proves the merged tree builds, never the whole suite again
 (owner ruling 2026-11-25): a `merge_group` run is light, with change
-detection, rustfmt, lint, the guards, cargo-deny, the bin link, the test
+detection, rustfmt, lint, the guards, cargo-deny, clippy with the slim
+server feature combos (owner decision 2026-12-09, FerroEHR #7350, after a
+semantic merge conflict put a lint failure on `main`), the bin link, the test
 archive and a smoke set of the unit tests and the server's wiring tests, and
 `conclusion` judges the group on that set. The full test shards, perf, the
 browser lanes, conformance, the deployment harness and chart boot run on the
