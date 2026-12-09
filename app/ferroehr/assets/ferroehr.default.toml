@@ -16,7 +16,7 @@
 #
 # What you must set
 #
-# This file lists 763 keys. A deployment that holds real data sets the 8 below,
+# This file lists 767 keys. A deployment that holds real data sets the 8 below,
 # the only live lines; every other key is optional and runs on the built-in
 # default its `#?` line shows, or stays unset where its note says so.
 #
@@ -753,6 +753,21 @@ profile = "sandbox"
 # The level a request held to the section must carry; none refuses nothing.
 # Optional, unset by default (trust).
 #? minimum = "low"
+
+# The system clients outside the assurance minimum (`[authz.strong_clients]`,
+# none by default).
+#? [[authz.strong_clients]]
+# The `iss` of the client's access tokens. Optional (trust).
+#? issuer = ""
+# The client's `client_id`. Optional (trust).
+#? client_id = ""
+# How the authorization server authenticates the client (default
+# `private_key_jwt`). Optional (trust).
+#? authentication = "private_key_jwt"
+# Whether the client's token must be bound to the TLS client certificate of the
+# request (`cnf` `x5t#S256`, RFC 8705 §3); required for the two mutual-TLS
+# methods (default `false`). Optional (trust).
+#? certificate_bound = false
 
 # The party binding: the provider, the namespace and the Basic users' keys
 # (`[authz.party_binding]`).

@@ -33,6 +33,9 @@ pub struct AppConfig {
     pub rbac: RbacConfig,
     /// `[authz.assurance]` — the assurance a patient-data request must carry.
     pub assurance: AssuranceSection,
+    /// `[[authz.strong_clients]]` — the system clients outside the assurance
+    /// minimum.
+    pub strong_clients: Vec<ferroehr::config::authz::StrongClient>,
     /// `deployment.spec_profile` — the openEHR specification generation set
     /// the server runs; the demographic ingress boundary reads it (the stable
     /// generation's released surface differs from the typed core's).
@@ -109,6 +112,7 @@ impl From<&ferroehr::config::FerroEhrConfig> for AppConfig {
             auth: config.auth.clone(),
             rbac: config.authz.rbac.clone(),
             assurance: config.authz.assurance.clone(),
+            strong_clients: config.authz.strong_clients.clone(),
             spec_profile: config.deployment.spec_profile,
             party_binding: config.authz.party_binding.clone(),
             pix: config.pix.clone().map(std::sync::Arc::new),

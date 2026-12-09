@@ -57,6 +57,46 @@ classification names; see [Audit trail](../ehds-logging.md#the-ehds-logging-elem
 The token's `fhirUser` classifies the caller, and its RFC 8693 `act` names who
 acts for them.
 
+### `[[authz.strong_clients]]`: system clients outside the assurance minimum
+
+None by default. The assurance level of `[authz.assurance]` is that of a
+natural person's authentication (EHDS Annex II 3.1), so a client-credentials
+token, which names no person and carries no `acr`, is refused on patient data
+under a `minimum`. A scheduler, a change-feed reader or a decision-support
+engine's background lane authenticates by strong client authentication at
+your authorization server instead; list each such client here and it reads
+patient data under the minimum.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `issuer` | string | none | The `iss` of the client's access tokens. |
+| `client_id` | string | none | The client's `client_id`; the token's `sub` names the same client. |
+| `authentication` | `private_key_jwt` \| `tls_client_auth` \| `self_signed_tls_client_auth` | `private_key_jwt` | How your authorization server authenticates the client at its token endpoint (RFC 7523 §2.2, RFC 8705 §2). |
+| `certificate_bound` | boolean | `false` | Whether the token must be bound to the TLS client certificate of the request (`cnf` `x5t#S256`, RFC 8705 §3). Required for the two mutual-TLS methods. |
+
+```toml
+[[authz.strong_clients]]
+issuer = "https://smart.example"
+client_id = "ferrotask"
+authentication = "private_key_jwt"
+certificate_bound = true
+```
+
+The table states what your authorization server enforces for the client:
+FerroEHR cannot see how a client authenticated at the token endpoint, so it
+holds the caller to the issuer, the `client_id` and, with
+`certificate_bound`, a token bound to the certificate of the mutual-TLS
+connection the request arrived on (`[server.tls] client_auth`). A token
+that names a person, a client this list does not name and a bound client's
+token without the binding are refused as before. The access record of an
+admitted request carries no assurance level and names the exemption in its
+`assurance_value`: `client-auth:private_key_jwt`,
+`client-auth:private_key_jwt+mtls`, `client-auth:tls_client_auth` or
+`client-auth:self_signed_tls_client_auth`.
+
+Boot refuses a table with a blank `issuer` or `client_id`, and a mutual-TLS
+method with `certificate_bound = false`.
+
 ### `[authz.party_binding]`
 
 How a person is attributed. There is no switch: binding is how FerroEHR
