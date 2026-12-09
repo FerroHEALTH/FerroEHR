@@ -30,7 +30,7 @@ The EHR system Cadasto B.V. declares is FerroEHR and FerroBRIDGE together
 
 - the European logging software component (EHDS Art. 2(2)(o), Annex II 3),
   which in the code is the FerroHEALTH products' shared logging crate
-  `ehds-logging` and audit crate `ihe-atna`, both 0.44.1 from FerroAUDIT
+  `ehds-logging` and audit crate `ihe-atna`, both 0.45.0 from FerroAUDIT
   (<https://github.com/FerroHEALTH/FerroAUDIT>, pinned exactly in the root
   `Cargo.toml`), and `ferroehr::system_log` (with
   `system_log::chain_check`, the scheduled verification of the hash chain),
