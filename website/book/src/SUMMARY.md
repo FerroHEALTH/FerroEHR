@@ -110,6 +110,7 @@
   - [Storage architecture](concepts/storage.md)
   - [The AQL engine](concepts/aql-engine.md)
 - [How FerroEHR decides access](explanation/access-model.md)
+  - [SMART scopes and openEHR access control](explanation/smart-scopes.md)
   - [Care relationships and episodes of care](care-relationships.md)
   - [What the CDR leaves to the application](application-boundary.md)
   - [Who is the committer](security/committer.md)

@@ -53,7 +53,9 @@ authentication off nothing is checked.
 
 The scopes, the role gate and the access evaluator are all checked: SMART only narrows,
 and never lets through what a role or a policy refuses (see
-[Security](security.md#authorization)).
+[Security](security.md#authorization)). How the scopes and the access
+evaluator combine, with worked examples, is on [SMART scopes and openEHR
+access control](explanation/smart-scopes.md).
 
 ## The scope grammar
 
