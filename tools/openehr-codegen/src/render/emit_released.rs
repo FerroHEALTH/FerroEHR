@@ -40,7 +40,7 @@ fn released_attributes(released: &Model, class: &str) -> Option<BTreeMap<String,
         .collect();
     let mut out = BTreeMap::new();
     for rp in released.flattened_props(c) {
-        let p = rp.prop;
+        let p = &*rp.prop;
         if back_reference(&rp.owner, &p.name).is_some() {
             continue;
         }

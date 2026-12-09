@@ -4787,8 +4787,8 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
     }
 }
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::context_constant::ContextConstant<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::context_constant::ContextConstant<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -4845,12 +4845,12 @@ const _: () = {
             ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
     }
-    struct __Visitor<T> {
+    struct __Visitor<TT> {
         __tagged: bool,
-        __marker: ::core::marker::PhantomData<(T,)>,
+        __marker: ::core::marker::PhantomData<(TT,)>,
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
-        type Value = crate::v1_7::task_planning::definition::context_constant::ContextConstant<T>;
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
+        type Value = crate::v1_7::task_planning::definition::context_constant::ContextConstant<TT>;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `CONTEXT_CONSTANT` object")
         }
@@ -4918,8 +4918,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-        for crate::v1_7::task_planning::definition::context_constant::ContextConstant<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+        for crate::v1_7::task_planning::definition::context_constant::ContextConstant<TT>
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -4935,8 +4935,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::v1_7::task_planning::definition::context_constant::ContextConstant<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::v1_7::task_planning::definition::context_constant::ContextConstant<TT>
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -4956,8 +4956,8 @@ const _: () = {
     }
 };
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -5014,13 +5014,13 @@ const _: () = {
             ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
     }
-    struct __Visitor<T> {
+    struct __Visitor<TT> {
         __tagged: bool,
-        __marker: ::core::marker::PhantomData<(T,)>,
+        __marker: ::core::marker::PhantomData<(TT,)>,
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
         type Value =
-            crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<T>;
+            crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<TT>;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `CONTEXT_EXPRESSION` object")
         }
@@ -5088,8 +5088,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-        for crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+        for crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<TT>
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -5105,8 +5105,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::v1_7::task_planning::definition::context_expression::ContextExpressionData<TT>
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -5126,8 +5126,8 @@ const _: () = {
     }
 };
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::context_expression::ContextExpression<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::context_expression::ContextExpression<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -5140,8 +5140,8 @@ crate::v1_7::task_planning::definition::context_expression::ContextExpression::C
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-    for crate::v1_7::task_planning::definition::context_expression::ContextExpression<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+    for crate::v1_7::task_planning::definition::context_expression::ContextExpression<TT>
 {
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
@@ -5150,10 +5150,10 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
             __A0,
             __A1,
         }
-        struct __Visitor<T>(::core::marker::PhantomData<(T,)>);
-        impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
+        struct __Visitor<TT>(::core::marker::PhantomData<(TT,)>);
+        impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
             type Value =
-                crate::v1_7::task_planning::definition::context_expression::ContextExpression<T>;
+                crate::v1_7::task_planning::definition::context_expression::ContextExpression<TT>;
             fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 __f.write_str("an openEHR `CONTEXT_EXPRESSION` object")
             }
@@ -5210,8 +5210,8 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-    for crate::v1_7::task_planning::definition::context_expression::ContextExpression<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::v1_7::task_planning::definition::context_expression::ContextExpression<TT>
 {
     fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
         __t: &'static str,
@@ -5370,8 +5370,8 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
     }
 }
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::context_variable::ContextVariable<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::context_variable::ContextVariable<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -5384,8 +5384,8 @@ crate::v1_7::task_planning::definition::context_variable::ContextVariable::Local
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-    for crate::v1_7::task_planning::definition::context_variable::ContextVariable<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+    for crate::v1_7::task_planning::definition::context_variable::ContextVariable<TT>
 {
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
@@ -5395,10 +5395,10 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
             __A1,
             __A2,
         }
-        struct __Visitor<T>(::core::marker::PhantomData<(T,)>);
-        impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
+        struct __Visitor<TT>(::core::marker::PhantomData<(TT,)>);
+        impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
             type Value =
-                crate::v1_7::task_planning::definition::context_variable::ContextVariable<T>;
+                crate::v1_7::task_planning::definition::context_variable::ContextVariable<TT>;
             fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 __f.write_str("an openEHR `CONTEXT_VARIABLE` object")
             }
@@ -5465,8 +5465,8 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-    for crate::v1_7::task_planning::definition::context_variable::ContextVariable<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::v1_7::task_planning::definition::context_variable::ContextVariable<TT>
 {
     fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
         __t: &'static str,
@@ -5481,9 +5481,9 @@ __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected
     }
 }
 
-impl<T: ::serde::Serialize> ::serde::Serialize
+impl<TT: ::serde::Serialize> ::serde::Serialize
     for crate::v1_7::task_planning::definition::continuous_event_variable::ContinuousEventVariable<
-        T,
+        TT,
     >
 {
     fn serialize<__S: ::serde::Serializer>(
@@ -5558,12 +5558,12 @@ const _: () = {
             ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
     }
-    struct __Visitor<T> {
+    struct __Visitor<TT> {
         __tagged: bool,
-        __marker: ::core::marker::PhantomData<(T,)>,
+        __marker: ::core::marker::PhantomData<(TT,)>,
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
-        type Value = crate::v1_7::task_planning::definition::continuous_event_variable::ContinuousEventVariable<T>;
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
+        type Value = crate::v1_7::task_planning::definition::continuous_event_variable::ContinuousEventVariable<TT>;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `CONTINUOUS_EVENT_VARIABLE` object")
         }
@@ -5635,12 +5635,12 @@ update_variation: __s3.flatten(),
 })
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de> for crate::v1_7::task_planning::definition::continuous_event_variable::ContinuousEventVariable<T> {
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de> for crate::v1_7::task_planning::definition::continuous_event_variable::ContinuousEventVariable<TT> {
 fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
 ::serde::Deserializer::deserialize_struct(__deserializer, "CONTINUOUS_EVENT_VARIABLE", __FIELDS, __Visitor { __tagged: false, __marker: ::core::marker::PhantomData, })
 }
 }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de> for crate::v1_7::task_planning::definition::continuous_event_variable::ContinuousEventVariable<T> {
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de> for crate::v1_7::task_planning::definition::continuous_event_variable::ContinuousEventVariable<TT> {
 fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
 ::openehr_base::serde_support::check_type::<__A::Error>("CONTINUOUS_EVENT_VARIABLE", __t)?;
 ::serde::Deserializer::deserialize_struct(__rest.without_tag(), "CONTINUOUS_EVENT_VARIABLE", __FIELDS, __Visitor { __tagged: true, __marker: ::core::marker::PhantomData, })
@@ -9380,8 +9380,8 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
     }
 }
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::event_variable::EventVariableData<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::event_variable::EventVariableData<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -9442,12 +9442,12 @@ const _: () = {
             ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
     }
-    struct __Visitor<T> {
+    struct __Visitor<TT> {
         __tagged: bool,
-        __marker: ::core::marker::PhantomData<(T,)>,
+        __marker: ::core::marker::PhantomData<(TT,)>,
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
-        type Value = crate::v1_7::task_planning::definition::event_variable::EventVariableData<T>;
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
+        type Value = crate::v1_7::task_planning::definition::event_variable::EventVariableData<TT>;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `EVENT_VARIABLE` object")
         }
@@ -9513,8 +9513,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-        for crate::v1_7::task_planning::definition::event_variable::EventVariableData<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+        for crate::v1_7::task_planning::definition::event_variable::EventVariableData<TT>
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -9530,8 +9530,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::v1_7::task_planning::definition::event_variable::EventVariableData<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::v1_7::task_planning::definition::event_variable::EventVariableData<TT>
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -9551,8 +9551,8 @@ const _: () = {
     }
 };
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::event_variable::EventVariable<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::event_variable::EventVariable<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -9565,8 +9565,8 @@ crate::v1_7::task_planning::definition::event_variable::EventVariable::EventVari
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-    for crate::v1_7::task_planning::definition::event_variable::EventVariable<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+    for crate::v1_7::task_planning::definition::event_variable::EventVariable<TT>
 {
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
@@ -9575,9 +9575,9 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
             __A0,
             __A1,
         }
-        struct __Visitor<T>(::core::marker::PhantomData<(T,)>);
-        impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
-            type Value = crate::v1_7::task_planning::definition::event_variable::EventVariable<T>;
+        struct __Visitor<TT>(::core::marker::PhantomData<(TT,)>);
+        impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
+            type Value = crate::v1_7::task_planning::definition::event_variable::EventVariable<TT>;
             fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 __f.write_str("an openEHR `EVENT_VARIABLE` object")
             }
@@ -9634,8 +9634,8 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-    for crate::v1_7::task_planning::definition::event_variable::EventVariable<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::v1_7::task_planning::definition::event_variable::EventVariable<TT>
 {
     fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
         __t: &'static str,
@@ -10472,8 +10472,8 @@ const _: () = {
     }
 };
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::external_variable::ExternalVariable<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::external_variable::ExternalVariable<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -10485,8 +10485,8 @@ crate::v1_7::task_planning::definition::external_variable::ExternalVariable::Eve
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-    for crate::v1_7::task_planning::definition::external_variable::ExternalVariable<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+    for crate::v1_7::task_planning::definition::external_variable::ExternalVariable<TT>
 {
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
@@ -10495,10 +10495,10 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
             __A0,
             __A1,
         }
-        struct __Visitor<T>(::core::marker::PhantomData<(T,)>);
-        impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
+        struct __Visitor<TT>(::core::marker::PhantomData<(TT,)>);
+        impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
             type Value =
-                crate::v1_7::task_planning::definition::external_variable::ExternalVariable<T>;
+                crate::v1_7::task_planning::definition::external_variable::ExternalVariable<TT>;
             fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 __f.write_str("an openEHR `EXTERNAL_VARIABLE` object")
             }
@@ -10556,8 +10556,8 @@ impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
     }
 }
 
-impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-    for crate::v1_7::task_planning::definition::external_variable::ExternalVariable<T>
+impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::v1_7::task_planning::definition::external_variable::ExternalVariable<TT>
 {
     fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
         __t: &'static str,
@@ -13435,8 +13435,8 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
     }
 }
 
-impl<T: ::serde::Serialize> ::serde::Serialize
-    for crate::v1_7::task_planning::definition::local_variable::LocalVariable<T>
+impl<TT: ::serde::Serialize> ::serde::Serialize
+    for crate::v1_7::task_planning::definition::local_variable::LocalVariable<TT>
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -13489,12 +13489,12 @@ const _: () = {
             ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
     }
-    struct __Visitor<T> {
+    struct __Visitor<TT> {
         __tagged: bool,
-        __marker: ::core::marker::PhantomData<(T,)>,
+        __marker: ::core::marker::PhantomData<(TT,)>,
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<T> {
-        type Value = crate::v1_7::task_planning::definition::local_variable::LocalVariable<T>;
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::de::Visitor<'de> for __Visitor<TT> {
+        type Value = crate::v1_7::task_planning::definition::local_variable::LocalVariable<TT>;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `LOCAL_VARIABLE` object")
         }
@@ -13550,8 +13550,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
-        for crate::v1_7::task_planning::definition::local_variable::LocalVariable<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::serde::Deserialize<'de>
+        for crate::v1_7::task_planning::definition::local_variable::LocalVariable<TT>
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -13567,8 +13567,8 @@ const _: () = {
             )
         }
     }
-    impl<'de, T: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::v1_7::task_planning::definition::local_variable::LocalVariable<T>
+    impl<'de, TT: ::serde::de::DeserializeOwned> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::v1_7::task_planning::definition::local_variable::LocalVariable<TT>
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,

@@ -249,7 +249,7 @@ impl Model {
             .iter()
             .filter(|rp| back_reference(&rp.owner, &rp.prop.name).is_none())
             .map(|rp| {
-                let p = rp.prop;
+                let p = &*rp.prop;
                 // A byte buffer is a `String`, never a container.
                 let octet = matches!(&p.kind,
                     BmmPropKind::Container { item, .. } if item.root_name() == "Octet");
@@ -402,7 +402,7 @@ impl Model {
             // A back-reference is not a struct field; its XSD element is `minOccurs=0`.
             .filter(|rp| back_reference(&rp.owner, &rp.prop.name).is_none())
             .map(|rp| {
-                let p = rp.prop;
+                let p = &*rp.prop;
                 let octet = matches!(&p.kind,
                     BmmPropKind::Container { item, .. } if item.root_name() == "Octet");
                 let (multiple, target) = match &p.kind {

@@ -215,7 +215,7 @@ fn emit_struct(
     let mut visits = String::new();
     let mut coded = String::new();
     for rp in model.flattened_props(class) {
-        let p = rp.prop;
+        let p = &*rp.prop;
         if back_reference(&rp.owner, &p.name).is_some() {
             continue;
         }

@@ -51,12 +51,6 @@ pub(crate) enum Change {
         class: &'static str,
         attribute: &'static str,
     },
-    /// A generic parameter the table names differently.
-    RenameGenericParameter {
-        class: &'static str,
-        from: &'static str,
-        to: &'static str,
-    },
     /// A generic parameter bound the tables do not state.
     Bound {
         class: &'static str,
@@ -72,32 +66,26 @@ pub(crate) enum Change {
     },
 }
 
-/// The ground of every context-value generic parameter rename and bound.
+/// The ground of every context-value generic parameter bound.
 const CONTEXT_VALUE_GROUND: &str = "PROC TP §5.2.1.2 `CONTEXT_VALUE<T>` types its values by \
     `EL_TYPE_DEF` descendants (LANG 1.0.0 `obsolete-elom`, the release the tables link); each \
-    subclass table inherits `CONTEXT_VALUE` with no parameter and declares its own `TT`, so \
-    the schema carries the one parameter `T` down the hierarchy";
+    subclass declares its own `TT` and binds its ancestor with it (`CONTEXT_VALUE<TT>`)";
 
-/// One `RenameGenericParameter` and one `Bound` per context-value subclass.
+/// One `Bound` per context-value subclass.
 macro_rules! context_tt {
     ($($class:literal),*) => {
         [$(
             Correction {
-                change: Change::RenameGenericParameter { class: $class, from: "TT", to: "T" },
+                change: Change::Bound { class: $class, parameter: "TT", bound: "EL_TYPE_DEF" },
                 ground: CONTEXT_VALUE_GROUND,
-                errata: Some("FerroTASK #103"),
-            },
-            Correction {
-                change: Change::Bound { class: $class, parameter: "T", bound: "EL_TYPE_DEF" },
-                ground: CONTEXT_VALUE_GROUND,
-                errata: Some("FerroTASK #103"),
+                errata: None,
             },
         )*]
     };
 }
 
-/// The context-value parameter corrections.
-static CONTEXT_CORRECTIONS: [Correction; 14] = context_tt!(
+/// The context-value parameter bounds.
+static CONTEXT_CORRECTIONS: [Correction; 7] = context_tt!(
     "CONTEXT_CONSTANT",
     "CONTEXT_EXPRESSION",
     "CONTEXT_VARIABLE",
@@ -108,7 +96,7 @@ static CONTEXT_CORRECTIONS: [Correction; 14] = context_tt!(
 );
 
 /// The PROC Release-1.7.0 Task Planning corrections that are not
-/// context-value parameter renames.
+/// context-value parameter bounds.
 const PROC_CORRECTIONS: &[Correction] = &[
     Correction {
         change: Change::RenameClass {
@@ -137,7 +125,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             bound: "EL_TYPE_DEF",
         },
         ground: CONTEXT_VALUE_GROUND,
-        errata: Some("FerroTASK #103"),
+        errata: None,
     },
     Correction {
         change: Change::Bound {
@@ -276,7 +264,7 @@ pub(crate) const AUTHORED: [AuthoredSchema; 2] = [
     },
 ];
 
-/// Every correction of `schema`, the context-value parameter renames included.
+/// Every correction of `schema`, the context-value parameter bounds included.
 pub(crate) fn corrections(schema: &AuthoredSchema) -> Vec<&'static Correction> {
     let mut out: Vec<&'static Correction> = schema.corrections.iter().collect();
     if schema.component == "PROC" {

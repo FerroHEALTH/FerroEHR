@@ -6,8 +6,9 @@
 #
 # FerroTASK keeps the corrections of the PROC and CDS text as zero-context
 # patches named <issue>-<slug>.patch after the FerroTASK issue that records
-# the defect; FerroEHR carries the same patches, with the hunks on the files
-# it vendors, so the authored-BMM class-table test reads the corrected text.
+# the defect, each header opening with `Issue: #<issue>`. FerroEHR carries
+# the same patches, with the hunks on the files it vendors, so the
+# authored-BMM class-table test reads the corrected text.
 # The vendored tree is never written: each component is copied, its patches
 # applied in file-name order, and the result left in the ignored
 # target/specs-patched/openehr/<C>/. A patch already present in the text, or
@@ -51,8 +52,8 @@ apply_in() {
         continue
       fi
       header="$(awk '/^--- / { exit } { print }' "$patch")"
-      grep -qxF "Issue: FerroHEALTH/FerroTASK#${BASH_REMATCH[1]}" <<<"$header" ||
-        echo "$name: the header does not name FerroHEALTH/FerroTASK#${BASH_REMATCH[1]}"
+      grep -qxF "Issue: #${BASH_REMATCH[1]}" <<<"$header" ||
+        echo "$name: the header does not open with Issue: #${BASH_REMATCH[1]}"
       if awk '/^@@ / { h = 1; next } /^(--- |\+\+\+ )/ { h = 0; next } h && /^ / { found = 1 } END { exit !found }' "$patch"; then
         echo "$name: a context line; patches are zero-context (-U0)"
         broken=1
@@ -98,7 +99,7 @@ self_test() {
     d="$work/$1"
     mkdir -p "$d/specs/C/patches"
     printf 'one\nthe attribute test\nthree\n' >"$d/specs/C/text.adoc"
-    printf 'Issue: FerroHEALTH/FerroTASK#7\nAttribution: not an openEHR publication.\n\n--- a/text.adoc\n+++ b/text.adoc\n@@ -2 +2 @@\n-the attribute test\n+the attribute value\n' \
+    printf 'Issue: #7\nAttribution: not an openEHR publication.\n\n--- a/text.adoc\n+++ b/text.adoc\n@@ -2 +2 @@\n-the attribute test\n+the attribute value\n' \
       >"$d/specs/C/patches/7-value.patch"
   }
   fixture ok
@@ -112,7 +113,7 @@ self_test() {
   printf 'one\nthe attribute other\nthree\n' >"$d/specs/C/text.adoc"
   check_case "a patch that no longer applies" 1 "drop or rebase this patch"
   fixture deletion
-  printf 'Issue: FerroHEALTH/FerroTASK#7\nAttribution: not an openEHR publication.\n\n--- a/text.adoc\n+++ b/text.adoc\n@@ -2 +1,0 @@\n-the attribute test\n' \
+  printf 'Issue: #7\nAttribution: not an openEHR publication.\n\n--- a/text.adoc\n+++ b/text.adoc\n@@ -2 +1,0 @@\n-the attribute test\n' \
     >"$d/specs/C/patches/7-value.patch"
   check_case "a patch that only deletes a line" 0
   fixture misnamed
@@ -120,7 +121,7 @@ self_test() {
   check_case "a patch not named by its issue" 1 "not named"
   fixture header
   mv "$d/specs/C/patches/7-value.patch" "$d/specs/C/patches/8-value.patch"
-  check_case "a header naming another issue" 0 "does not name FerroHEALTH/FerroTASK#8"
+  check_case "a header naming another issue" 0 "does not open with Issue: #8"
   rm -rf "$work"
   [[ "$failed" -eq 0 ]] || exit 1
   echo "spec-patches: self-test OK (6 fixtures)."

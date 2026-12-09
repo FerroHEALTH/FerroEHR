@@ -16,9 +16,9 @@ use crate::v1_7::task_planning::definition::local_variable::LocalVariable;
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "CONTEXT_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
-pub enum ContextVariable<T> {
+pub enum ContextVariable<TT> {
     /// The `EVENT_VARIABLE` subtype of `CONTEXT_VARIABLE`.
-    EventVariable(EventVariable<T>),
+    EventVariable(EventVariable<TT>),
     /// The `LOCAL_VARIABLE` subtype of `CONTEXT_VARIABLE`.
-    LocalVariable(LocalVariable<T>),
+    LocalVariable(LocalVariable<TT>),
 }

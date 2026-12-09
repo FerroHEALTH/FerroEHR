@@ -42,7 +42,7 @@ a patch that no longer applies; the vendored text is never written.
 |---|---|
 | `PROC/patches/100-decision-group-value.patch` | TP §7.1.3 evaluates `DECISION_GROUP.value` |
 | `PROC/patches/101-task-plan-execution-history.patch` | TP §8.1.1 and §10.1 name `TASK_PLAN_EXECUTION_HISTORY` |
-| `PROC/patches/103-type-definition-class.patch` | TP §5.2 and `CONTEXT_VALUE` name `EL_TYPE_DEF` |
+| `PROC/patches/226-type-definition-class.patch` | TP §5.2 and `CONTEXT_VALUE` name `EL_TYPE_DEF` |
 | `PROC/patches/104-task-notification-receiver.patch` | `TASK_NOTIFICATION_RECORD.receiver` |
 | `PROC/patches/220-link-performed-action.patch` | `I_TASK_PLAN_DEFINITION.link_performed_action` |
 | `PROC/patches/225-i-task-plan-definition-etc.patch` | `I_TASK_PLAN_DEFINITION` without the placeholder function `etc` |
@@ -62,7 +62,7 @@ does not declare.
 |---|---|---|
 | `EVENT` is `TP_EVENT` | RM 1.1.0 defines `EVENT`, and a BMM schema merged with its includes holds one class per name; the TP class is abstract, so no instance carries the name | none |
 | `SYSTEM_CALL.definition` is absent | §5.3.3.1 types it `@@`, which names no type | #103 |
-| every context-value class carries the one parameter `T`, bound to `EL_TYPE_DEF` | §5.2.1.2 types context values by `EL_TYPE_DEF` descendants; each subclass table inherits `CONTEXT_VALUE` with no parameter and declares its own `TT` | #103 |
+| each context-value subclass keeps its `TT`, binds its ancestor with it (`CONTEXT_VALUE<TT>` through P_BMM `ancestor_defs`) and bounds it by `EL_TYPE_DEF`, as `CONTEXT_VALUE<T>` is | §5.2.1.2 types context values by `EL_TYPE_DEF` descendants; the tables state no bound | none |
 | `TASK<TA: TASK_ACTION>`, `DISPATCHABLE_TASK<TA: DISPATCHABLE_ACTION>`, `PERFORMABLE_TASK<TA: PERFORMABLE_ACTION>`, `EVENT_WAIT<P: TP_EVENT>` | the tables carry no bounds; §6.4.1, §6.5, §6.9.3.1 | none |
 | `I_TASK_PLAN_DEFINITION` and `I_WORK_PLAN_MATERIALISED` come from the UML export's tables | §11.4.3 and §11.4.4 repeat two other interfaces, and `I_WORK_PLAN_DEFINITION.plan()` returns a class only the export defines | #102 |
 | `M_CALENDAR`, `M_CALLBACK`, `M_PLAN_DATA_CONTEXT`, `M_TIMELINE` and `VALUE_SNAPSHOT` come from the UML export's tables | the included tables name them; the document does not include their tables | none |

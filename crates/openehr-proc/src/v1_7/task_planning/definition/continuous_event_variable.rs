@@ -13,12 +13,12 @@ use crate::v1_7::task_planning::definition::system_call::SystemCall;
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "CONTINUOUS_EVENT_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct ContinuousEventVariable<T> {
+pub struct ContinuousEventVariable<TT> {
     // inherited: CONTEXT_VALUE
     /// `CONTEXT_VALUE.name`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
     pub name: String,
     /// `CONTEXT_VALUE.type`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
-    pub r#type: T,
+    pub r#type: TT,
 
     // inherited: EXTERNAL_VARIABLE
     /// `EXTERNAL_VARIABLE.populating_request`, PROC Release-1.7.0 TP class table `docs/UML/classes/external_variable.adoc`.

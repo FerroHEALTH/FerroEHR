@@ -65,6 +65,11 @@ pub(crate) struct BmmClass {
     pub documentation: Option<String>,
     /// Immediate ancestors (may include foundation classes like `"Interval"`).
     pub ancestors: Vec<String>,
+    /// The generic ancestors of `ancestor_defs`, each ancestor's name to the
+    /// arguments it is bound with, positionally (`CONTEXT_VALUE<TT>` maps
+    /// `CONTEXT_VALUE` to `[TT]`); an ancestor absent here keeps its own
+    /// parameter names.
+    pub ancestor_bindings: BTreeMap<String, Vec<BmmType>>,
     /// Whether the class is abstract (`is_abstract = true`).
     pub is_abstract: bool,
     /// Generic parameter definitions (`generic_parameter_defs`), if generic.
@@ -330,7 +335,25 @@ fn parse_class(node: &Value) -> BmmClass {
         .get("documentation")
         .and_then(Value::as_str)
         .map(str::to_string);
-    let ancestors = str_vec(node.get("ancestors"));
+    let mut ancestors = str_vec(node.get("ancestors"));
+    let mut ancestor_bindings = BTreeMap::new();
+    let defs: Vec<&Value> = match node.get("ancestor_defs") {
+        Some(Value::Object(m)) => m.values().collect(),
+        Some(Value::Array(a)) => a.iter().collect(),
+        _ => Vec::new(),
+    };
+    for def in defs {
+        let (root, params) = match parse_type_def(def) {
+            BmmType::Generic { root, params } => (root, params),
+            BmmType::Simple(name) => (name, Vec::new()),
+        };
+        if !ancestors.contains(&root) {
+            ancestors.push(root.clone());
+        }
+        if !params.is_empty() {
+            ancestor_bindings.insert(root, params);
+        }
+    }
     let is_abstract = node
         .get("is_abstract")
         .and_then(Value::as_bool)
@@ -373,6 +396,7 @@ fn parse_class(node: &Value) -> BmmClass {
         name,
         documentation,
         ancestors,
+        ancestor_bindings,
         is_abstract,
         generic_params,
         properties,
@@ -581,7 +605,7 @@ fn parse_generic_param(x: &Value) -> BmmType {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const SNIPPET: &str = r#"{
@@ -626,6 +650,44 @@ mod tests {
         assert_eq!(s.rm_release, "1.1.0");
         assert_eq!(s.includes, vec!["openehr_base_1.2.0"]);
         assert_eq!(s.classes.len(), 3);
+    }
+
+    /// Two classes: `PARENT<T>` with `value: T`, and `CHILD<TT>` binding it as
+    /// `PARENT<TT>` through `ancestor_defs`.
+    pub(crate) const GENERIC_ANCESTOR: &str = r#"{
+        "schema_name": "x",
+        "rm_release": "1.0.0",
+        "bmm_version": "2.4",
+        "packages": { "p": { "name": "p", "classes": ["PARENT", "CHILD"] } },
+        "class_definitions": {
+            "PARENT": {
+                "name": "PARENT",
+                "is_abstract": true,
+                "generic_parameter_defs": { "T": { "name": "T" } },
+                "properties": {
+                    "value": { "_type": "P_BMM_SINGLE_PROPERTY", "name": "value", "type": "T", "is_mandatory": true }
+                }
+            },
+            "CHILD": {
+                "name": "CHILD",
+                "ancestor_defs": {
+                    "PARENT<TT>": { "_type": "P_BMM_GENERIC_TYPE", "root_type": "PARENT", "generic_parameters": ["TT"] }
+                },
+                "generic_parameter_defs": { "TT": { "name": "TT" } }
+            }
+        }
+    }"#;
+
+    #[test]
+    fn ancestor_defs_add_the_ancestor_and_its_binding() {
+        let s = BmmSchema::parse_json(GENERIC_ANCESTOR).unwrap();
+        let child = &s.classes["CHILD"];
+        assert_eq!(child.ancestors, vec!["PARENT"]);
+        assert_eq!(
+            child.ancestor_bindings.get("PARENT").map(Vec::as_slice),
+            Some(&[BmmType::Simple("TT".into())][..])
+        );
+        assert!(s.classes["PARENT"].ancestor_bindings.is_empty());
     }
 
     #[test]

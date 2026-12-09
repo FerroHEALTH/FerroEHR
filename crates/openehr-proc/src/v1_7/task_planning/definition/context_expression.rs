@@ -13,12 +13,12 @@ use crate::v1_7::task_planning::definition::boolean_context_expression::BooleanC
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "CONTEXT_EXPRESSION")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct ContextExpressionData<T> {
+pub struct ContextExpressionData<TT> {
     // inherited: CONTEXT_VALUE
     /// `CONTEXT_VALUE.name`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
     pub name: String,
     /// `CONTEXT_VALUE.type`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
-    pub r#type: T,
+    pub r#type: TT,
     /// `CONTEXT_EXPRESSION.expression`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_expression.adoc`.
     pub expression: String,
 }
@@ -30,9 +30,9 @@ pub struct ContextExpressionData<T> {
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "CONTEXT_EXPRESSION")]
 #[derive(Debug, Clone, PartialEq)]
-pub enum ContextExpression<T> {
+pub enum ContextExpression<TT> {
     /// The `BOOLEAN_CONTEXT_EXPRESSION` subtype of `CONTEXT_EXPRESSION`.
     BooleanContextExpression(BooleanContextExpression),
     /// An instance of `CONTEXT_EXPRESSION` itself (its own, least-rich form).
-    ContextExpression(ContextExpressionData<T>),
+    ContextExpression(ContextExpressionData<TT>),
 }

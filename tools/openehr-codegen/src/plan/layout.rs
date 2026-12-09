@@ -364,7 +364,7 @@ fn struct_size(model: &Model, t: &Tables, class: &BmmClass, args: &[Ty]) -> Sz {
     let mut align = 1;
     let mut niche = false;
     for rp in model.flattened_props(class) {
-        let p = rp.prop;
+        let p = &*rp.prop;
         if crate::plan::overrides::back_reference(&rp.owner, &p.name).is_some() {
             continue;
         }

@@ -99,7 +99,7 @@ pub(crate) fn fields(
         .iter()
         .zip(json)
         .map(|(rp, jf)| {
-            let p = rp.prop;
+            let p = &*rp.prop;
             let rendered = field_type(model, class, p, generics, &subst, local, external);
             let parsed = parse(&rendered);
             let (mut head, optional, list, _boxed) = parsed
