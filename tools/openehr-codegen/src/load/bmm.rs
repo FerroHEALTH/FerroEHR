@@ -26,6 +26,7 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use super::bmm_ancestor::parse_ancestor_defs;
 use super::bmm_function::{BmmFunction, parse_functions};
 
 /// A loaded BMM schema (one vendored `*.bmm.json` file).
@@ -336,24 +337,7 @@ fn parse_class(node: &Value) -> BmmClass {
         .and_then(Value::as_str)
         .map(str::to_string);
     let mut ancestors = str_vec(node.get("ancestors"));
-    let mut ancestor_bindings = BTreeMap::new();
-    let defs: Vec<&Value> = match node.get("ancestor_defs") {
-        Some(Value::Object(m)) => m.values().collect(),
-        Some(Value::Array(a)) => a.iter().collect(),
-        _ => Vec::new(),
-    };
-    for def in defs {
-        let (root, params) = match parse_type_def(def) {
-            BmmType::Generic { root, params } => (root, params),
-            BmmType::Simple(name) => (name, Vec::new()),
-        };
-        if !ancestors.contains(&root) {
-            ancestors.push(root.clone());
-        }
-        if !params.is_empty() {
-            ancestor_bindings.insert(root, params);
-        }
-    }
+    let ancestor_bindings = parse_ancestor_defs(node, &mut ancestors);
     let is_abstract = node
         .get("is_abstract")
         .and_then(Value::as_bool)
@@ -605,7 +589,7 @@ fn parse_generic_param(x: &Value) -> BmmType {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
     const SNIPPET: &str = r#"{
@@ -650,44 +634,6 @@ pub(crate) mod tests {
         assert_eq!(s.rm_release, "1.1.0");
         assert_eq!(s.includes, vec!["openehr_base_1.2.0"]);
         assert_eq!(s.classes.len(), 3);
-    }
-
-    /// Two classes: `PARENT<T>` with `value: T`, and `CHILD<TT>` binding it as
-    /// `PARENT<TT>` through `ancestor_defs`.
-    pub(crate) const GENERIC_ANCESTOR: &str = r#"{
-        "schema_name": "x",
-        "rm_release": "1.0.0",
-        "bmm_version": "2.4",
-        "packages": { "p": { "name": "p", "classes": ["PARENT", "CHILD"] } },
-        "class_definitions": {
-            "PARENT": {
-                "name": "PARENT",
-                "is_abstract": true,
-                "generic_parameter_defs": { "T": { "name": "T" } },
-                "properties": {
-                    "value": { "_type": "P_BMM_SINGLE_PROPERTY", "name": "value", "type": "T", "is_mandatory": true }
-                }
-            },
-            "CHILD": {
-                "name": "CHILD",
-                "ancestor_defs": {
-                    "PARENT<TT>": { "_type": "P_BMM_GENERIC_TYPE", "root_type": "PARENT", "generic_parameters": ["TT"] }
-                },
-                "generic_parameter_defs": { "TT": { "name": "TT" } }
-            }
-        }
-    }"#;
-
-    #[test]
-    fn ancestor_defs_add_the_ancestor_and_its_binding() {
-        let s = BmmSchema::parse_json(GENERIC_ANCESTOR).unwrap();
-        let child = &s.classes["CHILD"];
-        assert_eq!(child.ancestors, vec!["PARENT"]);
-        assert_eq!(
-            child.ancestor_bindings.get("PARENT").map(Vec::as_slice),
-            Some(&[BmmType::Simple("TT".into())][..])
-        );
-        assert!(s.classes["PARENT"].ancestor_bindings.is_empty());
     }
 
     #[test]

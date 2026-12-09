@@ -5,6 +5,7 @@
 //! XSD ([`xsd`]), OAS ([`oas`]) and the hand-written siblings ([`impls`]).
 
 pub(crate) mod bmm;
+pub(crate) mod bmm_ancestor;
 pub(crate) mod bmm_function;
 pub(crate) mod impls;
 pub(crate) mod oas;

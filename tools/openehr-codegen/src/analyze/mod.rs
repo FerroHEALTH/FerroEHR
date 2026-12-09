@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn an_inherited_property_takes_the_type_its_ancestor_is_bound_with() {
-        let s = BmmSchema::parse_json(crate::load::bmm::tests::GENERIC_ANCESTOR)
+        let s = BmmSchema::parse_json(crate::load::bmm_ancestor::tests::GENERIC_ANCESTOR)
             .expect("the schema parses");
         let model = Model::merged(&[&s]);
         let child = model.get("CHILD").expect("CHILD");
