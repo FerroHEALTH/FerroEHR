@@ -12,13 +12,13 @@
 
 use ferroehr_ext::multimedia::blob::backend::{BackendSettings, S3Settings};
 use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore, BlobStoreParams, Limits};
+use ferrohealth_server::test_peer::KxPeer;
 use ferrohealth_smart::client::outbound::OutboundClient;
 use ferrohealth_smart::config::ServerTls;
 use ferrohealth_smart::config::endpoint::EndpointSection;
 use rustls::NamedGroup;
 use rustls::crypto::SupportedKxGroup;
 use rustls::crypto::aws_lc_rs::kx_group;
-use testkit::kx::KxPeer;
 
 /// The peer groups of the two cases: one that offers the hybrid after the
 /// classical group, so the client's preference decides, and one that offers

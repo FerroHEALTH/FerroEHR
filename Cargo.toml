@@ -243,9 +243,10 @@ ferrohealth-secret = "=0.2.2"
 # (`Loader::defaults`), with the `units` and `removed` types the tree uses.
 # 0.4.5 makes `Provenance::default()` equal a load that read nothing;
 # 0.5.2 leaves the profile and the escape hatch out of its transport
-# refusal, so the product adds them around it. Verified on crates.io
-# 2026-12-06.
-ferrohealth-config = "=0.5.2"
+# refusal, so the product adds them around it; 0.5.3, which
+# `ferrohealth-server` 0.16.4 needs, adds the strict transport judgement and
+# changes nothing FerroEHR calls. Verified on crates.io 2026-12-09.
+ferrohealth-config = "=0.5.3"
 # The family's health document, indicator registry and process lifecycle
 # (FerroSYS): `/health/readiness` and `/management/health` serve its
 # `Readiness`, and the viewer reads the same document. The default build is the
@@ -267,8 +268,9 @@ ferrohealth-health = { version = "=0.1.1", default-features = false }
 # 0.12.4 prefers the hybrid key exchange X25519MLKEM768 (RFC 10024) on the
 # listener and every client it configures; 0.16.3 asks revocation sources over
 # that TLS, TLS 1.3 alone unless `min_version` is lowered, and gives the
-# healthcheck its listener's versions. Verified on crates.io 2026-12-06.
-ferrohealth-server = { version = "=0.16.3", default-features = false }
+# healthcheck its listener's versions; 0.16.4 publishes the key exchange test
+# peer the tests take (`test-peer`). Verified on crates.io 2026-12-09.
+ferrohealth-server = { version = "=0.16.4", default-features = false }
 # The family's telemetry (FerroSYS): the `[telemetry]` section, the console,
 # the one OpenTelemetry provider read by Prometheus and pushed over OTLP, the
 # request log with its `http.server.request.duration` histogram, and the panic

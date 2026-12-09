@@ -23,7 +23,24 @@ use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::server::WebPkiClientVerifier;
 
-use crate::kx::{KxPeer, PeerError};
+use ferrohealth_server::test_peer::{KxPeer, PeerError};
+
+/// Why the material or its peer could not be made.
+#[derive(Debug, thiserror::Error)]
+pub enum PkiError {
+    /// A key or a certificate could not be minted.
+    #[error("the ML-DSA material could not be minted")]
+    Certificate(#[from] rcgen::Error),
+    /// rustls refused the peer's configuration.
+    #[error("rustls refused the peer's configuration")]
+    Config(#[from] rustls::Error),
+    /// rustls refused the client certificate verifier.
+    #[error("rustls refused the peer's client certificate verifier")]
+    Verifier(#[from] rustls::server::VerifierBuilderError),
+    /// The peer could not start.
+    #[error("the peer could not start")]
+    Peer(#[from] PeerError),
+}
 
 /// A CA, the server certificate it signed and the client certificate it
 /// signed, every key ML-DSA-65.
@@ -57,8 +74,8 @@ impl MlDsaPki {
     /// certificate (`clientAuth`).
     ///
     /// # Errors
-    /// [`PeerError::Certificate`] when a key or a certificate cannot be made.
-    pub fn mint() -> Result<Self, PeerError> {
+    /// [`PkiError::Certificate`] when a key or a certificate cannot be made.
+    pub fn mint() -> Result<Self, PkiError> {
         let mut ca = CertificateParams::new(Vec::<String>::new())?;
         ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let ca = CertifiedIssuer::self_signed(ca, KeyPair::generate_for(&PKCS_ML_DSA_65)?)?;
@@ -124,8 +141,8 @@ impl MlDsaPki {
     /// `client_auth`, requires a client certificate the CA signed.
     ///
     /// # Errors
-    /// [`PeerError`] when the configuration or the port cannot be made.
-    pub fn peer(&self, client_auth: bool) -> Result<KxPeer, PeerError> {
+    /// [`PkiError`] when the configuration or the port cannot be made.
+    pub fn peer(&self, client_auth: bool) -> Result<KxPeer, PkiError> {
         let provider = Arc::new(aws_lc_rs::default_provider());
         let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
             .with_protocol_versions(&[&rustls::version::TLS13])?;
@@ -142,6 +159,6 @@ impl MlDsaPki {
             vec![self.server_certificate.clone()],
             PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(self.server_key.clone())),
         )?;
-        KxPeer::serving(config, self.server_certificate_pem.clone())
+        Ok(KxPeer::serving(config, self.ca.clone())?)
     }
 }

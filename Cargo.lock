@@ -2425,9 +2425,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-config"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e72d404f19e4a93e4ed9cda755dea62bb1466f5c76fcfedd985af7f8ca951ac4"
+checksum = "acc4868b07f85156de9fb33de53f1292abe463c1dd279484ee78e5385c6947db"
 dependencies = [
  "ferrohealth-secret",
  "percent-encoding",
@@ -2476,9 +2476,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.16.3"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83f1fbdaa12092fc85a2e10c87cb12b84e58ad4bbbffefba9f0a429aab72c36a"
+checksum = "0e20b76de09cb349415e03c46200a6b9c982b4df0af2b0a7e8ddb371a6f15fc1"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -2496,6 +2496,7 @@ dependencies = [
  "jiff 1.0.3",
  "opentelemetry",
  "pin-project-lite",
+ "rcgen",
  "reqwest",
  "rustls",
  "rustls-platform-verifier",
@@ -7453,6 +7454,7 @@ name = "testkit"
 version = "6.0.0-rc7"
 dependencies = [
  "ferroehr",
+ "ferrohealth-server",
  "jiff 1.0.3",
  "rcgen",
  "rustls",
