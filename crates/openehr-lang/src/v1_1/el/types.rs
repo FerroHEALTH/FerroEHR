@@ -15,7 +15,9 @@ use std::fmt;
 /// An EL type.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ElType {
-    /// `Any`, the root of every type; also the item type of an empty literal
+    /// `Any`, the root of every type.
+    ///
+    /// NOTE: FerroTASK #253: also the item type of an empty literal
     /// container, which conforms to any container of its kind.
     Any,
     /// `Boolean`.
@@ -100,8 +102,9 @@ impl ElType {
             || matches!(self, ElType::String | ElType::Character)
     }
 
-    /// The item type of a container (`List`, `Set`, `Array`, or the values of
-    /// a `Map`), or `None` for any other type.
+    /// The item type of a container, or `None` for any other type.
+    ///
+    /// NOTE: FerroTASK #257: the item type of a `Map` is its value type.
     #[must_use]
     pub fn item_type(&self) -> Option<&ElType> {
         match self {

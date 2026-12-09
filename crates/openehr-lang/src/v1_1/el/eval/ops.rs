@@ -14,13 +14,13 @@ use openehr_base::v1_3::foundation_types::time::iso8601_time::Iso8601Time;
 
 use crate::v1_1::el::ElOperator;
 use crate::v1_1::el::eval::error;
+use crate::v1_1::el::eval::number::{Arithmetic, Number, finite};
 use crate::v1_1::el::value::{ElEvalError, ElEvalErrorKind, ElValue};
 
 /// The result a logical operator takes from its left operand alone, so the
 /// right one is not evaluated.
 ///
-/// NOTE: the crate's own reading; BASE `conjunction` is strict beside
-/// `semistrict_conjunction`, but a decided result never changes, so skipping
+/// NOTE: FerroTASK #260: a decided result never changes, so skipping
 /// the right operand only spares its errors.
 pub(super) fn short_circuit(operator: ElOperator, left: Option<&ElValue>) -> Option<bool> {
     match (operator.function, left) {
@@ -93,16 +93,7 @@ pub(super) fn unary(
     };
     match (operator.function, operand) {
         (_, None) => Ok(None),
-        ("not", Some(ElValue::Boolean(value))) => Ok(Some(ElValue::Boolean(!value))),
-        ("subtract", Some(ElValue::Integer(value))) => value
-            .checked_neg()
-            .map(|negated| Some(ElValue::Integer(negated)))
-            .ok_or_else(|| error(at, ElEvalErrorKind::Overflow { operator: "-" })),
-        ("subtract", Some(ElValue::Real(value))) => Ok(Some(ElValue::Real(-value))),
-        ("subtract", Some(ElValue::Duration(text))) => duration(text)
-            .negative()
-            .map(|negated| Some(ElValue::Duration(negated.value)))
-            .ok_or_else(|| undefined(at, "negative")),
+        ("negation", Some(ElValue::Boolean(value))) => Ok(Some(ElValue::Boolean(!value))),
         _ => Err(refused()),
     }
 }
@@ -163,9 +154,10 @@ fn arithmetic(
         }
         ("subtract", ElValue::Time(x), ElValue::Time(y)) => diff(Iso8601Time::diff_of(x, y), at)?,
         ("multiply" | "divide", ElValue::Duration(d), number) => {
-            let Some(factor) = real(number, at)? else {
+            let Some(factor) = Number::of(number) else {
                 return Ok(None);
             };
+            let factor = factor.double(at)?;
             let scaled = if operator.function == "multiply" {
                 duration(d).multiply(factor)
             } else {
@@ -183,97 +175,51 @@ fn arithmetic(
                     .value,
             ))
         }
-        (_, ElValue::Integer(x), ElValue::Integer(y)) => integral(operator, *x, *y, at)?,
-        (_, x, y) => match (real(x, at)?, real(y, at)?) {
-            (Some(x), Some(y)) => Some(ElValue::Real(finite(
-                match operator.function {
-                    "add" => x + y,
-                    "subtract" => x - y,
-                    "multiply" => x * y,
-                    "divide" => {
-                        if y == 0.0 {
-                            return Err(error(
-                                at,
-                                ElEvalErrorKind::DivisionByZero { operator: symbol },
-                            ));
-                        }
-                        x / y
-                    }
-                    "exponent" => libm::pow(x, y),
-                    _ => return Ok(None),
-                },
-                symbol,
-                at,
-            )?)),
-            _ => None,
-        },
+        (function, x, y) => {
+            let (Some(x), Some(y)) = (Number::of(x), Number::of(y)) else {
+                return Ok(None);
+            };
+            numeric(function, x, y, symbol, at)?.map(Number::value)
+        }
     })
 }
 
-/// Integer arithmetic: checked `+`, `-`, `*` and `%`; `/` and `^` are BASE
-/// `Integer.divide` and `exponent`, which return a `Double`.
-fn integral(
-    operator: ElOperator,
-    x: i64,
-    y: i64,
+/// The numeric operators as BASE defines them on `Integer`, `Integer64`,
+/// `Real` and `Double`: `add`, `subtract`, `multiply` and `modulo` at the
+/// wider operand type, `divide` and `exponent` returning a `Double`.
+fn numeric(
+    function: &str,
+    x: Number,
+    y: Number,
+    symbol: &'static str,
     at: usize,
-) -> Result<Option<ElValue>, ElEvalError> {
-    let symbol = operator.symbol;
-    let overflow = || error(at, ElEvalErrorKind::Overflow { operator: symbol });
-    let zero = || error(at, ElEvalErrorKind::DivisionByZero { operator: symbol });
-    Ok(Some(match operator.function {
-        "add" => ElValue::Integer(x.checked_add(y).ok_or_else(overflow)?),
-        "subtract" => ElValue::Integer(x.checked_sub(y).ok_or_else(overflow)?),
-        "multiply" => ElValue::Integer(x.checked_mul(y).ok_or_else(overflow)?),
-        // NOTE: the crate's own reading of "Modulo (whole number) division"
-        // (LANG EL §Primitive Operators): the Euclidean remainder, never negative.
-        "modulus" => {
-            if y == 0 {
-                return Err(zero());
-            }
-            ElValue::Integer(x.checked_rem_euclid(y).ok_or_else(overflow)?)
-        }
+) -> Result<Option<Number>, ElEvalError> {
+    let arithmetic = |operation| x.arithmetic(operation, y, symbol, at).map(Some);
+    match function {
+        "add" => arithmetic(Arithmetic::Add),
+        "subtract" => arithmetic(Arithmetic::Subtract),
+        "multiply" => arithmetic(Arithmetic::Multiply),
+        "modulo" => x.modulo(y, symbol, at),
         "divide" => {
-            if y == 0 {
-                return Err(zero());
+            let divisor = y.double(at)?;
+            if divisor == 0.0 {
+                return Err(error(
+                    at,
+                    ElEvalErrorKind::DivisionByZero { operator: symbol },
+                ));
             }
-            ElValue::Real(finite(real_of(x, at)? / real_of(y, at)?, symbol, at)?)
+            Ok(Some(Number::Double(finite(
+                x.double(at)? / divisor,
+                symbol,
+                at,
+            )?)))
         }
-        "exponent" => ElValue::Real(finite(
-            libm::pow(real_of(x, at)?, real_of(y, at)?),
+        "exponent" => Ok(Some(Number::Double(finite(
+            libm::pow(x.double(at)?, y.double(at)?),
             symbol,
             at,
-        )?),
-        _ => return Ok(None),
-    }))
-}
-
-/// A number as a binary64 real, `None` when it is no number.
-fn real(value: &ElValue, at: usize) -> Result<Option<f64>, ElEvalError> {
-    match value {
-        ElValue::Integer(x) => real_of(*x, at).map(Some),
-        ElValue::Real(x) => Ok(Some(*x)),
+        )?))),
         _ => Ok(None),
-    }
-}
-
-/// The binary64 nearest to `value`, rounded once: the high 32 bits scale
-/// exactly by 2^32 and the low 32 bits add with one rounding.
-pub(super) fn real_of(value: i64, at: usize) -> Result<f64, ElEvalError> {
-    let high = i32::try_from(value >> 32);
-    let low = u32::try_from(value & 0xFFFF_FFFF);
-    match (high, low) {
-        (Ok(high), Ok(low)) => Ok(f64::from(high) * 4_294_967_296.0 + f64::from(low)),
-        _ => Err(error(at, ElEvalErrorKind::Overflow { operator: "Real" })),
-    }
-}
-
-/// Refuses an infinite or `NaN` result.
-fn finite(value: f64, operator: &'static str, at: usize) -> Result<f64, ElEvalError> {
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(error(at, ElEvalErrorKind::NotFinite { operator }))
     }
 }
 
@@ -304,22 +250,15 @@ fn diff(result: Option<Iso8601Duration>, at: usize) -> Result<Option<ElValue>, E
 /// by a number, a temporal value by a duration.
 pub(super) fn shift(value: &ElValue, by: &ElValue, down: bool) -> Option<ElValue> {
     let ElValue::Duration(d) = by else {
-        let (x, y) = match (value, by) {
-            (ElValue::Integer(x), ElValue::Integer(y)) => {
-                return (if down {
-                    x.checked_sub(*y)
-                } else {
-                    x.checked_add(*y)
-                })
-                .map(ElValue::Integer);
-            }
-            (ElValue::Integer(x), ElValue::Real(y)) => (real_of(*x, 0).ok()?, *y),
-            (ElValue::Real(x), ElValue::Integer(y)) => (*x, real_of(*y, 0).ok()?),
-            (ElValue::Real(x), ElValue::Real(y)) => (*x, *y),
-            _ => return None,
+        let operation = if down {
+            Arithmetic::Subtract
+        } else {
+            Arithmetic::Add
         };
-        let moved = if down { x - y } else { x + y };
-        return moved.is_finite().then_some(ElValue::Real(moved));
+        return Number::of(value)?
+            .arithmetic(operation, Number::of(by)?, "+/-", 0)
+            .ok()
+            .map(Number::value);
     };
     let by = duration(d);
     match value {
@@ -367,11 +306,10 @@ pub(super) fn shift(value: &ElValue, by: &ElValue, down: bool) -> Option<ElValue
 /// Two values in the order the Foundation Types give them, `None` when they
 /// are not ordered against each other.
 ///
-/// NOTE: the crate's own reading of BASE `String.less_than`: Unicode scalar
+/// NOTE: FerroTASK #267: BASE `String.less_than` is Unicode scalar
 /// order, with no locale.
 pub(super) fn compare(a: &ElValue, b: &ElValue) -> Option<Ordering> {
     match (a, b) {
-        (ElValue::Integer(x), ElValue::Integer(y)) => Some(x.cmp(y)),
         (ElValue::String(x), ElValue::String(y)) => Some(x.cmp(y)),
         (ElValue::Character(x), ElValue::Character(y)) => Some(x.cmp(y)),
         (ElValue::Date(x), ElValue::Date(y)) => {
@@ -384,17 +322,14 @@ pub(super) fn compare(a: &ElValue, b: &ElValue) -> Option<Ordering> {
             Iso8601Time { value: x.clone() }.partial_cmp(&Iso8601Time { value: y.clone() })
         }
         (ElValue::Duration(x), ElValue::Duration(y)) => duration(x).partial_cmp(&duration(y)),
-        _ => {
-            let x = real(a, 0).ok()??;
-            let y = real(b, 0).ok()??;
-            x.partial_cmp(&y)
-        }
+        _ => Number::of(a)?.compare(Number::of(b)?),
     }
 }
 
-/// `Any._equal_()`: value equality for the primitive types, a number equal
-/// to a number of the same value, sets and maps equal whatever their order,
-/// and identity for model instances.
+/// `Any._equal_()`.
+///
+/// NOTE: FerroTASK #271: value equality for the primitive types, sets
+/// and maps whatever their order, numbers by value, model instances by identity.
 pub(super) fn values_equal(a: &ElValue, b: &ElValue) -> bool {
     match (a, b) {
         (ElValue::Set(x), ElValue::Set(y)) => {
@@ -412,12 +347,14 @@ pub(super) fn values_equal(a: &ElValue, b: &ElValue) -> bool {
         | (ElValue::Tuple(x), ElValue::Tuple(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(i, j)| values_equal(i, j))
         }
-        (ElValue::Integer(_) | ElValue::Real(_), ElValue::Integer(_) | ElValue::Real(_))
-        | (ElValue::Date(_), ElValue::Date(_))
+        (ElValue::Date(_), ElValue::Date(_))
         | (ElValue::DateTime(_), ElValue::DateTime(_))
         | (ElValue::Time(_), ElValue::Time(_))
         | (ElValue::Duration(_), ElValue::Duration(_)) => {
             a == b || compare(a, b) == Some(Ordering::Equal)
+        }
+        _ if Number::of(a).is_some() && Number::of(b).is_some() => {
+            compare(a, b) == Some(Ordering::Equal)
         }
         _ => a == b,
     }
@@ -429,7 +366,9 @@ fn kind_of(value: Option<&ElValue>) -> &'static str {
         None => "an absent value",
         Some(ElValue::Boolean(_)) => "Boolean",
         Some(ElValue::Integer(_)) => "Integer",
+        Some(ElValue::Integer64(_)) => "Integer64",
         Some(ElValue::Real(_)) => "Real",
+        Some(ElValue::Double(_)) => "Double",
         Some(ElValue::String(_)) => "String",
         Some(ElValue::Character(_)) => "Character",
         Some(ElValue::Date(_)) => "Date",

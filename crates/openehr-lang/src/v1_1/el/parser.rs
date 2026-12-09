@@ -8,8 +8,7 @@
 //! openEHR-antlr4 `767ce213` (the normative EL syntax;
 //! `docs/specs/openehr/LANG/docs/EL/masterAppA-syntax.adoc` is an include of
 //! it), with the primitive productions of its imports `PrimitiveValuesParser.g4`
-//! and `Cadl2PrimitiveConstraintsParser.g4`. Precedence comes from the EL
-//! operator tables, see [`crate::v1_1::el::parse_expression_with`].
+//! and `Cadl2PrimitiveConstraintsParser.g4`, precedence included.
 
 mod primitive;
 mod table;
@@ -115,9 +114,9 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
     /// re-enters here, so this is where nesting is counted.
     fn parse_expression(&mut self) -> Result<B::Expr, ElError> {
         self.nested(|parser| {
-            // `elExpression : elExprTernary | elTuple`: a bracketed group of
-            // primitive values of one type is the first alternative's
-            // `primitiveArray`, any other bracketed group a tuple.
+            // NOTE: FerroTASK #246: a bracketed group of one-type
+            // primitive values is the first alternative's `primitiveArray`, any
+            // other bracketed group a tuple.
             let tuple = parser.peek_at(0) == Some(&Token::LBracket)
                 && parser.bracket_is_whole_expression()
                 && !parser.probe(Self::primitive_structure);
@@ -187,57 +186,38 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
         self.builder.conditional(condition, then, otherwise, at)
     }
 
-    // ── the operator ladder ───────────────────────────────────────────────
-    //
-    // NOTE: LANG EL `master05-expressions.adoc` §Precedence and Parentheses
-    // makes the operator tables govern where `ElParser.g4` 3494da94 and
-    // 767ce213 order the operators otherwise.
+    // ── the operator ladder, level by level as `ElParser.g4` stratifies it ──
 
+    /// `elExprImplies : elExprOr ( SYM_IMPLIES elExprOr )*`.
     fn parse_implies(&mut self) -> Result<B::Expr, ElError> {
-        self.left_associative(&[Token::SymImplies], Self::parse_xor)
+        self.left_associative(&[Token::SymImplies], Self::parse_or)
     }
 
-    fn parse_xor(&mut self) -> Result<B::Expr, ElError> {
-        self.left_associative(&[Token::SymXor], Self::parse_or)
-    }
-
+    /// `elExprOr : elExprAnd ( elOrBinop elExprAnd )*`, where `elOrBinop` is
+    /// `SYM_OR` or `SYM_XOR`.
     fn parse_or(&mut self) -> Result<B::Expr, ElError> {
-        self.left_associative(&[Token::SymOr], Self::parse_and)
+        self.left_associative(&[Token::SymOr, Token::SymXor], Self::parse_and)
     }
 
+    /// `elExprAnd : elExprEquality ( SYM_AND elExprEquality )*`.
     fn parse_and(&mut self) -> Result<B::Expr, ElError> {
-        self.left_associative(&[Token::SymAnd], Self::parse_not)
+        self.left_associative(&[Token::SymAnd], Self::parse_equality)
     }
 
-    fn parse_not(&mut self) -> Result<B::Expr, ElError> {
-        if self.peek_at(0) == Some(&Token::SymNot) {
-            let at = self.at();
-            self.pos += 1;
-            let operand = self.nested(Self::parse_not)?;
-            return self
-                .builder
-                .unary(operator_of(&Token::SymNot, at)?, operand, at);
-        }
-        self.parse_relational()
+    /// `elExprEquality : elExprComparison ( elEqualityBinop elExprComparison )*`.
+    fn parse_equality(&mut self) -> Result<B::Expr, ElError> {
+        self.left_associative(&[Token::SymEq, Token::SymNe], Self::parse_comparison)
     }
 
-    /// The Relational Operators table, "equal precedence": `elEqualityBinop`
-    /// and `elComparisonBinop` on one left-associative level.
-    fn parse_relational(&mut self) -> Result<B::Expr, ElError> {
+    /// `elExprComparison : elExprAddSub ( elComparisonBinop elExprAddSub )*`.
+    fn parse_comparison(&mut self) -> Result<B::Expr, ElError> {
         self.left_associative(
-            &[
-                Token::SymEq,
-                Token::SymNe,
-                Token::SymLt,
-                Token::SymLe,
-                Token::SymGt,
-                Token::SymGe,
-            ],
+            &[Token::SymLt, Token::SymLe, Token::SymGt, Token::SymGe],
             Self::parse_additive,
         )
     }
 
-    /// `elExprAddSub` over `elAddSubBinop`.
+    /// `elExprAddSub : elExprMultDiv ( elAddSubBinop elExprMultDiv )*`.
     fn parse_additive(&mut self) -> Result<B::Expr, ElError> {
         self.left_associative(
             &[Token::SymPlus, Token::SymMinus],
@@ -245,7 +225,7 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
         )
     }
 
-    /// `elExprMultDiv` over `elMultDivBinop`.
+    /// `elExprMultDiv : elExprExp ( elMultDivBinop elExprExp )*`.
     fn parse_multiplicative(&mut self) -> Result<B::Expr, ElError> {
         self.left_associative(
             &[Token::SymStar, Token::SymSlash, Token::SymPercent],
@@ -255,7 +235,7 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
 
     /// `elExprExp : elExprNot ( '^' elExprExp )?`, right-associative.
     fn parse_exponent(&mut self) -> Result<B::Expr, ElError> {
-        let left = self.parse_terminal()?;
+        let left = self.parse_not()?;
         if self.peek_at(0) != Some(&Token::SymCarat) {
             return Ok(left);
         }
@@ -264,6 +244,23 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
         let right = self.nested(Self::parse_exponent)?;
         self.builder
             .binary(operator_of(&Token::SymCarat, at)?, left, right, at)
+    }
+
+    /// `elExprNot : SYM_NOT? elExprPostfixUnary`, where `elExprPostfixUnary`
+    /// is `elExprTerminal`: one `not` over one terminal.
+    fn parse_not(&mut self) -> Result<B::Expr, ElError> {
+        if self.peek_at(0) != Some(&Token::SymNot) {
+            return self.parse_terminal();
+        }
+        let at = self.at();
+        self.pos += 1;
+        if self.peek_at(0) == Some(&Token::SymNot) {
+            return self
+                .err("`elExprNot` takes one `not` over a terminal; parenthesise the inner one");
+        }
+        let operand = self.parse_terminal()?;
+        self.builder
+            .unary(operator_of(&Token::SymNot, at)?, operand, at)
     }
 
     /// One left-associative level: `operand ( op operand )*`.
@@ -291,9 +288,8 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
     fn parse_terminal(&mut self) -> Result<B::Expr, ElError> {
         let at = self.at();
         match self.peek_at(0) {
-            // `elExprParen` is the first `elExprTerminal` alternative, so
-            // `(x)` is a parenthesised expression; `()` and a list of two or
-            // more values are a `primitiveList` atom.
+            // NOTE: FerroTASK #247: `(x)` is a parenthesised expression,
+            // `()` and a list of two or more values a `primitiveList` atom.
             Some(Token::LParen) => {
                 if let Some(list) = self.speculate(Self::primitive_list) {
                     return self.builder.structure(list, at);
@@ -494,9 +490,8 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
     /// A `typeId '.'` scoper at the cursor, consumed with its `.`, or `None`
     /// with the cursor untouched.
     ///
-    /// NOTE: `ElParser.g4` cannot tell a plain `UC_ID` type scoper from an
-    /// `elConstantId` scoper (the TODO on its `elValueGenerator`); a plain
-    /// name reads as the constant, a generic or value-constrained one as a type.
+    /// NOTE: FerroTASK #242: a plain `UC_ID` scoper reads as the
+    /// `elConstantId`, a generic or value-constrained one as a type.
     fn type_scoper(&mut self) -> Result<Option<String>, ElError> {
         if !matches!(self.peek_at(0), Some(Token::AlphaUcId(_)))
             || !matches!(
@@ -679,8 +674,7 @@ fn operator_of(token: &Token, at: usize) -> Result<ElOperator, ElError> {
 fn number(text: &str, negative: bool) -> Result<ElLiteral, String> {
     let sign: i8 = if negative { -1 } else { 1 };
     if let Some(percent) = text.strip_suffix('%') {
-        // NOTE: LANG EL `master04-terminal_entities.adoc` §Literals lists
-        // `22.5%` as a `Real`; it reads here as the fraction it denotes.
+        // NOTE: FerroTASK #244: `22.5%` reads as the fraction it denotes.
         let value = percent
             .parse::<f64>()
             .map_err(|e| format!("invalid percentage {text:?}: {e}"))?;
@@ -696,8 +690,8 @@ fn number(text: &str, negative: bool) -> Result<ElLiteral, String> {
     let base = mantissa
         .parse::<i64>()
         .map_err(|e| format!("invalid integer {text:?}: {e}"))?;
-    // NOTE: `SCI_INTEGER` admits a negative exponent, which names no integer;
-    // it is refused rather than rounded.
+    // NOTE: FerroTASK #245: a negative exponent names no integer, so
+    // the literal is refused.
     let scale = u32::try_from(exponent)
         .ok()
         .and_then(|power| 10i64.checked_pow(power))

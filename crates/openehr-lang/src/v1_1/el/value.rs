@@ -16,16 +16,20 @@ use std::sync::Arc;
 
 /// An EL runtime value.
 ///
-/// NOTE: `Real` and `Double` are both IEEE 754 binary64 here, the crate's own
-/// choice; LANG EL `master03-basics.adoc` names the two without a width.
+/// NOTE: FerroTASK #266: the numbers have the sizes BASE
+/// `foundation_types` gives them (`master03-primitive_types.adoc`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ElValue {
     /// A `Boolean`.
     Boolean(bool),
-    /// An `Integer` or `Integer64`.
-    Integer(i64),
-    /// A `Real` or `Double`.
-    Real(f64),
+    /// An `Integer`, 32-bit.
+    Integer(i32),
+    /// An `Integer64`, 64-bit.
+    Integer64(i64),
+    /// A `Real`, 32-bit (IEEE 754 binary32).
+    Real(f32),
+    /// A `Double`, 64-bit (IEEE 754 binary64).
+    Double(f64),
     /// A `String`.
     String(String),
     /// A `Character`.
@@ -203,7 +207,8 @@ pub enum ElEvalErrorKind {
         /// The operator symbol.
         operator: &'static str,
     },
-    /// An integer result outside 64 bits.
+    /// An integer result outside its type, 32 bits for `Integer` and 64 bits
+    /// for `Integer64`.
     #[error("`{operator}` overflows")]
     Overflow {
         /// The operator symbol.
@@ -217,6 +222,8 @@ pub enum ElEvalErrorKind {
     },
     /// A BASE function with no result for these values (a partial date, a
     /// year out of range, an unparseable ISO 8601 text).
+    ///
+    /// NOTE: FerroTASK #272: no result is this typed error.
     #[error("`{function}` is undefined for these values")]
     Undefined {
         /// The BASE function name.
