@@ -139,6 +139,22 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
   conform to the other, a ternary or decision table takes the wider of
   conforming results, a plain upper-case scoper is a constant first and a
   type second, and a `Map` quantifies over its values.
+- **`el/value.rs` and `el/eval.rs` (+ `eval/ops.rs`, `eval/ranges.rs`)
+  evaluate EL over a caller's `value::ValueEnv`**, again with no BMM3
+  dependency. Operators are the BASE functions they alias, the temporal ones
+  through `openehr_base::v1_3::foundation_types::time` (never a local copy);
+  `^` goes through the pure-Rust `libm` so a result has one bit pattern on
+  every target, and `Real`/`Double` are both binary64. An absent value is
+  `None`: Kleene strong three-valued `not`/`and`/`or`/`xor`/`implies`,
+  unknown spreading through every other operator, `∃` answering presence.
+  The crate's own readings, each a `NOTE` at its decision site: a decided
+  `and`/`or`/`implies` skips its right operand; an unknown condition before
+  any that holds leaves a ternary or condition table unknown; a table with no
+  branch that holds and no `*` has no value; a feature of an absent scoper is
+  absent; `%` is the Euclidean remainder; division by zero, integer
+  overflow and a non-finite real are typed errors; strings order by Unicode
+  scalar; a delimited regex matches the whole string under the `regex`
+  crate's dialect; model instances (`ElObject`) compare by identity.
 - **`src/v1_1/bmm3/statement/` stays inert, and `src/v1_1/bmm3/expression/` carries no
   spec BEHAVIOUR.** None of `eval_type()`, `reference()`, `is_callable()`,
   `operator_definition()`, `equivalent_call()` exists and none of the 9 declared

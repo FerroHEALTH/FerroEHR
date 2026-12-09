@@ -24,6 +24,8 @@ logos.workspace = true       # DFA lexer for the ODIN instance parser (odin modu
 chumsky.workspace = true     # combinator parser for ODIN (odin.g4 / odin_values.g4)
 thiserror.workspace = true   # typed OdinError
 indexmap.workspace = true    # insertion-ordered ODIN objects
+libm.workspace = true        # EL `^`: the same binary64 result on every target
+regex.workspace = true       # EL `matches` over a delimited regular expression
 
 [dev-dependencies]
 # Temp-directory fixtures for the rm_access schema-repository tests (the one

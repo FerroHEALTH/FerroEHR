@@ -6,7 +6,8 @@
 //! vendored normative grammar.
 //!
 //! [`ast::parse_expression`] reads EL text into the crate's [`ast::Expr`],
-//! which [`check::check`] types over a caller's [`types::TypeEnv`].
+//! which [`check::check`] types over a caller's [`types::TypeEnv`] and
+//! [`eval::evaluate`] evaluates over a caller's [`value::ValueEnv`].
 //!
 //! [`parse_expression_with`] reads one `elExpression` of any type
 //! (arithmetic, relational, boolean, terminal, function call, ternary or
@@ -27,8 +28,10 @@
 
 pub mod ast;
 pub mod check;
+pub mod eval;
 mod parser;
 pub mod types;
+pub mod value;
 
 use crate::v1_1::lexer::Token;
 
