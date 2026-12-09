@@ -960,11 +960,15 @@ j_naming() { local type="$1" id="$2"; jq -nc --argjson p "$(j_party "$type" "$id
 # Eva's directives: Gina restricted, mental health denied except to Dr. Smit,
 # the regional consent for treatment from `consent_from` to `consent_to`,
 # and Frank's delegation; with `opt_out` set,
-# her opt-out from the access services too.
+# her opt-out from the access services too; with `lifted` set, without the
+# restriction against Gina, which binds every system's reads (#7365).
 j_eva_settings() {
-  local consent_from="$1" consent_to="$2" opt_out="${3:-}"
-  local -a directives=(
+  local consent_from="$1" consent_to="$2" opt_out="${3:-}" lifted="${4:-}"
+  local -a directives=()
+  [[ -n "$lifted" ]] || directives+=(
     "$(j_directive restriction deny "Gina restricted" "{\"applies_to\":$(j_naming PERSON "$(hv person_gina)")}")"
+  )
+  directives+=(
     "$(j_directive consent deny "Mental health, except Dr. Smit" "$(jq -nc --arg t "$H_T_MENTAL" \
       --argjson x "$(j_directive consent permit "Dr. Smit" "{\"applies_to\":$(j_naming PERSON "$(hv person_carla)")}")" \
       '{data:[{templates:[$t]}],exceptions:[$x]}')")"
@@ -1247,10 +1251,18 @@ hospital_systems() {
   fi
   probe_done
 
-  probe "P-HOSP-HIE-CONSENT" "$PROBE_WORKING" "server" "#5633 #5636" \
-    "the regional HIE client reads under Eva's consent; a client outside the region is refused"
+  probe "P-HOSP-HIE-CONSENT" "$PROBE_WORKING" "server" "#5633 #5636 #7365" \
+    "the HIE clients read nothing while Eva restricts Gina; once lifted the member reads under her consent and an outside client is refused"
+  h_read 1 sys:hie-member "$eva" c_vitals TREAT 404 refused-restricted \
+    "the member provider's client while Eva restricts Gina"
+  h_read 2 sys:hie-outside "$eva" c_vitals TREAT 404 refused-restricted \
+    "the outside client while Eva restricts Gina"
+  h_settings 1 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)" "" lifted)" \
+    || h_fail_call "Eva lifts her restriction against Gina"
   h_read 1 sys:hie-member "$eva" c_vitals TREAT 200 "" "the member provider's client"
   h_read 2 sys:hie-outside "$eva" c_vitals TREAT 403 refused-consent-required "the outside client"
+  h_settings 2 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)")" \
+    || h_fail_call "Eva restricts Gina again"
   probe_done
 }
 
@@ -1273,8 +1285,11 @@ hospital_queries() {
   h_query_agrees 1 p:dirk "$eva" ETREAT "c_encounter c_vitals c_mental c_hiv c_diagnosis c_nurse_dx $lab" \
     "Dr. Bakker in an emergency"
   h_query_agrees 2 p:dirk "$eva" TREAT "" "Dr. Bakker without one"
-  h_query_agrees 1 sys:hie-member "$eva" TREAT "c_encounter c_vitals c_diagnosis c_nurse_dx $lab" "the member's client"
-  h_query_agrees 2 sys:hie-outside "$eva" TREAT "" "the outside client"
+  # Eva's restriction against Gina binds every system's query (#7365).
+  h_rows 1 sys:hie-member "$eva" TREAT >/dev/null
+  h_assert_code 404 "the member's client's query scoped to Eva's EHR: ${H_BODY:0:200}"
+  h_count 2 sys:hie-outside "$eva" TREAT >/dev/null
+  h_assert_code 404 "the outside client's COUNT scoped to Eva's EHR: ${H_BODY:0:200}"
   probe_done
 }
 
@@ -1287,7 +1302,8 @@ hospital_care_and_consent() {
     || h_fail_call "Eva records her opt-out"
   h_read 2 sys:access-service "$eva" c_vitals TREAT 404 refused-opt-out "the access service after the opt-out"
   h_read 2 p:anna "$eva" c_vitals TREAT 200 "" "Dr. Jansen after the opt-out"
-  h_read 1 sys:hie-member "$eva" c_vitals TREAT 200 "" "the HIE client, no access service, after the opt-out"
+  h_read 1 sys:hie-member "$eva" c_vitals TREAT 404 refused-restricted \
+    "the HIE client, no access service, after the opt-out: absent for the restriction against Gina"
   h_settings 2 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)")" \
     || h_fail_call "Eva withdraws her opt-out"
   h_read 1 sys:access-service "$eva" c_vitals TREAT 200 "" "the access service after the withdrawal"
@@ -1295,12 +1311,14 @@ hospital_care_and_consent() {
 
   probe "P-HOSP-CONSENT-ENDED" "$PROBE_WORKING" "server" "#5633 #5636" \
     "after the regional consent's validity ends the HIE client is refused"
-  h_settings 1 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day -400)" "$(h_day -35)")" \
+  h_settings 1 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day -400)" "$(h_day -35)" "" lifted)" \
     || h_fail_call "the consent with its validity ended"
   h_read 2 sys:hie-member "$eva" c_vitals TREAT 403 refused-consent-required "the HIE client after the consent ended"
-  h_settings 2 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)")" \
+  h_settings 2 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)" "" lifted)" \
     || h_fail_call "the consent restored"
   h_read 1 sys:hie-member "$eva" c_vitals TREAT 200 "" "the HIE client under the renewed consent"
+  h_settings 1 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)")" \
+    || h_fail_call "Eva restricts Gina again"
   probe_done
 
   probe "P-HOSP-GRACE" "$PROBE_WORKING" "server" "#5610" \
