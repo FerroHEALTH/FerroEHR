@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages-of-published-releases",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-11-27T00:00:00Z",
-  "version": 1,
+  "timestamp": "2026-12-09T00:00:00Z",
+  "version": 2,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -480,6 +480,33 @@
       "status": "affected",
       "impact_statement": "The ferroehr-postgres image of FerroEHR 5.7.0, the latest published release, carries the shadow packages login.defs and passwd at 1:4.17.4-2, and earlier releases carry older versions of them. Debian fixes the finding in shadow 1:4.17.4-2+deb13u1 for trixie. This statement records that those images ship the vulnerable version and does not argue the finding away. The image built from main carries 1:4.17.4-2+deb13u1, so its packages no longer report the finding.",
       "action_statement": "Upgrade to FerroEHR 6.0.0 or later. Its ferroehr-postgres image installs the Debian updates for trixie at build time and carries shadow 1:4.17.4-2+deb13u1 or later."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-136270"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc-bin@2.41-12%2Bdeb13u4"
+            },
+            {
+              "@id": "pkg:deb/debian/libc-l10n@2.41-12%2Bdeb13u4"
+            },
+            {
+              "@id": "pkg:deb/debian/libc6@2.41-12%2Bdeb13u4"
+            },
+            {
+              "@id": "pkg:deb/debian/locales@2.41-12%2Bdeb13u4"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "impact_statement": "The ferroehr-postgres image of FerroEHR 5.7.0, the latest published release, carries the glibc packages libc-bin, libc-l10n, libc6 and locales at 2.41-12+deb13u4, and earlier releases carry older versions of them. Debian fixes the finding in glibc 2.41-12+deb13u6 for trixie (DSA-6693-1). This statement records that those images ship the vulnerable version and does not argue the finding away. The image built from main and the 6.0.0-rc7 image carry 2.41-12+deb13u6, so their packages no longer report the finding.",
+      "action_statement": "Upgrade to FerroEHR 6.0.0 or later. Its ferroehr-postgres image installs the Debian updates for trixie at build time and carries glibc 2.41-12+deb13u6 or later."
     },
     {
       "vulnerability": {
