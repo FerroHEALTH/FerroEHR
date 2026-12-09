@@ -7,11 +7,14 @@
 //! bytes.
 //!
 //! The entry point runs on every input under a builder that keeps nothing,
-//! so the harness exercises the grammar alone.
+//! then the crate's tree builder and the type checker run over it.
 
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
+use openehr_lang::v1_1::el::ast::parse_expression;
+use openehr_lang::v1_1::el::check::check;
+use openehr_lang::v1_1::el::types::{ElType, Scope, TypeEnv};
 use openehr_lang::v1_1::el::{
     ElBuilder, ElError, ElLiteral, ElMatcher, ElOperator, ElPrimitive, parse_expression_with,
 };
@@ -89,9 +92,22 @@ impl ElBuilder for Discard {
     }
 }
 
+/// An environment that types every name as `Integer`, so the checker walks
+/// the whole tree.
+struct Nothing;
+
+impl TypeEnv for Nothing {
+    fn feature(&self, _: Scope<'_>, _: &str, _: Option<&[ElType]>) -> Option<ElType> {
+        Some(ElType::Integer)
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
     let _ = parse_expression_with(text, &mut Discard);
+    if let Ok(expr) = parse_expression(text) {
+        let _ = check(&expr, &Nothing);
+    }
 });
