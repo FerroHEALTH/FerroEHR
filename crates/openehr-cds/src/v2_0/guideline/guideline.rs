@@ -7,6 +7,8 @@
 //! meta-model.
 
 use crate::v2_0::guideline::guideline_definition::GuidelineDefinition;
+use crate::v2_0::guideline::translated_description::TranslatedDescription;
+use crate::v2_0::guideline::translated_keywords::TranslatedKeywords;
 use crate::v2_0::resource::resource_description::ResourceDescription;
 use crate::v2_0::terminology::terminology::Terminology;
 use openehr_rm::v1_1::common::generic::revision_history::RevisionHistory;
@@ -40,6 +42,18 @@ pub struct Guideline {
     pub concept: String,
     /// `GUIDELINE.definition`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
     pub definition: GuidelineDefinition,
-    /// `GUIDELINE.terminology`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
-    pub terminology: Terminology,
+    /// `GUIDELINE.ontology`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub ontology: Terminology,
+    /// `GUIDELINE.uuid`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub uuid: Option<String>,
+    /// `GUIDELINE.date`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub date: Option<String>,
+    /// `GUIDELINE.tags`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub tags: Option<Vec<String>>,
+    /// `GUIDELINE.keywords`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub keywords: Option<Vec<String>>,
+    /// `GUIDELINE.translatedKeywords`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub translated_keywords: Option<Vec<TranslatedKeywords>>,
+    /// `GUIDELINE.translatedDescriptions`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
+    pub translated_descriptions: Option<Vec<TranslatedDescription>>,
 }

@@ -57,13 +57,6 @@ pub(crate) enum Change {
         parameter: &'static str,
         bound: &'static str,
     },
-    /// A class no table carries, added by the schema with its ancestors and
-    /// its attributes as name, mandatory and type.
-    AddClass {
-        class: &'static str,
-        ancestors: &'static [&'static str],
-        attributes: &'static [(&'static str, bool, &'static str)],
-    },
 }
 
 /// The ground of every context-value generic parameter bound.
@@ -223,30 +216,16 @@ const PROC_CORRECTIONS: &[Correction] = &[
 ];
 
 /// The CDS Release-2.0.1 GDL2 corrections.
-const CDS_CORRECTIONS: &[Correction] = &[
-    Correction {
-        change: Change::RenameClass {
-            from: "ELEMENT",
-            to: "GDL2_ELEMENT",
-        },
-        ground: "GDL2 §5.2.2.5 `ELEMENT` and RM 1.1.0 `ELEMENT` share a name, and a BMM schema \
+const CDS_CORRECTIONS: &[Correction] = &[Correction {
+    change: Change::RenameClass {
+        from: "ELEMENT",
+        to: "GDL2_ELEMENT",
+    },
+    ground: "GDL2 §5.2.2.5 `ELEMENT` and RM 1.1.0 `ELEMENT` share a name, and a BMM schema \
                  merged with its includes holds one class per name (LANG 1.0.0 \
                  `BMM_SCHEMA.class_definitions: Hash<String, BMM_CLASS>`)",
-        errata: None,
-    },
-    Correction {
-        change: Change::AddClass {
-            class: "REAL_CONSTANT",
-            ancestors: &["CONSTANT"],
-            attributes: &[("value", true, "Double")],
-        },
-        ground: "GDL2 §5.3.2 defines no real constant, while the §4.3.3 examples divide and \
-                 multiply by decimal literals; BASE and LANG define no exact decimal type, so \
-                 the inherited `name` holds the literal's exact spelling and `value` its \
-                 nearest binary64 value, BASE 1.2.0 `Double`",
-        errata: Some("FerroTASK #123"),
-    },
-];
+    errata: None,
+}];
 
 /// The two authored schemas.
 pub(crate) const AUTHORED: [AuthoredSchema; 2] = [

@@ -7,7 +7,7 @@
 //! meta-model.
 
 use crate::v2_0::expression::assertion::Assertion;
-use crate::v2_0::expression::assignment::Assignment;
+use crate::v2_0::expression::statement::Statement;
 
 /// CDS Release-2.0.1 GDL2 §5.2.2.3 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/rule.adoc`. Structure only: read the specification for the meaning.
 #[doc(alias = "RULE")]
@@ -18,7 +18,7 @@ pub struct Rule {
     /// `RULE.when`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.
     pub when: Option<Vec<Assertion>>,
     /// `RULE.then`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.
-    pub then: Option<Vec<Assignment>>,
+    pub then: Option<Vec<Statement>>,
     /// `RULE.priority`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.
     pub priority: i32,
 }

@@ -1,0 +1,88 @@
+Issue: #135
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/GDL2/master05-model.adoc
++++ b/docs/GDL2/master05-model.adoc
+@@ -28,0 +29,2 @@
++include::{uml_export_dir}/classes/translated_keywords.adoc[leveloffset=+1]
++include::{uml_export_dir}/classes/translated_description.adoc[leveloffset=+1]
+--- a/docs/UML/classes/guideline.adoc
++++ b/docs/UML/classes/guideline.adoc
+@@ -44,0 +45,24 @@
++
++h|*0..1*
++|*uuid*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
++a|Identifier of the guideline, meant to be universally unique. It is a `String` with no constraint on its form, so the empty string is a value.
++
++h|*0..1*
++|*date*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
++a|Date of this version of the guideline, in the ISO 8601 extended date form `YYYY-MM-DD`.
++
++h|*0..1*
++|*tags*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]>`
++a|Tags that classify the guideline.
++
++h|*0..1*
++|*keywords*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]>`
++a|Keywords of the guideline in its original language.
++
++h|*0..1*
++|*translatedKeywords*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<<<_translated_keywords_class,TRANSLATED_KEYWORDS>>>`
++a|Keywords of the guideline in each language it is translated to.
++
++h|*0..1*
++|*translatedDescriptions*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<<<_translated_description_class,TRANSLATED_DESCRIPTION>>>`
++a|Description of the guideline in each language it is translated to.
+--- /dev/null
++++ b/docs/UML/classes/translated_description.adoc
+@@ -0,0 +1,22 @@
++=== TRANSLATED_DESCRIPTION Class
++
++[cols="^1,3,5"]
++|===
++h|*Class*
++2+^h|*TRANSLATED_DESCRIPTION*
++
++h|*Description*
++2+a|Description of a guideline in one language it is translated to.
++
++h|*Attributes*
++^h|*Signature*
++^h|*Meaning*
++
++h|*1..1*
++|*language*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
++a|Code of the language, as in the guideline's `_language_` section, e.g. `sv`.
++
++h|*1..1*
++|*value*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
++a|The description in that language.
++|===
+--- /dev/null
++++ b/docs/UML/classes/translated_keywords.adoc
+@@ -0,0 +1,22 @@
++=== TRANSLATED_KEYWORDS Class
++
++[cols="^1,3,5"]
++|===
++h|*Class*
++2+^h|*TRANSLATED_KEYWORDS*
++
++h|*Description*
++2+a|Keywords of a guideline in one language it is translated to.
++
++h|*Attributes*
++^h|*Signature*
++^h|*Meaning*
++
++h|*1..1*
++|*language*: `link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]`
++a|Code of the language, as in the guideline's `_language_` section, e.g. `sv`.
++
++h|*1..1*
++|*values*: `link:/releases/BASE/{base_release}/foundation_types.html#_list_class[List^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^]>`
++a|The keywords in that language.
++|===

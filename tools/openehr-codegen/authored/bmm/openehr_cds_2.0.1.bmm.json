@@ -24,7 +24,9 @@
         "GUIDELINE",
         "GUIDELINE_DEFINITION",
         "OUTPUT_TEMPLATE",
-        "RULE"
+        "RULE",
+        "TRANSLATED_DESCRIPTION",
+        "TRANSLATED_KEYWORDS"
       ]
     },
     "org.openehr.cds.expression": {
@@ -50,7 +52,8 @@
         "STATEMENT",
         "STRING_CONSTANT",
         "UNARY_OPERATOR",
-        "VARIABLE"
+        "VARIABLE",
+        "USE_TEMPLATE"
       ]
     },
     "org.openehr.cds.terminology": {
@@ -387,12 +390,76 @@
           "is_mandatory": true,
           "type": "GUIDELINE_DEFINITION"
         },
-        "terminology": {
+        "ontology": {
           "_type": "P_BMM_SINGLE_PROPERTY",
-          "name": "terminology",
-          "documentation": "`GUIDELINE.terminology`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "name": "ontology",
+          "documentation": "`GUIDELINE.ontology`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
           "is_mandatory": true,
           "type": "TERMINOLOGY"
+        },
+        "uuid": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "uuid",
+          "documentation": "`GUIDELINE.uuid`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "type": "String"
+        },
+        "date": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "date",
+          "documentation": "`GUIDELINE.date`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "type": "String"
+        },
+        "tags": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "tags",
+          "documentation": "`GUIDELINE.tags`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "keywords": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "keywords",
+          "documentation": "`GUIDELINE.keywords`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "translatedKeywords": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "translatedKeywords",
+          "documentation": "`GUIDELINE.translatedKeywords`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "TRANSLATED_KEYWORDS"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "translatedDescriptions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "translatedDescriptions",
+          "documentation": "`GUIDELINE.translatedDescriptions`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "TRANSLATED_DESCRIPTION"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
         }
       }
     },
@@ -534,7 +601,8 @@
         "GREATER_THAN_OR_EQUAL",
         "IS_A",
         "IS_NOT_A",
-        "FOR_ALL"
+        "FOR_ALL",
+        "FIRED"
       ]
     },
     "ORDINAL_CONSTANT": {
@@ -611,7 +679,7 @@
     },
     "REAL_CONSTANT": {
       "name": "REAL_CONSTANT",
-      "documentation": "FerroHEALTH addition to CDS Release-2.0.1 GDL2 §5.3.2 (`docs/GDL2/master05-model.adoc`) for the decimal literals of the §4.3.3 examples, which no class table covers (FerroTASK #123); modelled on the class table `docs/UML/classes/integer_constant.adoc`: the inherited `name` holds the literal's exact decimal spelling and `value` its nearest binary64 value. Structure only: read the specification for the meaning.",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.21 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/real_constant.adoc`, which FerroTASK #123 adds to the text. Structure only: read the specification for the meaning.",
       "ancestors": [
         "CONSTANT"
       ],
@@ -619,9 +687,9 @@
         "value": {
           "_type": "P_BMM_SINGLE_PROPERTY",
           "name": "value",
-          "documentation": "`REAL_CONSTANT.value`, the literal's nearest binary64 value, BASE 1.2.0 `Double`; BASE and LANG define no exact decimal type, so the exact spelling is `CONSTANT.name` (FerroTASK #123).",
+          "documentation": "`REAL_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/real_constant.adoc`.",
           "is_mandatory": true,
-          "type": "Double"
+          "type": "Real"
         }
       }
     },
@@ -655,7 +723,7 @@
           "documentation": "`RULE.then`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.",
           "type_def": {
             "container_type": "List",
-            "type": "ASSIGNMENT"
+            "type": "STATEMENT"
           },
           "cardinality": {
             "lower": 0,
@@ -938,6 +1006,53 @@
         }
       }
     },
+    "TRANSLATED_DESCRIPTION": {
+      "name": "TRANSLATED_DESCRIPTION",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.8 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/translated_description.adoc`, which FerroTASK #135 adds to the text. Structure only: read the specification for the meaning.",
+      "properties": {
+        "language": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "language",
+          "documentation": "`TRANSLATED_DESCRIPTION.language`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/translated_description.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`TRANSLATED_DESCRIPTION.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/translated_description.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        }
+      }
+    },
+    "TRANSLATED_KEYWORDS": {
+      "name": "TRANSLATED_KEYWORDS",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.7 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/translated_keywords.adoc`, which FerroTASK #135 adds to the text. Structure only: read the specification for the meaning.",
+      "properties": {
+        "language": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "language",
+          "documentation": "`TRANSLATED_KEYWORDS.language`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/translated_keywords.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "values": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "values",
+          "documentation": "`TRANSLATED_KEYWORDS.values`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/translated_keywords.adoc`.",
+          "is_mandatory": true,
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        }
+      }
+    },
     "UNARY_OPERATOR": {
       "name": "UNARY_OPERATOR",
       "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.3 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/unary_operator.adoc`. Structure only: read the specification for the meaning.",
@@ -951,6 +1066,35 @@
           "documentation": "`UNARY_OPERATOR.operand`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/unary_operator.adoc`.",
           "is_mandatory": true,
           "type": "EXPRESSION_ITEM"
+        }
+      }
+    },
+    "USE_TEMPLATE": {
+      "name": "USE_TEMPLATE",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.22 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/use_template.adoc`, which FerroTASK #231 adds to the text. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "STATEMENT"
+      ],
+      "properties": {
+        "template_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "template_id",
+          "documentation": "`USE_TEMPLATE.template_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/use_template.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "assignments": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "assignments",
+          "documentation": "`USE_TEMPLATE.assignments`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/use_template.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ASSIGNMENT"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
         }
       }
     },

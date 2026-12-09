@@ -10,7 +10,7 @@
 # the same patches, with the hunks on the files it vendors, so the
 # authored-BMM class-table test reads the corrected text.
 # The vendored tree is never written: each component is copied, its patches
-# applied in file-name order, and the result left in the ignored
+# applied in issue-number order, and the result left in the ignored
 # target/specs-patched/openehr/<C>/. A patch already present in the text, or
 # one that no longer applies, stops the run with "drop or rebase this patch",
 # so an upstream fix or a moved pin is noticed. No openEHR spec governs this:
@@ -43,7 +43,7 @@ apply_in() {
     cp -R "$(dirname "$tree")" "$copy"
     rm -rf "$copy/patches"
     broken=0
-    for patch in "$tree"/*; do
+    while IFS= read -r patch; do
       name="docs/specs/openehr/$component/patches/$(basename "$patch")"
       named="$(basename "$patch")"
       if [[ ! "$named" =~ ^([0-9]+)-[a-z0-9-]+\.patch$ ]]; then
@@ -71,7 +71,7 @@ apply_in() {
         echo "$name no longer applies to the pinned text: drop or rebase this patch"
         broken=1
       fi
-    done
+    done < <(find "$tree" -mindepth 1 -maxdepth 1 -type f | awk -F/ '{ print $NF "\t" $0 }' | LC_ALL=C sort -t- -k1,1n -k2 | cut -f2-)
     if [[ "$broken" -ne 0 ]]; then
       fail=1
     else

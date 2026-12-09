@@ -518,7 +518,7 @@ pub struct CCodeReference {
     /// The `code_list` attribute/element of the OPT `C_CODE_REFERENCE` XSD type.
     pub code_list: Vec<String>,
     /// The `referenceSetUri` attribute/element of the OPT `C_CODE_REFERENCE` XSD type.
-    pub referenceSetUri: String,
+    pub reference_set_uri: String,
 }
 
 /// openEHR AOM/OPT `C_COMPLEX_OBJECT`.

@@ -253,7 +253,7 @@ fn reference_set_uri_becomes_ac_binding() {
         assumed_value: None,
         terminology_id: None,
         code_list: Vec::new(),
-        referenceSetUri: "http://example.org/fhir/ValueSet/units".to_owned(),
+        reference_set_uri: "http://example.org/fhir/ValueSet/units".to_owned(),
     };
     let obj = map_code_reference(&node, &mut cx);
     let CObject::CTerminologyCode(tc) = obj else {

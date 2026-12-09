@@ -1,0 +1,36 @@
+Issue: #123
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/GDL2/master05-model.adoc
++++ b/docs/GDL2/master05-model.adoc
+@@ -66,0 +67,2 @@
++include::{uml_export_dir}/classes/real_constant.adoc[leveloffset=+1]
++
+--- /dev/null
++++ b/docs/UML/classes/real_constant.adoc
+@@ -0,0 +1,22 @@
++=== REAL_CONSTANT Class
++
++[cols="^1,3,5"]
++|===
++h|*Class*
++2+^h|*REAL_CONSTANT*
++
++h|*Description*
++2+a|Constant of type Real, written as a decimal literal: one or more digits, a point, one or more digits, and an optional exponent of `E` or `e`, an optional sign and one or more digits, as in `10.0` or `1.0E-6`. Its `_name_` is the literal as written.
++
++h|*Inherit*
++2+|`<<_constant_class,CONSTANT>>`
++
++h|*Attributes*
++^h|*Signature*
++^h|*Meaning*
++
++h|*1..1 +
++(redefined)*
++|*value*: `link:/releases/BASE/{base_release}/foundation_types.html#_real_class[Real^]`
++a|Value of constant: the decimal number the literal writes, rounded once to the nearest Real, ties to even.
++|===

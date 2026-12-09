@@ -8,6 +8,7 @@
 
 use crate::v2_0::expression::assertion::Assertion;
 use crate::v2_0::expression::assignment::Assignment;
+use crate::v2_0::expression::use_template::UseTemplate;
 
 /// Closed subtype set of `STATEMENT`, dispatched on each payload's `_type`.
 ///
@@ -19,4 +20,6 @@ pub enum Statement {
     Assertion(Assertion),
     /// The `ASSIGNMENT` subtype of `STATEMENT`.
     Assignment(Assignment),
+    /// The `USE_TEMPLATE` subtype of `STATEMENT`.
+    UseTemplate(UseTemplate),
 }

@@ -27,7 +27,6 @@ FerroEHR's codegen test checks every class and attribute against those
 tables, and lists each modelling choice the schema adds:
 
 - `ELEMENT` is `GDL2_ELEMENT`, because RM 1.1.0 already defines `ELEMENT`.
-- `REAL_CONSTANT` holds a decimal literal, which no class of the text covers.
 
 This crate is the object model. The GDL2 JSON documents the release ships
 carry no `_type` and write expressions as text, so a GDL2 reader maps them

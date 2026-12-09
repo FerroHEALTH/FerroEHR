@@ -184,7 +184,7 @@ fn coded_text_inputs(
     let mut inputs = Vec::new();
     match code_phrases.first() {
         Some(CObject::CCodeReference(r)) => {
-            let uri = reference_set_uri(&r.referenceSetUri);
+            let uri = reference_set_uri(&r.reference_set_uri);
             inputs.extend(external_terminology_inputs(uri.as_deref()));
             set_code_default(
                 &mut inputs,
