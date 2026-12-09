@@ -90,7 +90,10 @@ The access log records it the way it records an EHR delete: action `D` under
 the operation `admin_party_delete`, on the demographic resource, with the
 party id as the resource.
 
-**What it keeps:** the audit records naming the `ehr_id` or the party. Art. 17(3)(b)
+**What it keeps:** the audit records naming the `ehr_id` or the party, and
+for an EHR one row of the deletion register: its id, the instant of the
+delete and the request id its access records carry, which the existence
+check below reads. Art. 17(3)(b)
 withholds erasure where processing is necessary for compliance with a legal
 obligation, and the national access-logging periods are that obligation. Data
 outside the running database (backups, replicas, exports) is reached by your
@@ -342,15 +345,54 @@ key is already bound to another party, and **404** for an unknown or
 deleted `PERSON`. The [party mapping](installation/config-authz.md#the-party-mapping)
 says which parties are protected.
 
+## The EHR existence check
+
+Every route that names an EHR answers **404** for an unknown EHR and for one
+the caller may not read alike (EHDS Art. 8), so a system that keeps data it
+derived per EHR cannot tell a deletion from a restriction there. Your privacy
+function asks here instead:
+
+```text
+GET {ext}/admin/ehr-existence?ehr_id=<uuid>&ehr_id=<uuid>
+```
+
+The parameter is repeated once per id, 1 to 100 ids. The answer holds one
+entry per id, in the order asked:
+
+```json
+{ "ehrs": [
+  { "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398", "status": "exists" },
+  { "ehr_id": "0196f1f4-8c3a-7d2e-9b1a-3c5d7e9f1a2b", "status": "deleted",
+    "deleted_at": "2026-12-01T09:15:00.123456Z",
+    "audit_reference": "0196f1f4-8c3b-7a10-8f2e-4d6c8b0a2e4f" },
+  { "ehr_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6", "status": "unknown" }
+] }
+```
+
+- **`exists`:** the server holds the EHR, whatever its access settings. A
+  restricted EHR is `exists`, and no answer names a restriction.
+- **`deleted`:** a physical delete removed it. `deleted_at` is the instant,
+  and `audit_reference` the request id the deletion's access records carry,
+  absent for a delete run outside a request.
+- **`unknown`:** the server holds no EHR and no deletion of that id.
+
+No answer carries record content, and the check reads no access directive.
+It needs the `__ferroehr.ehr_existence` scope, which the product scope does
+not reach, and with `[authz.rbac]` on the admin role. Grant the scope only to
+the controller's privacy function. Every call is one access record. A
+malformed id, no id or more than 100 answer **400**.
+
 ## Other routes under `{base}/admin`
 
-The outbox feed shares the `/admin` path prefix but **not** the
-`api.admin` switch: it answers for the readers the `read_change_feed` grants in
-force name, and **404** for any other name, whatever `api.admin` says:
+The outbox feed and the existence check share the `/admin` path prefix but
+**not** the `api.admin` switch. The feed answers for the readers the
+`read_change_feed` grants in force name, and **404** for any other name,
+whatever `api.admin` says:
 
 | Routes | Gate | Documented in |
 |---|---|---|
 | `{base}/admin/outbox/{reader}`, `{base}/admin/outbox/{reader}/ack` | the `__ferroehr.outbox` scope and the caller's own `read_change_feed` grant naming the reader | [Change events (outbox feed)](beyond-core/outbox-feed.md) |
+| `{ext}/admin/ehr-existence` | the `__ferroehr.ehr_existence` scope | [The EHR existence check](#the-ehr-existence-check) |
 
 An unauthenticated caller is **401**, and a caller without the scope or the
 grant **403**.

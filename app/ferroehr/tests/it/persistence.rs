@@ -79,7 +79,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // numbered per domain with no gaps, so `_sqlx_migrations` reads as the
     // set's table of contents.
     assert_eq!(applied("ext").await, 5);
-    assert_eq!(applied("clinical").await, 14);
+    assert_eq!(applied("clinical").await, 15);
     assert_eq!(applied("party").await, 22);
     assert_eq!(applied("audit").await, 11);
 
@@ -121,6 +121,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "definition_revision",
             "dpop_proof",
             "ehr",
+            "ehr_deletion",
             "ehr_folder",
             "event_outbox",
             "event_outbox_horizon",

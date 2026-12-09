@@ -1387,6 +1387,12 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 2,
     },
     NonSpecFamily {
+        label: "the EHR existence check extension",
+        prefixes: &["/ferroehr/rest/extensions/v1/admin/ehr-existence"],
+        flag: "no openehr spec governs this",
+        operations: 1,
+    },
+    NonSpecFamily {
         // IHE ITI-81 is its own (non-openEHR) basis; the flag still has to say
         // that no openEHR spec governs the endpoint.
         label: "the ITI-81 ATNA audit retrieval",

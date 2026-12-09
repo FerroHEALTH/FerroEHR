@@ -86,6 +86,7 @@ async fn the_delete_estimates_its_ids_as_an_array_in_both_plans() {
     let Json(custom): Json<Vec<Explained>> =
         sqlx::query_scalar(concat!("EXPLAIN (FORMAT JSON) ", delete_ehrs!()))
             .bind(vec![Uuid::now_v7()])
+            .bind(None::<&str>)
             .persistent(false)
             .fetch_one(&mut *conn)
             .await

@@ -22,6 +22,8 @@
 //!   extension.
 //! - [`audit_delivery`]: the delivery of the audit records to the sinks,
 //!   their cursors and parked records; our own extension.
+//! - [`existence`]: whether an EHR exists, was deleted or is unknown, for
+//!   the controller's privacy function; our own extension.
 //! - [`policy_register`] — the operational-policy admin registers (the audit
 //!   category map and the access delay); our own
 //!   extension.
@@ -54,6 +56,7 @@ pub mod access_policy;
 mod access_policy_content;
 pub mod access_repair;
 pub mod audit_delivery;
+pub mod existence;
 pub mod integrity;
 pub mod marks;
 pub mod policy_register;

@@ -20,6 +20,7 @@ pub mod binding_key;
 mod body;
 pub mod dump_load;
 pub mod ehr_access;
+pub mod existence;
 pub mod integrity;
 pub mod marks;
 pub(crate) mod openapi_routes;
