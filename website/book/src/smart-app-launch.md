@@ -80,7 +80,7 @@ internal dots and versions.
 | `user/composition-*.crud` | Create, read, update, and delete any composition, and the EHR's other data. |
 | `user/composition-MyHospital::*.r` | Read compositions of any template in the `MyHospital` namespace (not sub-namespaces). |
 | `user/template-*.cruds` | Full access to template definitions. |
-| `user/aql-*.s` | Run any query. |
+| `user/aql-*.s` | Run any query; its rows are the compositions your `composition-` read scopes cover. |
 | `patient/composition-*.r` | Read the compositions of the launch context's EHR only. |
 | `system/aql-org.openehr::bloodpressure.v1.s` | A backend service may run that one stored query. |
 
@@ -106,6 +106,34 @@ route.
 > or list, an ad-hoc query and an EHR-level operation name no template or query,
 > so only a scope on every resource (`*` or `**`) covers them. Grant those
 > scopes deliberately.
+
+### What a query returns
+
+An `aql-` scope decides whether a query runs. The `composition-` scopes with
+read permission decide which compositions it returns, together with the
+[access evaluator](access-control.md): a query returns a composition only when
+a `composition-` read grant covers its template and the evaluator admits it.
+FerroEHR puts both into the query's one SQL statement, so `COUNT`, `LIMIT`
+and paging see only those rows.
+
+- `user/aql-*.s user/composition-org.example::vitals.v1.r` returns vital signs
+  compositions and nothing else. A `COUNT` over every composition counts only
+  them.
+- A token with `aql-` scopes and no `composition-` read scope runs a query and
+  gets no composition rows.
+- The EHR's own data needs `composition-` read over every template (`*` or
+  `**`), as its routes do: an `EHR_STATUS`, a `FOLDER`, an `EHR_ACCESS`, and an
+  `EHR` row that no contained composition decides, such as
+  `SELECT e/ehr_id/value FROM EHR e`. In
+  `FROM EHR e CONTAINS COMPOSITION c`, the composition decides the row.
+- Template patterns match as in the grammar above, against the template id
+  as stored, with case kept.
+- The rule is the same for `patient/`, `user/` and `system/` grants. A
+  `patient/` grant is also held to the launch context's EHR.
+
+SMART on openEHR is silent on how a scope bounds a query's result
+(master08 §Resource Scopes), so this rule is FerroEHR's own design: a scope
+never widens access, through a query either.
 
 A `system/aql-*` grant "would grant access to all registered and ad-hoc AQL
 queries system-wide" (master08 §Resource Scopes), so it counts only for a

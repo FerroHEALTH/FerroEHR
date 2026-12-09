@@ -245,6 +245,7 @@ impl FerroEhrService {
                 own_records: None,
                 caseload: None,
                 care_relationships: crate::aql::sql::readers::CareRelationships::default(),
+                composition_reads: crate::aql::sql::composition_reads::CompositionReads::Every,
             };
             crate::aql::sql::build(&ir, &params, &ctx).map_err(refused)?;
         }

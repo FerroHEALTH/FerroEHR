@@ -879,6 +879,7 @@ async fn explain_population(pool: &PgPool, corpus: &Corpus) -> Value {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     let prepared =
         ferroehr::aql::sql::build(&ir, &params, &ctx).expect("the population AQL lowers to SQL");
@@ -1259,6 +1260,7 @@ fn from_shape(aql: &str) -> &'static str {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     let sql = ferroehr::aql::sql::build(&ir, &params, &ctx)
         .expect("the path AQL lowers to SQL")

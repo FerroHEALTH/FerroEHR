@@ -111,6 +111,7 @@ async fn an_acquire_failure_on_execution_answers_503() {
     let ir = crate::aql::plan(&ast, &params, profile).expect("the query plans");
     let ctx = crate::aql::sql::SqlCtx {
         care_relationships: crate::aql::sql::readers::CareRelationships::default(),
+        composition_reads: crate::aql::sql::composition_reads::CompositionReads::Every,
         system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: crate::aql::sql::EhrScopeKind::Named,

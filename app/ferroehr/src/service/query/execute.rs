@@ -230,6 +230,7 @@ impl FerroEhrService {
                 own_records: own_records.clone(),
                 caseload: caseload.clone(),
                 care_relationships: care.gate(),
+                composition_reads: request.composition_reads.clone(),
             };
             // `[record.query] timeout` bounds the DB execution so an over-long query is
             // `408` rather than hanging to the global request timeout.

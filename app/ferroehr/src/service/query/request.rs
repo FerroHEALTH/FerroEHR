@@ -53,6 +53,11 @@ pub struct AqlQueryRequest {
     /// The caseload the request narrows the query to (the `caseload` and
     /// `caseload_roles` members); `None` for no narrowing.
     pub caseload: Option<crate::access_eval::caseload::Ask>,
+    /// The templates whose COMPOSITIONs the caller's SMART `composition-`
+    /// read scopes admit, which bound the rows of a clinical query beside
+    /// the access evaluator's condition; every template outside a SMART
+    /// request.
+    pub composition_reads: crate::aql::sql::composition_reads::CompositionReads,
 }
 
 /// The access evaluator's condition an [`AqlQueryRequest`] applies

@@ -29,6 +29,7 @@ mod care;
 mod caseload;
 mod coerce;
 mod compact;
+pub mod composition_reads;
 mod condition;
 mod contained;
 pub(crate) mod expr;
@@ -115,6 +116,10 @@ pub struct SqlCtx {
     /// The care relationships a demographic query rooted at
     /// `PARTY_RELATIONSHIP` may serve; a clinical query reads none.
     pub care_relationships: readers::CareRelationships,
+    /// The templates whose COMPOSITIONs the caller's SMART `composition-`
+    /// read scopes admit, which bound a clinical query's rows beside
+    /// [`Self::ehr_access`].
+    pub composition_reads: composition_reads::CompositionReads,
 }
 
 impl SqlCtx {
@@ -431,6 +436,9 @@ struct Builder<'a> {
     /// a group root, but never filtered as one,
     /// since a `NULL` binding is a row whose branch did not match.
     branch_roots: Vec<(String, String)>,
+    /// The EHR aliases an `OR` containment is bound under, whose rows a
+    /// contained object's head decides as a linked root's does.
+    ehrs_under_or: BTreeSet<String>,
     /// Fresh-alias counter for anchor subqueries / anti-joins.
     sub_ctr: usize,
     /// Whether the FROM was built in the STREAMING shape (one `version`
@@ -487,6 +495,7 @@ impl<'a> Builder<'a> {
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),
             branch_roots: Vec::new(),
+            ehrs_under_or: BTreeSet::new(),
             sub_ctr: 0,
             streaming: false,
             range_entry: anchor::RangeEntry::default(),
@@ -499,6 +508,7 @@ impl<'a> Builder<'a> {
                 ctx.own_records.as_ref(),
                 ctx.caseload.as_deref(),
             )
+            .with_composition_reads(&ctx.composition_reads)
             .with_care(reaches_care(ir).then_some(&ctx.care_relationships)),
             step_bindings: Vec::new(),
             node_groups: Vec::new(),

@@ -134,6 +134,7 @@ impl FerroEhrService {
             own_records: None,
             caseload: None,
             care_relationships: aql::sql::readers::CareRelationships::default(),
+            composition_reads: job.request.composition_reads.clone(),
         };
         let party = aql::exec::execute(
             &self.demographic_pool,

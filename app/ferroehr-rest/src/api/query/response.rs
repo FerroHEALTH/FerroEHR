@@ -25,6 +25,7 @@ use crate::api::RequestParts;
 use crate::negotiate;
 use crate::overview::error::RestError;
 use ferroehr::access_log::view::LogStanding;
+use ferroehr::aql::sql::composition_reads::CompositionReads;
 use ferroehr::ids::EhrId;
 use ferroehr::service::query::request::{AqlQueryRequest, QueryAccess};
 use ferroehr::service::query::result_set::ResultSetDoc;
@@ -38,6 +39,9 @@ use ferroehr::service::query::result_set::ResultSetDoc;
 pub(super) struct QueryScope {
     /// What the caller may read of the access log (#5131).
     pub(super) log_standing: LogStanding,
+    /// The templates whose COMPOSITIONs the caller's SMART `composition-`
+    /// read scopes admit (#7406).
+    pub(super) composition_reads: CompositionReads,
 }
 
 impl QueryScope {
@@ -48,6 +52,7 @@ impl QueryScope {
     pub(super) fn apply(&self, mut request: AqlQueryRequest) -> AqlQueryRequest {
         request.ehr_access = QueryAccess::OfRequest;
         request.log_standing = self.log_standing.clone();
+        request.composition_reads = self.composition_reads.clone();
         request
     }
 }
@@ -532,12 +537,15 @@ mod tests {
 
     #[test]
     fn query_scope_apply_stamps_ehr_access_and_log_standing() {
+        let reads = CompositionReads::of_patterns(["a.v1"]);
         let scope = QueryScope {
             log_standing: LogStanding::Reviewer,
+            composition_reads: reads.clone(),
         };
         let req = scope.apply(AqlQueryRequest::default());
         assert_eq!(req.ehr_access, QueryAccess::OfRequest);
         assert_eq!(req.log_standing, LogStanding::Reviewer);
+        assert_eq!(req.composition_reads, reads);
     }
 }
 
