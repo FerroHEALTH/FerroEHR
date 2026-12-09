@@ -101,7 +101,8 @@ impl Reader<'_, '_> {
 
     /// Whether a directive of `kind` binds the caller: the kind binds the
     /// caller's kind, its `applies_to` names the caller, and it applies to
-    /// the request now.
+    /// the request now. A restriction binds a system caller whatever its
+    /// `applies_to` names.
     pub(super) fn binds(
         &self,
         kind: DirectiveKind,
@@ -116,9 +117,8 @@ impl Reader<'_, '_> {
             // NOTE: draft decision procedure step 2, a restriction binds a representative only
             // through a scope that names it by party or by the representative relationship.
             DirectiveKind::Restriction if caller == CallerKind::Representative => {
-                let polarity = Polarity::Deny;
                 return Pred::all(vec![
-                    self.conditions(directive, polarity, placed),
+                    self.conditions(directive, Polarity::Deny, placed),
                     self.names_where(
                         directive.applies_to.as_deref().unwrap_or_default(),
                         placed,
@@ -126,10 +126,14 @@ impl Reader<'_, '_> {
                     ),
                 ]);
             }
-            DirectiveKind::Restriction => matches!(
-                caller,
-                CallerKind::Professional | CallerKind::System | CallerKind::AccessService
-            ),
+            // NOTE: our own design under EHDS Art. 8(1) (#7365), a system reads for many users,
+            // so a restriction scoped to some of them binds it too.
+            DirectiveKind::Restriction if caller == CallerKind::System => {
+                return self.conditions(directive, Polarity::Deny, placed);
+            }
+            DirectiveKind::Restriction => {
+                matches!(caller, CallerKind::Professional | CallerKind::AccessService)
+            }
             // NOTE: our own design (#5621, #6077), a rule of the policy and an exclusion bind every
             // caller but the subject, whose own right of access (EHDS Art. 3) is not theirs to deny.
             DirectiveKind::Consent | DirectiveKind::ControllerRule | DirectiveKind::Exclusion => {

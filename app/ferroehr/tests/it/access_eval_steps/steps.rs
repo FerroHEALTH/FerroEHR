@@ -320,6 +320,96 @@ fn step_2_restriction() {
     );
 }
 
+/// Step 2 for a system caller: a restriction scoped to a named professional
+/// or to a role binds every system caller, which reads for many users, while
+/// the scope still decides for a professional (EHDS Art. 8(1), #7365).
+#[test]
+fn step_2_a_restriction_binds_a_system_whoever_it_names() {
+    let scoped = |scope: Value| {
+        directive(
+            "restriction",
+            "deny",
+            &json!({ "applies_to": [scope], "data": [{ "templates": ["psych_note.v1"] }] }),
+        )
+    };
+    let unbound_system = Caller {
+        party: None,
+        ..caller(CallerKind::System, NURSE)
+    };
+    let named = json!({ "party": party("PERSON", DR_C) });
+    let psych = object(OBJECT, Some("psych_note.v1"));
+    let lab = object(OTHER, Some("lab_hiv.v1"));
+    let rows: [(&str, Value, &Caller, Outcome); 8] = [
+        (
+            "a system, a named professional",
+            named.clone(),
+            &unbound_system,
+            ABSENT_RESTRICTED,
+        ),
+        (
+            "a system, a role",
+            role_scope("psychiatrist"),
+            &unbound_system,
+            ABSENT_RESTRICTED,
+        ),
+        (
+            "a bound system, another party",
+            named.clone(),
+            &caller(CallerKind::System, DR_B),
+            ABSENT_RESTRICTED,
+        ),
+        (
+            "a system, the access services",
+            json!({ "caller_kind": term("access_service") }),
+            &unbound_system,
+            ABSENT_RESTRICTED,
+        ),
+        (
+            "the named professional",
+            named.clone(),
+            &professional(DR_C),
+            ABSENT_RESTRICTED,
+        ),
+        (
+            "a professional not named",
+            named.clone(),
+            &professional(NURSE),
+            Outcome::Admit,
+        ),
+        (
+            "a professional in the role",
+            role_scope("psychiatrist"),
+            &performing(CallerKind::Professional, NURSE, "psychiatrist"),
+            ABSENT_RESTRICTED,
+        ),
+        (
+            "a professional outside the role",
+            role_scope("psychiatrist"),
+            &performing(CallerKind::Professional, NURSE, "nurse"),
+            Outcome::Admit,
+        ),
+    ];
+    for (name, scope, who, on_psych) in rows {
+        let case = Case::of(settings("open", &[scoped(scope)], &[], &[]));
+        let verdict = case.verdict(who, read(None));
+        assert_outcome(&verdict, &psych, on_psych, name);
+        assert_outcome(&verdict, &lab, Outcome::Admit, name);
+        assert_outcome(&verdict, &Item::Ehr, Outcome::Admit, name);
+    }
+    let unscoped = Case::of(settings(
+        "open",
+        &[directive("restriction", "deny", &json!({}))],
+        &[],
+        &[],
+    ));
+    assert_outcome(
+        &unscoped.verdict(&unbound_system, read(None)),
+        &Item::Ehr,
+        ABSENT_RESTRICTED,
+        "an unscoped restriction binds a system",
+    );
+}
+
 /// Step 2 over each attribute of a data scope: objects, archetypes,
 /// categories, origins, episodes and commit time, and the polarity of a fact
 /// the object lacks.
