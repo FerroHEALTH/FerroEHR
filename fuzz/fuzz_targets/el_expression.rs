@@ -7,13 +7,16 @@
 //! bytes.
 //!
 //! The entry point runs on every input under a builder that keeps nothing,
-//! then the crate's tree builder and the type checker run over it.
+//! then the crate's tree builder, the type checker and the evaluator run
+//! over it.
 
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
 use openehr_lang::v1_1::el::ast::parse_expression;
 use openehr_lang::v1_1::el::check::check;
+use openehr_lang::v1_1::el::eval::evaluate;
+use openehr_lang::v1_1::el::value::{ElEvalError, ElValue, ValueEnv, ValueScope};
 use openehr_lang::v1_1::el::types::{ElType, Scope, TypeEnv};
 use openehr_lang::v1_1::el::{
     ElBuilder, ElError, ElLiteral, ElMatcher, ElOperator, ElPrimitive, parse_expression_with,
@@ -102,6 +105,18 @@ impl TypeEnv for Nothing {
     }
 }
 
+impl ValueEnv for Nothing {
+    fn feature(
+        &self,
+        _: ValueScope<'_>,
+        _: &str,
+        _: Option<&[Option<ElValue>]>,
+        _: usize,
+    ) -> Result<Option<ElValue>, ElEvalError> {
+        Ok(Some(ElValue::Integer(1)))
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
@@ -109,5 +124,6 @@ fuzz_target!(|data: &[u8]| {
     let _ = parse_expression_with(text, &mut Discard);
     if let Ok(expr) = parse_expression(text) {
         let _ = check(&expr, &Nothing);
+        let _ = evaluate(&expr, &Nothing);
     }
 });
