@@ -266,11 +266,6 @@ fn expected(
     for (i, c) in corrections(schema).iter().enumerate() {
         let hit = match &c.change {
             Change::RenameClass { from, .. } => table.name == *from,
-            Change::DropAttribute { class, attribute } if table.name == *class => {
-                let before = t.attributes.len();
-                t.attributes.retain(|a| a.name != *attribute);
-                t.attributes.len() + 1 == before
-            }
             _ => false,
         };
         if hit {

@@ -1,0 +1,20 @@
+Issue: #61
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/task_planning/master07-global_semantics.adoc
++++ b/docs/task_planning/master07-global_semantics.adoc
+@@ -43,2 +43 @@
+-[.tbd]
+-TBD:
++A Hand-off is dispatched by posting a work item for the linked Task Plan to the performer or role that Task Plan's `_principal_performer_` names; the performer who claims the item executes the linked Task Plan (see <<Worker Allocation>>).
+@@ -48,2 +47 @@
+-[.tbd]
+-TBD:
++An External Request is dispatched by posting the request, with its `_request_id_` and `_other_details_`, to the service endpoint configured for the `_organisation_` it names. If the Task waits, its `_callback_` is triggered only by a `CALLBACK_NOTIFICATION` whose `_request_id_` is the request's `_request_id_`.
+@@ -53,2 +51 @@
+-[.tbd]
+-TBD:
++A System Request is dispatched by invoking `SYSTEM_CALL._call_name_` on the system configured for `SYSTEM_CALL._system_id_`, with the arguments that `_bound_parameters_` fixes and that `_parameter_map_` reads from the Work Plan context variables.

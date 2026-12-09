@@ -46,11 +46,6 @@ pub(crate) enum Change {
     /// A class whose table the document does not include, modelled from the
     /// UML export's table of the same release.
     ExportTable { class: &'static str },
-    /// An attribute of the table the schema leaves out.
-    DropAttribute {
-        class: &'static str,
-        attribute: &'static str,
-    },
     /// A generic parameter bound the tables do not state.
     Bound {
         class: &'static str,
@@ -103,15 +98,6 @@ const PROC_CORRECTIONS: &[Correction] = &[
         errata: None,
     },
     Correction {
-        change: Change::DropAttribute {
-            class: "SYSTEM_CALL",
-            attribute: "definition",
-        },
-        ground: "TP §5.3.3.1 types `SYSTEM_CALL.definition` with the placeholder `@@`, which \
-                 names no type",
-        errata: Some("FerroTASK #103"),
-    },
-    Correction {
         change: Change::Bound {
             class: "CONTEXT_VALUE",
             parameter: "T",
@@ -156,23 +142,6 @@ const PROC_CORRECTIONS: &[Correction] = &[
         ground: "TP §6.9.3.1 and §6.9.6.2: every `EVENT_WAIT` subclass redefines `event` to an `EVENT` \
                  descendant",
         errata: None,
-    },
-    Correction {
-        change: Change::ExportTable {
-            class: "I_TASK_PLAN_DEFINITION",
-        },
-        ground: "TP §11.4.3 and §11.4.4 repeat the `I_WORK_PLAN_DEFINITION` and \
-                 `I_TASK_PLAN_MATERIALISED` tables, and `I_WORK_PLAN_DEFINITION.plan()` \
-                 returns this class, which only the UML export's table defines",
-        errata: Some("FerroTASK #102"),
-    },
-    Correction {
-        change: Change::ExportTable {
-            class: "I_WORK_PLAN_MATERIALISED",
-        },
-        ground: "TP §11.4: the second pair of interface sections repeats the first; the UML \
-                 export carries this class's own table",
-        errata: Some("FerroTASK #102"),
     },
     Correction {
         change: Change::ExportTable {

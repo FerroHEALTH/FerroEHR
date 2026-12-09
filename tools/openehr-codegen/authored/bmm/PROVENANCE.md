@@ -40,13 +40,26 @@ a patch that no longer applies; the vendored text is never written.
 
 | Patch | Text |
 |---|---|
+| `PROC/patches/60-global-work-plan-timeout.patch` | the global work plan timeout of TP §6.9.5 |
+| `PROC/patches/61-task-dispatching.patch` | the dispatching of TP §7.2 |
+| `PROC/patches/99-task-initial-state.patch` | the initial task state of TP §6.2.3.2 and §7.3 |
 | `PROC/patches/100-decision-group-value.patch` | TP §7.1.3 evaluates `DECISION_GROUP.value` |
 | `PROC/patches/101-task-plan-execution-history.patch` | TP §8.1.1 and §10.1 name `TASK_PLAN_EXECUTION_HISTORY` |
-| `PROC/patches/226-type-definition-class.patch` | TP §5.2 and `CONTEXT_VALUE` name `EL_TYPE_DEF` |
+| `PROC/patches/102-service-interface-classes.patch` | TP §11.4 includes `I_TASK_PLAN_DEFINITION` and `I_WORK_PLAN_MATERIALISED` |
+| `PROC/patches/103-system-call-definition.patch` | `SYSTEM_CALL` without the untyped `definition` |
 | `PROC/patches/104-task-notification-receiver.patch` | `TASK_NOTIFICATION_RECORD.receiver` |
+| `PROC/patches/105-task-lifecycle-transitions.patch` | the task lifecycle transitions of TP §6.2.3 |
+| `PROC/patches/112-override-type-prohibited.patch` | what `OVERRIDE_TYPE` `prohibited` prohibits |
+| `PROC/patches/113-dispatch-without-wait.patch` | what a dispatchable task with `wait = False` records |
+| `PROC/patches/137-execution-rule.patch` | no `EXECUTION_RULE` is defined, so `TASK_GROUP.execution_rules` is empty |
 | `PROC/patches/220-link-performed-action.patch` | `I_TASK_PLAN_DEFINITION.link_performed_action` |
 | `PROC/patches/225-i-task-plan-definition-etc.patch` | `I_TASK_PLAN_DEFINITION` without the placeholder function `etc` |
+| `PROC/patches/226-type-definition-class.patch` | TP §5.2 and `CONTEXT_VALUE` name `EL_TYPE_DEF` |
+| `CDS/patches/45-data-binding-predicates-paths.patch` | what a `DATA_BINDING.predicates` entry may name |
+| `CDS/patches/48-assertion-no-exception.patch` | what a false `ASSERTION` does |
+| `CDS/patches/107-gdl2-grammar-link.patch` | the GDL2 §6.1 grammar link |
 | `CDS/patches/108-data-binding-elements.patch` | `DATA_BINDING.elements` |
+| `CDS/patches/109-component-index-grammar.patch` | the component index's grammar link |
 | `CDS/patches/123-real-constant.patch` | `REAL_CONSTANT`, a `CONSTANT` with `value: Real` |
 | `CDS/patches/134-operator-kind-fired.patch` | `OPERATOR_KIND.FIRED` |
 | `CDS/patches/135-guideline-version-2-1-members.patch` | `GUIDELINE.uuid`, `date`, `tags`, `keywords`, `translatedKeywords` and `translatedDescriptions`, with `TRANSLATED_KEYWORDS` and `TRANSLATED_DESCRIPTION` |
@@ -55,8 +68,6 @@ a patch that no longer applies; the vendored text is never written.
 | `CDS/patches/221-terminology-boolean.patch` | `TERMINOLOGY.has_terminology()` and `has_term_code()` return `Boolean` |
 | `CDS/patches/230-guideline-ontology.patch` | `GUIDELINE.ontology` |
 | `CDS/patches/231-rule-then-statements.patch` | `USE_TEMPLATE`, a `STATEMENT`; `RULE.then` is a `List<STATEMENT>` |
-| `CDS/patches/45-data-binding-predicates-paths.patch` | what a `DATA_BINDING.predicates` entry may name |
-| `CDS/patches/48-assertion-no-exception.patch` | what a false `ASSERTION` does |
 
 ## Modelling choices
 
@@ -69,10 +80,8 @@ does not declare.
 | Choice | Ground | FerroTASK |
 |---|---|---|
 | `EVENT` is `TP_EVENT` | RM 1.1.0 defines `EVENT`, and a BMM schema merged with its includes holds one class per name; the TP class is abstract, so no instance carries the name | none |
-| `SYSTEM_CALL.definition` is absent | §5.3.3.1 types it `@@`, which names no type | #103 |
 | each context-value subclass keeps its `TT`, binds its ancestor with it (`CONTEXT_VALUE<TT>` through P_BMM `ancestor_defs`) and bounds it by `EL_TYPE_DEF`, as `CONTEXT_VALUE<T>` is | §5.2.1.2 types context values by `EL_TYPE_DEF` descendants; the tables state no bound | none |
 | `TASK<TA: TASK_ACTION>`, `DISPATCHABLE_TASK<TA: DISPATCHABLE_ACTION>`, `PERFORMABLE_TASK<TA: PERFORMABLE_ACTION>`, `EVENT_WAIT<P: TP_EVENT>` | the tables carry no bounds; §6.4.1, §6.5, §6.9.3.1 | none |
-| `I_TASK_PLAN_DEFINITION` and `I_WORK_PLAN_MATERIALISED` come from the UML export's tables | §11.4.3 and §11.4.4 repeat two other interfaces, and `I_WORK_PLAN_DEFINITION.plan()` returns a class only the export defines | #102 |
 | `M_CALENDAR`, `M_CALLBACK`, `M_PLAN_DATA_CONTEXT`, `M_TIMELINE` and `VALUE_SNAPSHOT` come from the UML export's tables | the included tables name them; the document does not include their tables | none |
 
 ### CDS Release-2.0.1 GDL2

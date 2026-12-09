@@ -1,0 +1,21 @@
+Issue: #113
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/task_planning/master04-design.adoc
++++ b/docs/task_planning/master04-design.adoc
+@@ -290 +290 @@
+-Every Task in a Plan has a lifecycle described by a state machine. The states represent the state of a real world item of work, _as known by the Plan execution system_; setting them is entirely reliant on the system receiving input from performers. The successful execution path is through the states `planned` => `available` => `completed`, with other terminal states `cancelled` and `abandoned` available for cases where a Task is cancelled and abandoned respectively. Here, `cancelled` means 'not needed', i.e. the principal performer determined Task could be cancelled before or during execution, without compromising the Plan. Conversely, the `abandoned` state indicates that the performer cannot do or complete the Task, or the rest of the Plan. Thus, `abandoned` for a Task means abandonment of the current Task Plan.
++Every Task in a Plan has a lifecycle described by a state machine. The states represent the state of a real world item of work, _as known by the Plan execution system_; setting them is entirely reliant on the system receiving input from performers, with one exception: a Dispatchable Task whose `_wait_` is `False` is advanced to `completed` on dispatch, which records only that the work was dispatched. The successful execution path is through the states `planned` => `available` => `completed`, with other terminal states `cancelled` and `abandoned` available for cases where a Task is cancelled and abandoned respectively. Here, `cancelled` means 'not needed', i.e. the principal performer determined Task could be cancelled before or during execution, without compromising the Plan. Conversely, the `abandoned` state indicates that the performer cannot do or complete the Task, or the rest of the Plan. Thus, `abandoned` for a Task means abandonment of the current Task Plan.
+--- a/docs/task_planning/master06-4-definition_task_semantics.adoc
++++ b/docs/task_planning/master06-4-definition_task_semantics.adoc
+@@ -17 +17 @@
+-                                                                                                _wait_ = `False`: Automatically advanced to `completed`
++                                                                                                _wait_ = `False`: Automatically advanced to `completed` on dispatch, recording the dispatch only
+--- a/docs/task_planning/master06-9-definition_events.adoc
++++ b/docs/task_planning/master06-9-definition_events.adoc
+@@ -171 +171 @@
+-** the Task transitions to the `completed` state.
++** the Task transitions to the `completed` state; this state records in the Task Plan execution history that the work was dispatched, is no confirmation that the work was performed, and causes nothing to be committed to the EHR.
