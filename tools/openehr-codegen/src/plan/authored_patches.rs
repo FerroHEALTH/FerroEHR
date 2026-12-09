@@ -33,8 +33,8 @@ fn patches(root: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// One hunk: the first line it replaces (1-based), the lines it removes and
-/// the lines it adds.
+/// One hunk: the 0-based index of the first line it replaces in the file as
+/// the patch found it, the lines it removes and the lines it adds.
 struct Hunk {
     start: usize,
     removed: Vec<String>,
@@ -46,17 +46,28 @@ fn hunks(patch: &str, rel: &str) -> Vec<Hunk> {
     let mut out = Vec::new();
     let mut on_file = false;
     for line in patch.lines() {
-        if let Some(path) = line.strip_prefix("--- a/") {
-            on_file = path == rel;
+        if line.starts_with("--- ") {
+            on_file = false;
+        } else if let Some(path) = line.strip_prefix("+++ ") {
+            on_file = path.strip_prefix("b/") == Some(rel);
         } else if let Some(range) = line.strip_prefix("@@ -") {
             if on_file {
                 let old = range
                     .split_once(' ')
                     .expect("a hunk header has two ranges")
                     .0;
-                let start = old.split(',').next().expect("a range has a start");
+                let (first, count) = old.split_once(',').unwrap_or((old, "1"));
+                let first: usize = first.parse().expect("a hunk starts at a line number");
+                // NOTE: GNU diffutils "Detailed Unified": an empty old range names the line the hunk follows.
+                let start = if count == "0" {
+                    first
+                } else {
+                    first
+                        .checked_sub(1)
+                        .expect("a hunk starts at line 1 or later")
+                };
                 out.push(Hunk {
-                    start: start.parse().expect("a hunk starts at a line number"),
+                    start,
                     removed: Vec::new(),
                     added: Vec::new(),
                 });
@@ -64,7 +75,7 @@ fn hunks(patch: &str, rel: &str) -> Vec<Hunk> {
         } else if on_file && let Some(h) = out.last_mut() {
             if let Some(l) = line.strip_prefix('-') {
                 h.removed.push(l.to_owned());
-            } else if let Some(l) = line.strip_prefix('+').filter(|_| !line.starts_with("+++ ")) {
+            } else if let Some(l) = line.strip_prefix('+') {
                 h.added.push(l.to_owned());
             }
         }
@@ -72,24 +83,39 @@ fn hunks(patch: &str, rel: &str) -> Vec<Hunk> {
     out
 }
 
-/// The text of `path` with every patch of its component applied.
+/// The text of `path` with every patch of its component applied; a file a
+/// patch creates starts empty.
 pub(super) fn read(path: &Path) -> String {
-    let text = std::fs::read_to_string(path).expect("the vendored file reads");
     let root = component_root(path);
     let rel = path
         .strip_prefix(root)
         .expect("the file lies under its component")
         .to_string_lossy()
         .replace('\\', "/");
+    let created = |body: &str| {
+        body.lines()
+            .zip(body.lines().skip(1))
+            .any(|(old, new)| old == "--- /dev/null" && new.strip_prefix("+++ b/") == Some(&rel))
+    };
+    let bodies: Vec<(PathBuf, String)> = patches(root)
+        .into_iter()
+        .map(|p| {
+            let body = std::fs::read_to_string(&p).expect("the patch reads");
+            (p, body)
+        })
+        .collect();
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(_) if bodies.iter().any(|(_, b)| created(b)) => String::new(),
+        Err(e) => panic!("{}: the vendored file reads: {e}", path.display()),
+    };
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    for patch in patches(root) {
-        let body = std::fs::read_to_string(&patch).expect("the patch reads");
+    for (patch, body) in &bodies {
         let mut offset: isize = 0;
-        for h in hunks(&body, &rel) {
+        for h in hunks(body, &rel) {
             let at = h
                 .start
-                .checked_sub(1)
-                .and_then(|s| s.checked_add_signed(offset))
+                .checked_add_signed(offset)
                 .expect("the hunk lies in the file");
             let end = at + h.removed.len();
             assert!(
@@ -102,7 +128,7 @@ pub(super) fn read(path: &Path) -> String {
         }
     }
     let mut out = lines.join("\n");
-    if text.ends_with('\n') {
+    if text.ends_with('\n') || text.is_empty() {
         out.push('\n');
     }
     out
@@ -145,8 +171,21 @@ mod tests {
         let p = "--- a/a.adoc\n+++ b/a.adoc\n@@ -2 +2 @@\n-x\n+y\n--- a/b.adoc\n+++ b/b.adoc\n@@ -1 +1 @@\n-p\n+q\n";
         let h = hunks(p, "b.adoc");
         assert_eq!(h.len(), 1);
-        assert_eq!(h[0].start, 1);
+        assert_eq!(h[0].start, 0);
         assert_eq!(h[0].removed, ["p"]);
         assert_eq!(h[0].added, ["q"]);
+    }
+
+    #[test]
+    fn an_insertion_follows_the_line_its_empty_range_names() {
+        let p = "--- a/a.adoc\n+++ b/a.adoc\n@@ -2,0 +3,1 @@\n+new\n--- /dev/null\n+++ b/c.adoc\n@@ -0,0 +1,1 @@\n+first\n";
+        let h = hunks(p, "a.adoc");
+        assert_eq!(
+            (h[0].start, h[0].removed.len(), h[0].added.len()),
+            (2, 0, 1)
+        );
+        let c = hunks(p, "c.adoc");
+        assert_eq!(c[0].start, 0);
+        assert_eq!(c[0].added, ["first"]);
     }
 }

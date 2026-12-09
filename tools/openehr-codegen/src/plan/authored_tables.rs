@@ -187,7 +187,7 @@ fn parse_function(sig: &str) -> Function {
 /// The class-table files the document includes, in book order.
 fn included_tables(schema: &AuthoredSchema) -> BTreeSet<String> {
     let doc = component_docs(schema).join(schema.document);
-    let master = std::fs::read_to_string(doc.join("master.adoc")).expect("master.adoc reads");
+    let master = super::patches::read(&doc.join("master.adoc"));
     let mut out = BTreeSet::new();
     for ln in master.lines() {
         let Some(chapter) = ln
@@ -197,7 +197,7 @@ fn included_tables(schema: &AuthoredSchema) -> BTreeSet<String> {
         else {
             continue;
         };
-        let text = std::fs::read_to_string(doc.join(&chapter)).expect("the chapter reads");
+        let text = super::patches::read(&doc.join(&chapter));
         for l in text.lines() {
             if let Some(rest) = l.strip_prefix("include::{uml_export_dir}/classes/") {
                 out.insert(rest.split_once('[').expect("an include").0.to_owned());
