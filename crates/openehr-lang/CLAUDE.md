@@ -90,31 +90,34 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
 - **`src/v1_1/el/` is the hand-written Expression Language parser, and it is the ONLY
   writer of the `src/v1_1/bmm3/expression/` classes.** Spec oracle:
   `docs/specs/openehr/LANG/docs/EL/` plus the vendored normative grammars
-  `vendor/grammar/v1_1/{ElLexer.g4, ElParser.g4}` (openEHR-antlr4), which the EL
-  syntax appendix `masterAppA-syntax.adoc` includes verbatim. It follows the BEL
-  house pattern — a recursive-descent parser generic over an `ElBuilder` — but
-  shares NO productions with `src/v1_1/bel/`: `ElParser.g4` imports `Cadl2Parser`, not
+  `vendor/grammar/v1_1/{ElLexer.g4, ElParser.g4}` (openEHR-antlr4 `767ce213`,
+  vendored with their complete import closure), which the EL syntax appendix
+  `masterAppA-syntax.adoc` includes verbatim. It follows the BEL house pattern —
+  a recursive-descent parser generic over an `ElBuilder` — but shares NO
+  productions with `src/v1_1/bel/`: `ElParser.g4` imports `Cadl2Parser`, not
   `base_expressions.g4`, renames every production, and its operator precedence
   comes from the EL tables (`master05-expressions.adoc` §Primitive Operators +
-  §Precedence and Parentheses: `NOT` > `AND` > `OR` > `XOR` > `IMPLIES`), which
-  CONTRADICT the BEL grammar's `or`/`xor` order. Two entry points:
-  `parse_expression_with` (a general `elExpression`) and
-  `parse_boolean_expression_with` (an `elBooleanExpr`, the assertion form);
-  both thread `crate::nesting` and refuse past it with
-  `ElError::NestingTooDeep`, and the `el_expression` fuzz target covers them.
-  Two things to know:
-  - **The vendored EL grammars are incomplete by themselves** — they
-    `import Cadl2Lexer, SymbolsLexer, GeneralIdsLexer` / `Cadl2Parser`, none of
-    which upstream publishes in that repository. The EL lexical reading is
-    therefore the cADL layer for what `ElLexer.g4` does not declare and
-    `ElLexer.g4`'s own case-SENSITIVE spelling for what it does; the
-    `matches { … }` right-hand side is captured VERBATIM rather than parsed,
-    because `cInlineOrderedObject`/`cObjectMatcher` are unvendored.
+  §Precedence and Parentheses: arithmetic, then one relational level, then
+  `NOT` > `AND` > `OR` > `XOR` > `IMPLIES`, the ternary loosest), where the
+  grammar puts `or`/`xor` on one level, binds `not` tightest and splits
+  equality from comparison. ONE entry point, `parse_expression_with` (an
+  `elExpression`; the grammar has no boolean-only production any more). It
+  threads `crate::nesting` and refuses past it with `ElError::NestingTooDeep`,
+  and the `el_expression` fuzz target covers it. Three things to know:
+  - **Where the EL text and `767ce213` differ, the grammar is the syntax**
+    (the appendix includes it): `||` comments where the text writes `--`,
+    `when … ->` condition tables where it writes `choice in … :`, `∃ x` where
+    it writes `attached (x)`, no `{TypeName}` scoper, and no `Self.` scoping.
+    Precedence is the one exception, because §Precedence and Parentheses
+    states it outright.
+  - **A plain upper-case scoper is an `elConstantId`**: the grammar cannot
+    tell it from a `typeId` (its own TODO); only a generic or
+    value-constrained `typeId` reaches `ElBuilder::type_ref`.
   - **Boundaries** (each refused with a typed `ElError::Unsupported`, never
-    silently accepted): decision tables (`dlDecisionTable` and friends — their
-    `BLOCK_DELIM` and `?` lexical forms have no union production), the
-    quantifiers' mapping to a container function taking a Function agent, and
-    the `matches` constraint leaf.
+    silently accepted): decision tables (`dlCaseTable`, `dlConditionTable`)
+    and the structured literals of `primitiveStructure` (list, array, set,
+    interval, map). The `matches { … }` right-hand side is still captured
+    verbatim and handed to `ElBuilder::constraint`.
 - **`src/v1_1/bmm3/statement/` stays inert, and `src/v1_1/bmm3/expression/` carries no
   spec BEHAVIOUR.** None of `eval_type()`, `reference()`, `is_callable()`,
   `operator_definition()`, `equivalent_call()` exists and none of the 9 declared
@@ -156,11 +159,13 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
   - The Expression Language reading (`Language::El`) joined the union when the EL
     grammars were vendored. It reserves ONLY what `ElLexer.g4` itself declares
     — the cADL constraint keywords (`existence`, `occurrences`, `infinity`, …)
-    are ordinary feature names in EL expression position, because they are
-    reachable only inside a `matches { … }` block the EL parser captures
-    verbatim. Two `ElLexer.g4` symbols have no union production and are not
-    lexable: `?` (`SYM_INTERROGATION`, reached only by `dlBinaryChoice`) and
-    the guillemets `«`/`»` (reached by no `ElParser.g4` production at all).
+    are ordinary feature names in EL expression position. Its EL-only tokens
+    (`||` comments, `====` delimiters before a line end, `?`, `«`/`»`, `++`,
+    `#code` term codes, `22.5%`, `5 x 10^3`, `"""…"""`) are union tokens
+    every other reading narrows back to what it lexed before, so the three
+    fixtures below did not change. `->` is re-tagged `SymArrow`, and a `--`
+    the DFA skipped as a comment is refused unless it opens a `----` row
+    (`check_el_dashes` in `lex`).
   - The three readings are pinned token-, span- and payload-for-payload by
     `tests/it/lexer_equivalence.rs` against fixtures captured from the three
     pre-unification lexers. **Editing a fixture line changes an accepted or

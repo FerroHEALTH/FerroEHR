@@ -159,6 +159,10 @@ async fn discovery_serves_absolute_base_urls_and_the_enforced_capabilities() {
     let caps = capabilities(&doc);
     assert!(caps.contains(&"openehr-permission-v1"), "{caps:?}");
     assert!(caps.contains(&"context-openehr-ehr"), "{caps:?}");
+    assert!(
+        caps.contains(&"ferroehr-restriction-binds-system"),
+        "a product reads that every restriction binds a system caller: {caps:?}"
+    );
     assert!(caps.contains(&"permission-user"), "{caps:?}");
     assert!(
         caps.contains(&"permission-patient"),

@@ -630,7 +630,7 @@ fn render_struct_def(
         );
 
         // The wire name and default live in `emit-json`.
-        let ident = naming::field_ident(&p.name);
+        let ident = crate::plan::field_names::field_ident(&rp.owner, &p.name);
         let rust_ty = field_type(model, class, p, generics, subst, local, external);
         // An adjudicated field that degraded to free-form JSON carries its NOTE.
         if rust_ty.contains("serde_json::Value") {

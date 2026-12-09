@@ -214,7 +214,8 @@ A document looks like:
   "capabilities": [
     "permission-user", "client-confidential-symmetric",
     "client-confidential-asymmetric", "launch-standalone",
-    "context-openehr-ehr", "openehr-permission-v1"
+    "context-openehr-ehr", "openehr-permission-v1",
+    "ferroehr-restriction-binds-system"
   ]
 }
 ```
@@ -228,8 +229,10 @@ A document looks like:
   `baseUrl` is **absolute**, built from
   [`server.public_base_url`](installation/config-server.md#public_base_url-the-one-public-url),
   `server.base_path` and `api.base_path`, which is why that key is required.
-- **`capabilities`** carries what the server enforces: `context-openehr-ehr`
-  and `openehr-permission-v1` always, `permission-user`, and
+- **`capabilities`** carries what the server enforces: `context-openehr-ehr`,
+  `openehr-permission-v1` and `ferroehr-restriction-binds-system` always
+  (every restriction the person gives binds a system caller's reads, whoever
+  it names, see [the access policy](access-policy.md)), `permission-user`, and
   `permission-patient` whenever an issuer is trusted; the client
   types and launch modes the issuer supports; `sso-openid-connect`, with the
   `issuer` member it requires, when the issuer's metadata lists the `openid`
