@@ -1,0 +1,11 @@
+Issue: FerroHEALTH/FerroTASK#108
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/UML/classes/data_binding.adoc
++++ b/docs/UML/classes/data_binding.adoc
+@@ -24 +24 @@
+-|*bindings*: `link:/releases/BASE/{base_release}/foundation_types.html#_hash_class[Hash^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^],<<_element_class,ELEMENT>>>`
++|*elements*: `link:/releases/BASE/{base_release}/foundation_types.html#_hash_class[Hash^]<link:/releases/BASE/{base_release}/foundation_types.html#_string_class[String^],<<_element_class,ELEMENT>>>`

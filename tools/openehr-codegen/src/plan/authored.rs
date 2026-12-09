@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The FerroHEALTH-authored BMM schemas of PROC Release-1.7.0 Task Planning and
-//! CDS Release-2.0.1 GDL2 (`authored/bmm/`, #7361), and every point where each
-//! departs from the class tables of the vendored specification text under
-//! `docs/specs/openehr/PROC` and `docs/specs/openehr/CDS`.
+//! CDS Release-2.0.1 GDL2 (`authored/bmm/`, #7361), and the modelling choices
+//! each schema adds to the class tables of the specification text under
+//! `docs/specs/openehr/PROC` and `docs/specs/openehr/CDS`, read with the
+//! `FerroTASK` spec-text patches of each component's `patches/` applied.
 //!
 //! openEHR publishes no BMM for either component, so no openEHR spec governs
-//! these schemas: our own design, checked by [`tests`] against the class
-//! tables, every class and attribute, with each difference named here.
+//! these schemas: our own design, checked by [`tests`] against the patched
+//! class tables, every class and attribute, with each modelling choice named
+//! here.
 
 /// One authored schema and the vendored document its class tables come from.
 pub(crate) struct AuthoredSchema {
@@ -18,20 +20,19 @@ pub(crate) struct AuthoredSchema {
     pub component: &'static str,
     /// The document directory under the component's `docs/`.
     pub document: &'static str,
-    /// The departures from the document's class tables.
+    /// The modelling choices the schema adds to the document's class tables.
     pub corrections: &'static [Correction],
 }
 
-/// One departure from the class tables, or one table fact an erratum
-/// questions that the schema keeps, with its ground.
+/// One modelling choice the schema adds to the patched class tables, with its
+/// ground.
 pub(crate) struct Correction {
     /// What the schema does.
     pub change: Change,
     /// Why, citing the vendored text.
     pub ground: &'static str,
-    /// The `FerroTASK` erratum or upstream report that records the defect, if
-    /// one does (FerroHEALTH/FerroTASK issue numbers, or an erratum id of
-    /// `FerroTASK`'s `docs/profile/errata.yaml`).
+    /// The `FerroTASK` issue that records the gap in the text behind the choice,
+    /// if one does (FerroHEALTH/FerroTASK issue numbers, such as `FerroTASK #103`).
     pub errata: Option<&'static str>,
 }
 
@@ -45,12 +46,6 @@ pub(crate) enum Change {
     /// A class whose table the document does not include, modelled from the
     /// UML export's table of the same release.
     ExportTable { class: &'static str },
-    /// An attribute the table carries under another name.
-    RenameAttribute {
-        class: &'static str,
-        from: &'static str,
-        to: &'static str,
-    },
     /// An attribute of the table the schema leaves out.
     DropAttribute {
         class: &'static str,
@@ -68,36 +63,6 @@ pub(crate) enum Change {
         parameter: &'static str,
         bound: &'static str,
     },
-    /// A function of the table the schema leaves out.
-    DropFunction {
-        class: &'static str,
-        function: &'static str,
-    },
-    /// A function the table names differently.
-    RenameFunction {
-        class: &'static str,
-        from: &'static str,
-        to: &'static str,
-    },
-    /// A function result type the table spells differently.
-    RetypeResult {
-        class: &'static str,
-        function: &'static str,
-        from: &'static str,
-        to: &'static str,
-    },
-    /// A table attribute an erratum questions, kept as the table has it.
-    KeepAttribute {
-        class: &'static str,
-        attribute: &'static str,
-        type_name: &'static str,
-    },
-    /// A table class an erratum questions, kept as the table has it, with its
-    /// attribute count.
-    KeepClass {
-        class: &'static str,
-        attributes: usize,
-    },
     /// A class no table carries, added by the schema with its ancestors and
     /// its attributes as name, mandatory and type.
     AddClass {
@@ -105,18 +70,13 @@ pub(crate) enum Change {
         ancestors: &'static [&'static str],
         attributes: &'static [(&'static str, bool, &'static str)],
     },
-    /// An enumeration an erratum questions, kept with the table's literals.
-    KeepLiterals {
-        class: &'static str,
-        literals: &'static [&'static str],
-    },
 }
 
 /// The ground of every context-value generic parameter rename and bound.
 const CONTEXT_VALUE_GROUND: &str = "PROC TP §5.2.1.2 `CONTEXT_VALUE<T>` types its values by \
-    `EXPR_TYPE_DEF` descendants, the class `PARAMETER_DEF.type` names `EL_TYPE_DEF` (LANG \
-    1.0.0 `obsolete-elom`, the release the tables link); the subclasses' `TT` is the UML \
-    export's name for the same parameter, which a BMM ancestor carries unbound";
+    `EL_TYPE_DEF` descendants (LANG 1.0.0 `obsolete-elom`, the release the tables link); each \
+    subclass table inherits `CONTEXT_VALUE` with no parameter and declares its own `TT`, so \
+    the schema carries the one parameter `T` down the hierarchy";
 
 /// One `RenameGenericParameter` and one `Bound` per context-value subclass.
 macro_rules! context_tt {
@@ -160,17 +120,6 @@ const PROC_CORRECTIONS: &[Correction] = &[
                  `BMM_SCHEMA.class_definitions: Hash<String, BMM_CLASS>`); the TP class is \
                  abstract, so no instance carries the name",
         errata: None,
-    },
-    Correction {
-        change: Change::KeepAttribute {
-            class: "TASK_NOTIFICATION_RECORD",
-            attribute: "reciever",
-            type_name: "PARTY_PROXY",
-        },
-        ground: "TP §10.2.5 spells the attribute `reciever`, a misspelling of `receiver`, kept \
-                 as published because the attribute name is the canonical-JSON wire name; the \
-                 Rust field is `receiver` (`plan::field_names`)",
-        errata: Some("FerroTASK #104"),
     },
     Correction {
         change: Change::DropAttribute {
@@ -245,23 +194,6 @@ const PROC_CORRECTIONS: &[Correction] = &[
         errata: Some("FerroTASK #102"),
     },
     Correction {
-        change: Change::DropFunction {
-            class: "I_TASK_PLAN_DEFINITION",
-            function: "etc",
-        },
-        ground: "the export table of `I_TASK_PLAN_DEFINITION` lists `etc`, a placeholder",
-        errata: Some("FerroTASK #102"),
-    },
-    Correction {
-        change: Change::RenameFunction {
-            class: "I_TASK_PLAN_DEFINITION",
-            from: "link_perfomed_action",
-            to: "link_performed_action",
-        },
-        ground: "the export table of `I_TASK_PLAN_DEFINITION` misspells `performed`",
-        errata: Some("FerroTASK #102"),
-    },
-    Correction {
         change: Change::ExportTable {
             class: "M_CALENDAR",
         },
@@ -300,59 +232,6 @@ const PROC_CORRECTIONS: &[Correction] = &[
                  document includes its table, the TP document does not",
         errata: None,
     },
-    Correction {
-        change: Change::KeepAttribute {
-            class: "DECISION_GROUP",
-            attribute: "value",
-            type_name: "CONTEXT_EXPRESSION",
-        },
-        ground: "TP §7.1.3 evaluates `DECISION_GROUP.test`; the §6.7.5.6 table has `value`",
-        errata: Some("FerroTASK #100"),
-    },
-    Correction {
-        change: Change::KeepClass {
-            class: "TASK_PLAN_EXECUTION_HISTORY",
-            attributes: 2,
-        },
-        ground: "TP §8.1.1 and §10.1 name `EXECUTION_HISTORY`; the §10.2.1 table is \
-                 `TASK_PLAN_EXECUTION_HISTORY`",
-        errata: Some("FerroTASK #101"),
-    },
-    Correction {
-        change: Change::KeepClass {
-            class: "EXECUTION_RULE",
-            attributes: 0,
-        },
-        ground: "TP §6.3.7.4 `EXECUTION_RULE` has no attributes",
-        errata: Some("FerroTASK #137"),
-    },
-    Correction {
-        change: Change::KeepAttribute {
-            class: "PARAMETER_DEF",
-            attribute: "type",
-            type_name: "EL_TYPE_DEF",
-        },
-        ground: "TP §5.2 names `EXPR_TYPE_DEF`; the §5.3.3.2 table's `EL_TYPE_DEF` resolves in \
-                 LANG 1.0.0 `obsolete-elom`, the release its link names",
-        errata: Some("FerroTASK #103"),
-    },
-    Correction {
-        change: Change::KeepLiterals {
-            class: "TASK_LIFECYCLE",
-            literals: &[
-                "planned",
-                "available",
-                "cancelled",
-                "abandoned",
-                "underway",
-                "suspended",
-                "completed",
-            ],
-        },
-        ground: "TP §7.3 and §6.2.3.2 name an initial state the §6.2.3.1 enumeration lacks, \
-                 and its transitions exist only in Figure 13",
-        errata: Some("FerroTASK #99, #105"),
-    },
 ];
 
 /// The CDS Release-2.0.1 GDL2 corrections.
@@ -368,47 +247,6 @@ const CDS_CORRECTIONS: &[Correction] = &[
         errata: None,
     },
     Correction {
-        change: Change::RenameAttribute {
-            class: "DATA_BINDING",
-            from: "bindings",
-            to: "elements",
-        },
-        ground: "GDL2 §5.2.2.4 names `DATA_BINDING.bindings`, while every example of the \
-                 release (`docs/GDL2/examples/`) carries `elements`",
-        errata: Some("FerroTASK #108"),
-    },
-    Correction {
-        change: Change::RetypeResult {
-            class: "TERMINOLOGY",
-            function: "has_terminology",
-            from: "boolean",
-            to: "Boolean",
-        },
-        ground: "GDL2 §5.4.2.1 types the result `boolean`, which BASE does not define; the \
-                 sibling `has_language` has `Boolean`",
-        errata: None,
-    },
-    Correction {
-        change: Change::RetypeResult {
-            class: "TERMINOLOGY",
-            function: "has_term_code",
-            from: "boolean",
-            to: "Boolean",
-        },
-        ground: "GDL2 §5.4.2.1 types the result `boolean`, which BASE does not define; the \
-                 sibling `has_language` has `Boolean`",
-        errata: None,
-    },
-    Correction {
-        change: Change::KeepClass {
-            class: "RULE",
-            attributes: 4,
-        },
-        ground: "GDL2 §5.2.2.3, §4.3.5 and the `RULE` description disagree on what a `when` \
-                 reads, a semantic point the class structure leaves open",
-        errata: Some("FerroTASK #138"),
-    },
-    Correction {
         change: Change::AddClass {
             class: "REAL_CONSTANT",
             ancestors: &["CONSTANT"],
@@ -418,7 +256,7 @@ const CDS_CORRECTIONS: &[Correction] = &[
                  multiply by decimal literals; BASE and LANG define no exact decimal type, so \
                  the inherited `name` holds the literal's exact spelling and `value` its \
                  nearest binary64 value, BASE 1.2.0 `Double`",
-        errata: Some("FerroTASK ERR-GDL2-009"),
+        errata: Some("FerroTASK #123"),
     },
 ];
 
@@ -446,6 +284,10 @@ pub(crate) fn corrections(schema: &AuthoredSchema) -> Vec<&'static Correction> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "authored_patches.rs"]
+mod patches;
 
 #[cfg(test)]
 #[path = "authored_tables.rs"]

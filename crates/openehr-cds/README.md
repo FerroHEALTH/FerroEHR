@@ -19,16 +19,15 @@ openEHR publishes no BMM for CDS, so the schema is unofficial.
 The model resolves against RM 1.1.0 and BASE 1.2.0 (`openehr-rm::v1_1`,
 `openehr-base::v1_2`).
 
-## Where the model departs from the class tables
+## The class tables and the modelling choices
 
-FerroEHR's codegen test checks every class and attribute against the vendored
-tables and lists each departure:
+The schema follows the class tables of the specification text with the
+FerroTASK spec-text patches applied (`docs/specs/openehr/CDS/patches/`).
+FerroEHR's codegen test checks every class and attribute against those
+tables, and lists each modelling choice the schema adds:
 
 - `ELEMENT` is `GDL2_ELEMENT`, because RM 1.1.0 already defines `ELEMENT`.
-- `DATA_BINDING.bindings` is `elements`, the name every example of the release
-  carries.
-- `TERMINOLOGY.has_terminology()` and `has_term_code()` return `Boolean`,
-  where the table spells `boolean`.
+- `REAL_CONSTANT` holds a decimal literal, which no class of the text covers.
 
 This crate is the object model. The GDL2 JSON documents the release ships
 carry no `_type` and write expressions as text, so a GDL2 reader maps them

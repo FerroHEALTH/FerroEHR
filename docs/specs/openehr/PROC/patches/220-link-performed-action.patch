@@ -1,0 +1,11 @@
+Issue: FerroHEALTH/FerroTASK#220
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/UML/classes/i_task_plan_definition.adoc
++++ b/docs/UML/classes/i_task_plan_definition.adoc
+@@ -32 +32 @@
+-|*link_perfomed_action*
++|*link_performed_action*

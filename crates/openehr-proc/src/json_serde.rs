@@ -25848,7 +25848,7 @@ impl ::serde::Serialize
             "_type",
             "TASK_NOTIFICATION_RECORD",
         )?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "reciever", &self.receiver)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "receiver", &self.receiver)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
             "receiver_task_plan",
@@ -25860,7 +25860,7 @@ impl ::serde::Serialize
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &["details", "receiver_task_plan", "reciever"];
+    const __FIELDS: &[&str] = &["details", "receiver", "receiver_task_plan"];
     enum __Field {
         __Type,
         __F0,
@@ -25883,7 +25883,7 @@ const _: () = {
                 ) -> ::core::result::Result<__Field, __E> {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "reciever" => ::core::result::Result::Ok(__Field::__F0),
+                        "receiver" => ::core::result::Result::Ok(__Field::__F0),
                         "receiver_task_plan" => ::core::result::Result::Ok(__Field::__F1),
                         "details" => ::core::result::Result::Ok(__Field::__F2),
                         _ => ::core::result::Result::Err(
@@ -25934,7 +25934,7 @@ const _: () = {
                     __Field::__F0 => {
                         if __s0.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("reciever"),
+                                ::serde::de::Error::duplicate_field("receiver"),
                             );
                         }
                         __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -25958,7 +25958,7 @@ const _: () = {
                 }
             }
             ::core::result::Result::Ok(crate::v1_7::task_planning::history::task_notification_record::TaskNotificationRecord {
-receiver: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("reciever"))?,
+receiver: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("receiver"))?,
 receiver_task_plan: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("receiver_task_plan"))?,
 details: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("details"))?,
 })

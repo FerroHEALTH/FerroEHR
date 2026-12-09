@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! Reads a vendored PROC or CDS file with the component's spec-text patches
+//! applied, so the class-table test checks the authored BMMs against the
+//! corrected text. The patches are the zero-context `<issue>-<slug>.patch`
+//! files under `docs/specs/openehr/<C>/patches/`, which
+//! `scripts/checks/spec-patches.sh` also applies; the vendored file is never
+//! written.
+//!
+//! No openEHR spec governs this: our own design (#7386).
+
+use std::path::{Path, PathBuf};
+
+/// The component directory `path` lies in: the nearest ancestor holding the
+/// upstream `manifest.json`.
+fn component_root(path: &Path) -> &Path {
+    path.ancestors()
+        .find(|a| a.join("manifest.json").is_file())
+        .expect("a vendored file lies in a component with a manifest")
+}
+
+/// The component's patches, in file-name order.
+fn patches(root: &Path) -> Vec<PathBuf> {
+    let Ok(dir) = std::fs::read_dir(root.join("patches")) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = dir
+        .map(|e| e.expect("the patch directory lists").path())
+        .filter(|p| p.extension().is_some_and(|e| e == "patch"))
+        .collect();
+    out.sort();
+    out
+}
+
+/// One hunk: the first line it replaces (1-based), the lines it removes and
+/// the lines it adds.
+struct Hunk {
+    start: usize,
+    removed: Vec<String>,
+    added: Vec<String>,
+}
+
+/// The hunks of `patch` that touch `rel`, the file's path in the component.
+fn hunks(patch: &str, rel: &str) -> Vec<Hunk> {
+    let mut out = Vec::new();
+    let mut on_file = false;
+    for line in patch.lines() {
+        if let Some(path) = line.strip_prefix("--- a/") {
+            on_file = path == rel;
+        } else if let Some(range) = line.strip_prefix("@@ -") {
+            if on_file {
+                let old = range
+                    .split_once(' ')
+                    .expect("a hunk header has two ranges")
+                    .0;
+                let start = old.split(',').next().expect("a range has a start");
+                out.push(Hunk {
+                    start: start.parse().expect("a hunk starts at a line number"),
+                    removed: Vec::new(),
+                    added: Vec::new(),
+                });
+            }
+        } else if on_file && let Some(h) = out.last_mut() {
+            if let Some(l) = line.strip_prefix('-') {
+                h.removed.push(l.to_owned());
+            } else if let Some(l) = line.strip_prefix('+').filter(|_| !line.starts_with("+++ ")) {
+                h.added.push(l.to_owned());
+            }
+        }
+    }
+    out
+}
+
+/// The text of `path` with every patch of its component applied.
+pub(super) fn read(path: &Path) -> String {
+    let text = std::fs::read_to_string(path).expect("the vendored file reads");
+    let root = component_root(path);
+    let rel = path
+        .strip_prefix(root)
+        .expect("the file lies under its component")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    for patch in patches(root) {
+        let body = std::fs::read_to_string(&patch).expect("the patch reads");
+        let mut offset: isize = 0;
+        for h in hunks(&body, &rel) {
+            let at = h
+                .start
+                .checked_sub(1)
+                .and_then(|s| s.checked_add_signed(offset))
+                .expect("the hunk lies in the file");
+            let end = at + h.removed.len();
+            assert!(
+                lines.get(at..end) == Some(h.removed.as_slice()),
+                "{}: no longer applies to {rel}: drop or rebase this patch",
+                patch.display()
+            );
+            lines.splice(at..end, h.added.iter().cloned());
+            offset += h.added.len().cast_signed() - h.removed.len().cast_signed();
+        }
+    }
+    let mut out = lines.join("\n");
+    if text.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hunks, read};
+    use std::path::Path;
+
+    fn proc_file(rel: &str) -> String {
+        read(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/specs/openehr/PROC")
+                .join(rel),
+        )
+    }
+
+    #[test]
+    fn the_patched_table_names_receiver() {
+        let t = proc_file("docs/UML/classes/task_notification_record.adoc");
+        assert!(t.contains("|*receiver*:"));
+        assert!(!t.contains("reciever"));
+    }
+
+    #[test]
+    fn a_file_no_patch_touches_reads_unchanged() {
+        let rel = "docs/UML/classes/task_plan.adoc";
+        let raw = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/specs/openehr/PROC")
+                .join(rel),
+        )
+        .expect("reads");
+        assert_eq!(proc_file(rel), raw);
+    }
+
+    #[test]
+    fn hunks_are_taken_only_for_the_named_file() {
+        let p = "--- a/a.adoc\n+++ b/a.adoc\n@@ -2 +2 @@\n-x\n+y\n--- a/b.adoc\n+++ b/b.adoc\n@@ -1 +1 @@\n-p\n+q\n";
+        let h = hunks(p, "b.adoc");
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].start, 1);
+        assert_eq!(h[0].removed, ["p"]);
+        assert_eq!(h[0].added, ["q"]);
+    }
+}
