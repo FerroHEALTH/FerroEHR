@@ -177,8 +177,9 @@ ferroehr-ext = { path = "../ferroehr-ext", features = ["multimedia"] }
 # The Azurite suite signs its container creation with the store's own signer.
 opendal.workspace = true
 testkit = { path = "../../tools/testkit" }
-# The key exchange tests name the groups a peer offers (`testkit::kx`).
+# The key exchange tests name the groups the family's test peer offers.
 rustls = { workspace = true }
+ferrohealth-server = { workspace = true, features = ["test-peer"] }
 # The outbound client assertion test makes its ML-DSA-65 key (RFC 9964) and
 # writes it as PEM.
 aws-lc-rs.workspace = true

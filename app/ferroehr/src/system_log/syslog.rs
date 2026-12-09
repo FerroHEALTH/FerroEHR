@@ -160,7 +160,9 @@ mod tests {
 
     /// The group the repository connection agreed on with `peer`, whose
     /// certificate no root trusts, so the connection ends after the key exchange.
-    async fn agreed_by_the_repository(peer: &testkit::kx::KxPeer) -> Option<rustls::NamedGroup> {
+    async fn agreed_by_the_repository(
+        peer: &ferrohealth_server::test_peer::KxPeer,
+    ) -> Option<rustls::NamedGroup> {
         let config = SyslogConfig {
             url: ferrohealth_secret::secret_url::SecretUrl::new(format!(
                 "tls://{}",
@@ -182,14 +184,17 @@ mod tests {
     #[tokio::test]
     async fn the_repository_connection_prefers_x25519mlkem768_and_falls_back_to_x25519() {
         use rustls::crypto::aws_lc_rs::kx_group;
-        let hybrid = testkit::kx::KxPeer::start(vec![kx_group::X25519, kx_group::X25519MLKEM768])
-            .expect("the peer starts");
+        let hybrid = ferrohealth_server::test_peer::KxPeer::start(vec![
+            kx_group::X25519,
+            kx_group::X25519MLKEM768,
+        ])
+        .expect("the peer starts");
         assert_eq!(
             Some(rustls::NamedGroup::X25519MLKEM768),
             agreed_by_the_repository(&hybrid).await
         );
-        let classical =
-            testkit::kx::KxPeer::start(vec![kx_group::X25519]).expect("the peer starts");
+        let classical = ferrohealth_server::test_peer::KxPeer::start(vec![kx_group::X25519])
+            .expect("the peer starts");
         assert_eq!(
             Some(rustls::NamedGroup::X25519),
             agreed_by_the_repository(&classical).await
