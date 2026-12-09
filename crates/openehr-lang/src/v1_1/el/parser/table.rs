@@ -4,7 +4,7 @@
 
 //! The decision tables of the EL parser.
 //!
-//! NOTE: `ElParser.g4` files these under the `dl` (Decision Language) prefix,
+//! NOTE: FerroTASK #56: `ElParser.g4` files these under the `dl` prefix,
 //! but LANG EL `master06-decision_tables.adoc` and the BMM
 //! `EL_CASE_TABLE`/`EL_CONDITION_CHAIN` classes make them EL.
 

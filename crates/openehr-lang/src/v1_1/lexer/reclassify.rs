@@ -123,8 +123,8 @@ pub(super) fn reclassify(
             Language::El => Some(token.clone()),
             Language::Adl | Language::Odin | Language::Bel => None,
         },
-        // NOTE: `BLOCK_DELIM : '====' '='* EOL` ends at a line break; at the
-        // end of the input no `=` operator can follow either, so it ends there too.
+        // NOTE: FerroTASK #248: `BLOCK_DELIM` ends at a line break or at the
+        // end of the input.
         Token::BlockDelim => match language {
             Language::El => src
                 .get(start + slice.len()..)

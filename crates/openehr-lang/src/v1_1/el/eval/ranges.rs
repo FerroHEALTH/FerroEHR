@@ -98,8 +98,8 @@ fn mismatch(at: usize) -> ElEvalError {
 
 /// Whether `text` matches a delimited regular expression as a whole.
 ///
-/// NOTE: the crate's own reading; `DELIMITED_REGEX` names no dialect or
-/// anchoring, so the body is a `regex` crate pattern over the whole string.
+/// NOTE: FerroTASK #268: the body is a `regex` crate pattern over the
+/// whole string.
 fn regex_matches(delimited: &str, text: &str, at: usize) -> Result<bool, ElEvalError> {
     let mut rest = delimited.chars();
     let opener = rest.next();
@@ -150,9 +150,8 @@ fn admits(rule: Field, present: bool) -> bool {
 /// Whether `value` conforms to a date, time, date-time or duration
 /// constraint pattern, `None` when the value is of another type.
 ///
-/// The fields read as ADL2 cADL patterns do: letters require the component,
-/// `??` makes it optional and `XX` prohibits it; a duration pattern lists
-/// the designators a duration may carry.
+/// NOTE: FerroTASK #269: the fields read as ADL2 cADL patterns do, and a
+/// duration pattern lists the designators a duration may carry.
 fn pattern_holds(pattern: &str, value: &ElValue) -> Option<bool> {
     match value {
         ElValue::Date(text) => {

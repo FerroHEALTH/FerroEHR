@@ -8,13 +8,16 @@
 //! (LANG EL `master03-basics.adoc` §Typing: "All operators are assumed to be
 //! implemented by and to map to functions defined on types"), the temporal
 //! ones through `openehr_base::v1_3::foundation_types::time`. Where the EL
-//! text (DEVELOPMENT) leaves the semantics open, the rule here is the crate's
-//! own and its comment says so; the module documentation lists them.
+//! text (DEVELOPMENT) leaves the semantics open, a `NOTE` cites the FerroTASK
+//! `errata` issue that decides the rule.
 
+mod number;
 mod ops;
 mod ranges;
 
 use crate::v1_1::el::ast::{Expr, ExprKind};
+use crate::v1_1::el::check::literal_type;
+use crate::v1_1::el::types::ElType;
 use crate::v1_1::el::value::{
     ElEvalError, ElEvalErrorKind, ElIntervalValue, ElValue, ValueEnv, ValueScope,
 };
@@ -23,9 +26,9 @@ use crate::v1_1::el::{ElInterval, ElLiteral, ElPrimitive};
 /// The value of `expr` over `env`: `Ok(Some(value))`, `Ok(None)` when the
 /// value is unknown (an absent operand, see below), or a typed error.
 ///
-/// NOTE: the crate's own three-valued reading, Kleene's strong logic: an
-/// absent operand of `not`, `and`, `or`, `xor` or `implies` is unknown, and
-/// unknown spreads through every other operator.
+/// NOTE: FerroTASK #259: an absent operand of `not`, `and`, `or`, `xor` or
+/// `implies` is unknown under Kleene's strong logic, and unknown spreads
+/// through every other operator.
 ///
 /// # Errors
 /// Returns an [`ElEvalError`] for a name the environment does not hold, an
@@ -126,8 +129,8 @@ impl<E: ValueEnv> Evaluator<'_, E> {
                 otherwise,
             } => {
                 for (condition, result) in branches {
-                    // NOTE: the crate's own reading; an unknown condition
-                    // before any that holds leaves the whole table unknown.
+                    // NOTE: FerroTASK #261: an unknown condition before any
+                    // that holds leaves the whole table unknown.
                     match self.condition(condition)? {
                         Some(true) => return self.eval(result),
                         Some(false) => {}
@@ -154,8 +157,10 @@ impl<E: ValueEnv> Evaluator<'_, E> {
         }
     }
 
-    /// The `*` result of a decision table; a table with none and no branch
-    /// that holds has no value.
+    /// The `*` result of a decision table.
+    ///
+    /// NOTE: FerroTASK #262: a table with no `*` and no branch that holds
+    /// has no value.
     fn otherwise(&mut self, otherwise: Option<&Expr>) -> Result<Option<ElValue>, ElEvalError> {
         match otherwise {
             Some(result) => self.eval(result),
@@ -218,8 +223,7 @@ impl<E: ValueEnv> Evaluator<'_, E> {
             None => None,
             Some(scoper) => match self.scoping(scoper)? {
                 Some(scoping) => Some(scoping),
-                // NOTE: the crate's own reading; a feature of an absent value
-                // is absent, where the text promises void-safety only.
+                // NOTE: FerroTASK #263: a feature of an absent value is absent.
                 None => return Ok(None),
             },
         };
@@ -254,8 +258,8 @@ impl<E: ValueEnv> Evaluator<'_, E> {
                 name,
                 args: None,
             } if name.starts_with(|c: char| c.is_ascii_uppercase()) && self.env.is_type(name) => {
-                // NOTE: as in the type checker, a constant of the name wins
-                // over the type; an unresolved name is the type.
+                // NOTE: FerroTASK #256: a constant of the name wins over the
+                // type, and an unresolved name is the type.
                 match self.env.feature(ValueScope::Context, name, None, scoper.at) {
                     Ok(Some(value)) => Ok(Some(Scoping::Value(value))),
                     Ok(None) => Ok(Some(Scoping::Type(name.clone()))),
@@ -274,12 +278,18 @@ pub(crate) fn error(at: usize, kind: ElEvalErrorKind) -> ElEvalError {
     ElEvalError { at, kind }
 }
 
-/// The value a literal denotes.
+/// The value a literal denotes, of the type [`literal_type`] gives it.
 pub(crate) fn literal_value(literal: &ElLiteral) -> ElValue {
     match literal {
         ElLiteral::Boolean(value) => ElValue::Boolean(*value),
-        ElLiteral::Integer(value) => ElValue::Integer(*value),
-        ElLiteral::Real(value) => ElValue::Real(*value),
+        ElLiteral::Integer(value) => match i32::try_from(*value) {
+            Ok(value) if literal_type(literal) == ElType::Integer => ElValue::Integer(value),
+            _ => ElValue::Integer64(*value),
+        },
+        ElLiteral::Real(value) => match number::real_of_double(*value) {
+            Some(value) if literal_type(literal) == ElType::Real => ElValue::Real(value),
+            _ => ElValue::Double(*value),
+        },
         ElLiteral::String(text) => ElValue::String(text.clone()),
         ElLiteral::Character(value) => ElValue::Character(*value),
         ElLiteral::Date(text) => ElValue::Date(text.clone()),
@@ -317,8 +327,10 @@ fn structure_value(structure: &ElPrimitive, at: usize) -> Result<ElValue, ElEval
     })
 }
 
-/// The value of an interval literal; a `+/-` interval is the closed interval
-/// from `centre - margin` to `centre + margin`, by BASE `subtract` and `add`.
+/// The value of an interval literal.
+///
+/// NOTE: FerroTASK #270: a `+/-` interval is the closed interval from
+/// `centre - margin` to `centre + margin`, by BASE `subtract` and `add`.
 pub(crate) fn interval_value(
     interval: &ElInterval,
     at: usize,

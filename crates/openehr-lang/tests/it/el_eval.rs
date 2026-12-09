@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use openehr_lang::v1_1::el::ast::parse_expression;
+use openehr_lang::v1_1::el::check::check;
 use openehr_lang::v1_1::el::eval::evaluate;
+use openehr_lang::v1_1::el::types::{ElType, Scope, TypeEnv};
 use openehr_lang::v1_1::el::value::{
     ElEvalError, ElEvalErrorKind, ElObject, ElValue, ValueEnv, ValueScope,
 };
@@ -176,8 +178,9 @@ fn arithmetic_follows_the_foundation_functions() {
     yields("count * 2 + 1", &ElValue::Integer(15));
     yields("count + 0.5", &ElValue::Real(7.5));
     // BASE `Integer.divide` and `exponent` return a `Double`.
-    yields("7 / 2", &ElValue::Real(3.5));
-    yields("2 ^ 10", &ElValue::Real(1024.0));
+    yields("7 / 2", &ElValue::Double(3.5));
+    yields("2 ^ 10", &ElValue::Double(1024.0));
+    yields("1.5 / 2", &ElValue::Double(0.75));
     yields("-7 % 3", &ElValue::Integer(2));
     yields("name + \"!\"", &ElValue::String("Ada!".to_owned()));
     assert!(matches!(
@@ -207,16 +210,105 @@ fn arithmetic_follows_the_foundation_functions() {
 }
 
 #[test]
+fn the_numbers_have_the_foundation_sizes() {
+    // BASE `foundation_types` §Primitive Types: `Integer` is 32-bit,
+    // `Integer64` 64-bit, `Real` 32-bit and `Double` 64-bit.
+    yields("2147483647", &ElValue::Integer(i32::MAX));
+    yields("-2147483648", &ElValue::Integer(i32::MIN));
+    yields("2147483648", &ElValue::Integer64(2_147_483_648));
+    yields("-2147483649", &ElValue::Integer64(-2_147_483_649));
+    yields("2147483648 + 1", &ElValue::Integer64(2_147_483_649));
+    yields(
+        "2147483647 + 2147483648",
+        &ElValue::Integer64(4_294_967_295),
+    );
+    yields("2147483648 % 3", &ElValue::Integer64(2));
+    yields("0.1", &ElValue::Real(0.1));
+    yields("1.0e39", &ElValue::Double(1.0e39));
+    yields(
+        "0.1 + 1.0e39",
+        &ElValue::Double(f64::from(0.1_f32) + 1.0e39),
+    );
+    // An `Integer64` and a `Real` meet at `Real`, where the half is lost.
+    yields("2147483648 + 0.5", &ElValue::Real(2.0_f32.powi(31)));
+    // An `Integer` result outside 32 bits overflows, as an `Integer64` one
+    // outside 64 bits does.
+    for src in [
+        "2147483647 + 1",
+        "-2147483648 - 1",
+        "65536 * 65536",
+        "-2147483648 % -1",
+        "9223372036854775807 + 1",
+    ] {
+        assert!(
+            matches!(failure(src), Some(ElEvalErrorKind::Overflow { .. })),
+            "{src}"
+        );
+    }
+    // A `Real` result outside binary32 has no finite result.
+    assert!(matches!(
+        failure("3.0e38 * 2.0"),
+        Some(ElEvalErrorKind::NotFinite { .. })
+    ));
+    // Numbers of different sizes compare by value.
+    assert_eq!(boolean("2147483648 > 2147483647"), Some(true));
+    assert_eq!(boolean("2147483648 = 2147483648.0"), Some(true));
+    assert_eq!(boolean("1 = 1.0e39"), Some(false));
+}
+
+#[test]
+fn the_evaluator_gives_the_type_the_checker_gives() {
+    struct NoNames;
+    impl TypeEnv for NoNames {
+        fn feature(&self, _: Scope<'_>, _: &str, _: Option<&[ElType]>) -> Option<ElType> {
+            None
+        }
+    }
+    let kind = |value: &ElValue| match value {
+        ElValue::Integer(_) => ElType::Integer,
+        ElValue::Integer64(_) => ElType::Integer64,
+        ElValue::Real(_) => ElType::Real,
+        ElValue::Double(_) => ElType::Double,
+        _ => ElType::Any,
+    };
+    for src in [
+        "1",
+        "2147483648",
+        "0.5",
+        "1.0e39",
+        "1 + 1",
+        "1 + 2147483648",
+        "1 + 0.5",
+        "2147483648 * 0.5",
+        "0.5 - 1.0e39",
+        "7 / 2",
+        "0.5 / 0.25",
+        "2 ^ 3",
+        "7 % 2",
+        "2147483648 % 7",
+    ] {
+        let expr = parse_expression(src).expect("the source parses");
+        let typed = check(&expr, &NoNames).expect("the source type-checks");
+        let value = value_of(src)
+            .expect("the source evaluates")
+            .expect("the source has a value");
+        assert_eq!(kind(&value), typed, "{src}");
+    }
+}
+
+#[test]
 fn a_transcendental_result_has_one_bit_pattern() {
     // `^` goes through the pure-Rust `libm`, so these bits hold on every
     // release target; a platform `pow` could differ in the last place.
     let bits = |src: &str| match value_of(src) {
-        Ok(Some(ElValue::Real(value))) => Some(value.to_bits()),
+        Ok(Some(ElValue::Double(value))) => Some(value.to_bits()),
         _ => None,
     };
     assert_eq!(bits("2 ^ 0.5"), Some(0x3FF6_A09E_667F_3BCD));
     assert_eq!(bits("10 ^ -2"), Some(0x3F84_7AE1_47AE_147B));
-    assert_eq!(bits("1.0001 ^ 10000"), Some(0x4005_BEC3_4AAB_BFD3));
+    // The literal `1.0001` is a `Real`, so the base is the binary32 nearest
+    // to it, 1.000100016593933…, widened exactly to a `Double`.
+    assert_eq!(bits("1.0001 ^ 10000"), Some(0x4005_BFAF_C42F_7690));
     assert_eq!(bits("9223372036854775807 / 3"), Some(0x43C5_5555_5555_5555));
 }
 
