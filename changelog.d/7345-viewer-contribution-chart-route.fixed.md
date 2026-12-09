@@ -1,0 +1,1 @@
+- The viewer's Contributions tab draws its contributions-per-day chart again. The chart read the listing from the openEHR route `GET /ehr/{ehr_id}/contribution`, which takes only POST and answered 405, so every EHR showed "The contributions per day could not be read."; it now reads FerroEHR's extension listing, as the list below it does.

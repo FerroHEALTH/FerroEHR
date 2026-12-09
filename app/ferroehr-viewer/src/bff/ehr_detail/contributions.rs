@@ -129,7 +129,8 @@ fn contribution_field(value: &Value, key: &str) -> String {
         .to_owned()
 }
 
-/// The EHR's contribution activity, one [`ActivityPoint`] per calendar day.
+/// The EHR's contribution activity, one [`ActivityPoint`] per calendar day,
+/// read from the same extension listing as [`list_contributions`].
 ///
 /// # Errors
 /// The errors of a CDR call ([`cdr`](crate::bff::cdr));
@@ -139,7 +140,7 @@ pub async fn contribution_activity(
     ehr_id: String,
 ) -> Result<Vec<ActivityPoint>, ViewerError> {
     let cdr = crate::bff::cdr()?;
-    let url = cdr.rest_v1(&format!(
+    let url = cdr.extensions_v1(&format!(
         "ehr/{}/contribution?offset=0&fetch={ACTIVITY_FETCH}",
         urlencoding::encode(&ehr_id),
     ));
