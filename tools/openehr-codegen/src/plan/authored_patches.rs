@@ -20,7 +20,8 @@ fn component_root(path: &Path) -> &Path {
         .expect("a vendored file lies in a component with a manifest")
 }
 
-/// The component's patches, in file-name order.
+/// The component's patches, in the order of the issue number each file name
+/// starts with.
 fn patches(root: &Path) -> Vec<PathBuf> {
     let Ok(dir) = std::fs::read_dir(root.join("patches")) else {
         return Vec::new();
@@ -29,7 +30,17 @@ fn patches(root: &Path) -> Vec<PathBuf> {
         .map(|e| e.expect("the patch directory lists").path())
         .filter(|p| p.extension().is_some_and(|e| e == "patch"))
         .collect();
-    out.sort();
+    out.sort_by_key(|p| {
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let issue: u32 = name
+            .split_once('-')
+            .and_then(|(n, _)| n.parse().ok())
+            .expect("a patch is named <issue>-<slug>.patch");
+        (issue, name)
+    });
     out
 }
 
