@@ -296,7 +296,9 @@ flowchart TD
 ```
 
 Steps 1 to 7 run once per request, and a composition operation has its SMART
-scopes checked once more after the evaluator. The evaluator decides every EHR
+scopes checked once more after the evaluator. [SMART scopes and openEHR access
+control](smart-scopes.md) explains how the scopes of step 7 and the evaluator
+combine. The evaluator decides every EHR
 the request reaches: a named read, each EHR of a query, an export, a write. A query
 carries the decision into its one SQL statement, so `COUNT`, `LIMIT` and paging
 see only rows the caller may read.
