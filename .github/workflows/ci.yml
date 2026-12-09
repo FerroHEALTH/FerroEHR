@@ -1508,7 +1508,9 @@ jobs:
     needs: changes
     # The lane below is this file's own recipe, so a change to it runs it
     # (#2373).
-    if: github.event_name != 'merge_group' && (needs.changes.outputs.rust == 'true' && (needs.changes.outputs.queue_verified != 'true' || contains(fromJSON(needs.changes.outputs.cache_refresh), 'clippy')))
+    # NOTE: owner decision 2026-12-09 (#7350), superseding the 2026-11-25 skip:
+    # clippy runs in a merge group, as two PRs green alone can lint red together.
+    if: needs.changes.outputs.rust == 'true' && (needs.changes.outputs.queue_verified != 'true' || contains(fromJSON(needs.changes.outputs.cache_refresh), 'clippy'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1545,7 +1547,9 @@ jobs:
   feature-combos:
     name: clippy (slim server feature combos)
     needs: changes
-    if: github.event_name != 'merge_group' && (needs.changes.outputs.server == 'true' && needs.changes.outputs.queue_verified != 'true')
+    # NOTE: owner decision 2026-12-09 (#7350): runs in a merge group too, since
+    # a feature subset can lint red where the feature union passed.
+    if: needs.changes.outputs.server == 'true' && needs.changes.outputs.queue_verified != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -3373,7 +3377,7 @@ jobs:
           {
             echo "### The merge group's light set"
             echo
-            echo "The pull request ran the full suite. A merge group runs change detection, rustfmt, the lint and guard jobs, cargo-deny, the bin link, the test archive and its smoke set (unit tests and the server's wiring tests); every other lane is skipped here and runs on the pull request and nightly (docs/ci-cd.md)."
+            echo "The pull request ran the full suite. A merge group runs change detection, rustfmt, the lint and guard jobs, cargo-deny, clippy with the slim server feature combos, the bin link, the test archive and its smoke set (unit tests and the server's wiring tests); every other lane is skipped here and runs on the pull request and nightly (docs/ci-cd.md)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every needed job succeeded or was skipped
         env:
