@@ -235,13 +235,14 @@ async fn a_delegate_acting_for_a_professional_passes_and_is_recorded() {
 #[tokio::test]
 async fn a_strong_system_client_passes_the_minimum_and_is_recorded() {
     let (_db, pool, app) = app(true).await;
-    let unlisted = bearer(&json!({ "sub": "other", "client_id": "other" }));
+    let scope = "system/composition-*.cruds";
+    let unlisted = bearer(&json!({ "sub": "other", "client_id": "other", "scope": scope }));
     let (status, headers, body) =
         common::send(&app, common::get_authorized(&ehr_path(), &unlisted)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     assert!(headers.contains_key(header::WWW_AUTHENTICATE), "{body}");
 
-    let listed = bearer(&json!({ "sub": "engine", "client_id": "engine" }));
+    let listed = bearer(&json!({ "sub": "engine", "client_id": "engine", "scope": scope }));
     let status = common::send_status(&app, common::get_authorized(&ehr_path(), &listed)).await;
     assert_ne!(status, StatusCode::UNAUTHORIZED);
 
