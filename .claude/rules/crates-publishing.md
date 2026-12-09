@@ -4,7 +4,7 @@ paths: ["crates/**"]
 
 # Published crates discipline (crates.io)
 
-The nine `crates/*` spec crates are **published on crates.io** (issue #1886;
+The eleven `crates/*` spec crates are **published on crates.io** (issue #1886;
 policy in `docs/VERSIONS.md` §Product and crate versioning, procedure in
 `.claude/rules/changelog.md` §Publishing the openehr-* crates). Published
 versions are immutable, so version hygiene is a hard rule. The version is
@@ -34,7 +34,7 @@ the same release, and counts any item removed or changed as a break (#6998):
 
 - **On every pull request and in the merge queue** that reaches `crates/`,
   a manifest, the lock or the toolchain, the `crate-semver` CI job runs
-  `semver.sh report`: each of the nine against its newest release on
+  `semver.sh report`: each of the eleven against its newest release on
   crates.io (main can carry a planned version not yet published, so
   crates.io is the baseline), on the judge's default feature set and on
   `--only-explicit-features`. It names the release the change needs and
@@ -42,7 +42,7 @@ the same release, and counts any item removed or changed as a break (#6998):
   judge a crate.
 - **In the publish plan**, `publish-crates.sh plan` takes the version from
   `semver.sh next`: the next patch for a compatible change, the next minor at
-  patch 0 for a break, lockstep over the nine.
+  patch 0 for a break, lockstep over the eleven.
 - **In the release plan**, `scripts/release/plan.sh` runs `semver.sh check`
   over the version the crates leg stamps, before any upload, and refuses a
   break that version does not answer.
@@ -78,7 +78,7 @@ the same release, and counts any item removed or changed as a break (#6998):
   (#3036; an MSRV move is one). Tests, fixtures, vendored codegen inputs, and
   `CLAUDE.md` are not packaged.
 - **The release pull request bumps, once per release.** `scripts/release/publish-crates.sh
-  plan` reads the newest version crates.io holds of the nine, downloads
+  plan` reads the newest version crates.io holds of the eleven, downloads
   `openehr-base`'s archive of it (checked against the index checksum), and
   reads the commit it was packaged from out of the `.cargo_vcs_info.json`
   cargo writes into every package. When packaged content is unchanged since
@@ -86,7 +86,7 @@ the same release, and counts any item removed or changed as a break (#6998):
   and the publish is a no-op; otherwise it is the version `semver.sh next`
   derives from it, never below the manifests' own version. On the
   `release/vX.Y.Z` branch, `publish-crates.sh stamp <version>` writes it
-  into the nine manifests, every internal requirement, `Cargo.lock` and
+  into the eleven manifests, every internal requirement, `Cargo.lock` and
   `fuzz/Cargo.lock`, and the release pull request commits it with the
   `no-crate-bump` label. A real release's plan and the real publish of
   `publish-crates.yml` run `publish-crates.sh in-step`, which refuses when
@@ -100,10 +100,15 @@ the same release, and counts any item removed or changed as a break (#6998):
   have the same packaged content as `HEAD`, or the publish is refused. An
   archive that records no commit, or one this history does not hold, is
   refused too, because its content cannot be compared.
-- **Bumps are lockstep across all nine**: the internal `version =`
+- **Bumps are lockstep across all eleven**: the internal `version =`
   requirements move with the set, and the version answers the largest change
-  the judge finds in any of the nine. The stamp refuses a tree whose nine manifests
+  the judge finds in any of the eleven. The stamp refuses a tree whose eleven manifests
   disagree.
+- **A crate new to the tree** joins the lockstep set at the manifests'
+  version and the `CRATES` list of `publish-crates.sh` in the pull request
+  that adds it. `semver.sh` has no release to judge it against until its
+  first upload, which is manual: crates.io configures a Trusted Publisher
+  only for a crate that exists.
 - Escape hatch: the `no-crate-bump` PR label, ONLY for the release pull
   request that stamps the version and for a crate's first, manual release.
 - **A break leaves the family behind until it follows.** The patch applies
@@ -138,9 +143,9 @@ the same release, and counts any item removed or changed as a break (#6998):
 
 ## The publish lane is per crate, resumable, and verified
 
-Both lanes publish the nine members **one at a time in dependency order**
+Both lanes publish the eleven members **one at a time in dependency order**
 (`openehr-base`, `openehr-lang`, `openehr-term`, `openehr-rm`, `openehr-am`,
-`openehr-query`, `openehr-its`, `openehr-sdt`, `openehr-adl`), treat "already exists on crates.io index" as done once the content is proven the same, and read the registry back
+`openehr-proc`, `openehr-cds`, `openehr-query`, `openehr-its`, `openehr-sdt`, `openehr-adl`), treat "already exists on crates.io index" as done once the content is proven the same, and read the registry back
 before reporting success. That is one implementation,
 `scripts/release/publish-crates.sh` (`plan` / `stamp` / `publish` / `verify`), called
 from an inline step in each lane — never a reusable workflow, because the OIDC
@@ -171,8 +176,8 @@ every member is verified together.
   `cargo publish --workspace --dry-run --locked`.
 - New vendored/embedded material changes the license adjudication: openEHR
   machine-readable artifacts are Apache-2.0, so a crate that first embeds
-  the crate keeps `Apache-2.0` in its `license` expression (seven crates are
-  `Apache-2.0`: the five generated model crates plus `openehr-its`, whose
+  the crate keeps `Apache-2.0` in its `license` expression (nine crates are
+  `Apache-2.0`: the seven generated model crates plus `openehr-its`, whose
   hand-written runtimes, entry points and wire-validation dispatcher ship
   with the generated code they carry, and `openehr-query` from 0.0.116, #4405;
   the two hand-written engines `openehr-adl` and `openehr-sdt` are `BUSL-1.1`
@@ -203,7 +208,7 @@ every member is verified together.
   default) and the recovery path when a release's leg fails — re-running it
   finishes a split set, because "already exists" counts as done.
 - **Trusted Publishing matches the top-level workflow FILENAME**, so each of
-  the nine crates carries two publisher entries on crates.io, one naming
+  the eleven crates carries two publisher entries on crates.io, one naming
   `release.yml` and one naming `publish-crates.yml`, both under repository
   `FerroHEALTH/FerroEHR` and environment `crates-io`. A missing entry is
   refused at the token exchange. Adding the entries and the environment

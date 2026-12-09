@@ -872,7 +872,7 @@ jobs:
       - name: shellcheck / The release stages each default demographic definition with a checksum that verifies
         if: ${{ !cancelled() }}
         run: bash scripts/release/definition-assets.sh --self-test
-      - name: shellcheck / The crate stamp writes one version into the nine manifests, their internal requirements and both locks, with or without git, and refuses an unknown crate set
+      - name: shellcheck / The crate stamp writes one version into the eleven manifests, their internal requirements and both locks, with or without git, and refuses an unknown crate set
         if: ${{ !cancelled() }}
         run: bash scripts/release/publish-crates.sh --self-test
       - name: shellcheck / The release plan orders tags by version and counts the support period as GNU date does
@@ -2847,7 +2847,7 @@ jobs:
           # with main (#4129).
           bash scripts/checks/crate-version-guard.sh "$BASE" "$HEAD"
 
-  # The SemVer judge of the nine openehr-* crates (#5353,
+  # The SemVer judge of the eleven openehr-* crates (#5353,
   # .claude/rules/crates-publishing.md): cargo-semver-checks compares each
   # crate's public API with its newest release on crates.io, the baseline,
   # since main can carry a planned version not yet published (#4555, #7091),

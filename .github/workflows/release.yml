@@ -93,7 +93,7 @@ jobs:
   # Minutes, and it publishes nothing. A red plan costs seconds and leaves the
   # registry, the release list, the chart repository and the site untouched.
   # When the crates changed, the SemVer judge it runs takes about 18 minutes:
-  # the cargo-public-api build, both judges over the nine crates and their
+  # the cargo-public-api build, both judges over the eleven crates and their
   # releases, and the rustdoc JSON of the public-item diff (#6998).
   plan:
     name: plan
@@ -429,7 +429,7 @@ jobs:
       crate-version: ${{ needs.plan.outputs.is-release == 'true' && needs.plan.outputs.crate-version || '' }}
 
   # ── One CycloneDX SBOM per published crate ──────────────────────────────────
-  # CRA Annex I Part II(1) (docs/law/eu/cra/text.html): the nine `openehr-*`
+  # CRA Annex I Part II(1) (docs/law/eu/cra/text.html): the eleven `openehr-*`
   # crates are products of their own, so each gets an SBOM of its dependency
   # graph, attested against the `.crate` archive crates.io serves and attached
   # to the draft. scripts/release/crate-sbom.sh says how the archive is chosen;
@@ -1524,7 +1524,7 @@ jobs:
   # name. The shared implementation is scripts/release/publish-crates.sh, which
   # both lanes call.
   #
-  # Consequence, stated where it bites: each of the nine crates needs a Trusted
+  # Consequence, stated where it bites: each of the eleven crates needs a Trusted
   # Publisher entry for THIS workflow file (repository `FerroHEALTH/FerroEHR`,
   # workflow `release.yml`, environment `crates-io`) beside the one naming
   # `publish-crates.yml`. Without it the token exchange below is refused, and
@@ -1572,7 +1572,7 @@ jobs:
         run: bash scripts/release/publish-crates.sh stamp "$CRATE_VERSION"
       # Refuses before any upload when a crate already holds the version with
       # different packaged content.
-      - name: Publish the nine spec crates in dependency order
+      - name: Publish the eleven spec crates in dependency order
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: bash scripts/release/publish-crates.sh publish
@@ -1581,7 +1581,7 @@ jobs:
       # run that uploaded everything but misread its own output would otherwise
       # end red with nothing to contradict it, and one that genuinely stranded a
       # crate would end red without naming which.
-      - name: Verify all nine crates resolve at the same version
+      - name: Verify all eleven crates resolve at the same version
         if: always()
         run: bash scripts/release/publish-crates.sh verify
       # The crate SBOMs on the release were attested against archives this

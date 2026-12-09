@@ -71,6 +71,14 @@
       "relation": "isDerivedFrom"
     },
     {
+      "identifier": "https://specifications.openehr.org/releases/PROC/Release-1.7.0",
+      "relation": "isDerivedFrom"
+    },
+    {
+      "identifier": "https://specifications.openehr.org/releases/CDS/Release-2.0.1",
+      "relation": "isDerivedFrom"
+    },
+    {
       "identifier": "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0",
       "relation": "isDerivedFrom"
     },
@@ -96,6 +104,16 @@
     },
     {
       "identifier": "https://crates.io/crates/openehr-lang",
+      "relation": "hasPart",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://crates.io/crates/openehr-proc",
+      "relation": "hasPart",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://crates.io/crates/openehr-cds",
       "relation": "hasPart",
       "resource_type": "software"
     },

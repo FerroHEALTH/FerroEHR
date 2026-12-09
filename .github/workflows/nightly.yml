@@ -294,7 +294,7 @@ jobs:
       matrix:
         shard: [core, server, others]
     env:
-      MSRV_CORE: openehr-adl openehr-am openehr-base openehr-its openehr-lang openehr-rm openehr-term testkit
+      MSRV_CORE: openehr-adl openehr-am openehr-base openehr-cds openehr-its openehr-lang openehr-proc openehr-rm openehr-term testkit
       MSRV_SERVER: ferroehr ferroehr-rest ferroehr-server openehr-query
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

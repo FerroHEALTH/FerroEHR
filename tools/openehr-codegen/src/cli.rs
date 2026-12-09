@@ -341,7 +341,7 @@ pub(crate) fn render_json_files() -> Result<Vec<EmittedFile>, Box<dyn std::error
         root: String,
         aug: BmmSchema,
     }
-    let keys = ["base", "rm", "lang", "am", "term"];
+    let keys = ["base", "rm", "lang", "am", "term", "proc", "cds"];
     let mut composed = Vec::new();
     for k in keys {
         composed.push(compose(k)?);

@@ -19,8 +19,10 @@ pub(crate) const OPENEHR_COPYRIGHT: &str = "openEHR Foundation";
 pub(crate) const DUAL_LICENSED_CRATES: &[&str] = &[
     "openehr-am",
     "openehr-base",
+    "openehr-cds",
     "openehr-its",
     "openehr-lang",
+    "openehr-proc",
     "openehr-rm",
     "openehr-term",
 ];

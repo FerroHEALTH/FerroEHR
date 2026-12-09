@@ -57,6 +57,15 @@ COMPONENTS=(
   "ITS-REST|specifications-ITS-REST|Release-1.1.0 (released 19-Jul-2026; matches the vendored OAS identity)|24058992d5fa96e8dfbd855d9c133f328387fc09"
   "ITS-XML|specifications-ITS-XML|Release-2.0.0v2 (tag; the XSD bundles are tags Release-1.0.2v2 + Release-2.0.0v2)|de8b37ba6c9a5e126623a063cafba3b58ebf1107"
   "ITS-JSON|specifications-ITS-JSON|master (development pin)|14387ce9191f228d768b6bade3308b79aaf87471"
+  "PROC|specifications-PROC|Release-1.7.0 (tag; Task Planning, the class tables openehr-proc is checked against)|4b367a8f305169b4477beb2d037c6b63c75f19ab"
+  "CDS|specifications-CDS|Release-2.0.1 (tag; GDL2, the class tables openehr-cds is checked against)|99f5bb102e31d5ec76f041c9cac7930e21232d84"
+)
+# A figure reference with no file at the pin fails the run, except the ones
+# listed here as component|path under docs/. Each sits in a chapter the
+# component's own master.adoc does not include, so the published book never
+# renders it; its PROVENANCE.md names it.
+KNOWN_DANGLING=(
+  "PROC|UML/diagrams/Planning-typical-instance.svg"
 )
 # ITS-BMM is deliberately absent: scripts/vendor/codegen-inputs.sh vendors its
 # json and odin serializations (not yaml) at tools/openehr-codegen/vendor/bmm/.
@@ -166,11 +175,16 @@ for entry in "${COMPONENTS[@]}"; do
   # exactly those out of the same pinned checkout.
   refs="$(grep -rhoE '\{uml_diagrams_uri\}/[A-Za-z0-9._-]+' "$out" | sed 's|.*/||' | sort -u || true)"
   diagrams=0
+  dangling=""
   if [[ -n "$refs" ]]; then
     mkdir -p "$out/docs/UML/diagrams"
     while IFS= read -r svg; do
       [[ -n "$svg" ]] || continue
       if [[ ! -f "$src/docs/UML/diagrams/$svg" ]]; then
+        if [[ " ${KNOWN_DANGLING[*]} " == *" $name|UML/diagrams/$svg "* ]]; then
+          dangling+="UML/diagrams/$svg "
+          continue
+        fi
         echo "ERROR: $name references UML/diagrams/$svg, which does not exist at $sha" >&2
         exit 1
       fi
@@ -211,6 +225,13 @@ for entry in "${COMPONENTS[@]}"; do
   else
     diagram_note="- No UML class-diagram SVGs: the vendored chapters of this component
   reference none."
+  fi
+
+  if [[ -n "$dangling" ]]; then
+    diagram_note+="
+- Referenced but absent at the pinned commit, so not vendored: ${dangling% }
+  (named in \`KNOWN_DANGLING\` of the vendoring script; the chapter that
+  references it is not included by the document's \`master.adoc\`)."
   fi
 
   if [[ "$figures" -gt 0 ]]; then

@@ -14,6 +14,8 @@ vendored specification text.
 | [`openehr-am`](https://crates.io/crates/openehr-am) | AM 1.4.0 + 2.4.0 | The Archetype Object Model, both majors side by side |
 | [`openehr-adl`](https://crates.io/crates/openehr-adl) | ADL 2.4.0 | ADL2/cADL/ODIN parser, AOM2 validation, flattener, OPT2, ADL 1.4→2 conversion |
 | [`openehr-term`](https://crates.io/crates/openehr-term) | TERM 3.1.0 | Terminology model + the embedded official openEHR terminology (five languages: `en`, `es`, `ja`, `pt`, `zh`) |
+| [`openehr-proc`](https://crates.io/crates/openehr-proc) | PROC 1.7.0 Task Planning | The Task Planning model (Work Plans, Task Plans, tasks, events, materialised and history classes), from an unofficial FerroHEALTH-authored BMM |
+| [`openehr-cds`](https://crates.io/crates/openehr-cds) | CDS 2.0.1 GDL2 | The GDL2 object model (guidelines, rules, data bindings, expressions, terminology), from an unofficial FerroHEALTH-authored BMM |
 | [`openehr-lang`](https://crates.io/crates/openehr-lang) | LANG 1.0.0 + 1.1.0 | The BMM meta-model and its P_BMM schema form, plus hand-written ODIN, BEL and Expression-Language readers |
 | [`openehr-query`](https://crates.io/crates/openehr-query) | QUERY 1.1.0 | AQL lexer, parser, typed AST with source spans, visitors, parameter binding, and canonical printer; the `federation` feature for the `FROM ENDPOINT` directive |
 | [`openehr-its`](https://crates.io/crates/openehr-its) | ITS-JSON, ITS-XML, ITS-REST 1.1.0 | Canonical JSON + XML codecs, the generated ITS-REST contract (axum server router, client, and an operation matcher for intermediaries), OPT 1.4 and AOM2 archetype XML |
@@ -230,10 +232,10 @@ it is not an assessment of your product.
 
 ## Licensing
 
-The nine crates fall into two groups.
+The eleven crates fall into two groups.
 
-The six generated-or-wire crates (`openehr-base`, `openehr-rm`, `openehr-am`,
-`openehr-lang`, `openehr-term`, `openehr-its`) and the AQL parser
+The eight generated-or-wire crates (`openehr-base`, `openehr-rm`, `openehr-am`,
+`openehr-lang`, `openehr-term`, `openehr-proc`, `openehr-cds`, `openehr-its`) and the AQL parser
 `openehr-query` are **`Apache-2.0`**, the
 licence of the openEHR machine-readable artifacts they are generated from, so
 any Rust project can use them, in proprietary and hosted products included.

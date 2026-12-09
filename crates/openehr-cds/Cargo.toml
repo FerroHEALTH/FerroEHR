@@ -1,0 +1,30 @@
+[package]
+name = "openehr-cds"
+version = "0.8.1"
+description = "openEHR CDS GDL2 object model, generated from a FerroHEALTH-authored BMM of CDS Release-2.0.1: generation v2_0"
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+repository.workspace = true
+documentation = "https://docs.rs/openehr-cds"
+readme = "README.md"
+keywords = ["openehr", "gdl2", "decision-support", "guideline", "healthcare"]
+categories = ["data-structures", "science"]
+include = ["src/**", "README.md", "LICENSE-APACHE-2.0"]
+
+[dependencies]
+openehr-base = { path = "../openehr-base", version = "0.8.1" }
+openehr-rm = { path = "../openehr-rm", version = "0.8.1" }
+# Canonical-JSON (de)serialization is EMITTED manual `serde` impls on the spec
+# types (`openehr-codegen -- emit-json`, into `src/json_serde.rs`), never a
+# derive.
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

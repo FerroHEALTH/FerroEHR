@@ -4793,6 +4793,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "openehr-cds"
+version = "0.8.1"
+dependencies = [
+ "openehr-base",
+ "openehr-rm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "openehr-codegen"
 version = "6.0.0-rc7"
 dependencies = [
@@ -4851,6 +4861,17 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "openehr-proc"
+version = "0.8.1"
+dependencies = [
+ "openehr-base",
+ "openehr-lang",
+ "openehr-rm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

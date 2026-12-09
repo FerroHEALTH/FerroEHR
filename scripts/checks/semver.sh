@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 #
-# The SemVer judge of the nine published openehr-* crates
+# The SemVer judge of the eleven published openehr-* crates
 # (.claude/rules/crates-publishing.md, #5353). The rule is The Cargo Book,
 # "SemVer Compatibility" (https://doc.rust-lang.org/cargo/reference/semver.html)
 # alone: a 0.y.z release "can treat changes in "y" as a major release, and "z"
@@ -179,12 +179,23 @@ crates_io() {
     -H "$AGENT" "https://crates.io/api/v1/crates/$api_path"
 }
 
-# The newest stable release of crate $1 on crates.io; fatal when unknown,
-# because an unanswered request must not read as "never published".
+# The newest stable release of crate $1 on crates.io, or nothing when
+# crates.io answers 404: the crate has no release yet, and its first one is
+# published by hand. Any other failure is fatal, because an unanswered request
+# must not read as "never published".
 newest_release() {
-  local body version
-  body="$(crates_io "$1")" || { echo "semver: crates.io did not answer for $1" >&2; exit 2; }
-  version="$(jq -r '.crate.max_stable_version // empty' <<<"$body")"
+  local body version code
+  body="$(mktemp)"
+  code="$(curl --proto '=https' --tlsv1.2 -sSL --retry 4 --retry-connrefused \
+    -H "$AGENT" -o "$body" -w '%{http_code}' "https://crates.io/api/v1/crates/$1")" \
+    || { rm -f "$body"; echo "semver: crates.io did not answer for $1" >&2; exit 2; }
+  if [[ "$code" == 404 ]]; then
+    rm -f "$body"
+    return 0
+  fi
+  [[ "$code" == 200 ]] || { rm -f "$body"; echo "semver: crates.io answered $code for $1" >&2; exit 2; }
+  version="$(jq -r '.crate.max_stable_version // empty' "$body")"
+  rm -f "$body"
   [[ -n "$version" ]] || { echo "semver: $1 has no stable release on crates.io" >&2; exit 2; }
   echo "$version"
 }
@@ -284,7 +295,7 @@ note() {
 }
 
 # Judge every crate against its newest release, and print the level the
-# change needs over the nine (none, minor or major) on stdout, with the
+# change needs over the eleven (none, minor or major) on stdout, with the
 # per-crate verdict on stderr. Exit 1 when the judge cannot judge a crate.
 judge() {
   local crates crate newest baseline=() group selection log status got want level="none" moved diff
@@ -293,10 +304,17 @@ judge() {
   require_public_api
   crates=()
   while read -r crate; do crates+=("$crate"); done < <(bash scripts/release/publish-crates.sh list)
+  local -a judged=()
   for crate in "${crates[@]}"; do
     newest="$(newest_release "$crate")"
+    if [[ -z "$newest" ]]; then
+      note "semver: $crate has no release on crates.io yet, so there is nothing to judge it against"
+      continue
+    fi
     baseline+=("$crate $newest")
+    judged+=("$crate")
   done
+  crates=("${judged[@]}")
   log="$(mktemp)"
   # shellcheck disable=SC2064 # expand $log now
   trap "rm -f '$log'" RETURN
@@ -363,6 +381,7 @@ newest_of_set() {
   list="$(bash scripts/release/publish-crates.sh list)"
   while read -r crate; do
     newest="$(newest_release "$crate")"
+    [[ -n "$newest" ]] || continue
     top="$(printf '%s\n%s\n' "$top" "$newest" | sort -V | tail -n 1)"
   done <<<"$list"
   echo "$top"
