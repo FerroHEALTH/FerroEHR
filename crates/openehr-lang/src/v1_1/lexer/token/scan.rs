@@ -139,6 +139,30 @@ where
     scanned.map(|_closed| ()).map_err(|_stuck| ())
 }
 
+/// Consumes the rest of the line after an EL `||` comment leader, up to the
+/// line break, in constant stack as [`comment`] does for `--`.
+pub(crate) fn rest_of_line<'s, T>(lex: &mut Lexer<'s, T>)
+where
+    T: Logos<'s, Source = str>,
+{
+    let rest = lex.remainder();
+    lex.bump(rest.find(['\r', '\n']).unwrap_or(rest.len()));
+}
+
+/// The rest of a `STRING_LIT` after its opening `"""`: the shortest run up
+/// to the next `"""`, as `PrimitiveTypesLexer.g4` `STRING_LIT_CHAR*?` reads
+/// it. Returns the whole token text, which is the bare opener when no closer
+/// follows.
+pub(crate) fn string_lit<'s, T>(lex: &mut Lexer<'s, T>) -> String
+where
+    T: Logos<'s, Source = str>,
+{
+    if let Some(close) = lex.remainder().find("\"\"\"") {
+        lex.bump(close + 3);
+    }
+    lex.slice().to_owned()
+}
+
 /// Skip a `--` comment to the end of its line (`CMT_LINE`, `--[^\n]*`).
 pub(crate) fn comment<'s, T>(lex: &mut Lexer<'s, T>) -> Skip
 where
