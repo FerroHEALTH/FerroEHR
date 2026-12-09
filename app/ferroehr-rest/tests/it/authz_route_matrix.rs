@@ -459,6 +459,8 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/audit-delivery"),
     // The outbox feed read (#4786); a read moves no cursor.
     ("GET", "/admin/outbox/{reader}"),
+    // The existence check names ids and statuses, never content (#7367).
+    ("GET", "/admin/ehr-existence"),
     // The refused PMIR feed messages, by ids and counts (#5725).
     ("GET", "/admin/pmir/messages"),
     // The operational-policy registers and their versions (#5442).

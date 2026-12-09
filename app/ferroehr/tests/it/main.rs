@@ -66,6 +66,7 @@ mod adl2_resolution;
 mod adl2_vetdf;
 mod adl2_vetdf_ferroterm;
 mod adl2_write_race;
+mod admin_existence;
 mod admin_fixture;
 mod aql_code_anchor;
 mod aql_depth_bound;

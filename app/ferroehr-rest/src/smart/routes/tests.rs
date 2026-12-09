@@ -341,6 +341,37 @@ fn the_outbox_feed_needs_the_outbox_scope_alone() {
     );
 }
 
+/// The existence check needs its own scope: neither the product scope nor
+/// the outbox scope reaches it, and its scope reaches no other admin route
+/// (#7367).
+#[test]
+fn the_existence_check_needs_the_existence_scope_alone() {
+    let table = routes();
+    let ext = "/ferroehr/rest/extensions/v1";
+    let none = Honoured::default();
+    let privacy = principal(EXISTENCE_SCOPE, None, none);
+    let template = format!("{ext}/admin/ehr-existence");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&template), &template) else {
+        panic!("the check is checked at once");
+    };
+    assert_eq!(requirement, Requirement::Scope(EXISTENCE_SCOPE.to_owned()));
+    assert!(check(&requirement, &privacy).is_ok());
+    for other in ["__ferroehr.platform", OUTBOX_SCOPE] {
+        assert!(
+            check(&requirement, &principal(other, None, none)).is_err(),
+            "{other}"
+        );
+    }
+    let report = format!("{ext}/admin/report/statistics");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&report), &report) else {
+        panic!("an admin route is checked at once");
+    };
+    assert!(
+        check(&requirement, &privacy).is_err(),
+        "the existence scope reaches no other admin route"
+    );
+}
+
 /// master08 §Resource Scopes: `system/aql-*` "would grant access to all
 /// registered and ad-hoc AQL queries system-wide", so it counts only for a
 /// listed backend client.

@@ -27,7 +27,8 @@
 //!   standalone `PARTY_RELATIONSHIP` ([`Need::Representation`]), which the
 //!   party protection holds to a representation of the patient. The ADMIN API needs the product scope, except the outbox
 //!   feed, which needs [`OUTBOX_SCOPE`] alone, so a feed reader reaches no
-//!   other admin route and no admin caller reads the feed by default.
+//!   other admin route and no admin caller reads the feed by default, and the
+//!   existence check, which needs [`EXISTENCE_SCOPE`] alone.
 //! - A `patient/` grant is checked here for its resource family and
 //!   permission alone. The token's launch context (`master07 §Context
 //!   Selection`) becomes the caller's own EHR, and the access evaluator alone
@@ -52,6 +53,10 @@ use crate::extensions::access::authn::Principal;
 /// Context, §Extensibility gives an extension scope the form "any string
 /// starting with `__`", as the product scope `__ferroehr.platform` has it.
 pub(crate) const OUTBOX_SCOPE: &str = "__ferroehr.outbox";
+
+/// The scope the admin existence check needs, of the same extension form
+/// (#7367).
+pub(crate) const EXISTENCE_SCOPE: &str = "__ferroehr.ehr_existence";
 
 /// When a route's requirement is checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,6 +216,9 @@ impl SmartRoutes {
         let under = |root: &str| is_under(relative, root);
         if under("/admin/outbox") {
             return Requirement::Scope(OUTBOX_SCOPE.to_owned());
+        }
+        if under("/admin/ehr-existence") {
+            return Requirement::Scope(EXISTENCE_SCOPE.to_owned());
         }
         if under("/admin") {
             return self.product();

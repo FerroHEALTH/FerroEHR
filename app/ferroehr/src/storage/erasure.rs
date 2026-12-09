@@ -81,6 +81,55 @@ pub async fn delete_ehrs(
         .await?)
 }
 
+/// Record `ehr_ids` as deleted now by the request `request_id`, in the
+/// register the existence check reads; an id deleted before is recorded
+/// again.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn record_deletions(
+    tx: &mut PgConnection,
+    ehr_ids: &[EhrId],
+    request_id: Option<&str>,
+) -> Result<(), StorageError> {
+    if ehr_ids.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO ehr_deletion (ehr_id, request_id) SELECT id, $2 FROM unnest($1::uuid[]) id \
+         ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), request_id = EXCLUDED.request_id",
+    )
+    .bind(ehr_ids)
+    .bind(request_id)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// One EHR id as the existence check reads it: whether an `ehr` row holds it,
+/// and the deletion the register holds for it.
+pub type ExistenceRow = (Uuid, bool, Option<jiff_sqlx::Timestamp>, Option<String>);
+
+/// The existence of each of `ehr_ids`, in their order.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn existence(
+    conn: &mut PgConnection,
+    ehr_ids: &[EhrId],
+) -> Result<Vec<ExistenceRow>, StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT q.id, EXISTS (SELECT 1 FROM ehr e WHERE e.id = q.id), d.deleted_at, \
+                d.request_id \
+         FROM unnest($1::uuid[]) WITH ORDINALITY AS q (id, n) \
+         LEFT JOIN ehr_deletion d ON d.ehr_id = q.id \
+         ORDER BY q.n",
+    )
+    .bind(ehr_ids)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Delete the commit-audit rows `ids`, which nothing may reference: none is
 /// deleted when a stored version or contribution still names one.
 ///

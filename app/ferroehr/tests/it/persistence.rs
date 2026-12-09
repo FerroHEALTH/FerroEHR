@@ -121,6 +121,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "definition_revision",
             "dpop_proof",
             "ehr",
+            "ehr_deletion",
             "ehr_folder",
             "event_outbox",
             "event_outbox_reader",

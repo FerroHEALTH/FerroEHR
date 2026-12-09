@@ -97,7 +97,8 @@ impl FerroEhrService {
     /// the outbox in the same transaction (GDPR Art. 19), and the blobs no
     /// surviving version references are removed from the object store. The
     /// access records naming the EHR stay: the logging periods are a legal
-    /// obligation (Art. 17(3)(b)).
+    /// obligation (Art. 17(3)(b)). The deletion register keeps the EHR's id,
+    /// the instant and the request id, for the existence check.
     ///
     /// NOTE: ITS-REST `operations/admin_ehr_delete.yaml` answers `404` for an
     /// unknown id, so `ehr_id_does_not_exist` maps to `NotFound`.
@@ -193,7 +194,8 @@ impl FerroEhrService {
         Ok(deleted)
     }
 
-    /// Erase `ehr_ids` on `tx` and return the ids that existed.
+    /// Erase `ehr_ids` on `tx`, record the ones that existed in the deletion
+    /// register under the request's id, and return them.
     ///
     /// # Errors
     /// [`ServiceError::Storage`] when a statement fails.
@@ -205,6 +207,8 @@ impl FerroEhrService {
         let commit_audit_ids = erasure::ehr_commit_audit_ids(&mut *tx, ehr_ids).await?;
         let removed = erasure::delete_ehrs(&mut *tx, ehr_ids).await?;
         erasure::delete_commit_audits(&mut *tx, &commit_audit_ids).await?;
+        let origin = crate::system_log::access_context::current_origin();
+        erasure::record_deletions(&mut *tx, &removed, origin.request_id.as_deref()).await?;
         self.write_erase_tombstones(tx, &removed).await?;
         Ok(removed)
     }

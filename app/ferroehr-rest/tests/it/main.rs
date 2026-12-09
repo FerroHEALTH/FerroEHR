@@ -117,6 +117,7 @@ mod ehr_access_read_http;
 mod ehr_access_repair_http;
 mod ehr_access_replicas;
 mod ehr_create_replicas;
+mod ehr_existence_http;
 mod error_chain;
 mod example_http;
 mod exchanged_patient_token_http;

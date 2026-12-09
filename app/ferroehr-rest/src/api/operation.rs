@@ -169,6 +169,7 @@ static OPERATIONS: &[Operation] = operations! {
     crate::api::admin::access_policy::READ => Read, None, ApplicationActivity, None;
     crate::api::admin::access_policy::VERSIONED => Read, None, ApplicationActivity, None;
     crate::api::admin::access_policy::WRITE => Update, None, ApplicationActivity, None;
+    crate::api::admin::existence::CHECK => Read, None, ApplicationActivity, None;
     crate::api::admin::outbox::ACK => Update, None, ApplicationActivity, None;
     crate::api::admin::outbox::READ => Read, None, ApplicationActivity, None;
     crate::api::admin::pmir_messages::LIST => Read, None, Demographic, None;

@@ -305,6 +305,7 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(admin::binding_key::binding_key_routes())
         .merge(admin::pmir_messages::pmir_message_routes())
         .merge(admin::outbox::outbox_routes())
+        .merge(admin::existence::existence_routes())
         .merge(admin::registers::register_routes())
         .merge(admin::access_policy::access_policy_routes())
         .merge(message::extract::extract_routes())
