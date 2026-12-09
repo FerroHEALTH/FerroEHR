@@ -1,0 +1,13 @@
+Issue: #134
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/UML/classes/operator_kind.adoc
++++ b/docs/UML/classes/operator_kind.adoc
+@@ -81,0 +82,4 @@
++
++h|
++|FIRED
++a|Rule-fired operator ('fired'). Its operand is the gt-code of a rule of the same guideline, and it is `True` when that rule fired earlier in the same execution of the guideline, `False` otherwise.

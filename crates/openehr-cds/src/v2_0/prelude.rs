@@ -34,6 +34,8 @@ pub use crate::v2_0::guideline::guideline::Guideline;
 pub use crate::v2_0::guideline::guideline_definition::GuidelineDefinition;
 pub use crate::v2_0::guideline::output_template::OutputTemplate;
 pub use crate::v2_0::guideline::rule::Rule;
+pub use crate::v2_0::guideline::translated_description::TranslatedDescription;
+pub use crate::v2_0::guideline::translated_keywords::TranslatedKeywords;
 pub use crate::v2_0::resource::authored_resource::AuthoredResource;
 pub use crate::v2_0::resource::resource_description::ResourceDescription;
 pub use crate::v2_0::terminology::term::Term;

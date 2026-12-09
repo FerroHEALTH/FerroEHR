@@ -21,10 +21,25 @@ pub(crate) fn type_name(spec: &str) -> String {
         .collect()
 }
 
-/// The Rust field identifier for an openEHR attribute name, keywords escaped;
+/// The Rust field identifier for an openEHR attribute name: a `camelCase`
+/// name in `snake_case` (the GDL2 `translatedKeywords`), keywords escaped;
 /// pair with [`serde_rename`].
 #[must_use]
 pub(crate) fn field_ident(spec: &str) -> String {
+    if spec.starts_with(|c: char| c.is_ascii_lowercase())
+        && spec.contains(|c: char| c.is_ascii_uppercase())
+    {
+        let mut snake = String::with_capacity(spec.len() + 4);
+        for c in spec.chars() {
+            if c.is_ascii_uppercase() {
+                snake.push('_');
+                snake.push(c.to_ascii_lowercase());
+            } else {
+                snake.push(c);
+            }
+        }
+        return field_ident(&snake);
+    }
     match spec {
         // Keywords that cannot be raw identifiers (`crate`/`self`/`super`/`Self`),
         // and `use` which we deliberately suffix for readability by convention.
@@ -100,6 +115,8 @@ mod tests {
         assert_eq!(field_ident("magnitude"), "magnitude");
         assert_eq!(field_ident("type"), "r#type");
         assert_eq!(field_ident("use"), "use_");
+        assert_eq!(field_ident("translatedKeywords"), "translated_keywords");
+        assert_eq!(field_ident("Self"), "Self_");
         assert_eq!(serde_rename("type", "r#type"), None);
         assert_eq!(serde_rename("use", "use_"), Some("use".to_string()));
         assert_eq!(serde_rename("magnitude", "magnitude"), None);

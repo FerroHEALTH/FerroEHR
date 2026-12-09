@@ -1650,7 +1650,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CCodeReference {
         for v in &self.code_list {
             v.write_xml(w, "code_list", Some(""))?;
         }
-        self.referenceSetUri
+        self.reference_set_uri
             .write_xml(w, "referenceSetUri", Some(""))?;
         w.write_end(tag)?;
         Ok(())
@@ -1669,7 +1669,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
         let mut __assumed_value = None;
         let mut __terminology_id = None;
         let mut __code_list = Vec::new();
-        let mut __referenceSetUri = None;
+        let mut __reference_set_uri = None;
         loop {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
@@ -1695,7 +1695,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
                         __code_list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "referenceSetUri" => {
-                        __referenceSetUri =
+                        __reference_set_uri =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -1728,7 +1728,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
             assumed_value: __assumed_value,
             terminology_id: __terminology_id,
             code_list: __code_list,
-            referenceSetUri: __referenceSetUri
+            reference_set_uri: __reference_set_uri
                 .ok_or_else(|| reader.missing_child("C_CODE_REFERENCE", "referenceSetUri"))?,
         })
     }

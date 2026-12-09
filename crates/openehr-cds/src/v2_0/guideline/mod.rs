@@ -11,3 +11,5 @@ pub mod guideline;
 pub mod guideline_definition;
 pub mod output_template;
 pub mod rule;
+pub mod translated_description;
+pub mod translated_keywords;
