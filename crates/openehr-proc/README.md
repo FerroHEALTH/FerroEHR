@@ -30,7 +30,7 @@ vendored tables and lists each departure. In short:
 
 - `EVENT` is `TP_EVENT`, because RM 1.1.0 already defines `EVENT`.
 - `TASK_NOTIFICATION_RECORD.reciever` is `receiver`, in Rust and on the
-  canonical-JSON wire, as FerroTASK's patched text (erratum ERR-TP-006)
+  canonical-JSON wire, as FerroTASK's patched text (FerroTASK #104)
   spells it; `reciever` is refused.
 - `SYSTEM_CALL.definition` is absent: the table types it `@@`.
 - The context-value classes name their generic parameter `T`, bound to LANG

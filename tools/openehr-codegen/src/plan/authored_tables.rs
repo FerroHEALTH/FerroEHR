@@ -552,26 +552,17 @@ fn each_authored_bmm_matches_its_class_tables_but_for_the_declared_corrections()
 }
 
 #[test]
-fn every_correction_has_a_ground_and_each_erratum_reference_is_a_ferrotask_erratum_id() {
+fn every_correction_has_a_ground_and_each_erratum_reference_is_a_ferrotask_issue() {
     for schema in &AUTHORED {
         for c in corrections(schema) {
             assert_ne!(c.ground, "");
             if let Some(e) = c.errata {
-                let ids = e.strip_prefix("FerroTASK ").unwrap_or_default();
-                let erratum = |id: &str| {
-                    let mut parts = id.split('-');
-                    parts.next() == Some("ERR")
-                        && parts.next().is_some_and(|s| {
-                            s.starts_with(|ch: char| ch.is_ascii_uppercase())
-                                && s.chars()
-                                    .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit())
-                        })
-                        && parts.next().is_some_and(|n| {
-                            n.len() == 3 && n.chars().all(|ch| ch.is_ascii_digit())
-                        })
-                        && parts.next().is_none()
+                let issues = e.strip_prefix("FerroTASK ").unwrap_or_default();
+                let issue = |n: &str| {
+                    n.strip_prefix('#')
+                        .is_some_and(|d| !d.is_empty() && d.chars().all(|ch| ch.is_ascii_digit()))
                 };
-                assert!(!ids.is_empty() && ids.split(", ").all(erratum), "{e}");
+                assert!(!issues.is_empty() && issues.split(", ").all(issue), "{e}");
             }
         }
     }
