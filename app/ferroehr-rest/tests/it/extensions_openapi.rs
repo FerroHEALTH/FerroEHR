@@ -539,6 +539,7 @@ fn app_config() -> AppConfig {
             auth: common::issuer_auth(ISSUER, "ferroehr"),
             rbac: ferroehr::config::authz::RbacConfig::default(),
             assurance: ferrohealth_smart::assurance::AssuranceSection::default(),
+            strong_clients: Vec::new(),
             spec_profile: ferroehr::config::profile::SpecProfile::default(),
             party_binding: ferroehr::config::binding::PartyBindingConfig::default(),
             pix: None,

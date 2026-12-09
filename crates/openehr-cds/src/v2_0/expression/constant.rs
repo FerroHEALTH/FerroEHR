@@ -13,6 +13,7 @@ use crate::v2_0::expression::date_time_constant::DateTimeConstant;
 use crate::v2_0::expression::integer_constant::IntegerConstant;
 use crate::v2_0::expression::ordinal_constant::OrdinalConstant;
 use crate::v2_0::expression::quantity_constant::QuantityConstant;
+use crate::v2_0::expression::real_constant::RealConstant;
 use crate::v2_0::expression::string_constant::StringConstant;
 
 /// Closed subtype set of `CONSTANT`, dispatched on each payload's `_type`.
@@ -35,6 +36,8 @@ pub enum Constant {
     OrdinalConstant(OrdinalConstant),
     /// The `QUANTITY_CONSTANT` subtype of `CONSTANT`.
     QuantityConstant(QuantityConstant),
+    /// The `REAL_CONSTANT` subtype of `CONSTANT`.
+    RealConstant(RealConstant),
     /// The `STRING_CONSTANT` subtype of `CONSTANT`.
     StringConstant(StringConstant),
 }

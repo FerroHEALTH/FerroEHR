@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use ferroehr::config::authz::StrongClient;
 use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::config::{AuditConfig, StoreConfig};
 use ferroehr::system_log::sender::start;
@@ -54,6 +55,11 @@ async fn app(audited: bool) -> (testkit::TestDb, PgPool, Router) {
         ..common::entry(ISSUER, AUDIENCE)
     }]);
     config.assurance = assurance();
+    config.strong_clients = vec![StrongClient {
+        issuer: ISSUER.to_owned(),
+        client_id: "engine".to_owned(),
+        ..StrongClient::default()
+    }];
     let mut service = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     if audited {
         let audit = AuditConfig {
@@ -221,4 +227,47 @@ async fn a_delegate_acting_for_a_professional_passes_and_is_recorded() {
         .find(|x| x["url"] == "https://profiles.ihe.net/ITI/BALP/StructureDefinition/ihe-otherId")
         .expect("the professional identifier");
     assert_eq!(other_id["valueIdentifier"]["value"], "prof-007", "{fhir}");
+}
+
+/// EHDS Annex II 3.1 concerns natural persons: a client-credentials caller
+/// listed under `[[authz.strong_clients]]` passes the minimum and the access
+/// record names its exemption, and an unlisted one is refused (#7366).
+#[tokio::test]
+async fn a_strong_system_client_passes_the_minimum_and_is_recorded() {
+    let (_db, pool, app) = app(true).await;
+    let scope = "system/composition-*.cruds";
+    let unlisted = bearer(&json!({ "sub": "other", "client_id": "other", "scope": scope }));
+    let (status, headers, body) =
+        common::send(&app, common::get_authorized(&ehr_path(), &unlisted)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(headers.contains_key(header::WWW_AUTHENTICATE), "{body}");
+
+    let listed = bearer(&json!({ "sub": "engine", "client_id": "engine", "scope": scope }));
+    let status = common::send_status(&app, common::get_authorized(&ehr_path(), &listed)).await;
+    assert_ne!(status, StatusCode::UNAUTHORIZED);
+
+    let mut row = None;
+    for _ in 0..50 {
+        row = sqlx::query(
+            "SELECT acting_mode, assurance_level, assurance_value FROM audit.access_trail \
+             WHERE operation = 'ehr_get_by_id' AND principal = 'engine'",
+        )
+        .fetch_optional(&pool)
+        .await
+        .expect("query");
+        if row.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let row = row.expect("the access record was stored");
+    assert_eq!(
+        row.get::<Option<String>, _>("acting_mode").as_deref(),
+        Some("system")
+    );
+    assert_eq!(row.get::<Option<String>, _>("assurance_level"), None);
+    assert_eq!(
+        row.get::<Option<String>, _>("assurance_value").as_deref(),
+        Some("client-auth:private_key_jwt")
+    );
 }

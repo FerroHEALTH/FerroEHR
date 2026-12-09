@@ -15,6 +15,7 @@ use crate::v2_0::expression::function_call::FunctionCall;
 use crate::v2_0::expression::integer_constant::IntegerConstant;
 use crate::v2_0::expression::ordinal_constant::OrdinalConstant;
 use crate::v2_0::expression::quantity_constant::QuantityConstant;
+use crate::v2_0::expression::real_constant::RealConstant;
 use crate::v2_0::expression::string_constant::StringConstant;
 use crate::v2_0::expression::unary_operator::UnaryOperator;
 use crate::v2_0::expression::variable::Variable;
@@ -43,6 +44,8 @@ pub enum ExpressionItem {
     OrdinalConstant(OrdinalConstant),
     /// The `QUANTITY_CONSTANT` subtype of `EXPRESSION_ITEM`.
     QuantityConstant(QuantityConstant),
+    /// The `REAL_CONSTANT` subtype of `EXPRESSION_ITEM`.
+    RealConstant(RealConstant),
     /// The `STRING_CONSTANT` subtype of `EXPRESSION_ITEM`.
     StringConstant(StringConstant),
     /// The `UNARY_OPERATOR` subtype of `EXPRESSION_ITEM`.

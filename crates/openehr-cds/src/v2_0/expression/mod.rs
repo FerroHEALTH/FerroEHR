@@ -21,6 +21,7 @@ pub mod operator;
 pub mod operator_kind;
 pub mod ordinal_constant;
 pub mod quantity_constant;
+pub mod real_constant;
 pub mod statement;
 pub mod string_constant;
 pub mod unary_operator;

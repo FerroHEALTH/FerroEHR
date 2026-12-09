@@ -205,6 +205,7 @@ pub fn routes(state: AppState, authenticator: &Arc<Authenticator>) -> Router {
             patient_data: authn::assurance::PatientDataGate::new(
                 authenticator.bearer_admitted(),
                 &cfg.assurance,
+                &cfg.strong_clients,
                 namespaces.clone(),
                 ferroehr::config::auth::realm(&cfg.auth.shared),
             )

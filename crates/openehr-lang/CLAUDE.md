@@ -109,15 +109,22 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
     `when … ->` condition tables where it writes `choice in … :`, `∃ x` where
     it writes `attached (x)`, no `{TypeName}` scoper, and no `Self.` scoping.
     Precedence is the one exception, because §Precedence and Parentheses
-    states it outright.
+    states it outright. A closing `====` may also end the input, where the
+    grammar's `BLOCK_DELIM` wants a line break.
   - **A plain upper-case scoper is an `elConstantId`**: the grammar cannot
     tell it from a `typeId` (its own TODO); only a generic or
     value-constrained `typeId` reaches `ElBuilder::type_ref`.
-  - **Boundaries** (each refused with a typed `ElError::Unsupported`, never
-    silently accepted): decision tables (`dlCaseTable`, `dlConditionTable`)
-    and the structured literals of `primitiveStructure` (list, array, set,
-    interval, map). The `matches { … }` right-hand side is still captured
-    verbatim and handed to `ElBuilder::constraint`.
+  - **Every `ElParser.g4` production is realised** (`el/parser.rs`, with
+    `parser/primitive.rs` for `primitiveObject` and the `matches` value
+    ranges and `parser/table.rs` for the decision tables). The `dl*` decision
+    tables are EL by the text (`master06-decision_tables.adoc`) and the BMM3
+    `EL_CASE_TABLE`/`EL_CONDITION_CHAIN`; a `[ … ]` of one-type primitive
+    values is a `primitiveArray` (the first `elExpression` alternative), any
+    other a tuple; a constraint pattern inside `matches { … }` is read with
+    the cADL reading, because the EL reading demotes `yyyy`/`PYMD` to
+    identifiers. `ElError::Unsupported` now comes only from builders: the
+    BMM3 assertion materialisation (on hold) constructs no ternary, decision
+    table, structure, `matches` range, quantifier or bound variable.
 - **`src/v1_1/bmm3/statement/` stays inert, and `src/v1_1/bmm3/expression/` carries no
   spec BEHAVIOUR.** None of `eval_type()`, `reference()`, `is_callable()`,
   `operator_definition()`, `equivalent_call()` exists and none of the 9 declared

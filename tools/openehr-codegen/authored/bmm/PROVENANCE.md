@@ -61,6 +61,7 @@ declare. The FerroTASK ids are its errata and upstream reports
 | `DATA_BINDING.bindings` is `elements` | every example of the release carries `elements` | #108 |
 | `TERMINOLOGY.has_terminology()` and `has_term_code()` return `Boolean` | §5.4.2.1 spells `boolean` | none |
 | kept: `RULE` | §5.2.2.3, §4.3.5 and the class description disagree on what a `when` reads | #138 |
+| added: `REAL_CONSTANT`, a `CONSTANT` whose `name` is the decimal literal's exact spelling and whose `value` is a `Double` | §5.3.2 defines no real constant, while the §4.3.3 examples use decimal literals; BASE and LANG define no exact decimal type | ERR-GDL2-009 |
 
 The other FerroTASK reports (#106, #107, #109 to #114) concern the expression
 grammars, licences, examples and execution semantics, and change no class
