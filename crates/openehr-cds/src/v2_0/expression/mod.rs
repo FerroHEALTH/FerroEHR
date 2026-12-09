@@ -12,6 +12,7 @@ pub mod boolean_constant;
 pub mod code_phrase_constant;
 pub mod coded_text_constant;
 pub mod constant;
+pub mod date_constant;
 pub mod date_time_constant;
 pub mod expression_item;
 pub mod function_call;

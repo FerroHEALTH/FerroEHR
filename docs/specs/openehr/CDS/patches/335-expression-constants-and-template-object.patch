@@ -1,0 +1,59 @@
+Issue: #335
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/GDL2/master05-model.adoc
++++ b/docs/GDL2/master05-model.adoc
+@@ -74,1 +74,2 @@
+-include::{uml_export_dir}/classes/null_constant.adoc[leveloffset=+1]
++include::{uml_export_dir}/classes/null_constant.adoc[leveloffset=+1]
++include::{uml_export_dir}/classes/date_constant.adoc[leveloffset=+1]
+--- /dev/null
++++ b/docs/UML/classes/date_constant.adoc
+@@ -0,0 +1,22 @@
++=== DATE_CONSTANT Class
++
++[cols="^1,3,5"]
++|===
++h|*Class*
++2+^h|*DATE_CONSTANT*
++
++h|*Description*
++2+a|Constant of type Date, written as an ISO 8601 extended date between parentheses, as in `(2013-04-20)`. It compares with a `DV_DATE`; a comparison with a `DV_DATE_TIME` is invalid, since a date and a date-time are ordered only within their own type.
++
++h|*Inherit*
++2+|`<<_constant_class,CONSTANT>>`
++
++h|*Attributes*
++^h|*Signature*
++^h|*Meaning*
++
++h|*1..1 +
++(redefined)*
++|*value*: `link:/releases/BASE/{base_release}/foundation_types.html#_iso8601_date_class[Iso8601_date^]`
++a|Value of constant.
++|===
+--- a/docs/UML/classes/operator_kind.adoc
++++ b/docs/UML/classes/operator_kind.adoc
+@@ -85,1 +85,5 @@
+-a|Rule-fired operator ('fired'). Its operand is a `VARIABLE` whose `_code_` is the gt-code of a rule of the same guideline. It is `True` if and only if that rule fired earlier in the same execution of the guideline, and `False` otherwise, so a reference to the rule itself or to a rule that executes later is `False`.
++a|Rule-fired operator ('fired'). Its operand is a `VARIABLE` whose `_code_` is the gt-code of a rule of the same guideline. It is `True` if and only if that rule fired earlier in the same execution of the guideline, and `False` otherwise, so a reference to the rule itself or to a rule that executes later is `False`.
++
++h|
++|UNARY_MINUS
++a|Unary minus ('-') operation: the negation of its one numeric or quantity operand, written as a prefix that binds as tightly as '!'.
+--- a/docs/UML/classes/output_template.adoc
++++ b/docs/UML/classes/output_template.adoc
+@@ -33 +33 @@
+-a|Detailed output report structure as an object that may be defined by a published model.
++a|Detailed output report structure as an object that may be defined by a published model: the JSON object text of the template, exactly as the guideline source writes it, which must parse as a JSON object.
+--- a/docs/UML/classes/real_constant.adoc
++++ b/docs/UML/classes/real_constant.adoc
+@@ -9 +9 @@
+-2+a|Constant of type Real, written as a decimal literal: one or more digits, a point, one or more digits, and an optional exponent of `E` or `e`, an optional sign and one or more digits, as in `10.0` or `1.0E-6`. Its `_name_` is the literal as written.
++2+a|Constant of type Real, written as a decimal literal: one or more digits, a point, one or more digits, and an optional exponent of `E` or `e`, an optional sign and one or more digits, as in `10.0` or `1.0E-6`, or the reserved word `e`. Its `_name_` is the literal as written.
+@@ -21 +21 @@
+-a|Value of constant: the decimal number the literal writes, rounded once to the nearest Real, ties to even.
++a|Value of constant: the decimal number the literal writes, rounded once to the nearest Real, ties to even; for `e`, Euler's number rounded the same way.

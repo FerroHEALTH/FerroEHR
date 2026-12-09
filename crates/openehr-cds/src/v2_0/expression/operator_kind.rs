@@ -46,6 +46,8 @@ pub enum OperatorKind {
     ForAll,
     /// `FIRED`
     Fired,
+    /// `UNARY_MINUS`
+    UnaryMinus,
     /// A value outside the `OPERATOR_KIND` constant set.
     ///
     /// NOTE: no openEHR spec governs an out-of-set value: our own design, kept
@@ -77,6 +79,7 @@ impl OperatorKind {
             Self::IsNotA => "IS_NOT_A",
             Self::ForAll => "FOR_ALL",
             Self::Fired => "FIRED",
+            Self::UnaryMinus => "UNARY_MINUS",
             Self::Other(__s) => __s.as_str(),
         }
     }
@@ -104,6 +107,7 @@ impl OperatorKind {
             "IS_NOT_A" => Self::IsNotA,
             "FOR_ALL" => Self::ForAll,
             "FIRED" => Self::Fired,
+            "UNARY_MINUS" => Self::UnaryMinus,
             _ => Self::Other(__s.to_owned()),
         }
     }
@@ -135,6 +139,7 @@ impl ::core::convert::TryFrom<&str> for OperatorKind {
             "IS_NOT_A" => ::core::result::Result::Ok(Self::IsNotA),
             "FOR_ALL" => ::core::result::Result::Ok(Self::ForAll),
             "FIRED" => ::core::result::Result::Ok(Self::Fired),
+            "UNARY_MINUS" => ::core::result::Result::Ok(Self::UnaryMinus),
             _ => ::core::result::Result::Err(UnknownOperatorKind(__s.to_owned())),
         }
     }

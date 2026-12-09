@@ -14,6 +14,7 @@ pub use crate::v2_0::expression::boolean_constant::BooleanConstant;
 pub use crate::v2_0::expression::code_phrase_constant::CodePhraseConstant;
 pub use crate::v2_0::expression::coded_text_constant::CodedTextConstant;
 pub use crate::v2_0::expression::constant::Constant;
+pub use crate::v2_0::expression::date_constant::DateConstant;
 pub use crate::v2_0::expression::date_time_constant::DateTimeConstant;
 pub use crate::v2_0::expression::expression_item::ExpressionItem;
 pub use crate::v2_0::expression::function_call::FunctionCall;

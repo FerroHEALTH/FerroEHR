@@ -10,6 +10,7 @@ use crate::v2_0::expression::binary_operator::BinaryOperator;
 use crate::v2_0::expression::boolean_constant::BooleanConstant;
 use crate::v2_0::expression::code_phrase_constant::CodePhraseConstant;
 use crate::v2_0::expression::coded_text_constant::CodedTextConstant;
+use crate::v2_0::expression::date_constant::DateConstant;
 use crate::v2_0::expression::date_time_constant::DateTimeConstant;
 use crate::v2_0::expression::function_call::FunctionCall;
 use crate::v2_0::expression::integer_constant::IntegerConstant;
@@ -35,6 +36,8 @@ pub enum ExpressionItem {
     CodedTextConstant(CodedTextConstant),
     /// The `CODE_PHRASE_CONSTANT` subtype of `EXPRESSION_ITEM`.
     CodePhraseConstant(CodePhraseConstant),
+    /// The `DATE_CONSTANT` subtype of `EXPRESSION_ITEM`.
+    DateConstant(DateConstant),
     /// The `DATE_TIME_CONSTANT` subtype of `EXPRESSION_ITEM`.
     DateTimeConstant(DateTimeConstant),
     /// The `FUNCTION_CALL` subtype of `EXPRESSION_ITEM`.
