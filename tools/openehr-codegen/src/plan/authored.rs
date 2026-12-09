@@ -412,12 +412,12 @@ const CDS_CORRECTIONS: &[Correction] = &[
         change: Change::AddClass {
             class: "REAL_CONSTANT",
             ancestors: &["CONSTANT"],
-            attributes: &[("value", true, "String")],
+            attributes: &[("value", true, "Double")],
         },
         ground: "GDL2 §5.3.2 defines no real constant, while the §4.3.3 examples divide and \
-                 multiply by decimal literals; the value is the literal's text, since BASE \
-                 1.2.0 `Real` and `Double` are floating point and BASE and LANG define no \
-                 exact decimal type",
+                 multiply by decimal literals; BASE and LANG define no exact decimal type, so \
+                 the inherited `name` holds the literal's exact spelling and `value` its \
+                 nearest binary64 value, BASE 1.2.0 `Double`",
         errata: Some("FerroTASK ERR-GDL2-009"),
     },
 ];
