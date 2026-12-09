@@ -124,12 +124,12 @@ macro_rules! context_tt {
             Correction {
                 change: Change::RenameGenericParameter { class: $class, from: "TT", to: "T" },
                 ground: CONTEXT_VALUE_GROUND,
-                errata: Some("FerroTASK ERR-TP-011"),
+                errata: Some("FerroTASK ERR-TP-019"),
             },
             Correction {
                 change: Change::Bound { class: $class, parameter: "T", bound: "EL_TYPE_DEF" },
                 ground: CONTEXT_VALUE_GROUND,
-                errata: Some("FerroTASK ERR-TP-011"),
+                errata: Some("FerroTASK ERR-TP-019"),
             },
         )*]
     };
@@ -186,7 +186,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             bound: "EL_TYPE_DEF",
         },
         ground: CONTEXT_VALUE_GROUND,
-        errata: Some("FerroTASK ERR-TP-011"),
+        errata: Some("FerroTASK ERR-TP-019"),
     },
     Correction {
         change: Change::Bound {
@@ -257,7 +257,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
             to: "link_performed_action",
         },
         ground: "the export table of `I_TASK_PLAN_DEFINITION` misspells `performed`",
-        errata: Some("FerroTASK ERR-TP-012"),
+        errata: Some("FerroTASK ERR-TP-020"),
     },
     Correction {
         change: Change::ExportTable {
@@ -332,7 +332,7 @@ const PROC_CORRECTIONS: &[Correction] = &[
         },
         ground: "TP §5.2 names `EXPR_TYPE_DEF`; the §5.3.3.2 table's `EL_TYPE_DEF` resolves in \
                  LANG 1.0.0 `obsolete-elom`, the release its link names",
-        errata: Some("FerroTASK ERR-TP-011"),
+        errata: Some("FerroTASK ERR-TP-019"),
     },
     Correction {
         change: Change::KeepLiterals {
@@ -384,7 +384,7 @@ const CDS_CORRECTIONS: &[Correction] = &[
         },
         ground: "GDL2 §5.4.2.1 types the result `boolean`, which BASE does not define; the \
                  sibling `has_language` has `Boolean`",
-        errata: Some("FerroTASK ERR-GDL2-018"),
+        errata: Some("FerroTASK ERR-GDL2-026"),
     },
     Correction {
         change: Change::RetypeResult {
@@ -395,7 +395,7 @@ const CDS_CORRECTIONS: &[Correction] = &[
         },
         ground: "GDL2 §5.4.2.1 types the result `boolean`, which BASE does not define; the \
                  sibling `has_language` has `Boolean`",
-        errata: Some("FerroTASK ERR-GDL2-018"),
+        errata: Some("FerroTASK ERR-GDL2-026"),
     },
     Correction {
         change: Change::KeepClass {
