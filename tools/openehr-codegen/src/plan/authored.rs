@@ -63,11 +63,6 @@ pub(crate) enum Change {
         parameter: &'static str,
         bound: &'static str,
     },
-    /// A function of the table the schema leaves out.
-    DropFunction {
-        class: &'static str,
-        function: &'static str,
-    },
     /// A class no table carries, added by the schema with its ancestors and
     /// its attributes as name, mandatory and type.
     AddClass {
@@ -196,14 +191,6 @@ const PROC_CORRECTIONS: &[Correction] = &[
         },
         ground: "TP §11.4: the second pair of interface sections repeats the first; the UML \
                  export carries this class's own table",
-        errata: Some("FerroTASK #102"),
-    },
-    Correction {
-        change: Change::DropFunction {
-            class: "I_TASK_PLAN_DEFINITION",
-            function: "etc",
-        },
-        ground: "the export table of `I_TASK_PLAN_DEFINITION` lists `etc`, a placeholder",
         errata: Some("FerroTASK #102"),
     },
     Correction {

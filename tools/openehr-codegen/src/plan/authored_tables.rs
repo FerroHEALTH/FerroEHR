@@ -279,11 +279,6 @@ fn expected(
                     .count()
                     == 1
             }
-            Change::DropFunction { class, function } if table.name == *class => {
-                let before = t.functions.len();
-                t.functions.retain(|f| f.name != *function);
-                t.functions.len() + 1 == before
-            }
             _ => false,
         };
         if hit {

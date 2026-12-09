@@ -45,6 +45,7 @@ a patch that no longer applies; the vendored text is never written.
 | `PROC/patches/103-type-definition-class.patch` | TP §5.2 and `CONTEXT_VALUE` name `EL_TYPE_DEF` |
 | `PROC/patches/104-task-notification-receiver.patch` | `TASK_NOTIFICATION_RECORD.receiver` |
 | `PROC/patches/220-link-performed-action.patch` | `I_TASK_PLAN_DEFINITION.link_performed_action` |
+| `PROC/patches/225-i-task-plan-definition-etc.patch` | `I_TASK_PLAN_DEFINITION` without the placeholder function `etc` |
 | `CDS/patches/108-data-binding-elements.patch` | `DATA_BINDING.elements` |
 | `CDS/patches/191-rule-gt0026-variable-reference.patch` | the §2.3 example reads `$gt0009.value` |
 | `CDS/patches/221-terminology-boolean.patch` | `TERMINOLOGY.has_terminology()` and `has_term_code()` return `Boolean` |
@@ -63,7 +64,7 @@ does not declare.
 | `SYSTEM_CALL.definition` is absent | §5.3.3.1 types it `@@`, which names no type | #103 |
 | every context-value class carries the one parameter `T`, bound to `EL_TYPE_DEF` | §5.2.1.2 types context values by `EL_TYPE_DEF` descendants; each subclass table inherits `CONTEXT_VALUE` with no parameter and declares its own `TT` | #103 |
 | `TASK<TA: TASK_ACTION>`, `DISPATCHABLE_TASK<TA: DISPATCHABLE_ACTION>`, `PERFORMABLE_TASK<TA: PERFORMABLE_ACTION>`, `EVENT_WAIT<P: TP_EVENT>` | the tables carry no bounds; §6.4.1, §6.5, §6.9.3.1 | none |
-| `I_TASK_PLAN_DEFINITION` and `I_WORK_PLAN_MATERIALISED` come from the UML export's tables, without the export's `etc` placeholder function | §11.4.3 and §11.4.4 repeat two other interfaces, and `I_WORK_PLAN_DEFINITION.plan()` returns a class only the export defines | #102 |
+| `I_TASK_PLAN_DEFINITION` and `I_WORK_PLAN_MATERIALISED` come from the UML export's tables | §11.4.3 and §11.4.4 repeat two other interfaces, and `I_WORK_PLAN_DEFINITION.plan()` returns a class only the export defines | #102 |
 | `M_CALENDAR`, `M_CALLBACK`, `M_PLAN_DATA_CONTEXT`, `M_TIMELINE` and `VALUE_SNAPSHOT` come from the UML export's tables | the included tables name them; the document does not include their tables | none |
 
 ### CDS Release-2.0.1 GDL2

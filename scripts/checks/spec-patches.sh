@@ -58,7 +58,10 @@ apply_in() {
         broken=1
         continue
       fi
-      if (cd "$copy" && git apply --unidiff-zero --whitespace=nowarn -R --check "$patch") >/dev/null 2>&1; then
+      # A patch that only deletes lines has no anchor to reverse-apply against;
+      # once present, its forward apply fails instead.
+      if grep -qE '^\+[^+]|^\+$' "$patch" &&
+        (cd "$copy" && git apply --unidiff-zero --whitespace=nowarn -R --check "$patch") >/dev/null 2>&1; then
         echo "$name is already present in the text: drop or rebase this patch"
         broken=1
         continue
@@ -108,6 +111,10 @@ self_test() {
   fixture moved
   printf 'one\nthe attribute other\nthree\n' >"$d/specs/C/text.adoc"
   check_case "a patch that no longer applies" 1 "drop or rebase this patch"
+  fixture deletion
+  printf 'Issue: FerroHEALTH/FerroTASK#7\nAttribution: not an openEHR publication.\n\n--- a/text.adoc\n+++ b/text.adoc\n@@ -2 +1,0 @@\n-the attribute test\n' \
+    >"$d/specs/C/patches/7-value.patch"
+  check_case "a patch that only deletes a line" 0
   fixture misnamed
   mv "$d/specs/C/patches/7-value.patch" "$d/specs/C/patches/value.patch"
   check_case "a patch not named by its issue" 1 "not named"
@@ -116,7 +123,7 @@ self_test() {
   check_case "a header naming another issue" 0 "does not name FerroHEALTH/FerroTASK#8"
   rm -rf "$work"
   [[ "$failed" -eq 0 ]] || exit 1
-  echo "spec-patches: self-test OK (5 fixtures)."
+  echo "spec-patches: self-test OK (6 fixtures)."
 }
 
 into="$root/target/specs-patched/openehr"
