@@ -213,3 +213,4 @@
   Bronze (EEHRxF Yellow Button Download and One-time Share) is part of
   FerroEHR v6.0.0, with eIDAS- and GDPR-compliant authentication; Silver
   follows (owner 2026-11-23)
+- [Badge icons](badge-icons.md): every README badge shows an icon and a label from the family vocabulary (githubactions, github, the scale and shield-check pictograms, rust, docsdotrs, docker, mdbook, sonarqubecloud, europeanunion, openid, the badge-logos pictograms for specifications), held by `badge_logo_readme` in CI; owner 2026-12-09

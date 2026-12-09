@@ -12,7 +12,10 @@
 #   badge_logo_uri NAME      the pictogram NAME as a percent-encoded data
 #                            URI, for the logo= parameter of a static badge
 #   badge_logo_check FILE... fails for each endpoint badge without a logo
-#   badge_logo_readme FILE   fails for each static badge without a logo
+#   badge_logo_readme FILE   fails for each shields.io badge of FILE without
+#                            a logo, each static one without a label, and
+#                            each badge image from another host that does
+#                            not draw its own logo (badge_logo_hosts)
 #   badge_caption_check FILE fails unless the conformance caption sits once on its
 #                            own line directly beside a bold badge heading
 #   badge_count_color N M [HELD]
@@ -38,7 +41,8 @@
 #   badge_render_check FILE  fails for each badge line of FILE that a
 #                            CommonMark renderer shows as text: one inside
 #                            an HTML block or comment
-#   badge_length_self_test   the cases of the four above
+#   badge_length_self_test   the cases of the four above and of
+#                            badge_logo_readme
 #   badge_count_color_self_test
 #                            the cases of badge_count_color
 #   badge_post_quantum TSV [HELD]
@@ -115,8 +119,11 @@ badge_logo_check() {
   }
 }
 
+# NOTE: owner decision 2026-12-09; every README badge shows an icon and a label, and these hosts draw their own logo.
+badge_logo_hosts='^https://slsa\.dev/images/gh-badge-level[1-4]\.svg$|^https://github\.com/codespaces/badge\.svg$'
+
 badge_logo_readme() {
-  local readme="$1" url failures=0
+  local readme="$1" url label failures=0
   while IFS= read -r url; do
     if [[ "$url" != *logo=* ]]; then
       echo "badge logo: $readme has a badge without a logo: $url" >&2
@@ -126,6 +133,18 @@ badge_logo_readme() {
       failures=$((failures + 1))
     fi
   done < <(grep -oE 'https://img\.shields\.io/[^)" ]+' "$readme" | grep -v '^https://img\.shields\.io/endpoint?' || true)
+  while IFS= read -r url; do
+    [[ "$url" == https://img.shields.io/* || "$url" =~ $badge_logo_hosts ]] && continue
+    echo "badge logo: $readme has a badge image that draws no logo; use a shields.io badge with one: $url" >&2
+    failures=$((failures + 1))
+  done < <(grep -oE '!\[[^]]*\]\(https?://[^)" ]+' "$readme" | sed 's/^.*](//' || true)
+  while IFS= read -r url; do
+    label="$(badge_static_texts_of "$url" | cut -f1)"
+    if [[ -z "$label" && "$url" != *[?\&]label=?* ]]; then
+      echo "badge logo: $readme has a static badge without a label: $url" >&2
+      failures=$((failures + 1))
+    fi
+  done < <(grep -oE 'https://img\.shields\.io/badge/[^)" ]+' "$readme" || true)
   [[ "$failures" -eq 0 ]]
 }
 
@@ -309,32 +328,38 @@ badge_render_check() {
   fi
 }
 
-# Prints "<label><TAB><message>" of each static shields.io badge in FILE: the
-# /badge/LABEL-MESSAGE-COLOR path form, with -- for a dash, __ for an
-# underscore, _ for a space and percent-encoding (https://shields.io/badges/static-badge).
+# Prints "<label><TAB><message>" of the static shields.io badge URL: the
+# /badge/LABEL-MESSAGE-COLOR path form, with -- for a dash, __ for a low
+# line, _ for a space and percent-encoding (https://shields.io/badges/static-badge).
+badge_static_texts_of() {
+  local url="$1" path part label message
+  path="${url#https://img.shields.io/badge/}"
+  path="${path%%\?*}"
+  path="${path//--/$'\x01'}"
+  path="${path//__/$'\x02'}"
+  IFS='-' read -r -a part <<< "$path"
+  if [[ "${#part[@]}" -ge 3 ]]; then
+    label="${part[0]}"
+    message="${part[1]}"
+  else
+    label=""
+    message="${part[0]:-}"
+  fi
+  for part in label message; do
+    local value="${!part}"
+    value="${value//_/ }"
+    value="${value//$'\x01'/-}"
+    value="${value//$'\x02'/_}"
+    printf -v "$part" '%b' "${value//%/\\x}"
+  done
+  printf '%s\t%s\n' "$label" "$message"
+}
+
+# Prints the label and message of each static shields.io badge in FILE.
 badge_static_texts() {
-  local readme="$1" url path part label message
+  local readme="$1" url
   while IFS= read -r url; do
-    path="${url#https://img.shields.io/badge/}"
-    path="${path%%\?*}"
-    path="${path//--/$'\x01'}"
-    path="${path//__/$'\x02'}"
-    IFS='-' read -r -a part <<< "$path"
-    if [[ "${#part[@]}" -ge 3 ]]; then
-      label="${part[0]}"
-      message="${part[1]}"
-    else
-      label=""
-      message="${part[0]:-}"
-    fi
-    for part in label message; do
-      local value="${!part}"
-      value="${value//_/ }"
-      value="${value//$'\x01'/-}"
-      value="${value//$'\x02'/_}"
-      printf -v "$part" '%b' "${value//%/\\x}"
-    done
-    printf '%s\t%s\n' "$label" "$message"
+    badge_static_texts_of "$url"
   done < <(grep -oE 'https://img\.shields\.io/badge/[^)" ]+' "$readme" || true)
 }
 
@@ -427,6 +452,23 @@ badge_length_self_test() {
     printf '%b' "$raw_case" > "$work/r.md"
     if badge_render_check "$work/r.md" 2> /dev/null; then
       echo "badge render: self-test FAILED: a badge inside an HTML block passes: $raw_case" >&2
+      rm -f "$work/b.json" "$work/r.md"
+      rmdir "$work"
+      return 1
+    fi
+  done
+  printf '[![a](https://img.shields.io/badge/CI-passing-green?logo=githubactions)](a)\n[![b](https://img.shields.io/crates/v/x?logo=rust&label=crates.io)](b)\n[![c](https://slsa.dev/images/gh-badge-level3.svg)](c)\n[![d](https://img.shields.io/badge/dynamic/json?url=u&label=pulls&logo=github)](d)\n![e](assets/lockup.svg)\n' > "$work/r.md"
+  if ! badge_logo_readme "$work/r.md" 2> /dev/null; then
+    echo "badge logo: self-test FAILED: a README whose badges all carry a logo and a label is refused" >&2
+    rm -f "$work/b.json" "$work/r.md"
+    rmdir "$work"
+    return 1
+  fi
+  for raw_case in '[![a](https://img.shields.io/crates/v/x)](a)' '[![a](https://github.com/o/r/actions/workflows/ci.yml/badge.svg)](a)' \
+    '[![a](https://api.scorecard.dev/projects/github.com/o/r/badge)](a)' '[![a](https://img.shields.io/badge/BUSL--1.1-blue?logo=github)](a)'; do
+    printf '%s\n' "$raw_case" > "$work/r.md"
+    if badge_logo_readme "$work/r.md" 2> /dev/null; then
+      echo "badge logo: self-test FAILED: a badge without a logo or a label passes: $raw_case" >&2
       rm -f "$work/b.json" "$work/r.md"
       rmdir "$work"
       return 1
