@@ -135,6 +135,9 @@ pub struct NamespaceTile {
     pub matches: Option<i64>,
     /// How many member stored queries the group holds.
     pub members: u32,
+    /// How many members the sum leaves out because their AQL takes
+    /// parameters the tile has no values for.
+    pub needs_parameters: u32,
 }
 
 /// The dashboard's per-namespace match tiles: the CDR's stored queries grouped
@@ -142,6 +145,11 @@ pub struct NamespaceTile {
 /// ([`group_by_namespace`](crate::query_namespace::group_by_namespace)), each
 /// group's members run through
 /// [`run_stored_count`](crate::queries_api::run_stored_count) and summed.
+///
+/// A member whose AQL takes parameters is never run: the tile has no values
+/// to bind, and the CDR refuses a run with an unbound parameter (ITS-REST
+/// `specifications/docs/query/Request.md` §Query parameters). The tile counts
+/// it in [`NamespaceTile::needs_parameters`] instead.
 ///
 /// # Errors
 /// The errors of a CDR call ([`cdr`](crate::bff::cdr)); CDR errors from the
@@ -153,63 +161,83 @@ pub async fn namespace_tiles() -> Result<Vec<NamespaceTile>, ViewerError> {
     let rows = crate::queries_api::list_stored_queries().await?;
     let groups = crate::query_namespace::group_by_namespace(&rows);
 
-    // The grouping is DERIVED — there is no stored member list to narrow by —
-    // so every member runs, and ONE bounded stream drives every count across
-    // ALL groups. The identifiers are collected into owned, group-indexed
-    // triples BEFORE the stream: an async block borrowing out of `groups` is
-    // not general enough over lifetimes for the page's future.
-    let members: Vec<(usize, String, String)> = groups
-        .iter()
-        .enumerate()
-        .flat_map(|(index, group)| {
-            group
-                .members
-                .iter()
-                .map(move |member| (index, member.name.clone(), member.version.clone()))
-        })
-        .collect();
-    let counts = futures::stream::iter(members.into_iter().map(
-        |(index, name, version)| async move {
-            let counted = crate::queries_api::run_stored_count(name.clone(), version.clone())
-                .await
-                .ok();
-            (index, name, version, counted)
-        },
-    ))
-    .buffered(crate::cdr::FANOUT_CONCURRENCY)
-    .collect::<Vec<_>>()
-    .await;
-
-    let mut matches: Vec<Option<i64>> = vec![Some(0); groups.len()];
-    for (index, name, version, counted) in counts {
-        let Some(slot) = matches.get_mut(index) else {
-            continue;
-        };
-        let Some(count) = counted else {
+    // The grouping is DERIVED, with no stored member list to narrow by, so
+    // every runnable member runs, and ONE bounded stream drives every count
+    // across ALL groups. The identifiers are collected into owned,
+    // group-indexed triples BEFORE the stream: an async block borrowing out of
+    // `groups` is not general enough over lifetimes for the page's future.
+    let mut outcomes: Vec<(usize, Member)> = Vec::new();
+    let mut runs: Vec<(usize, String, String)> = Vec::new();
+    for (index, group) in groups.iter().enumerate() {
+        for member in &group.members {
+            if crate::aql_text::placeholders(&member.query).is_empty() {
+                runs.push((index, member.name.clone(), member.version.clone()));
+            } else {
+                outcomes.push((index, Member::NeedsParameters));
+            }
+        }
+    }
+    let counts = futures::stream::iter(runs.into_iter().map(|(index, name, version)| async move {
+        let counted = crate::queries_api::run_stored_count(name.clone(), version.clone())
+            .await
+            .ok();
+        if counted.is_none() {
             // Identifiers only, never the diagnostic: a CDR error body can
             // quote the query text, and query text can carry clinical
-            // values — logs name shapes, not payloads. Naming the query is
-            // enough for an operator to run it and read the CDR's answer.
+            // values. Naming the query is enough for an operator to run it.
             tracing::warn!(
                 query = %name,
                 version = %version,
                 "stored query failed to run for its dashboard namespace tile"
             );
-            *slot = None;
+        }
+        (index, Member::Ran(counted))
+    }))
+    .buffered(crate::cdr::FANOUT_CONCURRENCY)
+    .collect::<Vec<_>>()
+    .await;
+    outcomes.extend(counts);
+    Ok(tiles_of(&groups, outcomes))
+}
+
+/// What one member stored query gave its tile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Member {
+    /// Its AQL takes parameters, so it was not run.
+    NeedsParameters,
+    /// It ran: its count, or `None` when the run failed.
+    Ran(Option<i64>),
+}
+
+/// The tiles of `groups` from what each member gave, by group index.
+fn tiles_of(
+    groups: &[crate::query_namespace::QueryNamespaceGroup],
+    outcomes: Vec<(usize, Member)>,
+) -> Vec<NamespaceTile> {
+    let mut tiles: Vec<NamespaceTile> = groups
+        .iter()
+        .map(|group| NamespaceTile {
+            label: crate::query_namespace::group_label(group.namespace.as_deref()).to_owned(),
+            matches: Some(0),
+            members: u32::try_from(group.members.len()).unwrap_or(u32::MAX),
+            needs_parameters: 0,
+        })
+        .collect();
+    for (index, member) in outcomes {
+        let Some(tile) = tiles.get_mut(index) else {
             continue;
         };
-        *slot = slot.map(|total| total.saturating_add(count));
+        match member {
+            Member::NeedsParameters => {
+                tile.needs_parameters = tile.needs_parameters.saturating_add(1);
+            }
+            Member::Ran(Some(count)) => {
+                tile.matches = tile.matches.map(|total| total.saturating_add(count));
+            }
+            Member::Ran(None) => tile.matches = None,
+        }
     }
-
-    Ok(groups
-        .iter()
-        .zip(matches)
-        .map(|(group, matches)| NamespaceTile {
-            label: crate::query_namespace::group_label(group.namespace.as_deref()).to_owned(),
-            matches,
-            members: u32::try_from(group.members.len()).unwrap_or(u32::MAX),
-        })
-        .collect())
+    tiles
 }
 
 /// The recent commit-activity trend, one [`ActivityPoint`] per calendar day
@@ -240,8 +268,56 @@ pub async fn commit_trend() -> Result<Vec<ActivityPoint>, ViewerError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMPOSITION_COUNT_AQL, CountShape, EHR_COUNT_AQL, TREND_AQL, read_count};
+    use super::{
+        COMPOSITION_COUNT_AQL, CountShape, EHR_COUNT_AQL, Member, TREND_AQL, read_count, tiles_of,
+    };
     use crate::bff::ehrs::ResultPage;
+    use crate::queries_api::StoredQueryRow;
+    use crate::query_namespace::QueryNamespaceGroup;
+
+    fn group(namespace: &str, members: usize) -> QueryNamespaceGroup {
+        let row = |n: usize| StoredQueryRow {
+            name: format!("{namespace}::q{n}"),
+            version: "1.0.0".to_owned(),
+            query: String::new(),
+            saved: String::new(),
+        };
+        QueryNamespaceGroup {
+            namespace: Some(namespace.to_owned()),
+            members: (0..members).map(row).collect(),
+        }
+    }
+
+    #[test]
+    fn a_query_that_takes_parameters_is_left_out_of_the_total_and_counted() {
+        let groups = [group("demo", 3), group("all_bound", 2)];
+        let tiles = tiles_of(
+            &groups,
+            vec![
+                (0, Member::Ran(Some(4))),
+                (0, Member::NeedsParameters),
+                (0, Member::Ran(Some(5))),
+                (1, Member::NeedsParameters),
+                (1, Member::NeedsParameters),
+            ],
+        );
+        assert_eq!(tiles[0].matches, Some(9));
+        assert_eq!(tiles[0].needs_parameters, 1);
+        assert_eq!(tiles[0].members, 3);
+        assert_eq!(tiles[1].matches, Some(0));
+        assert_eq!(tiles[1].needs_parameters, 2);
+    }
+
+    #[test]
+    fn a_failed_run_still_takes_the_tile_total_away() {
+        let groups = [group("demo", 2)];
+        let tiles = tiles_of(
+            &groups,
+            vec![(0, Member::Ran(None)), (0, Member::Ran(Some(3)))],
+        );
+        assert_eq!(tiles[0].matches, None);
+        assert_eq!(tiles[0].needs_parameters, 0);
+    }
 
     #[test]
     fn dashboard_aql_consts_parse() {

@@ -24,6 +24,8 @@ crate::locale::messages! {
         DashboardNoCompositions = "dashboard-no-compositions",
         /// `No total`
         DashboardNoTotal = "dashboard-no-total",
+        /// `{ $queries }, { $count } not counted: …`
+        DashboardNotCounted = "dashboard-not-counted",
         /// `Compositions per day`
         DashboardPerDay = "dashboard-per-day",
         /// `By commit time, over the newest compositions; read with one AQL query.`

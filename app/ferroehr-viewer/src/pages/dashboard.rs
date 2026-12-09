@@ -243,11 +243,23 @@ fn namespaces_card(tiles: Result<Vec<NamespaceLink>, ViewerError>) -> Html {
             let rows = tiles
                 .iter()
                 .map(|NamespaceLink { tile, href }| {
-                    let sub = tr_with(
+                    let mut sub = tr_with(
                         OverviewMsg::DashboardQueries,
                         &[("count", u64::from(tile.members).into())],
                     );
+                    if tile.needs_parameters > 0 {
+                        sub = tr_with(
+                            OverviewMsg::DashboardNotCounted,
+                            &[
+                                ("queries", sub.into()),
+                                ("count", u64::from(tile.needs_parameters).into()),
+                            ],
+                        );
+                    }
                     let matches = match tile.matches {
+                        Some(_) if tile.needs_parameters >= tile.members => {
+                            t(tr(OverviewMsg::UnknownCount))
+                        }
                         Some(matches) => t(tr_with(
                             OverviewMsg::DashboardMatches,
                             &[("count", u64::try_from(matches).unwrap_or(0).into())],
