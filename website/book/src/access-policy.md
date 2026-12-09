@@ -350,11 +350,13 @@ by the `representative` relationship, answered as absent, as it is for a
 professional. A controller rule over a label that names representatives
 refuses them at step 5.
 
-**A restriction binds every system caller.** A client-credentials caller
-reads for many users, so every `restriction` in force binds it, whoever its
-`applies_to` names: data the person restricts from one professional or one
-role is absent to every system caller too, so no system can carry it to the
-people it was restricted from (EHDS Art. 8(1)). The SMART discovery document
+**A restriction binds every system caller's reads.** A client-credentials
+caller reads for many users, so every `restriction` in force binds its reads,
+queries and exports, whoever its `applies_to` names: data the person
+restricts from one professional or one role is absent to every system caller
+too, so no system can carry it to the people it was restricted from (EHDS
+Art. 8(1)). A system's commit discloses nothing, so the scope still decides
+whether a restriction binds it, as it does for a professional. The SMART discovery document
 declares this with the `ferroehr-restriction-binds-system` capability, which
 a product can check at start.
 

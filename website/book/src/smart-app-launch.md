@@ -231,8 +231,8 @@ A document looks like:
   `server.base_path` and `api.base_path`, which is why that key is required.
 - **`capabilities`** carries what the server enforces: `context-openehr-ehr`,
   `openehr-permission-v1` and `ferroehr-restriction-binds-system` always
-  (every restriction the person gives binds a system caller, whoever it
-  names, see [the access policy](access-policy.md)), `permission-user`, and
+  (every restriction the person gives binds a system caller's reads, whoever
+  it names, see [the access policy](access-policy.md)), `permission-user`, and
   `permission-patient` whenever an issuer is trusted; the client
   types and launch modes the issuer supports; `sso-openid-connect`, with the
   `issuer` member it requires, when the issuer's metadata lists the `openid`

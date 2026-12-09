@@ -53,8 +53,8 @@ const CONTEXT_OPENEHR_EHR: &str = "context-openehr-ehr";
 /// which every route enforces.
 const OPENEHR_PERMISSION_V1: &str = "openehr-permission-v1";
 
-/// The capability that every restriction directive binds a system caller,
-/// whatever its actor scope names (EHDS Art. 8(1)); no SMART or openEHR
+/// The capability that every restriction directive binds a system caller's
+/// reads, whatever its actor scope names (EHDS Art. 8(1)); no SMART or openEHR
 /// spec defines it: our own extension (#7365).
 pub const RESTRICTION_BINDS_SYSTEM: &str = "ferroehr-restriction-binds-system";
 
@@ -284,7 +284,7 @@ fn unavailable(reason: &'static str) -> Response {
                         this server enforces: `context-openehr-ehr` and \
                         `openehr-permission-v1` always, \
                         `ferroehr-restriction-binds-system` always (every \
-                        restriction binds a system caller, whatever it \
+                        restriction binds a system caller's reads, whatever it \
                         names), `permission-user`, \
                         `permission-patient` whenever an issuer is trusted, \
                         the experimental pair only when their flags are on, plus \

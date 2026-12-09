@@ -101,8 +101,8 @@ impl Reader<'_, '_> {
 
     /// Whether a directive of `kind` binds the caller: the kind binds the
     /// caller's kind, its `applies_to` names the caller, and it applies to
-    /// the request now. A restriction binds a system caller whatever its
-    /// `applies_to` names.
+    /// the request now. A restriction binds a system caller that reads,
+    /// queries or exports whatever its `applies_to` names.
     pub(super) fn binds(
         &self,
         kind: DirectiveKind,
@@ -127,13 +127,17 @@ impl Reader<'_, '_> {
                 ]);
             }
             // NOTE: our own design under EHDS Art. 8(1) (#7365), a system reads for many users,
-            // so a restriction scoped to some of them binds it too.
-            DirectiveKind::Restriction if caller == CallerKind::System => {
+            // so a restriction scoped to some of them binds its reads too; a commit discloses nothing.
+            DirectiveKind::Restriction
+                if caller == CallerKind::System
+                    && self.judged.asked.operation != OperationClass::Write =>
+            {
                 return self.conditions(directive, Polarity::Deny, placed);
             }
-            DirectiveKind::Restriction => {
-                matches!(caller, CallerKind::Professional | CallerKind::AccessService)
-            }
+            DirectiveKind::Restriction => matches!(
+                caller,
+                CallerKind::Professional | CallerKind::System | CallerKind::AccessService
+            ),
             // NOTE: our own design (#5621, #6077), a rule of the policy and an exclusion bind every
             // caller but the subject, whose own right of access (EHDS Art. 3) is not theirs to deny.
             DirectiveKind::Consent | DirectiveKind::ControllerRule | DirectiveKind::Exclusion => {

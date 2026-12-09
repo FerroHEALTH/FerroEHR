@@ -321,8 +321,9 @@ fn step_2_restriction() {
 }
 
 /// Step 2 for a system caller: a restriction scoped to a named professional
-/// or to a role binds every system caller, which reads for many users, while
-/// the scope still decides for a professional (EHDS Art. 8(1), #7365).
+/// or to a role binds every system caller that reads, queries or exports,
+/// since it reads for many users, while the scope still decides for a
+/// professional and for a system's commit (EHDS Art. 8(1), #7365).
 #[test]
 fn step_2_a_restriction_binds_a_system_whoever_it_names() {
     let scoped = |scope: Value| {
@@ -396,6 +397,21 @@ fn step_2_a_restriction_binds_a_system_whoever_it_names() {
         assert_outcome(&verdict, &lab, Outcome::Admit, name);
         assert_outcome(&verdict, &Item::Ehr, Outcome::Admit, name);
     }
+    let named_case = Case::of(settings("open", &[scoped(named.clone())], &[], &[]));
+    for operation in [OperationClass::Query, OperationClass::Export] {
+        assert_outcome(
+            &named_case.verdict(&unbound_system, asked(operation, None)),
+            &psych,
+            ABSENT_RESTRICTED,
+            &format!("a system's {operation:?}"),
+        );
+    }
+    assert_outcome(
+        &named_case.verdict(&unbound_system, asked(OperationClass::Write, None)),
+        &psych,
+        Outcome::Admit,
+        "a system's commit, which the scope does not name",
+    );
     let unscoped = Case::of(settings(
         "open",
         &[directive("restriction", "deny", &json!({}))],
