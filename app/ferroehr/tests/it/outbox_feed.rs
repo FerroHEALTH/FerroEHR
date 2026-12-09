@@ -11,7 +11,8 @@
 use std::time::Duration;
 
 use ferroehr::extensions::outbox::{
-    Acknowledged, OutboxDomain, Reconciled, acknowledge, prune, read, reconcile,
+    Acknowledged, After, Horizon, OutboxDomain, Reconciled, Replay, acknowledge, horizon, prune,
+    read, reconcile,
 };
 use ferroehr::service::FerroEhrService;
 use sqlx::{Connection as _, PgPool};
@@ -98,7 +99,7 @@ async fn boot_registers_the_named_readers_and_deactivates_the_rest() {
         ]
     );
     assert_eq!(
-        read(&pool, OutboxDomain::Clinical, READER, None, 100)
+        read(&pool, OutboxDomain::Clinical, READER, After::Cursor, 100)
             .await
             .expect("read"),
         None,
@@ -110,7 +111,7 @@ async fn boot_registers_the_named_readers_and_deactivates_the_rest() {
         .await
         .expect("third boot");
     assert_eq!(third.registered, names(&[READER]));
-    let resumed = read(&pool, OutboxDomain::Clinical, READER, None, 100)
+    let resumed = read(&pool, OutboxDomain::Clinical, READER, After::Cursor, 100)
         .await
         .expect("read")
         .expect("an active reader");
@@ -270,10 +271,16 @@ async fn a_read_waits_for_a_commit_that_drew_a_lower_seq() {
     // The read cannot serve the quick row before the slow one ends.
     let reader_pool = pool.clone();
     let pending = tokio::spawn(async move {
-        read(&reader_pool, OutboxDomain::Clinical, READER, None, 100)
-            .await
-            .expect("read")
-            .expect("an active reader")
+        read(
+            &reader_pool,
+            OutboxDomain::Clinical,
+            READER,
+            After::Cursor,
+            100,
+        )
+        .await
+        .expect("read")
+        .expect("an active reader")
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(
@@ -390,4 +397,102 @@ async fn the_change_feed_grants_name_the_readers_and_who_reads_them() {
         vec![(READER.to_owned(), 0, false), ("other".to_owned(), 0, true)],
         "the reader no grant names any more is inactive"
     );
+}
+
+/// A service whose change feed is granted to [`READER`], read outside any
+/// request, with five aged EHR creations in its outbox.
+async fn granted_with_aged_rows(pool: &PgPool) -> (FerroEhrService, Vec<i64>) {
+    use crate::policy_fixtures::{capability, granted, scope};
+    let svc = crate::policy_fixtures::granting(FerroEhrService::new(
+        &ferroehr::db::domain::DomainPools::from_shared(pool),
+    ))
+    .await;
+    granted(
+        &svc,
+        "omop-etl",
+        &[capability("read_change_feed", &[scope("reader", READER)])],
+    )
+    .await;
+    svc.reconcile_change_feed().await.expect("reconciled");
+    (svc, seed_aged_rows(pool).await)
+}
+
+/// The `seq`s of a replay that answered events.
+fn replayed(replay: Replay) -> Vec<i64> {
+    match replay {
+        Replay::Events(events) => events.iter().map(|event| event.seq).collect(),
+        Replay::Pruned(horizon) => panic!("the replay found rows pruned: {horizon:?}"),
+    }
+}
+
+/// A reader that restored its own position reads again from below its
+/// cursor, and the replay moves no cursor (#7368).
+#[tokio::test]
+async fn a_replay_from_below_the_cursor_serves_the_retained_rows() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, seeded) = granted_with_aged_rows(&pool).await;
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[4])
+        .await
+        .expect("acknowledge every row");
+
+    let replay = svc
+        .outbox_replay(OutboxDomain::Clinical, READER, seeded[1], 100)
+        .await
+        .expect("replay");
+    assert_eq!(replayed(replay), seeded[2..]);
+    let page = svc
+        .outbox_replay(OutboxDomain::Clinical, READER, 0, 2)
+        .await
+        .expect("replay a page");
+    assert_eq!(replayed(page), seeded[..2]);
+    assert_eq!(
+        svc.outbox_events(OutboxDomain::Clinical, READER, 100)
+            .await
+            .expect("read from the cursor"),
+        Vec::new(),
+        "the cursor did not move back"
+    );
+    assert_eq!(
+        registry(&pool).await,
+        [(READER.to_owned(), seeded[4], true)]
+    );
+}
+
+/// A position below a row the prune removed answers the horizon, naming the
+/// oldest row kept, and a position at or above it still replays (#7368).
+#[tokio::test]
+async fn a_replay_from_below_the_pruned_rows_names_what_is_left() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, seeded) = granted_with_aged_rows(&pool).await;
+    assert_eq!(
+        horizon(&pool).await.expect("horizon"),
+        Horizon {
+            pruned_through: 0,
+            oldest_seq: Some(seeded[0]),
+        }
+    );
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[1])
+        .await
+        .expect("acknowledge two rows");
+    assert_eq!(prune(&pool, SEVEN_DAYS).await.expect("prune"), 2);
+    let lost = Horizon {
+        pruned_through: seeded[1],
+        oldest_seq: Some(seeded[2]),
+    };
+    for position in [0, seeded[0]] {
+        assert_eq!(
+            svc.outbox_replay(OutboxDomain::Clinical, READER, position, 100)
+                .await
+                .expect("replay"),
+            Replay::Pruned(lost),
+            "{position}"
+        );
+    }
+    let kept = svc
+        .outbox_replay(OutboxDomain::Clinical, READER, seeded[1], 100)
+        .await
+        .expect("replay from the horizon");
+    assert_eq!(replayed(kept), seeded[2..]);
 }

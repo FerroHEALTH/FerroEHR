@@ -20,7 +20,13 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 pub struct OutboxConfig {
     /// How long a row is kept once every active reader has acknowledged it,
-    /// counted from its commit instant.
+    /// counted from its commit instant (default `42d`).
+    ///
+    /// A reader that restores its own state from a backup reads the feed
+    /// again from the position the backup holds, so the window is at least
+    /// the reader's backup horizon. The default covers a 35-day horizon with
+    /// a week to spare for the reader's lag behind the commits and for the
+    /// time it takes to decide on and run a restore.
     pub retention: Duration,
     /// How often the retention prune runs.
     pub prune_interval: Duration,
@@ -29,7 +35,7 @@ pub struct OutboxConfig {
 impl Default for OutboxConfig {
     fn default() -> Self {
         Self {
-            retention: Duration::from_days(7),
+            retention: Duration::from_days(42),
             prune_interval: Duration::from_hours(1),
         }
     }
@@ -44,7 +50,7 @@ impl OutboxConfig {
         if self.retention.as_millis() < 1_000 {
             errors.push(format!(
                 "record.change_feed.retention = \"{}\" keeps no acknowledged row for a reader \
-                 to read again; set a second or more, such as \"7d\"",
+                 to read again; set a second or more, such as \"42d\"",
                 self.retention
             ));
         }
@@ -74,10 +80,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_keeps_a_week_and_prunes_hourly() {
+    fn the_default_keeps_six_weeks_and_prunes_hourly() {
         let config = OutboxConfig::default();
         assert_eq!(config.errors(), Vec::<String>::new());
-        assert_eq!(config.retention, Duration::from_days(7));
+        assert_eq!(config.retention, Duration::from_days(42));
         assert_eq!(config.prune_interval, Duration::from_hours(1));
     }
 

@@ -109,15 +109,52 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
     `when … ->` condition tables where it writes `choice in … :`, `∃ x` where
     it writes `attached (x)`, no `{TypeName}` scoper, and no `Self.` scoping.
     Precedence is the one exception, because §Precedence and Parentheses
-    states it outright.
+    states it outright. A closing `====` may also end the input, where the
+    grammar's `BLOCK_DELIM` wants a line break.
   - **A plain upper-case scoper is an `elConstantId`**: the grammar cannot
     tell it from a `typeId` (its own TODO); only a generic or
     value-constrained `typeId` reaches `ElBuilder::type_ref`.
-  - **Boundaries** (each refused with a typed `ElError::Unsupported`, never
-    silently accepted): decision tables (`dlCaseTable`, `dlConditionTable`)
-    and the structured literals of `primitiveStructure` (list, array, set,
-    interval, map). The `matches { … }` right-hand side is still captured
-    verbatim and handed to `ElBuilder::constraint`.
+  - **Every `ElParser.g4` production is realised** (`el/parser.rs`, with
+    `parser/primitive.rs` for `primitiveObject` and the `matches` value
+    ranges and `parser/table.rs` for the decision tables). The `dl*` decision
+    tables are EL by the text (`master06-decision_tables.adoc`) and the BMM3
+    `EL_CASE_TABLE`/`EL_CONDITION_CHAIN`; a `[ … ]` of one-type primitive
+    values is a `primitiveArray` (the first `elExpression` alternative), any
+    other a tuple; a constraint pattern inside `matches { … }` is read with
+    the cADL reading, because the EL reading demotes `yyyy`/`PYMD` to
+    identifiers. `ElError::Unsupported` now comes only from builders: the
+    BMM3 assertion materialisation (on hold) constructs no ternary, decision
+    table, structure, `matches` range, quantifier or bound variable.
+- **`el/ast.rs`, `el/types.rs` and `el/check.rs` type EL with no BMM3
+  dependency** (#1920 hold): `ast::AstBuilder` builds the crate's own `Expr`
+  and refuses a tree taller than `MAX_NESTING_DEPTH` (a left-associative
+  chain nests in the tree, not the source); `types::TypeEnv` is the trait a
+  caller implements for its context and model (every function is a feature
+  it answers, LANG EL §Built-in Functions); `check::check` applies the EL
+  operator tables with the BASE Foundation signatures (`divide` and
+  `exponent` give `Double`, `modulo` is integral, durations scale by a
+  number). The rules the text leaves open are the crate's own and say so at
+  the decision site: an integer literal outside 32 bits is `Integer64`, an
+  empty literal container has item type `Any`, equality needs one side to
+  conform to the other, a ternary or decision table takes the wider of
+  conforming results, a plain upper-case scoper is a constant first and a
+  type second, and a `Map` quantifies over its values.
+- **`el/value.rs` and `el/eval.rs` (+ `eval/ops.rs`, `eval/ranges.rs`)
+  evaluate EL over a caller's `value::ValueEnv`**, again with no BMM3
+  dependency. Operators are the BASE functions they alias, the temporal ones
+  through `openehr_base::v1_3::foundation_types::time` (never a local copy);
+  `^` goes through the pure-Rust `libm` so a result has one bit pattern on
+  every target, and `Real`/`Double` are both binary64. An absent value is
+  `None`: Kleene strong three-valued `not`/`and`/`or`/`xor`/`implies`,
+  unknown spreading through every other operator, `∃` answering presence.
+  The crate's own readings, each a `NOTE` at its decision site: a decided
+  `and`/`or`/`implies` skips its right operand; an unknown condition before
+  any that holds leaves a ternary or condition table unknown; a table with no
+  branch that holds and no `*` has no value; a feature of an absent scoper is
+  absent; `%` is the Euclidean remainder; division by zero, integer
+  overflow and a non-finite real are typed errors; strings order by Unicode
+  scalar; a delimited regex matches the whole string under the `regex`
+  crate's dialect; model instances (`ElObject`) compare by identity.
 - **`src/v1_1/bmm3/statement/` stays inert, and `src/v1_1/bmm3/expression/` carries no
   spec BEHAVIOUR.** None of `eval_type()`, `reference()`, `is_callable()`,
   `operator_definition()`, `equivalent_call()` exists and none of the 9 declared

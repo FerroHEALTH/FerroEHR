@@ -7,12 +7,20 @@
 //! bytes.
 //!
 //! The entry point runs on every input under a builder that keeps nothing,
-//! so the harness exercises the grammar alone.
+//! then the crate's tree builder, the type checker and the evaluator run
+//! over it.
 
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use openehr_lang::v1_1::el::{ElBuilder, ElError, ElLiteral, ElOperator, parse_expression_with};
+use openehr_lang::v1_1::el::ast::parse_expression;
+use openehr_lang::v1_1::el::check::check;
+use openehr_lang::v1_1::el::eval::evaluate;
+use openehr_lang::v1_1::el::value::{ElEvalError, ElValue, ValueEnv, ValueScope};
+use openehr_lang::v1_1::el::types::{ElType, Scope, TypeEnv};
+use openehr_lang::v1_1::el::{
+    ElBuilder, ElError, ElLiteral, ElMatcher, ElOperator, ElPrimitive, parse_expression_with,
+};
 
 /// A builder that accepts every production and builds nothing.
 struct Discard;
@@ -62,8 +70,50 @@ impl ElBuilder for Discard {
     fn tuple(&mut self, _: Vec<()>, _: usize) -> Result<(), ElError> {
         Ok(())
     }
-    fn constraint(&mut self, _: &str, _: usize) -> Result<(), ElError> {
+    fn structure(&mut self, _: ElPrimitive, _: usize) -> Result<(), ElError> {
         Ok(())
+    }
+    fn matches(&mut self, _: (), _: ElMatcher, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn condition_table(
+        &mut self,
+        _: Vec<((), ())>,
+        _: Option<()>,
+        _: usize,
+    ) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn case_table(
+        &mut self,
+        _: (),
+        _: Vec<(ElPrimitive, ())>,
+        _: Option<()>,
+        _: usize,
+    ) -> Result<(), ElError> {
+        Ok(())
+    }
+}
+
+/// An environment that types every name as `Integer`, so the checker walks
+/// the whole tree.
+struct Nothing;
+
+impl TypeEnv for Nothing {
+    fn feature(&self, _: Scope<'_>, _: &str, _: Option<&[ElType]>) -> Option<ElType> {
+        Some(ElType::Integer)
+    }
+}
+
+impl ValueEnv for Nothing {
+    fn feature(
+        &self,
+        _: ValueScope<'_>,
+        _: &str,
+        _: Option<&[Option<ElValue>]>,
+        _: usize,
+    ) -> Result<Option<ElValue>, ElEvalError> {
+        Ok(Some(ElValue::Integer(1)))
     }
 }
 
@@ -72,4 +122,8 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let _ = parse_expression_with(text, &mut Discard);
+    if let Ok(expr) = parse_expression(text) {
+        let _ = check(&expr, &Nothing);
+        let _ = evaluate(&expr, &Nothing);
+    }
 });

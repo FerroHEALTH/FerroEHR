@@ -57,7 +57,9 @@ use crate::v1_1::bmm3::expression::el_writable_variable::ElWritableVariable;
 use crate::v1_1::bmm3::statement::bmm_assertion::BmmAssertion;
 use crate::v1_1::el::ElBuilder;
 use crate::v1_1::el::ElError;
+use crate::v1_1::el::ElMatcher;
 use crate::v1_1::el::ElOperator;
+use crate::v1_1::el::ElPrimitive;
 use crate::v1_1::el::parse_expression_with;
 
 /// What a bare name may resolve against while an assertion of one class is
@@ -473,14 +475,46 @@ impl ElBuilder for Bmm3ElBuilder<'_, '_, '_> {
         Ok(ElExpression::ElTuple(tuple_of(items)))
     }
 
-    fn constraint(&mut self, raw: &str, at: usize) -> Result<ElExpression, ElError> {
-        Err(ElError::Unsupported {
-            at,
-            message: format!(
-                "the `matches {raw}` right-hand side is a cADL object matcher \
-                 (`ElParser.g4` imports Cadl2Parser), which has no EL meta-type"
-            ),
-        })
+    fn structure(&mut self, _value: ElPrimitive, at: usize) -> Result<ElExpression, ElError> {
+        Err(not_constructed("a structured literal", at))
+    }
+
+    fn matches(
+        &mut self,
+        _subject: ElExpression,
+        _matcher: ElMatcher,
+        at: usize,
+    ) -> Result<ElExpression, ElError> {
+        Err(not_constructed("a `matches` value range", at))
+    }
+
+    fn condition_table(
+        &mut self,
+        _branches: Vec<(ElExpression, ElExpression)>,
+        _otherwise: Option<ElExpression>,
+        at: usize,
+    ) -> Result<ElExpression, ElError> {
+        Err(not_constructed("an EL_CONDITION_CHAIN", at))
+    }
+
+    fn case_table(
+        &mut self,
+        _subject: ElExpression,
+        _branches: Vec<(ElPrimitive, ElExpression)>,
+        _otherwise: Option<ElExpression>,
+        at: usize,
+    ) -> Result<ElExpression, ElError> {
+        Err(not_constructed("an EL_CASE_TABLE", at))
+    }
+}
+
+/// The refusal for an EL form whose BMM3 meta-type this materialisation does
+/// not construct (`LANG/docs/bmm3/master10-expressions.adoc` §Decision Tables
+/// and §Literals); no schema assertion uses one.
+fn not_constructed(what: &str, at: usize) -> ElError {
+    ElError::Unsupported {
+        at,
+        message: format!("{what} is not materialised as a BMM3 expression"),
     }
 }
 

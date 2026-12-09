@@ -18,6 +18,8 @@ mod bmm_enumeration_validity;
 mod bmm_json_reader;
 mod bmm_package_existence;
 mod el_assertions;
+mod el_check;
+mod el_eval;
 mod escape_validation;
 mod iso8601_time_zones;
 mod lexer_equivalence;
