@@ -135,9 +135,9 @@ pub fn parse_expression(src: &str) -> Result<Expr, ElError> {
 /// The [`ElBuilder`] that builds an [`Expr`].
 ///
 /// Every node records the height of its tree and the builder refuses one
-/// taller than [`MAX_NESTING_DEPTH`]: a left-associative chain such as `a + a
-/// + …` nests in the tree without nesting in the source, and the walks over
-/// the tree, its drop included, recurse.
+/// taller than [`MAX_NESTING_DEPTH`]: a left-associative chain such as
+/// `a + a + …` nests in the tree without nesting in the source, and the walks
+/// over the tree, its drop included, recurse.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AstBuilder;
 
