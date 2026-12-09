@@ -117,7 +117,7 @@ The identity fields Art. 30(1)(a) asks for are yours in every case:
 | Categories of personal data | A PHI-free envelope: the contribution id, the EHR id, the commit instant, and per version the object id, kind, version number, change type and template. No clinical content |
 | Recipients | The configured readers (FerroBRIDGE, for one), and whoever they deliver to |
 | Third-country transfers | *yours*: wherever the readers and their broker run |
-| Retention | Rows pruned `[record.change_feed] retention` after their commit, seven days by default, once every active reader has acknowledged them |
+| Retention | Rows pruned `[record.change_feed] retention` after their commit, 42 days by default, once every active reader has acknowledged them |
 | Security measures | Written in the same transaction as the commit it announces, so there is no event without its commit; read only by a caller holding the `__ferroehr.outbox` scope, one access record per read; the envelope carries identifiers, so a consumer still has to authenticate to the API to read anything |
 
 ## 7. Workforce identity (off by default)

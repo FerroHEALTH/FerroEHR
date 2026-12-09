@@ -1981,8 +1981,8 @@ subject_namespaces = []
 # The commit-event outbox retention; its readers are the change-feed grants.
 #? [record.change_feed]
 # How long a row is kept once every active reader has acknowledged it, counted
-# from its commit instant. Optional.
-#? retention = "7d"
+# from its commit instant (default `42d`). Optional.
+#? retention = "42d"
 # How often the retention prune runs. Optional.
 #? prune_interval = "1h"
 

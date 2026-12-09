@@ -16,7 +16,9 @@
 //! reader keeps one cursor per domain in that domain's `event_outbox_reader`.
 //! A reader reads the rows after its cursor ([`read`]) and moves the cursor by
 //! acknowledging ([`acknowledge`]); delivery onward, to a broker or anywhere
-//! else, is the reader's.
+//! else, is the reader's. A reader that restored its own state from a backup
+//! reads again from a position below its cursor, as long as the prune has
+//! removed no row after it ([`Horizon`]).
 //!
 //! A read leaves out the clinical rows of an EHR that carries a legal mark
 //! when it is read: a restriction of processing (GDPR Art. 18(2) leaves only
@@ -25,7 +27,8 @@
 //! access evaluator lets the request's caller, the feed's reader, read of
 //! each EHR, as it judges any read of that EHR's data
 //! ([`FerroEhrService::outbox_events`]), so nothing a directive denies the
-//! reader is published. A row left out is served once the mark is
+//! reader is published. An erasure tombstone is served to every reader,
+//! since each recipient is told of an erasure (GDPR Art. 19). A row left out is served once the mark is
 //! lifted or the directive no longer denies it, while the reader's cursor has
 //! not passed it.
 //!
@@ -248,9 +251,47 @@ type FeedRow = (
     Option<uuid::Uuid>,
 );
 
-/// Up to `limit` rows of `domain`'s outbox after the active `reader`'s cursor
-/// and after `after`, in `seq` order; `None` when the reader is unknown or
-/// inactive.
+/// Where a read of the feed starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum After {
+    /// After the reader's cursor.
+    Cursor,
+    /// After a `seq`, which may lie below the reader's cursor.
+    Seq(i64),
+}
+
+/// What the prune has left of an outbox: the highest `seq` it removed and the
+/// oldest row it kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Horizon {
+    /// The highest `seq` the prune removed; a read from a position below it
+    /// may miss rows.
+    pub pruned_through: i64,
+    /// The oldest `seq` the outbox holds, `None` when it holds none.
+    pub oldest_seq: Option<i64>,
+}
+
+/// The horizon of the domain `pool`'s own outbox.
+///
+/// # Errors
+///
+/// [`OutboxError::Acquire`] when no connection can be obtained, and
+/// [`OutboxError::Database`] when the outbox cannot be read.
+pub async fn horizon(pool: &PgPool) -> Result<Horizon, OutboxError> {
+    let (pruned_through, oldest_seq) = sqlx::query_as(
+        "SELECT h.pruned_through, (SELECT min(seq) FROM event_outbox) \
+         FROM event_outbox_horizon h",
+    )
+    .fetch_one(&mut *acquire(pool).await?)
+    .await?;
+    Ok(Horizon {
+        pruned_through,
+        oldest_seq,
+    })
+}
+
+/// Up to `limit` rows of `domain`'s outbox after where `after` says, in
+/// `seq` order; `None` when the reader is unknown or inactive.
 ///
 /// The rows are not yet judged by the access evaluator: the feed serves them
 /// through [`FerroEhrService::outbox_events`], which leaves out what a
@@ -264,7 +305,7 @@ pub async fn read(
     pool: &PgPool,
     domain: OutboxDomain,
     reader: &str,
-    after: Option<i64>,
+    after: After,
     limit: i64,
 ) -> Result<Option<Vec<FeedEvent>>, OutboxError> {
     let mut conn = acquire(pool).await?;
@@ -274,8 +315,12 @@ pub async fn read(
         tx.rollback().await?;
         return Ok(None);
     };
+    let from = match after {
+        After::Cursor => cursor,
+        After::Seq(seq) => seq,
+    };
     let rows: Vec<FeedRow> = sqlx::query_as(feed_sql(domain))
-        .bind(after.map_or(cursor, |after| after.max(cursor)))
+        .bind(from)
         .bind(limit)
         .fetch_all(&mut *tx)
         .await?;
@@ -362,7 +407,7 @@ pub async fn acknowledge(
 /// has acknowledged, in the domain `pool`'s own outbox. Returns the number
 /// pruned.
 ///
-/// The floor is the lowest cursor among the active readers, read in the same
+/// The outbox's `pruned_through` rises to the highest `seq` removed. The floor is the lowest cursor among the active readers, read in the same
 /// statement; with none the window alone decides.
 ///
 /// # Errors
@@ -371,16 +416,24 @@ pub async fn acknowledge(
 /// [`OutboxError::Database`] when the delete fails.
 pub async fn prune(pool: &PgPool, retention: Duration) -> Result<u64, OutboxError> {
     let cutoff = format!("{} milliseconds", retention.as_millis());
-    let result = sqlx::query(
-        "DELETE FROM event_outbox \
-         WHERE committed_at < now() - $1::interval \
-           AND seq <= COALESCE( \
-                 (SELECT min(last_seq) FROM event_outbox_reader WHERE active), seq)",
+    let pruned: i64 = sqlx::query_scalar(
+        "WITH pruned AS ( \
+             DELETE FROM event_outbox \
+             WHERE committed_at < now() - $1::interval \
+               AND seq <= COALESCE( \
+                     (SELECT min(last_seq) FROM event_outbox_reader WHERE active), seq) \
+             RETURNING seq), \
+         raised AS ( \
+             UPDATE event_outbox_horizon h SET pruned_through = top.seq \
+             FROM (SELECT max(seq) AS seq FROM pruned) top \
+             WHERE top.seq > h.pruned_through \
+             RETURNING 1) \
+         SELECT count(*) FROM pruned",
     )
     .bind(cutoff)
-    .execute(&mut *acquire(pool).await?)
+    .fetch_one(&mut *acquire(pool).await?)
     .await?;
-    let pruned = result.rows_affected();
+    let pruned = pruned.unsigned_abs();
     if pruned > 0 {
         tracing::debug!("pruned {pruned} outbox rows past retention");
     }
@@ -530,8 +583,8 @@ impl FerroEhrService {
     /// would not let the running request's caller read: a directive that
     /// binds it and denies the data, the access policy it does not meet, or
     /// the default of an EHR with no settings. Each event is judged on the
-    /// objects its contribution wrote, an erasure on its EHR; outside a
-    /// request nothing is left out.
+    /// objects its contribution wrote; an erasure is served to every reader.
+    /// Outside a request nothing is left out.
     ///
     /// The rows left out do not shorten the page: the read goes on past them
     /// until it holds `limit` events or reaches the tail.
@@ -549,16 +602,62 @@ impl FerroEhrService {
         limit: i64,
     ) -> Result<Vec<FeedEvent>, ServiceError> {
         self.granted_reader(domain, reader).await?;
+        self.served(domain, reader, After::Cursor, limit).await
+    }
+
+    /// Up to `limit` events of `domain`'s outbox after `position`, which may
+    /// lie below `reader`'s cursor, judged as [`Self::outbox_events`] judges
+    /// them; [`Replay::Pruned`] when the prune removed a row after it, before
+    /// or during the read. A replay moves no cursor.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::outbox_events`].
+    pub async fn outbox_replay(
+        &self,
+        domain: OutboxDomain,
+        reader: &str,
+        position: i64,
+        limit: i64,
+    ) -> Result<Replay, ServiceError> {
+        self.granted_reader(domain, reader).await?;
+        let pool = self.outbox_pool(domain);
+        let before = horizon(pool).await?;
+        if position < before.pruned_through {
+            return Ok(Replay::Pruned(before));
+        }
+        let events = self
+            .served(domain, reader, After::Seq(position), limit)
+            .await?;
+        let after = horizon(pool).await?;
+        Ok(if position < after.pruned_through {
+            Replay::Pruned(after)
+        } else {
+            Replay::Events(events)
+        })
+    }
+
+    /// The events of a granted `reader` from where `after` says, judged and
+    /// paged past what is left out.
+    async fn served(
+        &self,
+        domain: OutboxDomain,
+        reader: &str,
+        after: After,
+        limit: i64,
+    ) -> Result<Vec<FeedEvent>, ServiceError> {
         let pool = self.outbox_pool(domain);
         let wanted = usize::try_from(limit).unwrap_or(0);
         let mut served = Vec::new();
-        let mut after = None;
+        let mut after = after;
         loop {
             let page = read(pool, domain, reader, after, limit)
                 .await?
                 .ok_or_else(|| unknown_reader(reader))?;
             let full = page.len() >= wanted && wanted > 0;
-            after = page.last().map(|event| event.seq).or(after);
+            if let Some(last) = page.last() {
+                after = After::Seq(last.seq);
+            }
             served.extend(match domain {
                 OutboxDomain::Clinical => self.publishable(page).await?,
                 OutboxDomain::Party => page,
@@ -599,6 +698,15 @@ impl FerroEhrService {
             ))),
         }
     }
+}
+
+/// The answer to a replay of the feed from a position.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Replay {
+    /// The events after the position, in `seq` order.
+    Events(Vec<FeedEvent>),
+    /// The prune removed a row after the position.
+    Pruned(Horizon),
 }
 
 /// The `404` of a reader that is unknown or inactive.

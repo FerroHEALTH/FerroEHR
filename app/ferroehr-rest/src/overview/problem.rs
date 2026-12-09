@@ -267,6 +267,9 @@ pub enum Detail {
     /// `legal_grounds`: the legal grounds the controller rules that refused
     /// name.
     LegalGrounds(Vec<LegalGround>),
+    /// `oldest_seq`: the oldest row an outbox still holds, which a `410` of a
+    /// feed read from a pruned position names.
+    OldestSeq(Option<i64>),
 }
 
 impl Detail {
@@ -294,6 +297,7 @@ impl Detail {
             Self::Archive(_) => "archive",
             Self::Refusal(_) => "refusal",
             Self::LegalGrounds(_) => "legal_grounds",
+            Self::OldestSeq(_) => "oldest_seq",
         }
     }
 
@@ -306,6 +310,7 @@ impl Detail {
             Self::Archive(fault) => problem.with_extension(self.name(), fault),
             Self::Refusal(code) => problem.with_extension(self.name(), code),
             Self::LegalGrounds(grounds) => problem.with_extension(self.name(), grounds),
+            Self::OldestSeq(seq) => problem.with_extension(self.name(), seq),
         }
     }
 }
