@@ -40,6 +40,10 @@ dashboard-matches = { $count ->
    *[other] { $count } matches
 }
 dashboard-no-total = No total
+dashboard-not-counted = { $queries }, { $count ->
+    [one] 1 not counted: it takes parameters
+   *[other] { $count } not counted: they take parameters
+}
 dashboard-namespaces-refused = The stored queries could not be read.
 
 find-title = Find

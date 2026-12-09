@@ -1,0 +1,1 @@
+- The viewer's dashboard no longer runs a stored query that takes parameters to fill its namespace tile. Such a query was run bare, the CDR refused it with `400` for the unbound parameter, and the whole tile read "No total"; the tile now sums the queries it can run and names how many it left out because they take parameters.

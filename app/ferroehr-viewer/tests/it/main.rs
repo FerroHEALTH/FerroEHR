@@ -21,6 +21,7 @@ mod ssr_archive;
 mod ssr_assets;
 mod ssr_cohort;
 mod ssr_contributions;
+mod ssr_dashboard;
 mod ssr_extract;
 mod ssr_queues;
 mod ssr_rekey;
