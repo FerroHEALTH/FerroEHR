@@ -11,7 +11,8 @@
 //! and `Real` `divide` and `exponent` return `Double`, `modulo` is integral,
 //! `Iso8601_duration` multiplies and divides by a number, and the temporal
 //! types add and subtract durations and `diff` to a duration. Where the text
-//! leaves typing open, the rule is the crate's own and its comment says so.
+//! leaves typing open, a `NOTE` cites the FerroTASK `errata` issue that
+//! decides the rule.
 
 use crate::v1_1::el::ast::{Expr, ExprKind};
 use crate::v1_1::el::types::{ElType, ElTypeError, ElTypeErrorKind, Scope, TypeEnv};
@@ -33,6 +34,9 @@ pub fn check(expr: &Expr, env: &impl TypeEnv) -> Result<ElType, ElTypeError> {
 }
 
 /// Whether `sub` conforms to `sup` under `env`.
+///
+/// NOTE: FerroTASK #252: numbers promote `Integer` < `Integer64` < `Real`
+/// < `Double`.
 ///
 /// `Any` takes every type; a numeric type conforms to every numeric type of
 /// a higher rank (LANG EL `master03-basics.adoc` §Primitive Types: "Automatic
@@ -250,8 +254,7 @@ impl<E: TypeEnv> Checker<'_, E> {
 
     /// The common type of two results: the one the other conforms to.
     ///
-    /// NOTE: the EL text types no ternary or decision table; the crate's own
-    /// rule takes the wider of two conforming result types.
+    /// NOTE: FerroTASK #255: the wider of two conforming result types.
     fn common(&self, first: ElType, second: ElType, at: usize) -> Result<ElType, ElTypeError> {
         if conforms(&first, &second, self.env) {
             Ok(second)
@@ -303,8 +306,8 @@ impl<E: TypeEnv> Checker<'_, E> {
 
     /// What a scoper denotes: a type reference, or the value of an expression.
     ///
-    /// NOTE: `ElParser.g4` cannot tell a plain upper-case type scoper from a
-    /// constant; the crate's own rule takes the constant first, then the type.
+    /// NOTE: FerroTASK #256: a plain upper-case scoper is the constant
+    /// first, then the type.
     fn scoping(&mut self, scoper: &Expr) -> Result<Scoping, ElTypeError> {
         match &scoper.kind {
             ExprKind::TypeRef(name) => Ok(Scoping::Type(name.clone())),
@@ -342,8 +345,8 @@ impl<E: TypeEnv> Checker<'_, E> {
             "conjunction" | "disjunction" | "exclusive_disjunction" | "implication" => {
                 (*left == ElType::Boolean && *right == ElType::Boolean).then_some(ElType::Boolean)
             }
-            // `Any._equal_()`: two values compare when either type conforms
-            // to the other.
+            // NOTE: FerroTASK #254: two values compare when either type
+            // conforms to the other.
             "equal" | "not_equal" => (conforms(left, right, self.env)
                 || conforms(right, left, self.env))
             .then_some(ElType::Boolean),
@@ -386,7 +389,7 @@ impl<E: TypeEnv> Checker<'_, E> {
                 }
                 _ => None,
             },
-            "modulus" => (left.is_integral() && right.is_integral())
+            "modulo" => (left.is_integral() && right.is_integral())
                 .then(|| wider(left, right))
                 .flatten(),
             "exponent" => numeric.map(|_| ElType::Double),
@@ -399,9 +402,7 @@ impl<E: TypeEnv> Checker<'_, E> {
 /// The result type of a unary operator.
 fn unary(operator: ElOperator, operand: &ElType, at: usize) -> Result<ElType, ElTypeError> {
     let result = match operator.function {
-        "not" => (*operand == ElType::Boolean).then_some(ElType::Boolean),
-        "subtract" => (operand.numeric_rank().is_some() || *operand == ElType::Duration)
-            .then(|| operand.clone()),
+        "negation" => (*operand == ElType::Boolean).then_some(ElType::Boolean),
         _ => None,
     };
     result.ok_or_else(|| ElTypeError {
@@ -445,7 +446,12 @@ fn unresolved(name: &str, at: usize) -> ElTypeError {
 /// The type of a literal.
 ///
 /// LANG EL `master04-terminal_entities.adoc` §Literals gives `Integer` the
-/// range −2^31 to 2^31−1; a wider integer literal is an `Integer64`.
+/// range −2^31 to 2^31−1 and `Real` the binary32 range up to 3.4028235 ×
+/// 10^38, the sizes of BASE `foundation_types`; a wider integer literal is an
+/// `Integer64` and a wider real literal a `Double`.
+///
+/// NOTE: FerroTASK #251: a literal past the `Integer` or `Real` range
+/// is an `Integer64` or a `Double`.
 #[must_use]
 pub fn literal_type(literal: &ElLiteral) -> ElType {
     match literal {
@@ -457,7 +463,13 @@ pub fn literal_type(literal: &ElLiteral) -> ElType {
                 ElType::Integer64
             }
         }
-        ElLiteral::Real(_) => ElType::Real,
+        ElLiteral::Real(value) => {
+            if value.abs() <= f64::from(f32::MAX) {
+                ElType::Real
+            } else {
+                ElType::Double
+            }
+        }
         ElLiteral::String(_) => ElType::String,
         ElLiteral::Character(_) => ElType::Character,
         ElLiteral::Date(_) => ElType::Date,
@@ -521,8 +533,9 @@ fn interval_type(interval: &ElInterval) -> ElType {
     }
 }
 
-/// Whether a value of type `item` can lie in a range over `subject`: the
-/// same type, or two numerics.
+/// Whether a value of type `item` can lie in a range over `subject`.
+///
+/// NOTE: FerroTASK #258: the same type, or two numerics.
 fn comparable(item: &ElType, subject: &ElType) -> bool {
     item == subject || (item.numeric_rank().is_some() && subject.numeric_rank().is_some())
 }

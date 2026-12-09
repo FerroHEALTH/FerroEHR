@@ -129,6 +129,7 @@ struct Reader {
     facts: CallerFacts,
     purpose: Option<&'static str>,
     policy: Option<AccessPolicy>,
+    server_default: AccessDefault,
 }
 
 impl Reader {
@@ -140,6 +141,7 @@ impl Reader {
             facts: CallerFacts::default(),
             purpose: None,
             policy: None,
+            server_default: AccessDefault::Open,
         }
     }
 
@@ -166,7 +168,7 @@ impl Reader {
         let in_force = InForce {
             policy: self.policy.clone().map(Arc::new),
             categories: CategoryIndex::default(),
-            server_default: AccessDefault::Open,
+            server_default: self.server_default,
             now: jiff::Timestamp::now(),
             grants: None,
         };
@@ -371,4 +373,44 @@ async fn under_purpose_required_only_a_reader_with_a_permitted_purpose_gets_even
         2,
         "a reader with a permitted purpose is served the EHR creation and the composition"
     );
+}
+
+/// GDPR Art. 19 asks that each recipient be told of an erasure: under a
+/// restricted server default the reader is served no event of an EHR with no
+/// settings, and still the erasure tombstone of that EHR once it is deleted
+/// (#7368).
+#[tokio::test]
+async fn an_erasure_reaches_a_reader_under_a_restricted_default() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, agent) = granted_feed(&pool).await;
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let reader = Reader {
+        server_default: AccessDefault::Restricted,
+        ..Reader::new(CallerKind::System, Some(agent))
+    };
+    assert_eq!(
+        served(&svc, &reader, 100).await,
+        Vec::new(),
+        "the restricted default withholds the EHR's creation"
+    );
+
+    svc.admin_ehr_delete(ehr).await.expect("the EHR is deleted");
+    let events = Box::pin(with_request_access(
+        reader.access(),
+        svc.outbox_events(OutboxDomain::Clinical, READER, 100),
+    ))
+    .await
+    .expect("read the feed");
+    let erased: Vec<_> = events
+        .iter()
+        .filter(|event| event.envelope["event"] == "erase")
+        .map(|event| event.envelope["ehr_id"].clone())
+        .collect();
+    assert_eq!(
+        erased,
+        [json!(ehr.0)],
+        "the tombstone is served: {events:?}"
+    );
+    assert_eq!(events.len(), 1, "and the withheld creation still is not");
 }

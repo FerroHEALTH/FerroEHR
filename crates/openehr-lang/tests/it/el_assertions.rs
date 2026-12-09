@@ -419,41 +419,67 @@ fn every_pinned_schema_assertion_parses_or_is_adjudicated() {
 // ── the grammar, unit by unit ────────────────────────────────────────────
 
 #[test]
-fn logical_precedence_follows_the_el_operator_table_not_the_parser_grammar() -> Result<(), ElError>
-{
-    // `LANG/docs/EL/master05-expressions.adoc` §Primitive Operators lists the
-    // Logical Operators in descending precedence NOT > AND > OR > XOR >
-    // IMPLIES, and §Precedence and Parentheses makes that table normative.
-    // `ElParser.g4` at `767ce213` puts `or` and `xor` on one `elOrBinop`
-    // level; the docs text wins.
+fn logical_precedence_follows_the_grammar() -> Result<(), ElError> {
+    // `ElParser.g4` at `767ce213`: `elExprImplies` over `elExprOr`, where
+    // `elOrBinop` is `or` or `xor` on one left-associative level, over
+    // `elExprAnd`.
     assert_eq!(
         syntax("a xor b or c")?,
-        "(exclusive_disjunction a (disjunction b c))"
+        "(disjunction (exclusive_disjunction a b) c)"
     );
     assert_eq!(
         syntax("a or b xor c")?,
         "(exclusive_disjunction (disjunction a b) c)"
     );
     assert_eq!(syntax("a or b and c")?, "(disjunction a (conjunction b c))");
+    assert_eq!(syntax("a and b or c")?, "(disjunction (conjunction a b) c)");
     assert_eq!(
         syntax("a implies b xor c")?,
         "(implication a (exclusive_disjunction b c))"
     );
-    assert_eq!(syntax("not a and b")?, "(conjunction (not a) b)");
-    // The Relational table sits above the Logical one, so `not` negates a
-    // whole comparison; `767ce213` `elExprNot` would bind `not a` first.
-    assert_eq!(syntax("not a = b")?, "(not (equal a b))");
-    assert_eq!(syntax("not not a")?, "(not (not a))");
+    assert_eq!(
+        syntax("a xor b implies c or d")?,
+        "(implication (exclusive_disjunction a b) (disjunction c d))"
+    );
+    assert_eq!(
+        syntax("a implies b implies c")?,
+        "(implication (implication a b) c)"
+    );
     Ok(())
 }
 
 #[test]
-fn the_relational_operators_share_one_level() -> Result<(), ElError> {
-    // "Relational Operators - Numeric, Date/time operands and Boolean result;
-    // equal precedence": one left-associative level, where `767ce213` puts
-    // `elExprEquality` below `elExprComparison`.
-    assert_eq!(syntax("a = b < c")?, "(less_than (equal a b) c)");
+fn not_binds_one_terminal() -> Result<(), ElError> {
+    // `elExprNot : SYM_NOT? elExprPostfixUnary` sits under `elExprExp`, so
+    // `not` takes the terminal after it and nothing more.
+    assert_eq!(syntax("not a and b")?, "(conjunction (negation a) b)");
+    assert_eq!(syntax("not a = b")?, "(equal (negation a) b)");
+    assert_eq!(syntax("not (a = b)")?, "(negation (equal a b))");
+    assert_eq!(syntax("not a ^ b")?, "(exponent (negation a) b)");
+    assert_eq!(syntax("not a.b")?, "(negation a.b)");
+    assert_eq!(syntax("not (not a)")?, "(negation (negation a))");
+    // One optional `SYM_NOT`: a second needs parentheses.
+    assert!(matches!(
+        syntax("not not a"),
+        Err(ElError::Parse { at: 4, .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn equality_sits_below_comparison() -> Result<(), ElError> {
+    // `elExprEquality : elExprComparison ( elEqualityBinop elExprComparison )*`.
+    assert_eq!(syntax("a = b < c")?, "(equal a (less_than b c))");
     assert_eq!(syntax("a < b = c")?, "(equal (less_than a b) c)");
+    assert_eq!(
+        syntax("a != b >= c")?,
+        "(not_equal a (greater_than_or_equal b c))"
+    );
+    assert_eq!(syntax("a = b = c")?, "(equal (equal a b) c)");
+    assert_eq!(
+        syntax("a = b and c != d")?,
+        "(conjunction (equal a b) (not_equal c d))"
+    );
     // `( elComparisonBinop elExprAddSub )*` admits a chain.
     assert_eq!(syntax("a < b < c")?, "(less_than (less_than a b) c)");
     Ok(())
@@ -468,6 +494,14 @@ fn arithmetic_precedence_and_associativity_follow_the_grammar() -> Result<(), El
         "(equal (exponent a (exponent b c)) d)"
     );
     assert_eq!(syntax("a - b - c")?, "(subtract (subtract a b) c)");
+    assert_eq!(syntax("a - b + c")?, "(add (subtract a b) c)");
+    assert_eq!(syntax("a / b * c")?, "(multiply (divide a b) c)");
+    assert_eq!(syntax("a % b * c")?, "(multiply (modulo a b) c)");
+    assert_eq!(syntax("a * b ^ c")?, "(multiply a (exponent b c))");
+    assert_eq!(
+        syntax("a + b < c * d")?,
+        "(less_than (add a b) (multiply c d))"
+    );
     Ok(())
 }
 
@@ -480,7 +514,7 @@ fn every_operator_maps_to_its_documented_function() -> Result<(), ElError> {
     assert_eq!(syntax("a \u{2260} b")?, "(not_equal a b)");
     assert_eq!(syntax("a <= b")?, "(less_than_or_equal a b)");
     assert_eq!(syntax("a \u{2265} b")?, "(greater_than_or_equal a b)");
-    assert_eq!(syntax("a % b = c")?, "(equal (modulus a b) c)");
+    assert_eq!(syntax("a % b = c")?, "(equal (modulo a b) c)");
     // The word and symbol spellings `ElLexer.g4` declares.
     assert_eq!(syntax("a AND b")?, syntax("a \u{2227} b")?);
     assert_eq!(syntax("a OR b")?, syntax("a \u{2228} b")?);
@@ -801,7 +835,7 @@ fn a_condition_table_reads_its_branches_in_order() -> Result<(), ElError> {
         =========================================================\n";
     assert_eq!(
         syntax(table)?,
-        "(when ((conjunction (conjunction er_positive her2_negative) (not ki67.in_range([high]))) \
+        "(when ((conjunction (conjunction er_positive her2_negative) (negation ki67.in_range([high]))) \
          #luminal_A) ((conjunction er_positive her2_positive) #luminal_B_HER2_positive) \
          (else #none))"
     );
@@ -906,7 +940,7 @@ fn the_entry_point_reads_arithmetic_expressions() -> Result<(), ElError> {
     assert_eq!(syntax("total + 1")?, "(add total 1)");
     assert_eq!(
         syntax("2 ^ 3 * 4 % 5 / 6")?,
-        "(divide (modulus (multiply (exponent 2 3) 4) 5) 6)"
+        "(divide (modulo (multiply (exponent 2 3) 4) 5) 6)"
     );
     Ok(())
 }
@@ -999,7 +1033,7 @@ fn nesting_past_the_bound_is_a_typed_refusal() {
                 matches!(error, ElError::NestingTooDeep { limit: l, .. } if l == limit),
                 "expected NestingTooDeep, got {error}"
             );
-            let nots = format!("{}a", "not ".repeat(limit + 1));
+            let nots = format!("{}a{}", "not (".repeat(limit + 1), ")".repeat(limit + 1));
             assert!(matches!(syntax(&nots), Err(ElError::NestingTooDeep { .. })));
             let powers = format!("a{}", " ^ a".repeat(limit + 1));
             assert!(matches!(

@@ -8,13 +8,13 @@
 
 /// The openEHR `REAL_CONSTANT` class.
 ///
-/// FerroHEALTH addition to CDS Release-2.0.1 GDL2 §5.3.2 (`docs/GDL2/master05-model.adoc`) for the decimal literals of the §4.3.3 examples, which no class table covers (FerroTASK erratum ERR-GDL2-009); modelled on the class table `docs/UML/classes/integer_constant.adoc`: the inherited `name` holds the literal's exact decimal spelling and `value` its nearest binary64 value. Structure only: read the specification for the meaning.
+/// FerroHEALTH addition to CDS Release-2.0.1 GDL2 §5.3.2 (`docs/GDL2/master05-model.adoc`) for the decimal literals of the §4.3.3 examples, which no class table covers (FerroTASK #123); modelled on the class table `docs/UML/classes/integer_constant.adoc`: the inherited `name` holds the literal's exact decimal spelling and `value` its nearest binary64 value. Structure only: read the specification for the meaning.
 #[doc(alias = "REAL_CONSTANT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RealConstant {
     // inherited: CONSTANT
     /// `CONSTANT.name`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/constant.adoc`.
     pub name: String,
-    /// `REAL_CONSTANT.value`, the literal's nearest binary64 value, BASE 1.2.0 `Double`; BASE and LANG define no exact decimal type, so the exact spelling is `CONSTANT.name` (FerroTASK erratum ERR-GDL2-009).
+    /// `REAL_CONSTANT.value`, the literal's nearest binary64 value, BASE 1.2.0 `Double`; BASE and LANG define no exact decimal type, so the exact spelling is `CONSTANT.name` (FerroTASK #123).
     pub value: f64,
 }

@@ -133,9 +133,17 @@ for entry in "${COMPONENTS[@]}"; do
   git -C "$src" checkout -q FETCH_HEAD
 
   out="$DEST/$name"
+  # The FerroTASK spec-text patches beside the vendored text are ours to keep
+  # and survive a re-vendor (scripts/checks/spec-patches.sh applies them).
+  if [[ -d "$out/patches" ]]; then
+    mv "$out/patches" "$TMP/$name.patches"
+  fi
   rm -rf "$out"
   mkdir -p "$out"
   rsync -a --prune-empty-dirs "${rsync_args[@]}" "$src/" "$out/"
+  if [[ -d "$TMP/$name.patches" ]]; then
+    mv "$TMP/$name.patches" "$out/patches"
+  fi
 
   # The upstream LICENSE rides along verbatim (redistribution keeps the
   # source's own terms): the spec-docs repos carry CC-BY-SA 3.0, the ITS
@@ -245,6 +253,14 @@ for entry in "${COMPONENTS[@]}"; do
     figure_note="- No per-document figures: the vendored chapters of this component
   reference no \`{diagrams_uri}\`/\`{images_uri}\` file."
   fi
+  patch_note=""
+  if [[ -d "$out/patches" ]]; then
+    patch_note="
+- Beside the text, \`patches/\` holds the FerroTASK spec-text corrections,
+  zero-context patches named by their FerroHEALTH/FerroTASK
+  issue; \`scripts/checks/spec-patches.sh\` applies them to an ignored copy,
+  and the vendored text stays as fetched."
+  fi
   cat >"$out/PROVENANCE.md" <<EOF
 # Vendored openEHR spec docs: $name
 
@@ -256,7 +272,7 @@ for entry in "${COMPONENTS[@]}"; do
   \`LICENSE-CC-BY-SA-3.0\` / \`LICENSE-APACHE-2.0\`.
 - Vendored by: \`scripts/vendor/spec-docs.sh\` (text formats only: ${INCLUDE_EXT[*]})
 $diagram_note
-$figure_note
+$figure_note$patch_note
 $TOOLING_NOTE
 - Unreferenced figures, UML \`.xmi\`/\`.mdzip\`, XSDs and other binaries
   excluded — fetch from the repo at the pinned commit.

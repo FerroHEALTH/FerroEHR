@@ -71,8 +71,13 @@ The retention is configuration, under `[record.change_feed]`:
 
 | Key | Environment variable | Default | Meaning |
 |---|---|---|---|
-| `retention` | `FERROEHR__RECORD__CHANGE_FEED__RETENTION` | `"7d"` | how long an acknowledged row is kept after its commit |
+| `retention` | `FERROEHR__RECORD__CHANGE_FEED__RETENTION` | `"42d"` | how long an acknowledged row is kept after its commit |
 | `prune_interval` | `FERROEHR__RECORD__CHANGE_FEED__PRUNE_INTERVAL` | `"1h"` | how often the prune runs |
+
+Set `retention` to at least the backup horizon of every reader that keeps its
+own feed position, so a reader restored from its oldest backup can still read
+again what it acknowledged since. The default covers a 35-day horizon with a
+week to spare for the reader's lag and for the restore itself.
 
 On Kubernetes the chart renders its `config` tree into the server's
 configuration file, so the same keys are `config.record.change_feed.*`.
@@ -81,6 +86,7 @@ configuration file, so the same keys are `config.record.change_feed.*`.
 
 ```text
 GET  {rest_root}/extensions/v1/admin/outbox/{reader}?limit=100&domain=clinical
+GET  {rest_root}/extensions/v1/admin/outbox/{reader}?after=40&limit=100&domain=clinical
 POST {rest_root}/extensions/v1/admin/outbox/{reader}/ack?domain=clinical
 ```
 
@@ -121,6 +127,23 @@ is there. Acknowledging the current cursor again is a `204` too. A `last_seq`
 below the cursor, or above the highest row, answers `409` and moves nothing. A
 reader no grant in force names answers `404` on both routes, and a caller
 whose own `read_change_feed` grant does not name the reader `403`.
+
+### Reading again from a position
+
+A reader that keeps its own position, and restores it from a backup taken
+before its last acknowledgements, reads again with `after=<seq>`: the events
+after that `seq`, judged and paged as any read, whether the position lies
+below the cursor or not. The read moves no cursor, and acknowledging stays the
+only way to move it, so after a replay the reader acknowledges no lower than
+the cursor.
+
+When the prune has removed a row after the position, the rows the reader
+missed are gone and the read answers `410` with a problem whose detail names
+the highest pruned `seq` and the oldest `seq` the outbox still holds; a
+`Prefer: return=representation` request gets the oldest one as the
+`oldest_seq` member, `null` when the outbox is empty. The reader then knows
+what it lost and recovers it another way, such as an AQL query over the
+window. A position that is not a non-negative integer answers `400`.
 
 ### The two outboxes
 
@@ -172,7 +195,9 @@ does an access policy the reader does not meet, such as `purpose_required`
 with no permitted purpose declared, and `[authz.rbac] ehr_access_default =
 "restricted"` for an EHR with no settings. When the decision depends on the
 data, an event is served only if every object its contribution wrote is
-admitted. An erasure is judged on the EHR itself.
+admitted. An erasure tombstone is served to every reader whatever the erased
+EHR's settings were, since the controller tells each recipient of an erasure
+(GDPR Art. 19).
 
 A row left out is served once the mark is lifted or the directive no longer
 denies it, as long as the reader's cursor has not passed it. A page is never

@@ -223,7 +223,7 @@ fn emit_struct(
         let Some(sh) = parse(&rendered).as_ref().and_then(shape) else {
             continue;
         };
-        let ident = crate::plan::field_names::field_ident(&rp.owner, &p.name);
+        let ident = naming::field_ident(&p.name);
         let wire = &p.name;
         // An overridden field holds a Rust type of its own, never an RM object.
         let holds_object = crate::plan::overrides::type_override(&class.name, &p.name).is_none()

@@ -17,6 +17,10 @@
   `image::{images_uri}/<name>`, taken byte-for-byte from the same pinned
   commit. Referenced files only — the upstream figure directories are not
   mirrored wholesale.
+- Beside the text, `patches/` holds the FerroTASK spec-text corrections,
+  zero-context patches named by their FerroHEALTH/FerroTASK
+  issue; `scripts/checks/spec-patches.sh` applies them to an ignored copy,
+  and the vendored text stays as fetched.
 - Upstream repo tooling excluded: `.git`, `.github`, `.claude`, `.junie`,
   `AGENTS.md`, `CLAUDE.md`, `tmp-*` scratch notes, the top-level
   `development/` build-tooling directory and dependency manifests.

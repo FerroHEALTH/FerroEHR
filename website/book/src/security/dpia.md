@@ -115,7 +115,7 @@ the controller's judgement rather than a default.
 | Clinical content and its versions | Kept until an administrator deletes it. Archiving moves a record to the cold tier without expiring it | the admin API |
 | Demographic parties | The same | the admin API |
 | Access records | Kept forever by default; reaped hourly when a period is set | the access policy's `log_retention` |
-| Change-event envelopes | Pruned seven days after their commit by default, once every active reader has acknowledged them | `[record.change_feed] retention` |
+| Change-event envelopes | Pruned 42 days after their commit by default, once every active reader has acknowledged them | `[record.change_feed] retention` |
 
 **The access log carries the controller's floors and ceilings.** The
 controller declares in its access policy whether EHDS binds it, the period

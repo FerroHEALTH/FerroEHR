@@ -2275,10 +2275,10 @@
       "name": "TASK_NOTIFICATION_RECORD",
       "documentation": "PROC Release-1.7.0 Task Planning §10.2.5 (`docs/task_planning/master10-model_history.adoc`), class table `docs/UML/classes/task_notification_record.adoc`. Structure only: read the specification for the meaning.",
       "properties": {
-        "reciever": {
+        "receiver": {
           "_type": "P_BMM_SINGLE_PROPERTY",
-          "name": "reciever",
-          "documentation": "`TASK_NOTIFICATION_RECORD.reciever`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`. The published spelling, kept as the wire name; the Rust field is `receiver`.",
+          "name": "receiver",
+          "documentation": "`TASK_NOTIFICATION_RECORD.receiver`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`.",
           "is_mandatory": true,
           "type": "PARTY_PROXY"
         },

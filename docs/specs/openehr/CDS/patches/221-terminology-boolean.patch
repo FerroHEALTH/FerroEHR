@@ -1,0 +1,14 @@
+Issue: FerroHEALTH/FerroTASK#221
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/UML/classes/terminology.adoc
++++ b/docs/UML/classes/terminology.adoc
+@@ -51 +51 @@
+-): `link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[boolean^]`
++): `link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^]`
+@@ -58 +58 @@
+-): `link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[boolean^]`
++): `link:/releases/BASE/{base_release}/foundation_types.html#_boolean_class[Boolean^]`

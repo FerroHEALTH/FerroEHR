@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Checks each authored BMM against the class tables of its vendored
+//! Checks each authored BMM against the patched class tables of its vendored
 //! document: every class and attribute the document includes, and nothing
-//! else, with every difference a declared [`super::Correction`].
+//! else, with every modelling choice a declared [`super::Correction`].
 
 use super::{AUTHORED, AuthoredSchema, Change, corrections};
 use crate::load::bmm::{BmmClass, BmmPropKind, BmmSchema, BmmType};
@@ -81,7 +81,7 @@ fn clean(s: &str) -> String {
 }
 
 fn parse_table(path: &Path) -> Table {
-    let text = std::fs::read_to_string(path).expect("the class table reads");
+    let text = super::patches::read(path);
     let lines: Vec<&str> = text.lines().collect();
     let mut t = Table {
         name: String::new(),
@@ -266,14 +266,6 @@ fn expected(
     for (i, c) in corrections(schema).iter().enumerate() {
         let hit = match &c.change {
             Change::RenameClass { from, .. } => table.name == *from,
-            Change::RenameAttribute { class, from, to } if table.name == *class => {
-                t.attributes
-                    .iter_mut()
-                    .filter(|a| a.name == *from)
-                    .map(|a| a.name = (*to).to_owned())
-                    .count()
-                    == 1
-            }
             Change::DropAttribute { class, attribute } if table.name == *class => {
                 let before = t.attributes.len();
                 t.attributes.retain(|a| a.name != *attribute);
@@ -286,46 +278,6 @@ fn expected(
                     .map(|g| *g = (*to).to_owned())
                     .count()
                     == 1
-            }
-            Change::DropFunction { class, function } if table.name == *class => {
-                let before = t.functions.len();
-                t.functions.retain(|f| f.name != *function);
-                t.functions.len() + 1 == before
-            }
-            Change::RenameFunction { class, from, to } if table.name == *class => {
-                t.functions
-                    .iter_mut()
-                    .filter(|f| f.name == *from)
-                    .map(|f| f.name = (*to).to_owned())
-                    .count()
-                    == 1
-            }
-            Change::RetypeResult {
-                class,
-                function,
-                from,
-                to,
-            } if table.name == *class => {
-                t.functions
-                    .iter_mut()
-                    .filter(|f| f.name == *function && f.result.as_deref() == Some(from))
-                    .map(|f| f.result = Some((*to).to_owned()))
-                    .count()
-                    == 1
-            }
-            Change::KeepAttribute {
-                class,
-                attribute,
-                type_name,
-            } if table.name == *class => table
-                .attributes
-                .iter()
-                .any(|a| a.name == *attribute && a.type_name == *type_name),
-            Change::KeepClass { class, attributes } if table.name == *class => {
-                table.attributes.len() == *attributes
-            }
-            Change::KeepLiterals { class, literals } if table.name == *class => {
-                table.literals == *literals
             }
             _ => false,
         };
@@ -552,18 +504,17 @@ fn each_authored_bmm_matches_its_class_tables_but_for_the_declared_corrections()
 }
 
 #[test]
-fn every_correction_has_a_ground_and_each_erratum_reference_is_a_ferrotask_issue_or_erratum() {
+fn every_correction_has_a_ground_and_each_erratum_reference_is_a_ferrotask_issue() {
     for schema in &AUTHORED {
         for c in corrections(schema) {
             assert_ne!(c.ground, "");
             if let Some(e) = c.errata {
-                let erratum = e.strip_prefix("FerroTASK ERR-").is_some_and(|id| {
-                    !id.is_empty()
-                        && id
-                            .chars()
-                            .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '-')
-                });
-                assert!(e.starts_with("FerroTASK #") || erratum, "{e}");
+                let issues = e.strip_prefix("FerroTASK ").unwrap_or_default();
+                let issue = |n: &str| {
+                    n.strip_prefix('#')
+                        .is_some_and(|d| !d.is_empty() && d.chars().all(|ch| ch.is_ascii_digit()))
+                };
+                assert!(!issues.is_empty() && issues.split(", ").all(issue), "{e}");
             }
         }
     }

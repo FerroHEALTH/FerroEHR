@@ -1,0 +1,19 @@
+Issue: FerroHEALTH/FerroTASK#103
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/task_planning/master05-model_overview.adoc
++++ b/docs/task_planning/master05-model_overview.adoc
+@@ -32 +32 @@
+-TBD: this section needs to be upgraded to latest EL and BMM model. The type `EXPR_TYPE_DEF` will be replaced by a BMM equivalent.
++TBD: this section needs to be upgraded to latest EL and BMM model. The type `EL_TYPE_DEF` will be replaced by a BMM equivalent.
+@@ -34 +34 @@
+-A Task Plan may contain logical _symbolic values_ of various kinds, including _constants_, _variable references_ and _expressions_, which are used in within the Plan structure. These are globally collated and tracked at runtime at the Work Plan level, i.e. in common to all Task Plans. Each context value has a symbolic name (`CONTEXT_VALUE._name_`), a type from within the openEHR type system (`EXPR_TYPE_DEF`).
++A Task Plan may contain logical _symbolic values_ of various kinds, including _constants_, _variable references_ and _expressions_, which are used in within the Plan structure. These are globally collated and tracked at runtime at the Work Plan level, i.e. in common to all Task Plans. Each context value has a symbolic name (`CONTEXT_VALUE._name_`), a type from within the openEHR type system (`EL_TYPE_DEF`).
+--- a/docs/UML/classes/context_value.adoc
++++ b/docs/UML/classes/context_value.adoc
+@@ -9 +9 @@
+-2+a|Any kind of value used in the Plan definition. Typed by the formal type of the value, i.e. Boolean, Integer etc. The types are represented by `EXPR_TYPE_DEF` descendants.
++2+a|Any kind of value used in the Plan definition. Typed by the formal type of the value, i.e. Boolean, Integer etc. The types are represented by `EL_TYPE_DEF` descendants.

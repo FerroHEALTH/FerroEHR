@@ -96,21 +96,21 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
   a recursive-descent parser generic over an `ElBuilder` — but shares NO
   productions with `src/v1_1/bel/`: `ElParser.g4` imports `Cadl2Parser`, not
   `base_expressions.g4`, renames every production, and its operator precedence
-  comes from the EL tables (`master05-expressions.adoc` §Primitive Operators +
-  §Precedence and Parentheses: arithmetic, then one relational level, then
-  `NOT` > `AND` > `OR` > `XOR` > `IMPLIES`, the ternary loosest), where the
-  grammar puts `or`/`xor` on one level, binds `not` tightest and splits
-  equality from comparison. ONE entry point, `parse_expression_with` (an
+  is the grammar's stratification (`elExprImplies` … `elExprNot`: `or`/`xor`
+  on one level, equality below comparison, one `not` over a terminal binding
+  tightest); FerroTASK #114 patches the EL tables to it, so there is no
+  hand-coded table. ONE entry point, `parse_expression_with` (an
   `elExpression`; the grammar has no boolean-only production any more). It
   threads `crate::nesting` and refuses past it with `ElError::NestingTooDeep`,
   and the `el_expression` fuzz target covers it. Three things to know:
   - **Where the EL text and `767ce213` differ, the grammar is the syntax**
     (the appendix includes it): `||` comments where the text writes `--`,
     `when … ->` condition tables where it writes `choice in … :`, `∃ x` where
-    it writes `attached (x)`, no `{TypeName}` scoper, and no `Self.` scoping.
-    Precedence is the one exception, because §Precedence and Parentheses
-    states it outright. A closing `====` may also end the input, where the
-    grammar's `BLOCK_DELIM` wants a line break.
+    it writes `attached (x)`, no `{TypeName}` scoper, and no `Self.` scoping,
+    with precedence included. FerroTASK patches the EL text to the grammar
+    (its `errata` issues #114 and #232 to #240), and every decision the text
+    leaves open is a `// NOTE: FerroTASK #N` at its site. A closing `====`
+    may also end the input (FerroTASK #248).
   - **A plain upper-case scoper is an `elConstantId`**: the grammar cannot
     tell it from a `typeId` (its own TODO); only a generic or
     value-constrained `typeId` reaches `ElBuilder::type_ref`.
@@ -133,8 +133,9 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
   it answers, LANG EL §Built-in Functions); `check::check` applies the EL
   operator tables with the BASE Foundation signatures (`divide` and
   `exponent` give `Double`, `modulo` is integral, durations scale by a
-  number). The rules the text leaves open are the crate's own and say so at
-  the decision site: an integer literal outside 32 bits is `Integer64`, an
+  number). The rules the text leaves open cite their FerroTASK issue at the
+  decision site: an integer literal outside 32 bits is `Integer64` and a
+  real literal past binary32 a `Double`, an
   empty literal container has item type `Any`, equality needs one side to
   conform to the other, a ternary or decision table takes the wider of
   conforming results, a plain upper-case scoper is a constant first and a
@@ -144,15 +145,20 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
   dependency. Operators are the BASE functions they alias, the temporal ones
   through `openehr_base::v1_3::foundation_types::time` (never a local copy);
   `^` goes through the pure-Rust `libm` so a result has one bit pattern on
-  every target, and `Real`/`Double` are both binary64. An absent value is
+  every target. The numbers have the BASE sizes: `ElValue::Integer(i32)`,
+  `Integer64(i64)`, `Real(f32)` and `Double(f64)`, checked at their own
+  width and meeting at the wider type, so the evaluator's result type is
+  the checker's. An absent value is
   `None`: Kleene strong three-valued `not`/`and`/`or`/`xor`/`implies`,
   unknown spreading through every other operator, `∃` answering presence.
-  The crate's own readings, each a `NOTE` at its decision site: a decided
+  The readings the text leaves open, each a `NOTE` citing its FerroTASK
+  issue: a decided
   `and`/`or`/`implies` skips its right operand; an unknown condition before
   any that holds leaves a ternary or condition table unknown; a table with no
   branch that holds and no `*` has no value; a feature of an absent scoper is
-  absent; `%` is the Euclidean remainder; division by zero, integer
-  overflow and a non-finite real are typed errors; strings order by Unicode
+  absent; `%` is the Euclidean remainder; division by zero, overflow past
+  32 bits for `Integer` and 64 for `Integer64`, and a non-finite real are
+  typed errors; strings order by Unicode
   scalar; a delimited regex matches the whole string under the `regex`
   crate's dialect; model instances (`ElObject`) compare by identity.
 - **`src/v1_1/bmm3/statement/` stays inert, and `src/v1_1/bmm3/expression/` carries no

@@ -65,8 +65,8 @@ pub enum ElError {
     },
     /// Expressions nest deeper than [`crate::nesting::MAX_NESTING_DEPTH`].
     ///
-    /// No openEHR specification bounds nesting; the parser refuses rather than
-    /// recursing without limit.
+    /// NOTE: FerroTASK #241: no openEHR specification bounds nesting, so
+    /// the parser refuses past the stack's bound.
     #[error("EL parse error at byte {at}: expression nesting exceeds the limit of {limit} levels")]
     NestingTooDeep {
         /// Byte offset of the token that crossed the bound.
@@ -186,7 +186,7 @@ impl ElOperator {
             Token::SymOr => ("or", "disjunction"),
             Token::SymXor => ("xor", "exclusive_disjunction"),
             Token::SymImplies => ("implies", "implication"),
-            Token::SymNot => ("not", "not"),
+            Token::SymNot => ("not", "negation"),
             Token::SymEq => ("=", "equal"),
             Token::SymNe => ("!=", "not_equal"),
             Token::SymLt => ("<", "less_than"),
@@ -197,7 +197,7 @@ impl ElOperator {
             Token::SymMinus => ("-", "subtract"),
             Token::SymStar => ("*", "multiply"),
             Token::SymSlash => ("/", "divide"),
-            Token::SymPercent => ("%", "modulus"),
+            Token::SymPercent => ("%", "modulo"),
             Token::SymCarat => ("^", "exponent"),
             _ => return None,
         };
@@ -451,13 +451,12 @@ pub enum ElMatcher {
 ///
 /// An `elExpression` is a ternary over an operator expression of any result
 /// type, or a tuple: a Task Planning `DECISION_GROUP.value` as well as an
-/// assertion. Precedence follows the EL operator tables
-/// (`LANG/docs/EL/master05-expressions.adoc` §Primitive Operators and
-/// §Precedence and Parentheses): arithmetic, one relational level, then `NOT`
-/// > `AND` > `OR` > `XOR` > `IMPLIES`, and the ternary loosest. `ElParser.g4`
-/// at `767ce213` shares one level for `or` and `xor`, binds `not` tightest and
-/// puts equality below comparison, so `a xor b or c` reads here as `a xor (b
-/// or c)` and `not a = b` as `not (a = b)`.
+/// assertion. Precedence is the stratification of `ElParser.g4` at
+/// `767ce213`, loosest first: the ternary, `implies`, `or` and `xor` on one
+/// level, `and`, equality, comparison, `+ -`, `* / %`, a right-associative
+/// `^`, and one prefix `not` over a terminal. Every binary level is
+/// left-associative, so `a xor b or c` reads as `(a xor b) or c`, `not a = b`
+/// as `(not a) = b`, and `a = b < c` as `a = (b < c)`.
 ///
 /// # Errors
 /// Returns [`ElError`] on a lex failure, a parse failure (including empty or
