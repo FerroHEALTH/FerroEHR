@@ -5,6 +5,9 @@
 //! openEHR **Expression Language (EL)** — a hand-written parser over the
 //! vendored normative grammar.
 //!
+//! [`ast::parse_expression`] reads EL text into the crate's [`ast::Expr`],
+//! which [`check::check`] types over a caller's [`types::TypeEnv`].
+//!
 //! [`parse_expression_with`] reads one `elExpression` of any type
 //! (arithmetic, relational, boolean, terminal, function call, ternary or
 //! tuple) into the tree an [`ElBuilder`] constructs. The grammar is
@@ -22,7 +25,10 @@
 //! `BMM_ASSERTION`" (`LANG/docs/bmm3/master10-expressions.adoc` §Usage in BMM
 //! Models).
 
+pub mod ast;
+pub mod check;
 mod parser;
+pub mod types;
 
 use crate::v1_1::lexer::Token;
 

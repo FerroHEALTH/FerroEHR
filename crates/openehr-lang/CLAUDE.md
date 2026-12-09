@@ -125,6 +125,20 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
     identifiers. `ElError::Unsupported` now comes only from builders: the
     BMM3 assertion materialisation (on hold) constructs no ternary, decision
     table, structure, `matches` range, quantifier or bound variable.
+- **`el/ast.rs`, `el/types.rs` and `el/check.rs` type EL with no BMM3
+  dependency** (#1920 hold): `ast::AstBuilder` builds the crate's own `Expr`
+  and refuses a tree taller than `MAX_NESTING_DEPTH` (a left-associative
+  chain nests in the tree, not the source); `types::TypeEnv` is the trait a
+  caller implements for its context and model (every function is a feature
+  it answers, LANG EL §Built-in Functions); `check::check` applies the EL
+  operator tables with the BASE Foundation signatures (`divide` and
+  `exponent` give `Double`, `modulo` is integral, durations scale by a
+  number). The rules the text leaves open are the crate's own and say so at
+  the decision site: an integer literal outside 32 bits is `Integer64`, an
+  empty literal container has item type `Any`, equality needs one side to
+  conform to the other, a ternary or decision table takes the wider of
+  conforming results, a plain upper-case scoper is a constant first and a
+  type second, and a `Map` quantifies over its values.
 - **`src/v1_1/bmm3/statement/` stays inert, and `src/v1_1/bmm3/expression/` carries no
   spec BEHAVIOUR.** None of `eval_type()`, `reference()`, `is_callable()`,
   `operator_definition()`, `equivalent_call()` exists and none of the 9 declared
