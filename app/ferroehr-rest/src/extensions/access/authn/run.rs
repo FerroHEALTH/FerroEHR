@@ -137,8 +137,7 @@ async fn served(layer: AuthLayer, req: Request, mut next: Next) -> Response {
     // Each part of the request is moved into the run before it is awaited, so this future keeps
     // no second copy of any.
     let run = {
-        let (mut parts, body) = req.into_parts();
-        super::certificate::bind(&mut parts.extensions);
+        let (parts, body) = req.into_parts();
         let access = match stage::instrument(Stage::Verify, auth.verify(&parts)).await {
             Ok(access) => access,
             Err(e) => return refusal::refusal_of(auth, &parts.headers, &e),
@@ -199,8 +198,7 @@ async fn riding(
     // NOTE: our own design (#6320), each step of a ride runs in an allocation of its own, so the
     // frame that waits beside a run holds only what the rerun needs.
     let auth = &layer.authenticator;
-    let (mut parts, body) = req.into_parts();
-    super::certificate::bind(&mut parts.extensions);
+    let (parts, body) = req.into_parts();
     let access = match Box::pin(stage::instrument(Stage::Verify, auth.verify(&parts))).await {
         Ok(access) => access,
         Err(e) => return refusal::refusal_of(auth, &parts.headers, &e),
