@@ -97,7 +97,12 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
   `base_expressions.g4`, renames every production, and its operator precedence
   comes from the EL tables (`master05-expressions.adoc` §Primitive Operators +
   §Precedence and Parentheses: `NOT` > `AND` > `OR` > `XOR` > `IMPLIES`), which
-  CONTRADICT the BEL grammar's `or`/`xor` order. Two things to know:
+  CONTRADICT the BEL grammar's `or`/`xor` order. Two entry points:
+  `parse_expression_with` (a general `elExpression`) and
+  `parse_boolean_expression_with` (an `elBooleanExpr`, the assertion form);
+  both thread `crate::nesting` and refuse past it with
+  `ElError::NestingTooDeep`, and the `el_expression` fuzz target covers them.
+  Two things to know:
   - **The vendored EL grammars are incomplete by themselves** — they
     `import Cadl2Lexer, SymbolsLexer, GeneralIdsLexer` / `Cadl2Parser`, none of
     which upstream publishes in that repository. The EL lexical reading is

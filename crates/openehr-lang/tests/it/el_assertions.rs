@@ -32,6 +32,7 @@ use openehr_lang::v1_1::el::ElError;
 use openehr_lang::v1_1::el::ElLiteral;
 use openehr_lang::v1_1::el::ElOperator;
 use openehr_lang::v1_1::el::parse_boolean_expression_with;
+use openehr_lang::v1_1::el::parse_expression_with;
 
 use crate::vendor_bmm_schema::am_2_4_0_without_value_sets_cardinality;
 
@@ -114,6 +115,11 @@ impl ElBuilder for Syntax {
 /// Parses `src` under [`Syntax`].
 fn syntax(src: &str) -> Result<String, ElError> {
     parse_boolean_expression_with(src, &mut Syntax)
+}
+
+/// Parses `src` as a general `elExpression` under [`Syntax`].
+fn expression(src: &str) -> Result<String, ElError> {
+    parse_expression_with(src, &mut Syntax)
 }
 
 // ── the grammar, over the pinned production schemas ──────────────────────
@@ -416,6 +422,137 @@ fn the_el_reading_reserves_only_what_el_lexer_declares() -> Result<(), ElError> 
     // `Self`, `Result`, `case`, `choice` and `assert` ARE declared there.
     assert_eq!(syntax("Self = Result")?, "(equal Self Result)");
     Ok(())
+}
+
+// ── the general expression entry point ───────────────────────────────────
+
+#[test]
+fn the_general_entry_point_reads_arithmetic_expressions() -> Result<(), ElError> {
+    // `LANG/docs/EL/master05-expressions.adoc` §Primitive Operators: "where
+    // the expression `100 - 5` is encountered in EL, what is really invoked
+    // is `{Integer}._subtract_()`".
+    assert_eq!(expression("100 - 5")?, "(subtract 100 5)");
+    // `master02-overview.adoc` §Design Background: `total + 1`.
+    assert_eq!(expression("total + 1")?, "(add total 1)");
+    assert_eq!(
+        expression("2 ^ 3 * 4 % 5 / 6")?,
+        "(divide (modulus (multiply (exponent 2 3) 4) 5) 6)"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_general_entry_point_reads_relational_and_boolean_expressions() -> Result<(), ElError> {
+    // `master05-expressions.adoc` §Primitive Operators, the example under the
+    // operator tables.
+    assert_eq!(
+        expression("systolic_bp > 140 AND (is_smoker OR is_hypertensive)")?,
+        "(conjunction (greater_than systolic_bp 140) (disjunction is_smoker is_hypertensive))"
+    );
+    // `master04-terminal_entities.adoc` §Constants.
+    assert_eq!(
+        expression("Mph_to_kmh_factor = 1.6")?,
+        "(equal Mph_to_kmh_factor 1.6)"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_general_entry_point_reads_terminals_and_function_calls() -> Result<(), ElError> {
+    // `master04-terminal_entities.adoc` §Literals, §Qualified Referencing,
+    // §Constants and §Function Calls.
+    assert_eq!(expression("\"this is a string\"")?, "this is a string");
+    assert_eq!(expression("2004-08-12")?, "2004-08-12");
+    assert_eq!(expression("P2Y8M")?, "P2Y8M");
+    assert_eq!(expression("True")?, "true");
+    assert_eq!(expression("person1.name")?, "person1.name");
+    assert_eq!(
+        expression("Safe_glucose_limits.has (3.5)")?,
+        "Safe_glucose_limits.has(3.5)"
+    );
+    assert_eq!(
+        expression("tnm_major_number (tnm_t)")?,
+        "tnm_major_number(tnm_t)"
+    );
+    assert_eq!(
+        expression("tnm_major_number (\"Tis\")")?,
+        "tnm_major_number(Tis)"
+    );
+    // "In EL, this may be called with or without parentheses, e.g. `age` or
+    // `age()`."
+    assert_eq!(expression("age")?, "age");
+    assert_eq!(expression("age()")?, "age()");
+    Ok(())
+}
+
+#[test]
+fn the_general_entry_point_reads_a_tuple() -> Result<(), ElError> {
+    // `master04-terminal_entities.adoc` §Literals: tuples "take the literal
+    // form `[a, b, c]`"; `ElParser.g4` `elExpression` reaches `elTuple`.
+    assert_eq!(expression("[a, b, c]")?, "[a,b,c]");
+    assert_eq!(expression("[1, \"x\", 2.5]")?, "[1,x,2.5]");
+    Ok(())
+}
+
+#[test]
+fn empty_and_trailing_input_are_typed_errors() {
+    for src in ["", "   "] {
+        let error = expression(src).expect_err("empty input has no expression");
+        assert!(
+            matches!(error, ElError::Parse { .. }),
+            "empty input {src:?}: expected a Parse error, got {error}"
+        );
+    }
+    let error = expression("a + b c").expect_err("trailing input is refused");
+    assert!(
+        matches!(error, ElError::Parse { at: 6, .. }),
+        "expected a Parse error at the trailing token, got {error}"
+    );
+}
+
+#[test]
+fn the_two_entry_points_agree_on_a_boolean_expression() -> Result<(), ElError> {
+    for src in [
+        "a xor b or c",
+        "for_all v : items \u{00A6} v.is_valid",
+        "exists uid",
+        "x matches {|0..5|}",
+    ] {
+        assert_eq!(expression(src)?, syntax(src)?, "{src}");
+    }
+    Ok(())
+}
+
+#[test]
+fn nesting_past_the_bound_is_a_typed_refusal() {
+    let limit = openehr_lang::nesting::MAX_NESTING_DEPTH;
+    // The parser recurses to the bound before refusing, so the walk runs on
+    // a stack sized for the bound, as the CDR's engine thread is.
+    let walk = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let deep = format!("{}a{}", "(".repeat(limit + 1), ")".repeat(limit + 1));
+            let error = expression(&deep).expect_err("nesting past the bound is refused");
+            assert!(
+                matches!(error, ElError::NestingTooDeep { limit: l, .. } if l == limit),
+                "expected NestingTooDeep, got {error}"
+            );
+            let nots = format!("{}a", "not ".repeat(limit + 1));
+            assert!(matches!(
+                expression(&nots),
+                Err(ElError::NestingTooDeep { .. })
+            ));
+            let powers = format!("a{}", " ^ a".repeat(limit + 1));
+            assert!(matches!(
+                expression(&powers),
+                Err(ElError::NestingTooDeep { .. })
+            ));
+            let shallow = format!("{}a{}", "(".repeat(100), ")".repeat(100));
+            assert_eq!(expression(&shallow).ok().as_deref(), Some("a"));
+        });
+    walk.expect("the walk thread spawns")
+        .join()
+        .expect("the walk thread completes");
 }
 
 // ── the materialisation ──────────────────────────────────────────────────

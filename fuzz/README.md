@@ -25,6 +25,7 @@ to catch.
 | `adl2_source` | archetype uploads, both dialects | `openehr_adl::source::parse_source` |
 | `opt14_template` | operational-template uploads | `openehr_its::opt14::from_xml`, then `build_web_template` |
 | `identifiers` | the `{version_uid}` PATH parameter, reached before any body, negotiation or authorization | `ObjectVersionId`/`HierObjectId`/`ArchetypeId`/`VersionTreeId` `from_str`, plus the composite's recomposition contract |
+| `el_expression` | Expression Language text inside uploaded artefacts (BMM assertions, Task Planning conditions) | `openehr_lang::v1_1::el::parse_expression_with`, `parse_boolean_expression_with` |
 
 ## Seeds
 

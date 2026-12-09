@@ -69,6 +69,31 @@ pub struct NestingExceeded {
     pub limit: usize,
 }
 
+/// A recursive reader that threads a [`Nesting`] through its own productions.
+pub(crate) trait Nested: Sized {
+    /// The reader's error type.
+    type Error;
+
+    /// The reader's current level.
+    fn nesting_mut(&mut self) -> &mut Nesting;
+
+    /// The refusal for crossing the bound at the reader's current position.
+    fn too_deep(&self, exceeded: NestingExceeded) -> Self::Error;
+
+    /// Runs `production` one level deeper, refusing past [`MAX_NESTING_DEPTH`].
+    fn nested<T>(
+        &mut self,
+        production: impl FnOnce(&mut Self) -> Result<T, Self::Error>,
+    ) -> Result<T, Self::Error> {
+        let outer = *self.nesting_mut();
+        let inner = outer.descend().map_err(|e| self.too_deep(e))?;
+        *self.nesting_mut() = inner;
+        let result = production(self);
+        *self.nesting_mut() = outer;
+        result
+    }
+}
+
 /// The deepest bracket nesting in a token stream, counted by `opens` and
 /// `closes`, refused when it passes [`MAX_NESTING_DEPTH`].
 ///

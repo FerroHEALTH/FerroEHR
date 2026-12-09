@@ -206,6 +206,23 @@ seed_identifiers() {
   echo "  identifiers: 7 written"
 }
 
+# The Expression Language has no vendored corpus of expressions to link, so
+# its seeds are WRITTEN: one example of each expression form, taken from the
+# vendored EL text (`docs/specs/openehr/LANG/docs/EL/`). They hand libFuzzer
+# the operator, quantifier and scoping shapes the grammar reads.
+seed_el_expression() {
+  local dir="$seeds_root/el_expression"
+  mkdir -p "$dir"
+  printf '%s' 'systolic_bp > 140 AND (is_smoker OR is_hypertensive)' > "$dir/boolean"
+  printf '%s' '100 - 5 * 2 ^ 3 % 7' > "$dir/arithmetic"
+  printf '%s' 'tnm_major_number ("Tis")' > "$dir/function-call"
+  printf '%s' 'blood_pressure.history.events.data.systolic' > "$dir/scoped"
+  printf '%s' 'for_all v : list_of_reals ¦ v > 140.0' > "$dir/for-all"
+  printf '%s' '[a, 2004-08-12, P2Y8M, "x"]' > "$dir/tuple"
+  printf '%s' 'x matches {|0..5|}' > "$dir/matches"
+  echo "  el_expression: 7 written"
+}
+
 # Recorded finding artifacts: the exact inputs that reproduced a crash, leak or
 # timeout. They live in fuzz/regressions/<target>/, which is TRACKED — unlike
 # fuzz/seeds, which is generated and ignored — so every run re-checks every
@@ -231,7 +248,7 @@ link_regressions() {
 
 targets=("$@")
 if [[ ${#targets[@]} -eq 0 ]]; then
-  targets=(canonical_json canonical_xml aql_query simplified_formats adl2_source opt14_template identifiers)
+  targets=(canonical_json canonical_xml aql_query simplified_formats adl2_source opt14_template identifiers el_expression)
 fi
 
 for target in "${targets[@]}"; do

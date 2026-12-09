@@ -9,6 +9,7 @@
 //! include of it). Precedence comes from the EL operator tables — see
 //! [`crate::v1_1::el::parse_boolean_expression_with`].
 
+use crate::nesting::{Nested, Nesting, NestingExceeded};
 use crate::v1_1::el::{ElBuilder, ElError, ElLiteral, ElOperator};
 use crate::v1_1::lexer::{Spanned, Token};
 
@@ -18,6 +19,7 @@ pub(crate) struct Parser<'a, 'b, B: ElBuilder> {
     toks: &'a [Spanned],
     pos: usize,
     builder: &'b mut B,
+    nesting: Nesting,
 }
 
 impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
@@ -27,9 +29,27 @@ impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
             toks,
             pos: 0,
             builder,
+            nesting: Nesting::ROOT,
         }
     }
+}
 
+impl<B: ElBuilder> Nested for Parser<'_, '_, B> {
+    type Error = ElError;
+
+    fn nesting_mut(&mut self) -> &mut Nesting {
+        &mut self.nesting
+    }
+
+    fn too_deep(&self, exceeded: NestingExceeded) -> ElError {
+        ElError::NestingTooDeep {
+            at: self.at(),
+            limit: exceeded.limit,
+        }
+    }
+}
+
+impl<B: ElBuilder> Parser<'_, '_, B> {
     // ── cursor helpers ────────────────────────────────────────────────────
     fn peek(&self) -> Option<&Token> {
         self.toks.get(self.pos).map(|s| &s.token)
@@ -76,10 +96,30 @@ impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
         Ok(expr)
     }
 
+    /// `elExpression` over the whole input: a terminal, an operator
+    /// expression or a tuple. The operator ladder below reaches all three, so
+    /// this differs from [`Self::parse_whole_boolean_expression`] only in
+    /// what it names.
+    pub(crate) fn parse_whole_expression(&mut self) -> Result<B::Expr, ElError> {
+        if self.peek().is_none() {
+            return self.err("expected an expression, found empty input");
+        }
+        let expr = self.parse_boolean()?;
+        if self.peek().is_some() {
+            return self.err("unexpected trailing input after the expression");
+        }
+        Ok(expr)
+    }
+
     // ── boolean ladder (EL table order: not > and > or > xor > implies) ───
     /// The lowest boolean level: `implies`, then the `⇔` equivalence the
-    /// grammar puts beside it (`ElParser.g4` `elBooleanExpr`).
+    /// grammar puts beside it (`ElParser.g4` `elBooleanExpr`). Every nested
+    /// sub-expression re-enters here, so this is where nesting is counted.
     fn parse_boolean(&mut self) -> Result<B::Expr, ElError> {
+        self.nested(Self::parse_implies)
+    }
+
+    fn parse_implies(&mut self) -> Result<B::Expr, ElError> {
         let mut left = self.parse_xor()?;
         while let Some(operator) = self
             .peek()
@@ -137,7 +177,7 @@ impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
         if self.peek() == Some(&Token::SymNot) {
             let at = self.at();
             self.pos += 1;
-            let operand = self.parse_not()?;
+            let operand = self.nested(Self::parse_not)?;
             return self
                 .builder
                 .unary(operator_of(&Token::SymNot)?, operand, at);
@@ -216,7 +256,7 @@ impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
         if self.peek() == Some(&Token::SymCarat) {
             let at = self.at();
             self.pos += 1;
-            let right = self.parse_exponent()?;
+            let right = self.nested(Self::parse_exponent)?;
             return self
                 .builder
                 .binary(operator_of(&Token::SymCarat)?, left, right, at);
@@ -231,13 +271,13 @@ impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
         if self.peek() == Some(&Token::SymMinus) {
             let at = self.at();
             self.pos += 1;
-            let operand = self.parse_unary()?;
+            let operand = self.nested(Self::parse_unary)?;
             return self
                 .builder
                 .unary(operator_of(&Token::SymMinus)?, operand, at);
         }
         if self.eat(&Token::SymPlus) {
-            return self.parse_unary();
+            return self.nested(Self::parse_unary);
         }
         self.parse_leaf()
     }
@@ -444,9 +484,9 @@ impl<'a, 'b, B: ElBuilder> Parser<'a, 'b, B> {
         if !self.eat(&Token::SymLt) {
             return Ok(root);
         }
-        let mut parameters = vec![self.parse_type_id()?];
+        let mut parameters = vec![self.nested(Self::parse_type_id)?];
         while self.eat(&Token::SymComma) {
-            parameters.push(self.parse_type_id()?);
+            parameters.push(self.nested(Self::parse_type_id)?);
         }
         if !self.eat(&Token::SymGt) {
             return self.err("expected '>' closing the generic type parameters");

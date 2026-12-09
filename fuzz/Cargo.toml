@@ -22,6 +22,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 openehr-adl = { path = "../crates/openehr-adl" }
 openehr-base = { path = "../crates/openehr-base" }
 openehr-its = { path = "../crates/openehr-its" }
+openehr-lang = { path = "../crates/openehr-lang" }
 openehr-sdt = { path = "../crates/openehr-sdt" }
 openehr-query = { path = "../crates/openehr-query" }
 openehr-rm = { path = "../crates/openehr-rm" }
@@ -80,6 +81,13 @@ bench = false
 [[bin]]
 name = "opt14_template"
 path = "fuzz_targets/opt14_template.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "el_expression"
+path = "fuzz_targets/el_expression.rs"
 test = false
 doc = false
 bench = false
