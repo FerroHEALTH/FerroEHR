@@ -38,6 +38,7 @@
 
 use sea_query::{Expr, ExprTrait as _};
 
+use super::composition_reads::CompositionReads;
 use super::expr::col;
 use super::own_records::OwnRecords;
 use super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
@@ -73,6 +74,9 @@ pub(super) struct Gates<'a> {
     /// that ever named the `under_care_of` code contributes no row. `None`
     /// for a query that binds no `PARTY_RELATIONSHIP`.
     care: Option<&'a CareRelationships>,
+    /// The templates whose COMPOSITIONs the caller's SMART scopes admit;
+    /// `None` for a demographic query, whose rows belong to no EHR.
+    composition_reads: Option<&'a CompositionReads>,
 }
 
 impl<'a> Gates<'a> {
@@ -103,7 +107,24 @@ impl<'a> Gates<'a> {
             access_settings: clinical.then_some(access_settings),
             caseload: caseload.filter(|_| clinical),
             care: None,
+            composition_reads: None,
         }
+    }
+
+    /// These gates, holding a clinical query to the templates `reads`
+    /// admits.
+    #[must_use]
+    pub(super) fn with_composition_reads(self, reads: &'a CompositionReads) -> Self {
+        Self {
+            composition_reads: self.access.map(|_| reads),
+            ..self
+        }
+    }
+
+    /// Whether an `EHR` row no contained object decides is withheld: the
+    /// caller's scopes do not admit every template.
+    pub(super) fn withholds_bare_ehrs(self) -> bool {
+        self.composition_reads.is_some_and(|reads| !reads.every())
     }
 
     /// These gates, holding a demographic query to the care relationships
@@ -125,6 +146,9 @@ impl<'a> Gates<'a> {
         if self.policy_parties == PolicyParties::Hidden {
             predicates.push(col(h, VoHead::PolicyPartyAt).is_null());
         }
+        // NOTE: master08 §Resource Scopes, our own design (#7406), a scope never widens access, so
+        // an object of a template no `composition-` read scope admits contributes no row.
+        predicates.extend(self.composition_reads.and_then(|reads| reads.on_head(h)));
         // NOTE: our own design (#5513), a row the access evaluator does not admit contributes none.
         predicates.extend(
             self.access

@@ -362,6 +362,7 @@ async fn the_projected_caseload_probe_starts_from_the_caseload_index() {
             within: None,
         })),
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     let prepared = ferroehr::aql::sql::build(&ir, &params, &ctx).expect("the AQL lowers");
     assert!(prepared.sql.contains("access_care"), "{}", prepared.sql);

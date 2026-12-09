@@ -620,6 +620,7 @@ async fn a_bounded_query_still_fails_on_a_class_its_condition_does_not_know() {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     let refused = ferroehr::aql::exec::execute(&pool, &ir, None, &params, &ctx, profile)
         .await

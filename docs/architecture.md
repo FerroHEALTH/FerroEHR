@@ -1183,7 +1183,12 @@ which is what makes an optional stage safe to disable:
    A lookup by subject judges the EHR it finds, and a confined caller finds
    only its own: any other answers `404` as a subject no EHR names does. The SMART layer checks only a grant's family and
    permission (#5586, #5606, our own design: SMART App Launch requires the
-   patient context held and names no layer). On its own EHR a confined
+   patient context held and names no layer). The `composition-` read grants
+   also bound a query's rows: the templates they cover ride the head row of
+   every versioned object a clinical query reads, beside the evaluator's
+   condition, and an `EHR` row no contained COMPOSITION decides needs a grant
+   on every template (`aql::sql::composition_reads`, #7406, our own design:
+   `master08` §Resource Scopes is silent on queries). On its own EHR a confined
    professional takes every step. A representative is confined the same way
    to the EHR whose `EHR_STATUS.subject` names the subject of its recorded
    representation `PARTY_RELATIONSHIP` (resolved once at authentication, no

@@ -47,6 +47,7 @@ fn build_sql(q: &str) -> String {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     ferroehr::aql::sql::build(&ir, &Params::default(), &ctx)
         .unwrap_or_else(|e| panic!("SQL build failed for {q:?}: {e}"))
@@ -70,6 +71,7 @@ fn build_prepared(q: &str) -> ferroehr::aql::sql::PreparedQuery {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     ferroehr::aql::sql::build(&ir, &Params::default(), &ctx)
         .unwrap_or_else(|e| panic!("SQL build failed for {q:?}: {e}"))
@@ -1669,6 +1671,7 @@ fn build_sql_limited(q: &str) -> String {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     ferroehr::aql::sql::build(&ir, &Params::default(), &ctx)
         .unwrap_or_else(|e| panic!("SQL build failed for {q:?}: {e}"))
@@ -1877,6 +1880,7 @@ fn a_named_ehr_scope_streams_on_its_spine() {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     let named = ferroehr::aql::sql::build(
         &ir,
@@ -2206,6 +2210,7 @@ fn build_err(q: &str) -> AqlError {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     ferroehr::aql::sql::build(&ir, &Params::default(), &ctx)
         .err()
@@ -2483,6 +2488,7 @@ fn prepare(
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     ferroehr::aql::sql::build(&ir, &Params::default(), &ctx)
         .unwrap_or_else(|e| panic!("SQL build failed for {q:?}: {e}"))
@@ -2986,6 +2992,7 @@ fn build_sql_with(q: &str, params: &Params) -> String {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     ferroehr::aql::sql::build(&ir, params, &ctx)
         .unwrap_or_else(|e| panic!("SQL build failed for {q:?}: {e}"))

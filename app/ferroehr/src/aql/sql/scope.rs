@@ -53,6 +53,17 @@ impl Builder<'_> {
                 self.q.and_where(scoped);
             }
         }
+        // NOTE: master08 §Resource Scopes, our own design (#7406), an EHR row no contained
+        // object decides is the EHR's data, which needs a read grant on every template.
+        if gates.withholds_bare_ehrs() {
+            for alias in self.ehr_alias.values() {
+                let linked = self.roots_linked_to_ehr.values().any(|e| e == alias)
+                    || self.ehrs_under_or.contains(alias);
+                if !linked {
+                    self.q.and_where(Expr::val(false));
+                }
+            }
+        }
         for target in self.accessed_ehr_ids() {
             if let Some(gate) = gates.on_ehr_id(&target) {
                 self.q.and_where(gate);

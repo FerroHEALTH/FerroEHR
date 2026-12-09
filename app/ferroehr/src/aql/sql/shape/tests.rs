@@ -51,6 +51,7 @@ fn ctx(ehr_access: AccessCondition, lineage: &Arc<ArchetypeLineage>) -> SqlCtx {
         own_records: None,
         caseload: None,
         care_relationships: crate::aql::sql::readers::CareRelationships::default(),
+        composition_reads: crate::aql::sql::composition_reads::CompositionReads::Every,
     }
 }
 

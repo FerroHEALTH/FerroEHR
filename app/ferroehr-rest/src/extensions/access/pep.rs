@@ -38,9 +38,13 @@ use crate::extensions::access::authn::gates::ScopeRefused;
 use crate::negotiate;
 use crate::smart::routes;
 use crate::state::AppState;
+use ferroehr::aql::sql::composition_reads::CompositionReads;
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 use ferrohealth_smart::guard::Requirement;
-use ferrohealth_smart::openehr::smart_scopes::{Permission, ResourceFamily};
+use ferrohealth_smart::openehr;
+use ferrohealth_smart::openehr::smart_scopes::{
+    Permission, ResourceFamily, ResourceSelector, SmartScope,
+};
 
 /// Post-check a successful response: the SMART gate of a COMPOSITION read.
 pub(crate) async fn post_check(state: &AppState, op: &'static str, resp: Response) -> Response {
@@ -258,6 +262,50 @@ fn smart_composition(
         tracing::debug!(reason, "a SMART on openEHR requirement was not met");
         scope_refusal(principal)
     })
+}
+
+/// The templates whose COMPOSITIONs the running request's principal reads
+/// through a query: the patterns of its `composition-` read grants that count
+/// for it, or every template without a principal or under a grant on every
+/// template (master08 §Resource Scopes, #7406).
+pub(crate) fn composition_reads() -> CompositionReads {
+    current_principal().map_or(CompositionReads::Every, |principal| reads_of(&principal))
+}
+
+/// The [`composition_reads`] of `principal`.
+fn reads_of(principal: &Principal) -> CompositionReads {
+    let every = Requirement::OpenEhr {
+        family: ResourceFamily::Composition,
+        permission: Permission::Read,
+        resource: None,
+    };
+    if routes::check(&every, principal).is_ok() {
+        return CompositionReads::Every;
+    }
+    let scopes = principal
+        .access
+        .caller()
+        .map(ferrohealth_smart::resource::Caller::openehr_scopes)
+        .unwrap_or_default();
+    // NOTE: master08 §Resource Scopes, a pattern matches its own text, so a read grant
+    // counts for the caller when it covers the template its pattern names.
+    let counted = scopes.iter().filter_map(|scope| {
+        let SmartScope::Resource(resource) = scope else {
+            return None;
+        };
+        let ResourceSelector::Composition(pattern) = &resource.resource else {
+            return None;
+        };
+        openehr::granted(
+            std::slice::from_ref(scope),
+            ResourceFamily::Composition,
+            Permission::Read,
+            Some(pattern.as_str()),
+            principal.honoured,
+        )
+        .then_some(pattern.as_str())
+    });
+    CompositionReads::of_patterns(counted)
 }
 
 /// The `403` of a `composition-` requirement `principal` does not meet.

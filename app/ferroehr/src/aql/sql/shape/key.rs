@@ -7,6 +7,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use super::super::composition_reads::CompositionReads;
 use super::super::own_records::OwnRecords;
 use super::super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
 use super::super::{EhrScopeKind, SqlCtx};
@@ -59,6 +60,7 @@ pub(super) struct Key {
     own_records: Option<OwnRecords>,
     caseload: Option<Arc<Caseload>>,
     care_relationships: CareRelationships,
+    composition_reads: CompositionReads,
 }
 
 /// One parameter of the plan, in [`QueryIr::params`] order.
@@ -97,6 +99,7 @@ impl Key {
             own_records: ctx.own_records.clone(),
             caseload: ctx.caseload.clone(),
             care_relationships: ctx.care_relationships.clone(),
+            composition_reads: ctx.composition_reads.clone(),
         }
     }
 
@@ -128,6 +131,7 @@ impl Key {
             && self.own_records == ctx.own_records
             && self.caseload == ctx.caseload
             && self.care_relationships == ctx.care_relationships
+            && self.composition_reads == ctx.composition_reads
     }
 }
 
@@ -146,6 +150,7 @@ impl PartialEq for Key {
             && self.own_records == other.own_records
             && self.caseload == other.caseload
             && self.care_relationships == other.care_relationships
+            && self.composition_reads == other.composition_reads
     }
 }
 
