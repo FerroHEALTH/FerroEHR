@@ -123,11 +123,14 @@ pub(super) fn reclassify(
             Language::El => Some(token.clone()),
             Language::Adl | Language::Odin | Language::Bel => None,
         },
-        // `BLOCK_DELIM : '====' '='* EOL` ends at a line break.
+        // NOTE: `BLOCK_DELIM : '====' '='* EOL` ends at a line break; at the
+        // end of the input no `=` operator can follow either, so it ends there too.
         Token::BlockDelim => match language {
             Language::El => src
                 .get(start + slice.len()..)
-                .is_some_and(|rest| rest.starts_with('\n') || rest.starts_with("\r\n"))
+                .is_some_and(|rest| {
+                    rest.is_empty() || rest.starts_with('\n') || rest.starts_with("\r\n")
+                })
                 .then(|| token.clone()),
             Language::Adl | Language::Odin | Language::Bel => None,
         },

@@ -29,8 +29,11 @@ use openehr_lang::v1_1::bmm3::core::entity::bmm_simple_class::BmmSimpleClass;
 use openehr_lang::v1_1::bmm3::expression::el_expression::ElExpression;
 use openehr_lang::v1_1::el::ElBuilder;
 use openehr_lang::v1_1::el::ElError;
+use openehr_lang::v1_1::el::ElInterval;
 use openehr_lang::v1_1::el::ElLiteral;
+use openehr_lang::v1_1::el::ElMatcher;
 use openehr_lang::v1_1::el::ElOperator;
+use openehr_lang::v1_1::el::ElPrimitive;
 use openehr_lang::v1_1::el::parse_expression_with;
 
 use crate::vendor_bmm_schema::am_2_4_0_without_value_sets_cardinality;
@@ -115,8 +118,115 @@ impl ElBuilder for Syntax {
     fn tuple(&mut self, items: Vec<String>, _at: usize) -> Result<String, ElError> {
         Ok(format!("[{}]", items.join(",")))
     }
-    fn constraint(&mut self, raw: &str, _at: usize) -> Result<String, ElError> {
-        Ok(format!("constraint{raw}"))
+    fn structure(&mut self, value: ElPrimitive, _at: usize) -> Result<String, ElError> {
+        Ok(primitive(&value))
+    }
+    fn matches(
+        &mut self,
+        subject: String,
+        matcher: ElMatcher,
+        _at: usize,
+    ) -> Result<String, ElError> {
+        let range = match matcher {
+            ElMatcher::Values(values) => format!("values({})", literals(&values)),
+            ElMatcher::Intervals(intervals) => format!(
+                "intervals({})",
+                intervals.iter().map(interval).collect::<Vec<_>>().join(",")
+            ),
+            ElMatcher::Regex(regex) => format!("regex({regex})"),
+            ElMatcher::Pattern { pattern, range } => match range {
+                None => format!("pattern({pattern})"),
+                Some(range) => format!("pattern({pattern}/{})", interval(&range)),
+            },
+        };
+        Ok(format!("(matches {subject} {range})"))
+    }
+    fn condition_table(
+        &mut self,
+        branches: Vec<(String, String)>,
+        otherwise: Option<String>,
+        _at: usize,
+    ) -> Result<String, ElError> {
+        let mut rows: Vec<String> = branches
+            .into_iter()
+            .map(|(condition, result)| format!("({condition} {result})"))
+            .collect();
+        rows.extend(otherwise.map(|result| format!("(else {result})")));
+        Ok(format!("(when {})", rows.join(" ")))
+    }
+    fn case_table(
+        &mut self,
+        subject: String,
+        branches: Vec<(ElPrimitive, String)>,
+        otherwise: Option<String>,
+        _at: usize,
+    ) -> Result<String, ElError> {
+        let mut rows: Vec<String> = branches
+            .into_iter()
+            .map(|(range, result)| format!("({} {result})", primitive(&range)))
+            .collect();
+        rows.extend(otherwise.map(|result| format!("(else {result})")));
+        Ok(format!("(case {subject} {})", rows.join(" ")))
+    }
+}
+
+/// Renders literals as `a,b,c`.
+fn literals(values: &[ElLiteral]) -> String {
+    values
+        .iter()
+        .map(ElLiteral::value_literal)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Renders an interval in mathematical notation.
+fn interval(value: &ElInterval) -> String {
+    match value {
+        ElInterval::Bounded { lower, upper } => {
+            let lower = lower.as_ref().map_or_else(
+                || "(*".to_owned(),
+                |b| {
+                    format!(
+                        "{}{}",
+                        if b.included { '[' } else { '(' },
+                        b.value.value_literal()
+                    )
+                },
+            );
+            let upper = upper.as_ref().map_or_else(
+                || "*)".to_owned(),
+                |b| {
+                    format!(
+                        "{}{}",
+                        b.value.value_literal(),
+                        if b.included { ']' } else { ')' }
+                    )
+                },
+            );
+            format!("{lower}..{upper}")
+        }
+        ElInterval::Tolerance { centre, margin } => {
+            format!("{}+/-{}", centre.value_literal(), margin.value_literal())
+        }
+    }
+}
+
+/// Renders a primitive object.
+fn primitive(value: &ElPrimitive) -> String {
+    match value {
+        ElPrimitive::Value(literal) => literal.value_literal(),
+        ElPrimitive::List(values) => format!("list({})", literals(values)),
+        ElPrimitive::Array(values) => format!("array({})", literals(values)),
+        ElPrimitive::Set(values) => format!("set({})", literals(values)),
+        ElPrimitive::Interval(value) => interval(value),
+        ElPrimitive::Map(entries) => format!(
+            "map({})",
+            entries
+                .iter()
+                .map(|(key, value)| format!("{}:{}", key.value_literal(), primitive(value)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
     }
 }
 
@@ -546,37 +656,211 @@ fn the_ternary_takes_simple_terminals_and_binds_loosest() -> Result<(), ElError>
 }
 
 #[test]
-fn a_tuple_is_a_whole_expression_of_at_least_two_items() -> Result<(), ElError> {
-    // `elTuple : '[' elExpression ( ',' elExpression )+ ']'` is an
-    // `elExpression` alternative, never an operand.
-    assert_eq!(syntax("[1, 2]")?, "[1,2]");
+fn a_bracketed_group_is_an_array_of_values_or_a_tuple() -> Result<(), ElError> {
+    // `elExpression : elExprTernary | elTuple`: primitive values of one type
+    // in brackets are the first alternative's `primitiveArray` (LANG EL
+    // `master04-terminal_entities.adoc` §Literals, `Array<T>` `[val, val,
+    // ...]`); any other group of two or more expressions is a tuple, "of
+    // different types" in general.
+    assert_eq!(syntax("[1, 2]")?, "array(1,2)");
+    assert_eq!(syntax("[1]")?, "array(1)");
+    assert_eq!(syntax("[]")?, "array()");
+    assert_eq!(syntax("[1, \"x\"]")?, "[1,x]");
     assert_eq!(syntax("[a + 1, b ? 1 : 2]")?, "[(add a 1),(if b 1 2)]");
-    assert!(syntax("[1]").is_err());
-    // As an operand `[ … ]` is a `primitiveArray`, which this reader refuses.
-    assert!(matches!(
-        syntax("[1, 2] = c"),
-        Err(ElError::Unsupported { .. })
-    ));
-    // `[name]` is one `LOCAL_TERM_CODE_REF` token, not a one-item tuple.
+    assert_eq!(syntax("[1, 2] = c")?, "(equal array(1,2) c)");
+    // A tuple is an `elExpression` alternative, never an operand.
+    assert!(syntax("[a, b] = c").is_err());
+    assert!(syntax("[a + 1]").is_err());
+    // `[name]` is one `LOCAL_TERM_CODE_REF` token, not a one-item array.
     assert_eq!(syntax("[heart_rate] = c")?, "(equal [heart_rate] c)");
     Ok(())
 }
 
 #[test]
-fn the_productions_this_reader_does_not_realise_are_unsupported() {
+fn the_structured_literals_read_as_primitive_structures() -> Result<(), ElError> {
+    // `PrimitiveValuesParser.g4` `primitiveStructure`, and LANG EL
+    // `master04-terminal_entities.adoc` §Literals: `List<T>` `(val, ...)`,
+    // `Set<T>` `{val, ...}`, `Map<K, V>` and the `Interval<T>` rows.
+    assert_eq!(syntax("(1, 2, 3)")?, "list(1,2,3)");
+    assert_eq!(syntax("()")?, "list()");
+    // `elExprParen` is the first `elExprTerminal` alternative.
+    assert_eq!(syntax("(1)")?, "1");
+    assert_eq!(syntax("{\"a\", \"b\"}")?, "set(a,b)");
+    assert_eq!(syntax("{}")?, "set()");
+    assert_eq!(
+        syntax("{[\"a\": 1, \"b\": (1, 2)]}")?,
+        "map(a:1,b:list(1,2))"
+    );
+    assert_eq!(syntax("|1..5|")?, "[1..5]");
+    assert_eq!(syntax("|>1..<5|")?, "(1..5)");
+    assert_eq!(syntax("|<10|")?, "(*..10)");
+    assert_eq!(syntax("|<=10|")?, "(*..10]");
+    assert_eq!(syntax("|>20|")?, "(20..*)");
+    assert_eq!(syntax("|\u{2265} 9|")?, "[9..*)");
+    assert_eq!(syntax("|5|")?, "[5..5]");
+    assert_eq!(syntax("|5 +/- 1|")?, "5+/-1");
+    assert_eq!(syntax("|5 \u{00B1} 1|")?, "5+/-1");
+    assert_eq!(syntax("|0.5..1.5|")?, "[0.5..1.5]");
+    assert_eq!(syntax("|P1D..P2D|")?, "[P1D..P2D]");
+    assert_eq!(syntax("|2004-01-01 \u{00B1} P1D|")?, "2004-01-01+/-P1D");
+    assert_eq!(syntax("x = (1, 2)")?, "(equal x list(1,2))");
+    Ok(())
+}
+
+#[test]
+fn a_structure_holds_values_of_one_type() {
+    // `primitiveValues` lists `stringValues`, `integerValues`, … one type each,
+    // and each `*IntervalRange` bounds one type.
     for src in [
-        "case x in\n====\n1: 2,\n*: 3\n====\n",
-        "when\n====\na -> 1,\n* -> 2\n====\n",
-        "{1, 2}",
-        "|1..2|",
-        "(1, 2)",
+        "{1, \"a\"}",
+        "|1..2.5|",
+        "|<1..2|",
+        "|5 +/- P1D|",
+        "{[True: 1]}",
     ] {
-        let error = syntax(src).expect_err("the production has no reader");
         assert!(
-            matches!(error, ElError::Unsupported { .. }),
-            "{src:?}: expected an Unsupported refusal, got {error}"
+            matches!(syntax(src), Err(ElError::Parse { .. })),
+            "{src} is refused"
         );
     }
+}
+
+#[test]
+fn matches_reads_its_value_range() -> Result<(), ElError> {
+    // `elExprMatches : elValueGenerator SYM_MATCHES '{' primitiveObjectMatcher
+    // '}'`, over the matchers of `Cadl2PrimitiveConstraintsParser.g4`.
+    assert_eq!(
+        syntax("x matches {|0..5|}")?,
+        "(matches x intervals([0..5]))"
+    );
+    assert_eq!(
+        syntax("x matches {|<0|, |>5|}")?,
+        "(matches x intervals((*..0),(5..*)))"
+    );
+    assert_eq!(syntax("x matches {1, 2, 3}")?, "(matches x values(1,2,3))");
+    assert_eq!(syntax("s is_in {\"a\", \"b\"}")?, "(matches s values(a,b))");
+    assert_eq!(syntax("b matches {True}")?, "(matches b values(true))");
+    // `master06-decision_tables.adoc` §Condition Chain: `staging ∈
+    // {#stage_III, #stage_IV}`.
+    assert_eq!(
+        syntax("staging \u{2208} {#stage_III, #stage_IV}")?,
+        "(matches staging values(#stage_III,#stage_IV))"
+    );
+    assert_eq!(syntax("c matches {[ac1]}")?, "(matches c values([ac1]))");
+    assert_eq!(syntax("s matches {/a.*b/}")?, "(matches s regex(/a.*b/))");
+    assert_eq!(syntax("s matches {^a|b^}")?, "(matches s regex(^a|b^))");
+    assert_eq!(
+        syntax("d matches {yyyy-mm-dd}")?,
+        "(matches d pattern(yyyy-mm-dd))"
+    );
+    assert_eq!(
+        syntax("t matches {hh:mm:ss}")?,
+        "(matches t pattern(hh:mm:ss))"
+    );
+    assert_eq!(
+        syntax("p matches {PYMD/|P1Y..P5Y|}")?,
+        "(matches p pattern(PYMD/[P1Y..P5Y]))"
+    );
+    assert_eq!(
+        syntax("x matches {1} and y")?,
+        "(conjunction (matches x values(1)) y)"
+    );
+    Ok(())
+}
+
+#[test]
+fn matches_refuses_what_its_matchers_do_not_reach() {
+    for src in [
+        // A character matcher, an assumed value, and mixed value types.
+        "x matches {'c'}",
+        "s matches {/a/; \"a\"}",
+        "x matches {1, \"a\"}",
+        "x matches {}",
+        // The subject is an `elValueGenerator`.
+        "5 matches {1}",
+    ] {
+        assert!(syntax(src).is_err(), "{src} is refused");
+    }
+}
+
+#[test]
+fn a_condition_table_reads_its_branches_in_order() -> Result<(), ElError> {
+    // `dlConditionTable : SYM_WHEN BLOCK_DELIM ( dlConditionBranch ',' )+ (
+    // dlConditionBranch | dlConditionDefaultBranch ) BLOCK_DELIM`, the
+    // example of LANG EL `master06-decision_tables.adoc` §Condition Chain in
+    // the `767ce213` spelling, with `----` rows as comments.
+    let table = "when\n\
+        =========================================================\n\
+        er_positive and\n\
+        her2_negative and\n\
+        not ki67.in_range ([high]) -> #luminal_A,\n\
+        ---------------------------------------------------------\n\
+        er_positive and her2_positive -> #luminal_B_HER2_positive,\n\
+        ---------------------------------------------------------\n\
+        * -> #none\n\
+        =========================================================\n";
+    assert_eq!(
+        syntax(table)?,
+        "(when ((conjunction (conjunction er_positive her2_negative) (not ki67.in_range([high]))) \
+         #luminal_A) ((conjunction er_positive her2_positive) #luminal_B_HER2_positive) \
+         (else #none))"
+    );
+    // No default branch; the closing delimiter may end the input.
+    assert_eq!(
+        syntax("when\n====\na -> 1,\nb -> 2\n====")?,
+        "(when (a 1) (b 2))"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_case_table_reads_value_ranges_against_its_subject() -> Result<(), ElError> {
+    // `master06-decision_tables.adoc` §Case Table, `|10..20|` for the text's
+    // `|10 - 20|`, which `realInterval` does not spell.
+    let table = "case gfr_range in\n\
+        =================\n\
+        |>20|:      1,\n\
+        |10..20|:   0.75,\n\
+        |<10|:      0.5\n\
+        =================\n";
+    assert_eq!(
+        syntax(table)?,
+        "(case gfr_range ((20..*) 1) ([10..20] 0.75) ((*..10) 0.5))"
+    );
+    // LANG BMM3 `master10-expressions.adoc` §Decision Tables: a case table
+    // as an operand, keyed by terminology codes.
+    assert_eq!(
+        syntax("dose * case platelets.range in\n====\n#normal: 1,\n#low: 0.75\n====\n")?,
+        "(multiply dose (case platelets.range (#normal 1) (#low 0.75)))"
+    );
+    // A default branch and a nested table.
+    assert_eq!(
+        syntax("case a in\n====\nTrue: case b in\n====\n1: x,\n*: y\n====\n,\n*: z\n====\n")?,
+        "(case a (true (case b (1 x) (else y))) (else z))"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_decision_table_refuses_a_malformed_body() {
+    for src in [
+        // One branch, a missing delimiter, a default before the last row,
+        // and the EL text's `choice in` spelling.
+        "when\n====\n* -> 1\n====\n",
+        "when\na -> 1,\n* -> 2\n====\n",
+        "when\n====\n* -> 1,\na -> 2\n====\n",
+        "choice in\n====\na: 1,\n*: 2\n====\n",
+        "case x in\n====\nx + 1: 2,\n*: 3\n====\n",
+    ] {
+        assert!(syntax(src).is_err(), "{src:?} is refused");
+    }
+}
+
+#[test]
+fn a_ternary_takes_a_structured_literal() -> Result<(), ElError> {
+    // `elSimpleTerminal` reaches `primitiveStructure`.
+    assert_eq!(syntax("a ? (1, 2) : ()")?, "(if a list(1,2) list())");
+    Ok(())
 }
 
 #[test]

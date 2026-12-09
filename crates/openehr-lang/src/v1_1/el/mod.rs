@@ -190,7 +190,6 @@ impl ElOperator {
             Token::SymSlash => ("/", "divide"),
             Token::SymPercent => ("%", "modulus"),
             Token::SymCarat => ("^", "exponent"),
-            Token::SymMatches => ("matches", "matches"),
             _ => return None,
         };
         Some(Self { symbol, function })
@@ -312,13 +311,130 @@ pub trait ElBuilder {
     /// Returns [`ElError`] when the builder cannot represent a tuple.
     fn tuple(&mut self, items: Vec<Self::Expr>, at: usize) -> Result<Self::Expr, ElError>;
 
-    /// Builds the right-hand side of a `matches` constraint, given its
-    /// verbatim source text including the `{ }` delimiters.
+    /// Builds a structured literal (`PrimitiveValuesParser.g4`
+    /// `primitiveStructure`: a list, array, set, interval or map).
     ///
     /// # Errors
-    /// Returns [`ElError`] when the builder does not support constraint
-    /// leaves.
-    fn constraint(&mut self, raw: &str, at: usize) -> Result<Self::Expr, ElError>;
+    /// Returns [`ElError`] when the builder cannot represent the structure.
+    fn structure(&mut self, value: ElPrimitive, at: usize) -> Result<Self::Expr, ElError>;
+
+    /// Builds a `matches` test (`ElParser.g4` `elExprMatches`): whether
+    /// `subject` lies in the value range `matcher` gives, the `∈` "is in" of
+    /// LANG EL `master06-decision_tables.adoc` §Case Table.
+    ///
+    /// # Errors
+    /// Returns [`ElError`] when the builder cannot represent the test.
+    fn matches(
+        &mut self,
+        subject: Self::Expr,
+        matcher: ElMatcher,
+        at: usize,
+    ) -> Result<Self::Expr, ElError>;
+
+    /// Builds a condition chain (`ElParser.g4` `dlConditionTable`, LANG EL
+    /// `master06-decision_tables.adoc` §Condition Chain, the BMM
+    /// `EL_CONDITION_CHAIN`): the result of the first branch whose condition
+    /// holds, else `otherwise`.
+    ///
+    /// # Errors
+    /// Returns [`ElError`] when the builder cannot represent the table.
+    fn condition_table(
+        &mut self,
+        branches: Vec<(Self::Expr, Self::Expr)>,
+        otherwise: Option<Self::Expr>,
+        at: usize,
+    ) -> Result<Self::Expr, ElError>;
+
+    /// Builds a case table (`ElParser.g4` `dlGeneralCaseTable` and its
+    /// `dlSimpleCaseTable` subset, LANG EL `master06-decision_tables.adoc`
+    /// §Case Table, the BMM `EL_CASE_TABLE`): the result of the first branch
+    /// whose value range holds `subject`, else `otherwise`.
+    ///
+    /// # Errors
+    /// Returns [`ElError`] when the builder cannot represent the table.
+    fn case_table(
+        &mut self,
+        subject: Self::Expr,
+        branches: Vec<(ElPrimitive, Self::Expr)>,
+        otherwise: Option<Self::Expr>,
+        at: usize,
+    ) -> Result<Self::Expr, ElError>;
+}
+
+/// A primitive object (`PrimitiveValuesParser.g4` `primitiveObject`): one
+/// literal value or a structure of them.
+///
+/// The value lists of a structure are homogeneous, as `primitiveValues`
+/// requires (all `stringValues`, all `integerValues`, …).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ElPrimitive {
+    /// One value (`primitiveValue`).
+    Value(ElLiteral),
+    /// `( v, … )` (`primitiveList`), a `List<T>`.
+    List(Vec<ElLiteral>),
+    /// `[ v, … ]` (`primitiveArray`), an `Array<T>`.
+    Array(Vec<ElLiteral>),
+    /// `{ v, … }` (`primitiveSet`), a `Set<T>`.
+    Set(Vec<ElLiteral>),
+    /// `| … |` (`primitiveInterval`).
+    Interval(ElInterval),
+    /// `{[ key: object, … ]}` (`primitiveMap`), keyed by strings, integers or
+    /// reals.
+    Map(Vec<(ElLiteral, ElPrimitive)>),
+}
+
+/// An interval (`PrimitiveValuesParser.g4` `*Interval`), over integers,
+/// reals, dates, times, date-times or durations.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ElInterval {
+    /// `|a..b|`, `|>a..<b|`, `|<b|`, `|>=a|` or the point `|a|`; an absent
+    /// bound is unbounded.
+    Bounded {
+        /// The lower bound.
+        lower: Option<ElBound>,
+        /// The upper bound.
+        upper: Option<ElBound>,
+    },
+    /// `|centre +/- margin|`; a temporal centre takes a duration margin.
+    Tolerance {
+        /// The centre value.
+        centre: ElLiteral,
+        /// The distance either side.
+        margin: ElLiteral,
+    },
+}
+
+/// One bound of an [`ElInterval`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ElBound {
+    /// The bound value.
+    pub value: ElLiteral,
+    /// Whether the bound value itself is inside the interval.
+    pub included: bool,
+}
+
+/// The value range on the right of `matches`
+/// (`Cadl2PrimitiveConstraintsParser.g4` `primitiveObjectMatcher`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ElMatcher {
+    /// A list of values of one type (`integerValues`, `stringValues`,
+    /// `termCodeValues`, …); a `[acN]` value-set reference is one
+    /// terminology-code value.
+    Values(Vec<ElLiteral>),
+    /// A list of intervals of one type (`integerIntervals`, …).
+    Intervals(Vec<ElInterval>),
+    /// A delimited regular expression (`DELIMITED_REGEX`), with its `/…/` or
+    /// `^…^` delimiters.
+    Regex(String),
+    /// A date, time, date-time or duration constraint pattern
+    /// (`DATE_CONSTRAINT_PATTERN`, …, `DURATION_CONSTRAINT_PATTERN`), with the
+    /// range a duration pattern may add after `/`.
+    Pattern {
+        /// The pattern, as written (`yyyy-mm-dd`, `PYMD`).
+        pattern: String,
+        /// The duration range after `/`, a point interval for a single value.
+        range: Option<ElInterval>,
+    },
 }
 
 /// Parses `src` as one EL `elExpression`, driving `builder`, and requires the

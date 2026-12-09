@@ -12,7 +12,9 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use openehr_lang::v1_1::el::{ElBuilder, ElError, ElLiteral, ElOperator, parse_expression_with};
+use openehr_lang::v1_1::el::{
+    ElBuilder, ElError, ElLiteral, ElMatcher, ElOperator, ElPrimitive, parse_expression_with,
+};
 
 /// A builder that accepts every production and builds nothing.
 struct Discard;
@@ -62,7 +64,27 @@ impl ElBuilder for Discard {
     fn tuple(&mut self, _: Vec<()>, _: usize) -> Result<(), ElError> {
         Ok(())
     }
-    fn constraint(&mut self, _: &str, _: usize) -> Result<(), ElError> {
+    fn structure(&mut self, _: ElPrimitive, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn matches(&mut self, _: (), _: ElMatcher, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn condition_table(
+        &mut self,
+        _: Vec<((), ())>,
+        _: Option<()>,
+        _: usize,
+    ) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn case_table(
+        &mut self,
+        _: (),
+        _: Vec<(ElPrimitive, ())>,
+        _: Option<()>,
+        _: usize,
+    ) -> Result<(), ElError> {
         Ok(())
     }
 }
