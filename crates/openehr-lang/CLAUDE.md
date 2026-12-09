@@ -108,9 +108,10 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
     `when … ->` condition tables where it writes `choice in … :`, `∃ x` where
     it writes `attached (x)`, no `{TypeName}` scoper, and no `Self.` scoping,
     with precedence included. FerroTASK patches the EL text to the grammar
-    (its `errata` issues #114 and #232 to #240), and every decision the text
-    leaves open is a `// NOTE: FerroTASK #N` at its site. A closing `====`
-    may also end the input (FerroTASK #248).
+    (its `errata` issues #114, #232 to #240 and #287 to #291), and every
+    decision the text leaves open is a `// NOTE: FerroTASK #N` at its site.
+    A closing `====` needs the line break `BLOCK_DELIM` defines; the end of
+    the input is refused in its place (FerroTASK #248).
   - **A plain upper-case scoper is an `elConstantId`**: the grammar cannot
     tell it from a `typeId` (its own TODO); only a generic or
     value-constrained `typeId` reaches `ElBuilder::type_ref`.
