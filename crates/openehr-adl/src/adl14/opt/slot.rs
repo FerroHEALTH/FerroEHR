@@ -23,14 +23,14 @@ use super::primitive::terminology_code;
 use super::value::code_constraint;
 
 pub(super) fn map_code_reference(c: &opt14::types::CCodeReference, cx: &mut RootCx) -> CObject {
-    if c.referenceSetUri.is_empty() || !c.code_list.is_empty() {
-        if !c.referenceSetUri.is_empty() {
+    if c.reference_set_uri.is_empty() || !c.code_list.is_empty() {
+        if !c.reference_set_uri.is_empty() {
             cx.note(
                 format!("reference_set_uri.{}", c.node_id),
                 format!(
                     "node {} carries both a code list and referenceSetUri {}; \
                      the code list was converted, the URI is recorded here",
-                    c.node_id, c.referenceSetUri
+                    c.node_id, c.reference_set_uri
                 ),
             );
         }
@@ -49,7 +49,7 @@ pub(super) fn map_code_reference(c: &opt14::types::CCodeReference, cx: &mut Root
     cx.extra_terms.push(ArchetypeTerm {
         code: ac.clone(),
         text: "Reference set".to_owned(),
-        description: format!("External reference set {}", c.referenceSetUri),
+        description: format!("External reference set {}", c.reference_set_uri),
         other_items: None,
     });
     // NOTE: the 1.4 `referenceSetUri` carries no terminology name, so an
@@ -60,7 +60,7 @@ pub(super) fn map_code_reference(c: &opt14::types::CCodeReference, cx: &mut Root
         .as_ref()
         .map_or_else(|| "external".to_owned(), |t| t.value.clone());
     cx.extra_bindings
-        .push((term_key, ac.clone(), c.referenceSetUri.clone()));
+        .push((term_key, ac.clone(), c.reference_set_uri.clone()));
     terminology_code(&c.rm_type_name, &c.node_id, &c.occurrences, ac)
 }
 
