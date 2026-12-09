@@ -14,8 +14,11 @@
 //! in accordance with the policies and rules in this object"). An event whose
 //! verdict depends on the data is published only when every object its
 //! contribution committed a version of is admitted, each judged by its trunk
-//! head as a read judges it; an erasure, which names no contribution, is
-//! judged on the EHR itself. Settings that do not read hold the EHR closed.
+//! head as a read judges it. An erasure, which names no contribution, is
+//! served whatever the erased EHR's settings were, since the controller
+//! tells each recipient of an erasure (GDPR Art. 19,
+//! `docs/law/eu/gdpr/text.html`). Settings that do not read hold the EHR
+//! closed.
 //! Outside a request nothing is withheld, as everywhere the evaluator reads
 //! ([`crate::access_eval::condition`]). The judgement of a contribution as a
 //! whole and the paging past what is left out are our own design (#5587).
@@ -53,6 +56,7 @@ impl FerroEhrService {
     ) -> Result<Vec<FeedEvent>, ServiceError> {
         let ehr_ids: Vec<EhrId> = events
             .iter()
+            .filter(|event| event.contribution_id.is_some())
             .filter_map(|event| event.ehr_id)
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -122,9 +126,9 @@ fn entry_of(ehr_id: EhrId, stored: Stored) -> EhrEntry {
     }
 }
 
-/// Whether `event` may be published: it names no EHR, or its EHR's verdict
-/// admits the objects its contribution committed, or the EHR itself when it
-/// names none; an EHR that was not judged admits nothing.
+/// Whether `event` may be published: it names no EHR, it is an erasure, or
+/// its EHR's verdict admits the objects its contribution committed, or the
+/// EHR itself when it names none; an EHR that was not judged admits nothing.
 fn admitted(
     event: &FeedEvent,
     verdicts: &BTreeMap<EhrId, Arc<Verdict>>,
@@ -133,6 +137,9 @@ fn admitted(
     let Some(ehr_id) = event.ehr_id else {
         return true;
     };
+    if event.contribution_id.is_none() {
+        return true;
+    }
     let Some(verdict) = verdicts.get(&ehr_id) else {
         return false;
     };

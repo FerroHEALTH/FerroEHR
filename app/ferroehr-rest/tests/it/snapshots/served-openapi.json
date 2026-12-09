@@ -2886,6 +2886,16 @@
             }
           },
           {
+            "name": "after",
+            "in": "query",
+            "description": "The position to read after, a `seq` that may lie below the reader's cursor; the cursor when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "domain",
             "in": "query",
             "description": "The outbox to read: `clinical` (the default) or `party`. Each has its own `seq` and its own cursor.",
@@ -2897,7 +2907,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`{ \"reader\": …, \"events\": [...] }`: the events after the reader's cursor in `seq` order, empty when there are none. Each event is the stored PHI-free envelope with its `seq` beside it. A read moves no cursor.",
+            "description": "`{ \"reader\": …, \"events\": [...] }`: the events after the reader's cursor in `seq` order, empty when there are none. Each event is the stored PHI-free envelope with its `seq` beside it. With `after`, the events after that position instead. A read moves no cursor. An erasure tombstone is served to every reader.",
             "content": {
               "application/json": {
                 "schema": {},
@@ -2926,7 +2936,7 @@
             }
           },
           "400": {
-            "description": "`limit` is not an integer from 1 to 1000, or `domain` is neither `clinical` nor `party`.",
+            "description": "`limit` is not an integer from 1 to 1000, `after` is not a non-negative integer, or `domain` is neither `clinical` nor `party`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2957,6 +2967,16 @@
           },
           "404": {
             "description": "No `read_change_feed` grant in force names the reader.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The retention prune removed a row after `after`, so the reader lost events. The detail names the highest pruned `seq` and the oldest `seq` the outbox holds, which `Prefer: return=representation` returns as `oldest_seq` (`null` for an empty outbox).",
             "content": {
               "application/problem+json": {
                 "schema": {
