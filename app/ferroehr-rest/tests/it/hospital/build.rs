@@ -715,13 +715,29 @@ pub(crate) fn validity(from: i64, until: i64) -> Value {
 /// `consent` days (a year from yesterday by default), Frank's delegation, and
 /// `extra` directives.
 pub(crate) fn eva_directives(world: &World, consent: Option<(i64, i64)>, extra: &[Value]) -> Value {
+    eva_settings(world, consent, true, extra)
+}
+
+/// Eva's directives once she lifted her restriction against Gina, which binds
+/// every system caller's reads (#7365): the rest of [`eva_directives`].
+pub(crate) fn eva_lifted_directives(world: &World, consent: Option<(i64, i64)>) -> Value {
+    eva_settings(world, consent, false, &[])
+}
+
+/// Eva's settings, with the restriction against Gina when `gina` is set.
+fn eva_settings(world: &World, consent: Option<(i64, i64)>, gina: bool, extra: &[Value]) -> Value {
     let (from, until) = consent.unwrap_or((-1, 365));
-    let mut directives = vec![
-        directive(
-            "restriction",
-            "deny",
-            &json!({ "applies_to": naming("PERSON", &world.people["gina"].person) }),
-        ),
+    let mut directives: Vec<Value> = gina
+        .then(|| {
+            directive(
+                "restriction",
+                "deny",
+                &json!({ "applies_to": naming("PERSON", &world.people["gina"].person) }),
+            )
+        })
+        .into_iter()
+        .collect();
+    directives.extend([
         directive(
             "restriction",
             "deny",
@@ -747,7 +763,7 @@ pub(crate) fn eva_directives(world: &World, consent: Option<(i64, i64)>, extra: 
             "permit",
             &json!({ "applies_to": naming("PERSON", &world.people["frank"].person) }),
         ),
-    ];
+    ]);
     directives.extend_from_slice(extra);
     json!({
         "_type": "ACCESS_DIRECTIVE_SETTINGS",

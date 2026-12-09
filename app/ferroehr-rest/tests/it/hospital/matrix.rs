@@ -70,7 +70,6 @@ fn table(world: &World) -> Vec<Row> {
         visible,
     };
     let no_care = Outcome::Refused("refused-no-care-relationship", 7);
-    let no_consent = Outcome::Refused("refused-consent-required", 8);
     let restricted = Outcome::Absent("refused-restricted", 2);
     let consent = Outcome::Read(&["consent"]);
     let subject = Outcome::Read(&["subject of care"]);
@@ -114,18 +113,20 @@ fn table(world: &World) -> Vec<Row> {
             Outcome::Read(&[]),
             all,
         ),
+        // NOTE: our own design under EHDS Art. 8(1) (#7365), Eva's restriction against Gina binds
+        // every system caller's reads, whatever her consent grants the region.
         row(
             "client:hie-member",
             Some("TREAT"),
-            consent,
-            Outcome::Ungranted,
-            ids(&[enc, vit]),
+            restricted,
+            restricted,
+            Vec::new(),
         ),
         row(
             "client:hie-outside",
             Some("TREAT"),
-            no_consent,
-            no_consent,
+            restricted,
+            restricted,
             Vec::new(),
         ),
         row(
@@ -138,8 +139,8 @@ fn table(world: &World) -> Vec<Row> {
         row(
             "client:lab",
             Some("TREAT"),
-            no_consent,
-            no_consent,
+            restricted,
+            restricted,
             Vec::new(),
         ),
     ]
