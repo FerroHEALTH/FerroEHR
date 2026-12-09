@@ -205,10 +205,9 @@ impl FerroEhrService {
         ehr_ids: &[EhrId],
     ) -> Result<Vec<EhrId>, ServiceError> {
         let commit_audit_ids = erasure::ehr_commit_audit_ids(&mut *tx, ehr_ids).await?;
-        let removed = erasure::delete_ehrs(&mut *tx, ehr_ids).await?;
-        erasure::delete_commit_audits(&mut *tx, &commit_audit_ids).await?;
         let origin = crate::system_log::access_context::current_origin();
-        erasure::record_deletions(&mut *tx, &removed, origin.request_id.as_deref()).await?;
+        let removed = erasure::delete_ehrs(&mut *tx, ehr_ids, origin.request_id.as_deref()).await?;
+        erasure::delete_commit_audits(&mut *tx, &commit_audit_ids).await?;
         self.write_erase_tombstones(tx, &removed).await?;
         Ok(removed)
     }

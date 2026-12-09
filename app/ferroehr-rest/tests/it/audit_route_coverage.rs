@@ -257,7 +257,10 @@ fn admin_bearer(subject: &str) -> String {
         "aud": AUDIENCE,
         "exp": exp,
         "roles": ["ADMIN"],
-        "scope": format!("{} __ferroehr.outbox", common::FULL_SCOPES),
+        "scope": format!(
+            "{} __ferroehr.outbox __ferroehr.ehr_existence",
+            common::FULL_SCOPES
+        ),
     });
     common::bearer(&claims)
 }

@@ -54,56 +54,39 @@ pub async fn ehr_commit_audit_ids(
 
 /// The statement of [`delete_ehrs`]: the node rows have no foreign key into
 /// `version` (#5969), so it deletes them through the versions the cascade
-/// removes, each version's nodes by their primary key.
+/// removes, each version's nodes by their primary key, and it records each
+/// deleted EHR in the deletion register in the same statement.
 macro_rules! delete_ehrs {
     () => {
         "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
          CROSS JOIN LATERAL unnest(a.ids) AS t (id)), \
               n AS (DELETE FROM node n USING version v, e \
                  WHERE v.ehr_id = e.id AND n.tier = v.tier AND n.vo_id = v.vo_id \
-                 AND n.sys_version = v.sys_version) \
-             DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id"
+                 AND n.sys_version = v.sys_version), \
+              x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
+              d AS (INSERT INTO ehr_deletion (ehr_id, request_id) SELECT id, $2::text FROM x \
+                 ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \
+                 request_id = EXCLUDED.request_id) \
+         SELECT id FROM x"
     };
 }
 
 /// Delete `ehr_ids`, cascading through the foreign-key graph across both tier
-/// partitions, and return the ids that existed.
+/// partitions, record each deleted one in the deletion register under the
+/// request `request_id`, and return the ids that existed.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
+    request_id: Option<&str>,
 ) -> Result<Vec<EhrId>, StorageError> {
     Ok(sqlx::query_scalar(delete_ehrs!())
         .bind(ehr_ids)
+        .bind(request_id)
         .fetch_all(tx)
         .await?)
-}
-
-/// Record `ehr_ids` as deleted now by the request `request_id`, in the
-/// register the existence check reads; an id deleted before is recorded
-/// again.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn record_deletions(
-    tx: &mut PgConnection,
-    ehr_ids: &[EhrId],
-    request_id: Option<&str>,
-) -> Result<(), StorageError> {
-    if ehr_ids.is_empty() {
-        return Ok(());
-    }
-    sqlx::query(
-        "INSERT INTO ehr_deletion (ehr_id, request_id) SELECT id, $2 FROM unnest($1::uuid[]) id \
-         ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), request_id = EXCLUDED.request_id",
-    )
-    .bind(ehr_ids)
-    .bind(request_id)
-    .execute(tx)
-    .await?;
-    Ok(())
 }
 
 /// One EHR id as the existence check reads it: whether an `ehr` row holds it,
