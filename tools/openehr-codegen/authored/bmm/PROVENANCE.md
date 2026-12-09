@@ -41,7 +41,7 @@ declare. The FerroTASK ids are its errata and upstream reports
 | Change | Ground | FerroTASK |
 |---|---|---|
 | `EVENT` is `TP_EVENT` | RM 1.1.0 defines `EVENT`, and a BMM schema merged with its includes holds one class per name; the TP class is abstract, so no instance carries the name | none |
-| `TASK_NOTIFICATION_RECORD.reciever` is `receiver` | §10.2.5 misspells it | #104 |
+| kept as published, typo noted: `TASK_NOTIFICATION_RECORD.reciever` | §10.2.5 misspells `receiver`; the attribute name is the canonical-JSON wire name, so the published spelling stays, and only the Rust field is `receiver` (`plan::field_names`) | #104 |
 | `SYSTEM_CALL.definition` is absent | §5.3.3.1 types it `@@` | #103 |
 | the context-value subclasses' parameter `TT` is `T`, and every context-value parameter is bound to `EL_TYPE_DEF` | §5.2.1.2 types context values by type-definition classes; the subclass tables rename the parameter | #103 |
 | `TASK<TA: TASK_ACTION>`, `DISPATCHABLE_TASK<TA: DISPATCHABLE_ACTION>`, `PERFORMABLE_TASK<TA: PERFORMABLE_ACTION>`, `EVENT_WAIT<P: TP_EVENT>` | the tables carry no bounds; §6.4.1, §6.5, §6.9.3.1 | none |

@@ -11,6 +11,7 @@ pub(crate) mod composition;
 pub(crate) mod construction;
 pub(crate) mod drafts;
 pub(crate) mod elided_arguments;
+pub(crate) mod field_names;
 pub(crate) mod its_json_bounds;
 pub(crate) mod layout;
 pub(crate) mod ordered_hashes;
@@ -276,7 +277,7 @@ impl Model {
                 };
                 JsonField {
                     wire_name: p.name.clone(),
-                    rust_name: naming::field_ident(&p.name),
+                    rust_name: field_names::field_ident(&rp.owner, &p.name),
                     kind,
                     default: field_default(&rp.owner, p, |name| self.get(name)),
                     refuses_empty: its_json_bounds::refuses_empty(&rp.owner, &p.name),
@@ -419,7 +420,7 @@ impl Model {
                 XmlField {
                     wire_name: xml_wire_rename(&rp.owner, &p.name)
                         .map_or_else(|| p.name.clone(), str::to_owned),
-                    rust_name: naming::field_ident(&p.name),
+                    rust_name: field_names::field_ident(&rp.owner, &p.name),
                     optional: !p.is_mandatory,
                     multiple,
                     nonempty: multiple
