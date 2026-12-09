@@ -734,7 +734,9 @@ const BUDGETS: [Budget; 44] = [
         round_trips: 8,
         nested: 23,
         notifies: 0,
-        wal: 24_004,
+        // NOTE: owner-delegated decision of 2026-12-09 (#7367), the deletion register row and its
+        // index entry raise the measured 24,004 bytes to 24,176; the ceiling adds the 16-byte margin.
+        wal: 24_192,
         wire: 2038,
     },
     Budget {
