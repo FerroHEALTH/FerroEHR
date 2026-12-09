@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The Expression Language parser (`openehr_lang::v1_1::el`): EL text arrives
+//! inside uploaded artefacts (BMM schema assertions, Task Planning conditions
+//! and decision values), so its lexer and parser read attacker-controlled
+//! bytes.
+//!
+//! Both entry points run on every input under a builder that keeps nothing,
+//! so the harness exercises the grammar alone.
+
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+use openehr_lang::v1_1::el::{
+    ElBuilder, ElError, ElLiteral, ElOperator, parse_boolean_expression_with,
+    parse_expression_with,
+};
+
+/// A builder that accepts every production and builds nothing.
+struct Discard;
+
+impl ElBuilder for Discard {
+    type Expr = ();
+
+    fn literal(&mut self, _: ElLiteral, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn self_ref(&mut self, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn result_ref(&mut self, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn bound_variable(&mut self, _: &str, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn type_ref(&mut self, _: &str, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn feature_ref(
+        &mut self,
+        _: Option<()>,
+        _: &str,
+        _: Option<Vec<()>>,
+        _: usize,
+    ) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn binary(&mut self, _: ElOperator, _: (), _: (), _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn unary(&mut self, _: ElOperator, _: (), _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn attached(&mut self, _: (), _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn quantified(&mut self, _: bool, _: &str, _: (), _: (), _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn tuple(&mut self, _: Vec<()>, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+    fn constraint(&mut self, _: &str, _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
+}
+
+fuzz_target!(|data: &[u8]| {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
+    let _ = parse_expression_with(text, &mut Discard);
+    let _ = parse_boolean_expression_with(text, &mut Discard);
+});

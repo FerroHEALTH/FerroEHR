@@ -5,6 +5,12 @@
 //! openEHR **Expression Language (EL)** — a hand-written parser over the
 //! vendored normative grammar.
 //!
+//! Two entry points read EL text, both generic over an [`ElBuilder`]:
+//! [`parse_expression_with`] reads one general `elExpression` (any type:
+//! arithmetic, relational, boolean, terminal, function call or tuple), and
+//! [`parse_boolean_expression_with`] reads one `elBooleanExpr`, the form an
+//! assertion takes.
+//!
 //! Spec oracle: `docs/specs/openehr/LANG/docs/EL/` — the terminal entities
 //! (`master04-terminal_entities.adoc`), the operator tables and precedence
 //! (`master05-expressions.adoc`), and the syntax appendix
@@ -47,6 +53,17 @@ pub enum ElError {
         at: usize,
         /// Why it was refused.
         message: String,
+    },
+    /// Expressions nest deeper than [`crate::nesting::MAX_NESTING_DEPTH`].
+    ///
+    /// No openEHR specification bounds nesting; the parser refuses rather than
+    /// recursing without limit.
+    #[error("EL parse error at byte {at}: expression nesting exceeds the limit of {limit} levels")]
+    NestingTooDeep {
+        /// Byte offset of the token that crossed the bound.
+        at: usize,
+        /// The bound that was crossed.
+        limit: usize,
     },
     /// A name the builder could not resolve against the model it materialises
     /// into.
@@ -314,12 +331,32 @@ pub fn parse_boolean_expression_with<B: ElBuilder>(
     src: &str,
     builder: &mut B,
 ) -> Result<B::Expr, ElError> {
-    let tokens =
-        crate::v1_1::lexer::lex(crate::v1_1::lexer::Language::El, src).map_err(|failure| {
-            ElError::Lex {
-                at: failure.span.start,
-                text: failure.text,
-            }
-        })?;
+    let tokens = lex(src)?;
     parser::Parser::new(src, &tokens, builder).parse_whole_boolean_expression()
+}
+
+/// Parses `src` as one general EL `elExpression`, driving `builder`, and
+/// requires the whole input to be consumed.
+///
+/// `ElParser.g4` `elExpression` is a terminal, an operator expression of any
+/// result type, or a tuple, so this reads the values a Task Planning
+/// `DECISION_GROUP.value` or `CONTEXT_EXPRESSION.expression` holds as well as
+/// a boolean assertion. Operator precedence is the one
+/// [`parse_boolean_expression_with`] documents.
+///
+/// # Errors
+/// Returns [`ElError`] on a lex failure, a parse failure (including empty or
+/// trailing input), an unsupported production, nesting past
+/// [`crate::nesting::MAX_NESTING_DEPTH`], or a builder rejection.
+pub fn parse_expression_with<B: ElBuilder>(src: &str, builder: &mut B) -> Result<B::Expr, ElError> {
+    let tokens = lex(src)?;
+    parser::Parser::new(src, &tokens, builder).parse_whole_expression()
+}
+
+/// Lexes `src` under the EL reading.
+fn lex(src: &str) -> Result<Vec<crate::v1_1::lexer::Spanned>, ElError> {
+    crate::v1_1::lexer::lex(crate::v1_1::lexer::Language::El, src).map_err(|failure| ElError::Lex {
+        at: failure.span.start,
+        text: failure.text,
+    })
 }
