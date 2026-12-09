@@ -94,12 +94,22 @@ manifest_version() {
 }
 
 # The crates.io version list of <crate>, yanked versions included: a yanked
-# number can never be uploaded again. A failed request is fatal, because an
-# unknown answer must not read as "not published".
+# number can never be uploaded again. A 404 is a crate new to the set, whose
+# first release is published by hand, and reads as an empty list; any other
+# failed request is fatal, because an unknown answer must not read as "not
+# published".
 versions_body() {
-  local crate="$1"
-  retry_read "https://crates.io/api/v1/crates/$crate/versions" -H "$AGENT" \
-    || die "crates.io did not answer for $crate"
+  local crate="$1" body code
+  body="$(mktemp)"
+  code="$(curl --proto '=https' --tlsv1.2 -sSL --retry 5 --retry-connrefused --retry-delay 2 --max-time 60 \
+    -H "$AGENT" -o "$body" -w '%{http_code}' "https://crates.io/api/v1/crates/$crate/versions")" \
+    || { rm -f "$body"; die "crates.io did not answer for $crate"; }
+  case "$code" in
+  200) cat "$body" ;;
+  404) printf '{"versions":[]}\n' ;;
+  *) rm -f "$body"; die "crates.io answered $code for $crate" ;;
+  esac
+  rm -f "$body"
 }
 
 # The commit <crate> <version> was packaged from, out of the archive crates.io
