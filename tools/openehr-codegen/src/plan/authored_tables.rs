@@ -271,14 +271,6 @@ fn expected(
                 t.attributes.retain(|a| a.name != *attribute);
                 t.attributes.len() + 1 == before
             }
-            Change::RenameGenericParameter { class, from, to } if table.name == *class => {
-                t.generics
-                    .iter_mut()
-                    .filter(|g| *g == from)
-                    .map(|g| *g = (*to).to_owned())
-                    .count()
-                    == 1
-            }
             _ => false,
         };
         if hit {

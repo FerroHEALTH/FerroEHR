@@ -96,7 +96,9 @@ pub(crate) fn emittable_specs(model: &Model, schema: &BmmSchema) -> BTreeSet<Str
 /// (for the `// inherited: X` banner).
 pub(crate) struct ResolvedProp<'a> {
     pub(crate) owner: String,
-    pub(crate) prop: &'a crate::load::bmm::BmmProperty,
+    /// The property, its type rewritten through the generic ancestor bindings
+    /// between the flattened class and `owner` when any parameter is renamed.
+    pub(crate) prop: std::borrow::Cow<'a, crate::load::bmm::BmmProperty>,
 }
 
 impl Model {
@@ -261,13 +263,16 @@ impl Model {
     pub(crate) fn flattened_props(&self, class: &BmmClass) -> Vec<ResolvedProp<'_>> {
         let mut order: Vec<String> = Vec::new();
         let mut map: BTreeMap<String, ResolvedProp<'_>> = BTreeMap::new();
-        self.gather(&class.name, &mut order, &mut map);
+        self.gather(&class.name, &BTreeMap::new(), &mut order, &mut map);
         order.into_iter().filter_map(|n| map.remove(&n)).collect()
     }
 
+    /// Gathers `class_name`'s properties, ancestors first, with `bindings`
+    /// mapping each of its generic parameters to the flattened class's type.
     fn gather<'a>(
         &'a self,
         class_name: &str,
+        bindings: &BTreeMap<String, BmmType>,
         order: &mut Vec<String>,
         map: &mut BTreeMap<String, ResolvedProp<'a>>,
     ) {
@@ -275,7 +280,8 @@ impl Model {
             return;
         };
         for anc in &class.ancestors {
-            self.gather(anc, order, map);
+            let inherited = self.ancestor_bindings(class, anc, bindings);
+            self.gather(anc, &inherited, order, map);
         }
         for p in &class.properties {
             if !map.contains_key(&p.name) {
@@ -285,10 +291,59 @@ impl Model {
                 p.name.clone(),
                 ResolvedProp {
                     owner: class.name.clone(),
-                    prop: p,
+                    prop: bind_property(p, bindings),
                 },
             );
         }
+    }
+
+    /// The bindings of ancestor `target`'s generic parameters seen from class
+    /// `from`, composed along the inheritance path; `None` when `target` is
+    /// not an ancestor of `from`. A parameter absent from the map keeps its
+    /// name.
+    fn ancestor_view(
+        &self,
+        from: &str,
+        target: &str,
+        bindings: &BTreeMap<String, BmmType>,
+    ) -> Option<BTreeMap<String, BmmType>> {
+        let class = self.get(from)?;
+        class.ancestors.iter().find_map(|anc| {
+            let inherited = self.ancestor_bindings(class, anc, bindings);
+            if anc == target {
+                Some(inherited)
+            } else {
+                self.ancestor_view(anc, target, &inherited)
+            }
+        })
+    }
+
+    /// The bindings of ancestor `anc`'s generic parameters seen from `class`:
+    /// each `ancestor_defs` argument resolved through `class`'s own `bindings`.
+    /// An ancestor without `ancestor_defs` keeps its parameter names.
+    fn ancestor_bindings(
+        &self,
+        class: &BmmClass,
+        anc: &str,
+        bindings: &BTreeMap<String, BmmType>,
+    ) -> BTreeMap<String, BmmType> {
+        let Some(ancestor) = self.get(anc) else {
+            return BTreeMap::new();
+        };
+        let args = class.ancestor_bindings.get(anc);
+        ancestor
+            .generic_params
+            .iter()
+            .enumerate()
+            .filter_map(|(i, g)| {
+                let arg = match args {
+                    Some(args) => args.get(i)?.clone(),
+                    None => BmmType::Simple(g.name.clone()),
+                };
+                let bound = substitute(&arg, bindings);
+                (bound != BmmType::Simple(g.name.clone())).then(|| (g.name.clone(), bound))
+            })
+            .collect()
     }
 
     // ── generic-parameter + type-graph resolution ───────────────────────────
@@ -311,9 +366,13 @@ impl Model {
                 .iter()
                 .filter(|g| {
                     variants.iter().any(|d| {
-                        self.used_generic_params(d)
-                            .iter()
-                            .any(|(n, _)| *n == g.name)
+                        let view = self.ancestor_view(d, name, &BTreeMap::new());
+                        let seen = match view.as_ref().and_then(|v| v.get(&g.name)) {
+                            Some(BmmType::Simple(p)) => p.as_str(),
+                            Some(BmmType::Generic { .. }) => return false,
+                            None => g.name.as_str(),
+                        };
+                        self.used_generic_params(d).iter().any(|(n, _)| n == seen)
                     })
                 })
                 .map(|g| (g.name.clone(), self.resolved_param_bound(name, &g.name)))
@@ -593,4 +652,66 @@ fn nonempty_optional_lists(model: &Model) -> BTreeSet<(String, String)> {
         }
     }
     out
+}
+
+/// `t` with every generic parameter named in `bindings` replaced.
+fn substitute(t: &BmmType, bindings: &BTreeMap<String, BmmType>) -> BmmType {
+    match t {
+        BmmType::Simple(n) => bindings.get(n).cloned().unwrap_or_else(|| t.clone()),
+        BmmType::Generic { root, params } => BmmType::Generic {
+            root: root.clone(),
+            params: params.iter().map(|p| substitute(p, bindings)).collect(),
+        },
+    }
+}
+
+/// `p` with its type rewritten through `bindings`, borrowed when none applies.
+fn bind_property<'a>(
+    p: &'a crate::load::bmm::BmmProperty,
+    bindings: &BTreeMap<String, BmmType>,
+) -> std::borrow::Cow<'a, crate::load::bmm::BmmProperty> {
+    if bindings.is_empty() {
+        return std::borrow::Cow::Borrowed(p);
+    }
+    let kind = match &p.kind {
+        BmmPropKind::Single(t) => BmmPropKind::Single(substitute(t, bindings)),
+        BmmPropKind::Container {
+            container_type,
+            item,
+            cardinality,
+        } => BmmPropKind::Container {
+            container_type: container_type.clone(),
+            item: substitute(item, bindings),
+            cardinality: cardinality.clone(),
+        },
+    };
+    std::borrow::Cow::Owned(crate::load::bmm::BmmProperty { kind, ..p.clone() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Model;
+    use crate::load::bmm::{BmmPropKind, BmmSchema, BmmType};
+
+    #[test]
+    fn an_inherited_property_takes_the_type_its_ancestor_is_bound_with() {
+        let s = BmmSchema::parse_json(crate::load::bmm_ancestor::tests::GENERIC_ANCESTOR)
+            .expect("the schema parses");
+        let model = Model::merged(&[&s]);
+        let child = model.get("CHILD").expect("CHILD");
+        let props = model.flattened_props(child);
+        let [value] = props.as_slice() else {
+            panic!("one property");
+        };
+        assert_eq!(value.owner, "PARENT");
+        assert!(matches!(&value.prop.kind, BmmPropKind::Single(BmmType::Simple(t)) if t == "TT"));
+        assert_eq!(
+            model.used_generic_params("CHILD"),
+            [("TT".to_owned(), None)]
+        );
+        assert_eq!(
+            model.used_generic_params("PARENT"),
+            [("T".to_owned(), None)]
+        );
+    }
 }

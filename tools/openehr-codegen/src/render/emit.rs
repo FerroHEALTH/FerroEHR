@@ -610,7 +610,7 @@ fn render_struct_def(
     let mut prev_owner: Option<&str> = None;
     let mut first = true;
     for rp in &props {
-        let p = rp.prop;
+        let p = &*rp.prop;
         // A back-reference is omitted from the struct and serde.
         if let Some(citation) = back_reference(&rp.owner, &p.name) {
             push_back_reference_note(&mut b, &p.name, citation);

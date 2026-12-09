@@ -292,6 +292,7 @@ fn collect_generation(
             .cloned()
             .unwrap_or_else(|| ABSENT.to_string());
         for (decl, (owner, prop)) in props.into_iter().enumerate() {
+            let prop = &*prop;
             let shape = if skipped {
                 NOT_EMITTED.to_string()
             } else if back_reference(&owner, &prop.name).is_some() {
@@ -327,7 +328,7 @@ fn view_props<'a>(
     class: &'a BmmClass,
     name: &str,
     flattened: bool,
-) -> Vec<(String, &'a BmmProperty)> {
+) -> Vec<(String, std::borrow::Cow<'a, BmmProperty>)> {
     if flattened {
         return model
             .flattened_props(class)
@@ -338,7 +339,7 @@ fn view_props<'a>(
     class
         .properties
         .iter()
-        .map(|p| (name.to_owned(), p))
+        .map(|p| (name.to_owned(), std::borrow::Cow::Borrowed(p)))
         .collect()
 }
 

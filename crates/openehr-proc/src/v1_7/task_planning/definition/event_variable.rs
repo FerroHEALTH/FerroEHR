@@ -14,12 +14,12 @@ use crate::v1_7::task_planning::definition::system_call::SystemCall;
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "EVENT_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct EventVariableData<T> {
+pub struct EventVariableData<TT> {
     // inherited: CONTEXT_VALUE
     /// `CONTEXT_VALUE.name`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
     pub name: String,
     /// `CONTEXT_VALUE.type`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
-    pub r#type: T,
+    pub r#type: TT,
 
     // inherited: EXTERNAL_VARIABLE
     /// `EXTERNAL_VARIABLE.populating_request`, PROC Release-1.7.0 TP class table `docs/UML/classes/external_variable.adoc`.
@@ -33,9 +33,9 @@ pub struct EventVariableData<T> {
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "EVENT_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
-pub enum EventVariable<T> {
+pub enum EventVariable<TT> {
     /// The `CONTINUOUS_EVENT_VARIABLE` subtype of `EVENT_VARIABLE`.
-    ContinuousEventVariable(ContinuousEventVariable<T>),
+    ContinuousEventVariable(ContinuousEventVariable<TT>),
     /// An instance of `EVENT_VARIABLE` itself (its own, least-rich form).
-    EventVariable(EventVariableData<T>),
+    EventVariable(EventVariableData<TT>),
 }

@@ -15,7 +15,7 @@ use crate::v1_7::task_planning::definition::event_variable::EventVariable;
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "EXTERNAL_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
-pub enum ExternalVariable<T> {
+pub enum ExternalVariable<TT> {
     /// The `EVENT_VARIABLE` subtype of `EXTERNAL_VARIABLE`.
-    EventVariable(EventVariable<T>),
+    EventVariable(EventVariable<TT>),
 }

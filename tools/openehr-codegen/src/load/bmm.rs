@@ -26,6 +26,7 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use super::bmm_ancestor::parse_ancestor_defs;
 use super::bmm_function::{BmmFunction, parse_functions};
 
 /// A loaded BMM schema (one vendored `*.bmm.json` file).
@@ -65,6 +66,11 @@ pub(crate) struct BmmClass {
     pub documentation: Option<String>,
     /// Immediate ancestors (may include foundation classes like `"Interval"`).
     pub ancestors: Vec<String>,
+    /// The generic ancestors of `ancestor_defs`, each ancestor's name to the
+    /// arguments it is bound with, positionally (`CONTEXT_VALUE<TT>` maps
+    /// `CONTEXT_VALUE` to `[TT]`); an ancestor absent here keeps its own
+    /// parameter names.
+    pub ancestor_bindings: BTreeMap<String, Vec<BmmType>>,
     /// Whether the class is abstract (`is_abstract = true`).
     pub is_abstract: bool,
     /// Generic parameter definitions (`generic_parameter_defs`), if generic.
@@ -330,7 +336,8 @@ fn parse_class(node: &Value) -> BmmClass {
         .get("documentation")
         .and_then(Value::as_str)
         .map(str::to_string);
-    let ancestors = str_vec(node.get("ancestors"));
+    let mut ancestors = str_vec(node.get("ancestors"));
+    let ancestor_bindings = parse_ancestor_defs(node, &mut ancestors);
     let is_abstract = node
         .get("is_abstract")
         .and_then(Value::as_bool)
@@ -373,6 +380,7 @@ fn parse_class(node: &Value) -> BmmClass {
         name,
         documentation,
         ancestors,
+        ancestor_bindings,
         is_abstract,
         generic_params,
         properties,

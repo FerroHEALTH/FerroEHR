@@ -15,12 +15,12 @@
 /// Structure only: read the specification for the meaning.
 #[doc(alias = "CONTEXT_CONSTANT")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct ContextConstant<T> {
+pub struct ContextConstant<TT> {
     // inherited: CONTEXT_VALUE
     /// `CONTEXT_VALUE.name`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
     pub name: String,
     /// `CONTEXT_VALUE.type`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_value.adoc`.
-    pub r#type: T,
+    pub r#type: TT,
     /// `CONTEXT_CONSTANT.value`, PROC Release-1.7.0 TP class table `docs/UML/classes/context_constant.adoc`.
     pub value: serde_json::Value,
 }

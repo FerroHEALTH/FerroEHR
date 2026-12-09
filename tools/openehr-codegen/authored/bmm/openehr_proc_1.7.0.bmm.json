@@ -412,12 +412,18 @@
     "CONTEXT_CONSTANT": {
       "name": "CONTEXT_CONSTANT",
       "documentation": "PROC Release-1.7.0 Task Planning §5.2.1.3 (`docs/task_planning/master05-model_overview.adoc`), class table `docs/UML/classes/context_constant.adoc`. Structure only: read the specification for the meaning.",
-      "ancestors": [
-        "CONTEXT_VALUE"
-      ],
+      "ancestor_defs": {
+        "CONTEXT_VALUE<TT>": {
+          "_type": "P_BMM_GENERIC_TYPE",
+          "root_type": "CONTEXT_VALUE",
+          "generic_parameters": [
+            "TT"
+          ]
+        }
+      },
       "generic_parameter_defs": {
-        "T": {
-          "name": "T",
+        "TT": {
+          "name": "TT",
           "conforms_to_type": "EL_TYPE_DEF"
         }
       },
@@ -434,12 +440,18 @@
     "CONTEXT_EXPRESSION": {
       "name": "CONTEXT_EXPRESSION",
       "documentation": "PROC Release-1.7.0 Task Planning §5.2.1.10 (`docs/task_planning/master05-model_overview.adoc`), class table `docs/UML/classes/context_expression.adoc`. Structure only: read the specification for the meaning.",
-      "ancestors": [
-        "CONTEXT_VALUE"
-      ],
+      "ancestor_defs": {
+        "CONTEXT_VALUE<TT>": {
+          "_type": "P_BMM_GENERIC_TYPE",
+          "root_type": "CONTEXT_VALUE",
+          "generic_parameters": [
+            "TT"
+          ]
+        }
+      },
       "generic_parameter_defs": {
-        "T": {
-          "name": "T",
+        "TT": {
+          "name": "TT",
           "conforms_to_type": "EL_TYPE_DEF"
         }
       },
@@ -484,12 +496,18 @@
       "name": "CONTEXT_VARIABLE",
       "documentation": "PROC Release-1.7.0 Task Planning §5.2.1.4 (`docs/task_planning/master05-model_overview.adoc`), class table `docs/UML/classes/context_variable.adoc`. Structure only: read the specification for the meaning.",
       "is_abstract": true,
-      "ancestors": [
-        "CONTEXT_VALUE"
-      ],
+      "ancestor_defs": {
+        "CONTEXT_VALUE<TT>": {
+          "_type": "P_BMM_GENERIC_TYPE",
+          "root_type": "CONTEXT_VALUE",
+          "generic_parameters": [
+            "TT"
+          ]
+        }
+      },
       "generic_parameter_defs": {
-        "T": {
-          "name": "T",
+        "TT": {
+          "name": "TT",
           "conforms_to_type": "EL_TYPE_DEF"
         }
       }
@@ -497,12 +515,18 @@
     "CONTINUOUS_EVENT_VARIABLE": {
       "name": "CONTINUOUS_EVENT_VARIABLE",
       "documentation": "PROC Release-1.7.0 Task Planning §5.2.1.8 (`docs/task_planning/master05-model_overview.adoc`), class table `docs/UML/classes/continuous_event_variable.adoc`. Structure only: read the specification for the meaning.",
-      "ancestors": [
-        "EVENT_VARIABLE"
-      ],
+      "ancestor_defs": {
+        "EVENT_VARIABLE<TT>": {
+          "_type": "P_BMM_GENERIC_TYPE",
+          "root_type": "EVENT_VARIABLE",
+          "generic_parameters": [
+            "TT"
+          ]
+        }
+      },
       "generic_parameter_defs": {
-        "T": {
-          "name": "T",
+        "TT": {
+          "name": "TT",
           "conforms_to_type": "EL_TYPE_DEF"
         }
       },
@@ -789,12 +813,18 @@
     "EVENT_VARIABLE": {
       "name": "EVENT_VARIABLE",
       "documentation": "PROC Release-1.7.0 Task Planning §5.2.1.7 (`docs/task_planning/master05-model_overview.adoc`), class table `docs/UML/classes/event_variable.adoc`. Structure only: read the specification for the meaning.",
-      "ancestors": [
-        "EXTERNAL_VARIABLE"
-      ],
+      "ancestor_defs": {
+        "EXTERNAL_VARIABLE<TT>": {
+          "_type": "P_BMM_GENERIC_TYPE",
+          "root_type": "EXTERNAL_VARIABLE",
+          "generic_parameters": [
+            "TT"
+          ]
+        }
+      },
       "generic_parameter_defs": {
-        "T": {
-          "name": "T",
+        "TT": {
+          "name": "TT",
           "conforms_to_type": "EL_TYPE_DEF"
         }
       }
@@ -879,12 +909,18 @@
       "name": "EXTERNAL_VARIABLE",
       "documentation": "PROC Release-1.7.0 Task Planning §5.2.1.5 (`docs/task_planning/master05-model_overview.adoc`), class table `docs/UML/classes/external_variable.adoc`. Structure only: read the specification for the meaning.",
       "is_abstract": true,
-      "ancestors": [
-        "CONTEXT_VARIABLE"
-      ],
+      "ancestor_defs": {
+        "CONTEXT_VARIABLE<TT>": {
+          "_type": "P_BMM_GENERIC_TYPE",
+          "root_type": "CONTEXT_VARIABLE",
+          "generic_parameters": [
+            "TT"
+          ]
+        }
+      },
       "generic_parameter_defs": {
-        "T": {
-          "name": "T",
+        "TT": {
+          "name": "TT",
           "conforms_to_type": "EL_TYPE_DEF"
         }
       },
@@ -1032,12 +1068,18 @@
     "LOCAL_VARIABLE": {
       "name": "LOCAL_VARIABLE",
       "documentation": "PROC Release-1.7.0 Task Planning §5.2.1.6 (`docs/task_planning/master05-model_overview.adoc`), class table `docs/UML/classes/local_variable.adoc`. Structure only: read the specification for the meaning.",
-      "ancestors": [
-        "CONTEXT_VARIABLE"
-      ],
+      "ancestor_defs": {
+        "CONTEXT_VARIABLE<TT>": {
+          "_type": "P_BMM_GENERIC_TYPE",
+          "root_type": "CONTEXT_VARIABLE",
+          "generic_parameters": [
+            "TT"
+          ]
+        }
+      },
       "generic_parameter_defs": {
-        "T": {
-          "name": "T",
+        "TT": {
+          "name": "TT",
           "conforms_to_type": "EL_TYPE_DEF"
         }
       }
