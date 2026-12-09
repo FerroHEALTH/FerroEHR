@@ -66,12 +66,17 @@ that carries no scope for it. The full table, the wildcard rules and the
 discovery document are on [SMART App
 Launch](../smart-app-launch.md#what-each-route-requires).
 
-**The `aql-` scope decides whether a query runs, and the access evaluator
-decides which rows it returns.** The `composition-` scopes are not applied
-to a query's rows, so a token with `user/aql-*.s` reads, through a query,
-the compositions of every template the evaluator admits. Grant `aql-`
-scopes with that in mind, and use stored queries with named `aql-` scopes
-where an app should see a fixed shape of data.
+**The `aql-` scope decides whether a query runs, and the `composition-`
+scopes and the access evaluator together decide which rows it returns.** A
+query returns a composition only when a `composition-` scope with read
+permission covers its template and the evaluator admits it. Both go into the
+query's one SQL statement, so `COUNT`, `LIMIT` and paging see only those
+rows. A token with `user/aql-*.s` and no `composition-` read scope runs a
+query and gets no compositions. The EHR's own data in a query, an
+`EHR_STATUS`, a `DIRECTORY` folder, an `EHR_ACCESS` or an `EHR` row no
+contained composition decides, needs `composition-*` (or `**`) read, as its
+routes do. The details are on [SMART App
+Launch](../smart-app-launch.md#what-a-query-returns).
 
 ## What the compartment means
 
@@ -114,7 +119,8 @@ For one request, FerroEHR runs:
    goes into its one SQL statement, so `COUNT`, `LIMIT` and paging see only
    rows the caller may read.
 6. **The `composition-` scope** once more, now that the composition's
-   template is known.
+   template is known. For a query, the templates the `composition-` read
+   scopes cover go into the same SQL statement as the evaluator's decision.
 7. **The access record**, written before the answer. An access whose record
    cannot be written is refused with `503`.
 
@@ -160,16 +166,20 @@ controller's access policy sets `care_relationship_required`.
 - A patient who has restricted access to their record under EHDS Art. 8
   answers `404`, the same answer as an EHR that does not exist, so the
   nurse cannot tell that a restriction is there.
-- An AQL query over all patients returns rows only from the EHRs the
-  evaluator admits for the nurse.
+- An AQL query over all patients returns vital signs rows only, and only
+  from the EHRs the evaluator admits for the nurse. A lab report the nurse
+  could reach under the policy is left out of the rows and the count: no
+  scope covers its template.
 
 ### A backend client
 
 A reporting job holds a client-credentials token with
-`system/aql-org.example::bp_over.s`.
+`system/aql-org.example::bp_over.s system/composition-org.example::vital_signs.v1.r`.
 
-- `GET /query/org.example::bp_over` runs that stored query. Any other
-  query, stored or ad-hoc, answers `403`.
+- `GET /query/org.example::bp_over` runs that stored query and returns rows
+  of vital signs compositions only. Any other query, stored or ad-hoc,
+  answers `403`. Without the `composition-` scope the query runs and returns
+  no compositions.
 - Compositions a patient's restriction covers are left out of the result:
   a restriction binds a system caller too.
 - With `[authz.assurance] minimum` set, the job is refused on patient data
@@ -196,8 +206,8 @@ context, and leaves the platform's access policy to the platform. openEHR
 publishes no access control model of its own (BASE Architecture Overview,
 §Access Control). These parts are therefore FerroEHR's own design: the
 mapping of the EHR, `EHR_STATUS`, `DIRECTORY` and `CONTRIBUTION` routes to
-the `composition-` family, the confinement of a `patient/` grant by the
-access evaluator, the client grants behind `system/aql-*` and the
+the `composition-` family, the bound the `composition-` scopes put on a
+query's rows, the confinement of a `patient/` grant by the access evaluator, the client grants behind `system/aql-*` and the
 DEMOGRAPHIC API, and the access evaluator itself.
 
 [openehr-scopes]: https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0/smart_app_launch.html#_resource_scopes

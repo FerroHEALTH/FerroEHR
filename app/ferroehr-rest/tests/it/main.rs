@@ -173,6 +173,7 @@ mod service_query;
 mod smart_delete_http;
 mod smart_http;
 mod smart_metadata_file;
+mod smart_query_scopes_http;
 mod spec_profile_http;
 mod statement_budget;
 mod stored_query_definition_http;

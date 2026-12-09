@@ -57,6 +57,7 @@ pub(crate) async fn serve(
 ) -> Result<Response, RestError> {
     let scope = QueryScope {
         log_standing: crate::api::access_log_query::standing(&state),
+        composition_reads: crate::extensions::access::pep::composition_reads(),
     };
 
     let outcome = match execution {

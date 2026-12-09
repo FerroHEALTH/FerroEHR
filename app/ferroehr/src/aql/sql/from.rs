@@ -385,7 +385,10 @@ impl Builder<'_> {
     ) -> Result<Option<VoGroup>, AqlError> {
         let parent = match (vo, ehr) {
             (Some(g), _) => BranchParent::Group(g.clone()),
-            (None, Some(e)) => BranchParent::Ehr(e.to_owned()),
+            (None, Some(e)) => {
+                self.ehrs_under_or.insert(e.to_owned());
+                BranchParent::Ehr(e.to_owned())
+            }
             (None, None) => {
                 return Err(SqlError::Unsupported(
                     "OR at the top of the FROM tree without a containing object".to_owned(),

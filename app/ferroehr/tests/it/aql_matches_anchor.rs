@@ -302,6 +302,7 @@ fn population_sql(ast: &openehr_query::ast::SelectQuery) -> String {
         own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
+        composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
     ferroehr::aql::sql::build(&ir, &params, &ctx)
         .expect("the AQL lowers to SQL")
