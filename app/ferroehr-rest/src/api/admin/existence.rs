@@ -96,7 +96,7 @@ guarded_handler! {
     /// Tell whether each EHR id names an EHR that exists, was deleted, or is
     /// unknown (`GET /admin/ehr-existence`).
     ///
-    /// **Our own extension — no ITS-REST operation governs this** (module docs).
+    /// **Our own extension — no openEHR spec governs this** (module docs).
     #[utoipa::path(
         get, path = "/admin/ehr-existence", tag = "admin-existence",
         params(("ehr_id" = Vec<String>, Query,
