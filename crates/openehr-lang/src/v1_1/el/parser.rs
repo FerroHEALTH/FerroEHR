@@ -11,6 +11,9 @@
 //! and `Cadl2PrimitiveConstraintsParser.g4`. Precedence comes from the EL
 //! operator tables, see [`crate::v1_1::el::parse_expression_with`].
 
+mod primitive;
+mod table;
+
 use crate::nesting::{Nested, Nesting, NestingExceeded};
 use crate::v1_1::el::{ElBuilder, ElError, ElLiteral, ElOperator};
 use crate::v1_1::lexer::{Spanned, Token};
@@ -84,13 +87,6 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
         Err(self.parse_err(message))
     }
 
-    fn unsupported<T>(&self, message: impl Into<String>) -> Result<T, ElError> {
-        Err(ElError::Unsupported {
-            at: self.at(),
-            message: message.into(),
-        })
-    }
-
     /// A positional parse diagnostic at the current token.
     ///
     /// NOTE: a `FromStr` failure folded into `message` by a caller stays
@@ -119,7 +115,13 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
     /// re-enters here, so this is where nesting is counted.
     fn parse_expression(&mut self) -> Result<B::Expr, ElError> {
         self.nested(|parser| {
-            if parser.peek_at(0) == Some(&Token::LBracket) && parser.bracket_is_whole_expression() {
+            // `elExpression : elExprTernary | elTuple`: a bracketed group of
+            // primitive values of one type is the first alternative's
+            // `primitiveArray`, any other bracketed group a tuple.
+            let tuple = parser.peek_at(0) == Some(&Token::LBracket)
+                && parser.bracket_is_whole_expression()
+                && !parser.probe(Self::primitive_structure);
+            if tuple {
                 parser.parse_tuple()
             } else {
                 parser.parse_ternary()
@@ -128,8 +130,8 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
     }
 
     /// Whether the `[ … ]` group at the cursor ends where an `elExpression`
-    /// ends, so it is an `elTuple` rather than the start of an operator
-    /// expression over a primitive array.
+    /// ends, so it can be an `elTuple` rather than the first operand of an
+    /// operator expression.
     fn bracket_is_whole_expression(&self) -> bool {
         let mut depth = 0usize;
         let mut index = self.pos;
@@ -285,18 +287,19 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
     // ── terminals ─────────────────────────────────────────────────────────
 
     /// `elExprTerminal`: the void comparison, a parenthesised expression, an
-    /// atom, a `matches` constraint, a quantifier, or a decision table.
+    /// atom, a `matches` test, a quantifier, or a decision table.
     fn parse_terminal(&mut self) -> Result<B::Expr, ElError> {
         let at = self.at();
         match self.peek_at(0) {
+            // `elExprParen` is the first `elExprTerminal` alternative, so
+            // `(x)` is a parenthesised expression; `()` and a list of two or
+            // more values are a `primitiveList` atom.
             Some(Token::LParen) => {
+                if let Some(list) = self.speculate(Self::primitive_list) {
+                    return self.builder.structure(list, at);
+                }
                 self.pos += 1;
                 let inner = self.parse_expression()?;
-                if self.peek_at(0) == Some(&Token::SymComma) {
-                    return self.unsupported(
-                        "a list literal (`PrimitiveValuesParser.g4` primitiveList) is not realised",
-                    );
-                }
                 self.expect(&Token::RParen, "')'")?;
                 Ok(inner)
             }
@@ -305,12 +308,12 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
             {
                 self.parse_quantifier_or_void_comparison()
             }
-            Some(Token::SymCase | Token::SymWhen) => self.unsupported(
-                "decision tables (`ElParser.g4` dlCaseTable, dlConditionTable) are not realised",
-            ),
-            Some(Token::LBracket | Token::LCurly | Token::SymIvlDelim) => self.unsupported(
-                "a structured literal (`PrimitiveValuesParser.g4` primitiveStructure) is not realised",
-            ),
+            Some(Token::SymWhen) => self.parse_condition_table(),
+            Some(Token::SymCase) => self.parse_case_table(),
+            Some(Token::LBracket | Token::LCurly | Token::SymIvlDelim) => {
+                let structure = self.nested(Self::primitive_structure)?;
+                self.builder.structure(structure, at)
+            }
             _ => {
                 if let Some(literal) = self.literal()? {
                     return self.builder.literal(literal, at);
@@ -324,8 +327,8 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
         }
     }
 
-    /// `elSimpleTerminal`: a primitive literal or a value generator, each
-    /// result of a ternary.
+    /// `elSimpleTerminal`: a primitive literal, a structure or a value
+    /// generator, each result of a ternary and each simple case-table result.
     fn parse_simple_terminal(&mut self) -> Result<B::Expr, ElError> {
         let at = self.at();
         if matches!(self.peek_at(0), Some(Token::Character(_))) {
@@ -335,9 +338,8 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
             self.peek_at(0),
             Some(Token::LBracket | Token::LCurly | Token::LParen | Token::SymIvlDelim)
         ) {
-            return self.unsupported(
-                "a structured literal (`PrimitiveValuesParser.g4` primitiveStructure) is not realised",
-            );
+            let structure = self.nested(Self::primitive_structure)?;
+            return self.builder.structure(structure, at);
         }
         if let Some(literal) = self.literal()? {
             return self.builder.literal(literal, at);
@@ -345,15 +347,26 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
         self.parse_value_generator()
     }
 
-    /// `elExprMatches : elValueGenerator SYM_MATCHES '{'
-    /// primitiveObjectMatcher '}'`, its right-hand side captured verbatim.
-    fn parse_matches(&mut self, subject: B::Expr) -> Result<B::Expr, ElError> {
-        let at = self.at();
-        self.pos += 1;
-        let (raw, raw_at) = self.constraint_rhs()?;
-        let right = self.builder.constraint(&raw, raw_at)?;
-        self.builder
-            .binary(operator_of(&Token::SymMatches, at)?, subject, right, at)
+    /// Runs a pure `production` (one that calls no builder method) and keeps
+    /// its result, or rewinds the cursor and answers `None` when it fails.
+    fn speculate<T>(&mut self, production: fn(&mut Self) -> Result<T, ElError>) -> Option<T> {
+        let start = self.pos;
+        // NOTE: a failed speculation is the answer "not this alternative",
+        // and the caller then parses the next one, which reports its own error.
+        let result = production(self).ok();
+        if result.is_none() {
+            self.pos = start;
+        }
+        result
+    }
+
+    /// Whether a pure `production` succeeds at the cursor, which it leaves
+    /// where it was either way.
+    fn probe<T>(&mut self, production: fn(&mut Self) -> Result<T, ElError>) -> bool {
+        let start = self.pos;
+        let fits = production(self).is_ok();
+        self.pos = start;
+        fits
     }
 
     /// `elExprForAll`, `elExprThereExists` and `elExprVoidComparison`: a
@@ -622,40 +635,6 @@ impl<B: ElBuilder> Parser<'_, '_, B> {
             }
             _ => None,
         }
-    }
-
-    /// Captures the verbatim `{ … }` source of a `matches` right-hand side by
-    /// brace depth, or the single `CONTAINED_REGEXP` token.
-    fn constraint_rhs(&mut self) -> Result<(String, usize), ElError> {
-        if let Some(Token::ContainedRegexp(raw)) = self.peek_at(0).cloned() {
-            let at = self.at();
-            self.pos += 1;
-            return Ok((raw, at));
-        }
-        let Some(open) = self.toks.get(self.pos) else {
-            return self.err("expected '{' or a regex after 'matches'");
-        };
-        if open.token != Token::LCurly {
-            return self.err("expected '{' or a regex after 'matches'");
-        }
-        let start = open.span.start;
-        let mut depth = 0usize;
-        while let Some(entry) = self.toks.get(self.pos) {
-            let end = entry.span.end;
-            if entry.token == Token::LCurly {
-                depth += 1;
-            } else if entry.token == Token::RCurly {
-                depth = depth.saturating_sub(1);
-            }
-            self.pos += 1;
-            if depth == 0 {
-                let Some(raw) = self.src.get(start..end) else {
-                    return self.err("a constraint's token spans do not slice the source");
-                };
-                return Ok((raw.to_owned(), start));
-            }
-        }
-        self.err("unterminated '{ … }' constraint after 'matches'")
     }
 }
 

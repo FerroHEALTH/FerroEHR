@@ -219,10 +219,12 @@ seed_el_expression() {
   printf '%s' 'blood_pressure.history.events.data.systolic' > "$dir/scoped"
   printf '%s' 'for_all v : list_of_reals ¦ v > 140.0 and ∃ x' > "$dir/for-all"
   printf '%s' '[a, 2004-08-12, P2Y8M, "x"]' > "$dir/tuple"
-  printf '%s' 'x matches {|0..5|}' > "$dir/matches"
+  printf '%s' 'x matches {|0..5|, |>9|} or d matches {yyyy-mm-dd}' > "$dir/matches"
   printf '%s' 'age > 60 ? 1 : 0 || a comment' > "$dir/ternary"
   printf '%s' 'Hash<String,List<Integer>>.empty.count = #snomed_ct::389086002' > "$dir/type-scoper"
-  echo "  el_expression: 9 written"
+  printf 'case gfr_range in\n====\n|>20|: 1,\n|10..20|: 0.75,\n*: 0.5\n====\n' > "$dir/case-table"
+  printf 'when\n====\na and b -> #x,\n----\n* -> {1, 2}\n====\n' > "$dir/condition-table"
+  echo "  el_expression: 11 written"
 }
 
 # Recorded finding artifacts: the exact inputs that reproduced a crash, leak or
