@@ -20,6 +20,11 @@ should speak for itself ... never describe the old things only the new, so
 always fully rewrite the comment". Applies to every FerroHEALTH repository
 and to every worker.
 
+A sweep of existing comments runs in FerroEHR only until v6.0.0 ships: sweep
+PRs fill the shared CI runners and delay the work that matters (owner
+2026-11-23: "do not create these docs reductions in the other repos, only in
+FerroEHR"). Other repos apply the rule to the code they change.
+
 **Why:** comments go stale faster than code, and then the two disagree;
 narrated history is an AI tell and adds lines nobody needs.
 
