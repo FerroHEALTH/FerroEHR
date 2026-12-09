@@ -1,0 +1,14 @@
+Issue: #102
+Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
+(https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
+correction applied only to an unpublished build copy; it is not an openEHR
+publication.
+
+--- a/docs/task_planning/master11-service_model.adoc
++++ b/docs/task_planning/master11-service_model.adoc
+@@ -27 +27 @@
+-include::{uml_export_dir}/classes/i_work_plan_definition.adoc[]
++include::{uml_export_dir}/classes/i_task_plan_definition.adoc[]
+@@ -29 +29 @@
+-include::{uml_export_dir}/classes/i_task_plan_materialised.adoc[]
++include::{uml_export_dir}/classes/i_work_plan_materialised.adoc[]

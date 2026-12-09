@@ -1,0 +1,1 @@
+- `openehr-proc` follows the remaining FerroTASK PROC Task Planning patches, which FerroEHR carries under `docs/specs/openehr/PROC/patches/`: the patched text has no untyped `SYSTEM_CALL.definition` and includes `I_TASK_PLAN_DEFINITION` and `I_WORK_PLAN_MATERIALISED` in TP §11.4, so the authored PROC BMM needs no correction for either; the generated model is unchanged.

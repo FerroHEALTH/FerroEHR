@@ -30,14 +30,12 @@ FerroEHR's codegen test checks every class and attribute against those
 tables, and lists each modelling choice the schema adds:
 
 - `EVENT` is `TP_EVENT`, because RM 1.1.0 already defines `EVENT`.
-- `SYSTEM_CALL.definition` is absent: the table types it `@@`.
 - `CONTEXT_VALUE<T>` and its subclasses, which keep their `TT` and bind
   `CONTEXT_VALUE<TT>`, are bound to LANG 1.0.0 `EL_TYPE_DEF`; the Task and
   event-wait parameters carry the bounds the text implies.
-- `I_TASK_PLAN_DEFINITION`, `I_WORK_PLAN_MATERIALISED`, `M_CALENDAR`,
-  `M_CALLBACK`, `M_PLAN_DATA_CONTEXT`, `M_TIMELINE` and `VALUE_SNAPSHOT` come
-  from the UML export's tables of the same release, which the document names
-  but does not include.
+- `M_CALENDAR`, `M_CALLBACK`, `M_PLAN_DATA_CONTEXT`, `M_TIMELINE` and
+  `VALUE_SNAPSHOT` come from the UML export's tables of the same release,
+  which the document names but does not include.
 
 ## Generated code: do not edit
 

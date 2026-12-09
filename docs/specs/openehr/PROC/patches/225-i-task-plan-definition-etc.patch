@@ -1,4 +1,5 @@
 Issue: #225
+Requires: #102 applied first; the rendered page shows I_TASK_PLAN_DEFINITION only once #102 includes it.
 Attribution: the text is (c) openEHR Foundation, licensed under CC BY-ND 3.0
 (https://creativecommons.org/licenses/by-nd/3.0/). This patch is a FerroTASK
 correction applied only to an unpublished build copy; it is not an openEHR
