@@ -154,12 +154,14 @@ const PROC_CORRECTIONS: &[Correction] = &[
         errata: None,
     },
     Correction {
-        change: Change::RenameAttribute {
+        change: Change::KeepAttribute {
             class: "TASK_NOTIFICATION_RECORD",
-            from: "reciever",
-            to: "receiver",
+            attribute: "reciever",
+            type_name: "PARTY_PROXY",
         },
-        ground: "TP §10.2.5 spells the attribute `reciever`, a misspelling of `receiver`",
+        ground: "TP §10.2.5 spells the attribute `reciever`, a misspelling of `receiver`, kept \
+                 as published because the attribute name is the canonical-JSON wire name; the \
+                 Rust field is `receiver` (`plan::field_names`)",
         errata: Some("FerroTASK #104"),
     },
     Correction {

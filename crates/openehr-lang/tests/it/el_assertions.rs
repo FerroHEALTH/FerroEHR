@@ -31,7 +31,6 @@ use openehr_lang::v1_1::el::ElBuilder;
 use openehr_lang::v1_1::el::ElError;
 use openehr_lang::v1_1::el::ElLiteral;
 use openehr_lang::v1_1::el::ElOperator;
-use openehr_lang::v1_1::el::parse_boolean_expression_with;
 use openehr_lang::v1_1::el::parse_expression_with;
 
 use crate::vendor_bmm_schema::am_2_4_0_without_value_sets_cardinality;
@@ -104,6 +103,15 @@ impl ElBuilder for Syntax {
         let keyword = if universal { "for_all" } else { "there_exists" };
         Ok(format!("({keyword} {variable} {collection} {condition})"))
     }
+    fn conditional(
+        &mut self,
+        condition: String,
+        then: String,
+        otherwise: String,
+        _at: usize,
+    ) -> Result<String, ElError> {
+        Ok(format!("(if {condition} {then} {otherwise})"))
+    }
     fn tuple(&mut self, items: Vec<String>, _at: usize) -> Result<String, ElError> {
         Ok(format!("[{}]", items.join(",")))
     }
@@ -114,11 +122,6 @@ impl ElBuilder for Syntax {
 
 /// Parses `src` under [`Syntax`].
 fn syntax(src: &str) -> Result<String, ElError> {
-    parse_boolean_expression_with(src, &mut Syntax)
-}
-
-/// Parses `src` as a general `elExpression` under [`Syntax`].
-fn expression(src: &str) -> Result<String, ElError> {
     parse_expression_with(src, &mut Syntax)
 }
 
@@ -139,16 +142,20 @@ const PINNED_SCHEMAS: &[&str] = &[
 ];
 
 /// How many of the pinned schemas' assertion strings the EL grammar accepts.
-const PARSING_ASSERTIONS: usize = 328;
+const PARSING_ASSERTIONS: usize = 331;
 
 /// Every distinct assertion string in the pinned schemas that the EL grammar
-/// (`vendor/grammar/v1_1/{ElLexer.g4, ElParser.g4}`) refuses.
+/// (`vendor/grammar/v1_1/{ElLexer.g4, ElParser.g4}` at openEHR-antlr4
+/// `767ce213`) refuses.
 ///
 /// The schemas write invariants in an Eiffel-flavoured syntax. Each row is
 /// one of: `and then` or `or else`; typographic quotes; `for_all` with `in`
-/// or `|` where `elForAllExpr` takes `:` and `¦`; a chained comparison; `:=`
-/// or `in` in an assertion position; or a value the schema truncated at a
-/// line break. Any other refusal fails the sweep.
+/// or `|` where `elExprForAll` takes `:` and `¦`; `:=` or `in` in an
+/// assertion position; a value the schema truncated at a line break; a
+/// `{TypeName}` scoper, which `elScoper` no longer has (the `{` opens a
+/// `primitiveSet`); or an upper-case name called with arguments, which
+/// `elFunctionCall : elLcId '(' elArgsList? ')'` does not admit. Any other
+/// refusal fails the sweep.
 const UNPARSABLE: &[&str] = &[
     " items.forall (i:ITEM | i.type = \"ELEMENT\")",
     "(current_revision /= Void and not is_controlled) implies current_revision.is_equal (“(uncontrolled)”)",
@@ -163,27 +170,21 @@ const UNPARSABLE: &[&str] = &[
     "Result := constraint.is_empty",
     "Result := generic_parameter_defs /= Void",
     "Result = constraint.is_empty or else constraint.count = 1 and constraint.first.is_equal (Regex_any_string)",
-    "Result = d >= 1 and d <= days_in_month (m, y)",
+    "Result = eval_type().equal( {BMM_MODEL}.boolean_type_definition())",
     "Result = existence /= Void and then existence.is_mandatory",
     "Result = existence /= Void and then existence.is_prohibited",
-    "Result = existence = Void and ((is_single and other.is_single) or (is_multiple and other.is_multiple and cardinality = Void))",
-    "Result = fs >= 0.0 and fs < 1.0",
     "Result = is_at_code (a_code) or else is_id_code (a_code) or else is_value_code (a_code) or else is_value_set_code (a_code)",
-    "Result = item = Void",
-    "Result = m >= 0 and m < Minutes_in_hour",
-    "Result = m >= 1 and m <= Months_in_year",
-    "Result = magnitude < other.magnitude",
     "Result = occurrences /= Void and then occurrences.is_prohibited",
-    "Result = open_arguments = Void",
-    "Result = s >= 0 and s < Seconds_in_minute",
     "Result = s in {\"=\", \"<\", \">\", \"<=\", \">=\", \"~\"}",
-    "Result = soc_parent /= Void or parent.soc_parent /= Void",
-    "Result = y >= 0",
+    "Result = type().equal( {BMM_MODEL}.boolean_type_definition())",
     "Result implies subject.generating_type = “PARTY_SELF”",
+    "Terminology (Terminology_id_openehr).has_code_for_group_id (Group_id_setting, setting.defining_code)",
     "all_version_ids.has (a_preceding_version_uid) or else version_count = 0",
     "alternatives /= Void and then alternatives.for_all(co: C_OBJECT | co.occurrences.upper <= 1)",
     "branch_number /= Void implies branch_number.is_integer and then branch_number.as_integer >= 1",
     "branch_version /= Void implies branch_version.is_integer and then branch_version.as_integer >= 1",
+    "day_validity = {VALIDITY_KIND}.disallowed implies hour_validity = {VALIDITY_KIND}.disallowed",
+    "day_validity = {VALIDITY_KIND}.optional implies (hour_validity = {VALIDITY_KIND}.optional or hour_validity = {VALIDITY_KIND}.disallowed)",
     "expression /= Void and then expression.type.is_equal(“BOOLEAN”)",
     "folders /= Void implies for_all f in folders | f.type.is_equal(\"VERSIONED_FOLDER\")",
     "for_all c in compositions | c.type.is_equal (\"VERSIONED_COMPOSITION\")",
@@ -193,12 +194,18 @@ const UNPARSABLE: &[&str] = &[
     "for_all v in all_versions | v.archetype_node_id.is_equal (all_versions.first.archetype_node_id)",
     "for_all v in all_versions | v.is_persistent = all_versions.first.data.is_persistent",
     "function /= Void and then function.generating_type.is_equal (“DV_CODED_TEXT”) implies terminology (Terminology_id_openehr).has_code_for_group_id (Group_id_participation_function, function.defining_code)",
+    "hour_validity = {VALIDITY_KIND}.disallowed implies minute_validity = {VALIDITY_KIND}.disallowed",
+    "hour_validity = {VALIDITY_KIND}.optional implies (minute_validity = {VALIDITY_KIND}.optional or minute_validity = {VALIDITY_KIND}.disallowed)",
     "is_periodic implies events.for_all (e: EVENT | e.offset. to_seconds.mod(period.to_seconds) = 0)",
     "lifecycle_state /= Void and then terminology (Term_id_openehr).has_code_for_group_id (Group_id_version_lifecycle_state, lifecycle_state.defining_code)",
     "match = ‘<’ implies Result",
     "match = ‘>’ implies Result",
     "match = ‘?’ implies Result",
     "media_type /= Void and then code_set (Code_set_id_media_types).has_code (media_type)",
+    "minute_validity = {VALIDITY_KIND}.disallowed implies second_validity = {VALIDITY_KIND}.disallowed",
+    "minute_validity = {VALIDITY_KIND}.optional implies (second_validity = {VALIDITY_KIND}.optional or second_validity = {VALIDITY_KIND}.disallowed)",
+    "month_validity = {VALIDITY_KIND}.disallowed implies day_validity = {VALIDITY_KIND}.disallowed",
+    "month_validity = {VALIDITY_KIND}.optional implies (day_validity = {VALIDITY_KIND}.optional or day_validity = {VALIDITY_KIND}.disallowed)",
     "normal_status /= Void implies normal_status.code_string.is_equal (“N”)",
     "offset /= Void and then offset = time.diff (parent.origin)",
     "operator_def /= Void implies arity in |1..2|",
@@ -206,8 +213,9 @@ const UNPARSABLE: &[&str] = &[
     "parent_resource /= Void implies details.for_all (d | parent_resource.languages_available.has (d.language.code_string))",
     "relationships /= Void implies (not relationships.is_empty and then relationships.for_all (r | r.source = self)",
     "reverse_relationships /= Void implies (not reverse_relationships.empty and then reverse_relationships.for_all (item | repository (\"demographics\").all_party_relationships.has_object (item) and then repository(\"demographics\").all_party_relationships.object (item).target = self))",
-    "rows.for_all (items.for_all (instance_of (\"ELEMENT\")))",
+    "second_validity = {VALIDITY_KIND}.disallowed implies millisecond_validity = {VALIDITY_KIND}.disallowed",
     "second_validity = {VALIDITY_KIND}.disallowed implies millisecond_validity = {VALIDITY_KIND}.disallowed Validity_is_range: validity_is_range = (range /= Void)",
+    "second_validity = {VALIDITY_KIND}.optional implies (millisecond_validity = {VALIDITY_KIND}.optional or millisecond_validity = {VALIDITY_KIND}.disallowed)",
     "soc_parent /= Void or else (parent /= Void and then parent.is_second_order_constrained)",
     "source /= Void and then source.relationships.has (self)",
     "subject_is_self implies subject.generating_type = “PARTY_SELF”",
@@ -306,11 +314,15 @@ fn logical_precedence_follows_the_el_operator_table_not_the_parser_grammar() -> 
     // `LANG/docs/EL/master05-expressions.adoc` §Primitive Operators lists the
     // Logical Operators in descending precedence NOT > AND > OR > XOR >
     // IMPLIES, and §Precedence and Parentheses makes that table normative.
-    // `ElParser.g4` `elBooleanExpr` lists `xor` before `or`, which ANTLR reads
-    // as the tighter binding; the docs text wins.
+    // `ElParser.g4` at `767ce213` puts `or` and `xor` on one `elOrBinop`
+    // level; the docs text wins.
     assert_eq!(
         syntax("a xor b or c")?,
         "(exclusive_disjunction a (disjunction b c))"
+    );
+    assert_eq!(
+        syntax("a or b xor c")?,
+        "(exclusive_disjunction (disjunction a b) c)"
     );
     assert_eq!(syntax("a or b and c")?, "(disjunction a (conjunction b c))");
     assert_eq!(
@@ -318,17 +330,34 @@ fn logical_precedence_follows_the_el_operator_table_not_the_parser_grammar() -> 
         "(implication a (exclusive_disjunction b c))"
     );
     assert_eq!(syntax("not a and b")?, "(conjunction (not a) b)");
+    // The Relational table sits above the Logical one, so `not` negates a
+    // whole comparison; `767ce213` `elExprNot` would bind `not a` first.
+    assert_eq!(syntax("not a = b")?, "(not (equal a b))");
+    assert_eq!(syntax("not not a")?, "(not (not a))");
+    Ok(())
+}
+
+#[test]
+fn the_relational_operators_share_one_level() -> Result<(), ElError> {
+    // "Relational Operators - Numeric, Date/time operands and Boolean result;
+    // equal precedence": one left-associative level, where `767ce213` puts
+    // `elExprEquality` below `elExprComparison`.
+    assert_eq!(syntax("a = b < c")?, "(less_than (equal a b) c)");
+    assert_eq!(syntax("a < b = c")?, "(equal (less_than a b) c)");
+    // `( elComparisonBinop elExprAddSub )*` admits a chain.
+    assert_eq!(syntax("a < b < c")?, "(less_than (less_than a b) c)");
     Ok(())
 }
 
 #[test]
 fn arithmetic_precedence_and_associativity_follow_the_grammar() -> Result<(), ElError> {
     assert_eq!(syntax("a + b * c = d")?, "(equal (add a (multiply b c)) d)");
-    // `<assoc=right>` on the `^` alternative of `elArithmeticExpr`.
+    // `elExprExp : elExprNot ( '^' elExprExp )?` is right-recursive.
     assert_eq!(
         syntax("a ^ b ^ c = d")?,
         "(equal (exponent a (exponent b c)) d)"
     );
+    assert_eq!(syntax("a - b - c")?, "(subtract (subtract a b) c)");
     Ok(())
 }
 
@@ -337,190 +366,339 @@ fn every_operator_maps_to_its_documented_function() -> Result<(), ElError> {
     // The three operator tables of `master05-expressions.adoc` §Primitive
     // Operators, which are what `EL_OPERATOR.call` carries.
     assert_eq!(syntax("a != b")?, "(not_equal a b)");
+    assert_eq!(syntax("a /= b")?, "(not_equal a b)");
     assert_eq!(syntax("a \u{2260} b")?, "(not_equal a b)");
     assert_eq!(syntax("a <= b")?, "(less_than_or_equal a b)");
     assert_eq!(syntax("a \u{2265} b")?, "(greater_than_or_equal a b)");
     assert_eq!(syntax("a % b = c")?, "(equal (modulus a b) c)");
     // The word and symbol spellings `ElLexer.g4` declares.
     assert_eq!(syntax("a AND b")?, syntax("a \u{2227} b")?);
+    assert_eq!(syntax("a OR b")?, syntax("a \u{2228} b")?);
+    assert_eq!(syntax("a XOR b")?, syntax("a \u{22BB} b")?);
     assert_eq!(syntax("a implies b")?, syntax("a \u{21D2} b")?);
     assert_eq!(syntax("a implies b")?, syntax("a \u{2192} b")?);
     assert_eq!(syntax("NOT a")?, syntax("\u{00AC} a")?);
+    assert_eq!(syntax("NOT a")?, syntax("~ a")?);
+    Ok(())
+}
+
+#[test]
+fn the_symbols_the_grammar_dropped_are_refused() {
+    // `767ce213` `SYM_NOT` no longer spells `!`, `SYM_EXISTS` is gone, and
+    // `SYM_IFF` (`⇔`) is lexed but no `ElParser.g4` production reaches it.
+    assert!(matches!(syntax("! a"), Err(ElError::Lex { at: 0, .. })));
+    assert!(matches!(
+        syntax("\u{25A1} a"),
+        Err(ElError::Lex { at: 0, .. })
+    ));
+    assert!(matches!(syntax("a \u{21D4} b"), Err(ElError::Parse { .. })));
+    // `exists` is an ordinary feature name now, so `exists a` leaves `a`.
+    assert!(matches!(syntax("exists a"), Err(ElError::Parse { .. })));
+    // `++` is `SYM_DOUBLE_PLUS`, which no production reaches.
+    assert!(matches!(syntax("a ++ b"), Err(ElError::Parse { .. })));
+}
+
+#[test]
+fn a_sign_belongs_to_a_numeric_or_duration_literal() -> Result<(), ElError> {
+    // `integerValue : ( SYM_PLUS | SYM_MINUS )? ( INTEGER | SCI_INTEGER )`,
+    // and likewise `realValue` and `durationValue`; `767ce213` has no unary
+    // minus over any other operand.
+    assert_eq!(syntax("-4")?, "-4");
+    assert_eq!(syntax("+4")?, "4");
+    assert_eq!(syntax("-2.5")?, "-2.5");
+    assert_eq!(syntax("-P1D")?, "-P1D");
+    assert_eq!(syntax("a - -4")?, "(subtract a -4)");
+    assert!(matches!(syntax("-a"), Err(ElError::Parse { .. })));
+    Ok(())
+}
+
+#[test]
+fn the_numeric_literal_forms_read_their_values() -> Result<(), ElError> {
+    // `master04-terminal_entities.adoc` §Literals: `5e09`, `22.5%` and
+    // `6.023e23`; `PrimitiveTypesLexer.g4` adds the `x 10^n` suffix.
+    assert_eq!(syntax("5e09")?, "5000000000");
+    assert_eq!(syntax("22.5%")?, "0.225");
+    assert_eq!(syntax("6.023e23")?, "602300000000000000000000");
+    assert_eq!(syntax("5 x 10^3")?, "5000");
+    assert_eq!(syntax("1.5 x 10^2")?, "150");
+    // A negative exponent names no integer.
+    assert!(matches!(syntax("5e-2"), Err(ElError::Parse { .. })));
+    assert!(matches!(
+        syntax("99999999999999999999"),
+        Err(ElError::Parse { .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn the_string_and_code_literal_forms_read() -> Result<(), ElError> {
+    // `PrimitiveTypesLexer.g4` `STRING_LIT` takes no escapes.
+    assert_eq!(
+        syntax("\"\"\"a \"quoted\" \\n word\"\"\"")?,
+        "a \"quoted\" \\n word"
+    );
+    // `master04-terminal_entities.adoc` §Literals `Terminology_code` rows.
+    assert_eq!(syntax("#identifier")?, "#identifier");
+    assert_eq!(syntax("#snomed_ct::389086002")?, "#snomed_ct::389086002");
+    assert_eq!(
+        syntax("#snomed_ct::389086002|Hypoxia|")?,
+        "#snomed_ct::389086002|Hypoxia|"
+    );
+    assert_eq!(syntax("[snomed_ct::389086002]")?, "[snomed_ct::389086002]");
+    assert_eq!(syntax("'x'")?, "x");
     Ok(())
 }
 
 #[test]
 fn value_generators_scope_left_to_right() -> Result<(), ElError> {
-    assert_eq!(syntax("Self.name")?, "Self.name");
     assert_eq!(syntax("a.b.c")?, "a.b.c");
     assert_eq!(syntax("f(x, y).g")?, "f(x,y).g");
-    // `elScoper : '{' typeId '}' '.' …`
+    assert_eq!(syntax("Result.name")?, "Result.name");
+    assert_eq!(syntax("$heart_rate.value")?, "$heart_rate.value");
+    // `elScoper : ( typeId '.' )? ( elBareRef '.' )+`: a plain upper-case
+    // name is the `elConstantId`, a generic or value-constrained `typeId` a
+    // type, and a type scoper qualifies at least two references.
     assert_eq!(
-        syntax("{VALIDITY_KIND}.disallowed = x")?,
-        "(equal {VALIDITY_KIND}.disallowed x)"
+        syntax("VALIDITY_KIND.disallowed = x")?,
+        "(equal VALIDITY_KIND.disallowed x)"
     );
     assert_eq!(
-        syntax("{Hash<String,Integer>}.count = 1")?,
-        "(equal {Hash<String,Integer>}.count 1)"
+        syntax("Hash<String,List<Integer>>.empty.count = 1")?,
+        "(equal {Hash<String,List<Integer>>}.empty.count 1)"
     );
+    assert_eq!(
+        syntax("String\u{00AB}org.openehr.terms\u{00BB}.codes.count")?,
+        "{String\u{00AB}org.openehr.terms\u{00BB}}.codes.count"
+    );
+    assert!(syntax("List<Real>.count").is_err());
+    // `Max < 5` stays a comparison of a constant.
+    assert_eq!(syntax("Max < 5")?, "(less_than Max 5)");
+    // `elBareRef` has no `SYM_SELF`, so `Self` scopes nothing (LANG EL
+    // `master04-terminal_entities.adoc` §Self: it "is not needed as a
+    // qualifier").
+    assert_eq!(syntax("Self")?, "Self");
+    assert!(matches!(syntax("Self.name"), Err(ElError::Parse { .. })));
+    // `elFunctionCall` takes `elLcId`, so an upper-case name is not called.
+    assert!(matches!(
+        syntax("Terminology (x)"),
+        Err(ElError::Parse { .. })
+    ));
     Ok(())
 }
 
 #[test]
-fn the_quantifiers_and_predicates_take_their_grammar_forms() -> Result<(), ElError> {
-    // `elForAllExpr : SYM_FOR_ALL elLocalVariableId ':' elValueGenerator '¦'
-    // elBooleanExpr` — the body separator is the BROKEN BAR.
+fn keywords_the_grammar_admits_as_routine_names_are_called() -> Result<(), ElError> {
+    // `elLcId` lists `for_all`, `there_exists`, `matches` and `assert`, so the
+    // functional quantifier forms of `master05-expressions.adoc`
+    // §Quantification Operators parse as calls.
+    assert_eq!(
+        syntax("items.for_all (is_valid)")?,
+        "items.for_all(is_valid)"
+    );
+    assert_eq!(syntax("there_exists (x)")?, "there_exists(x)");
+    assert_eq!(syntax("x.matches (y)")?, "x.matches(y)");
+    assert_eq!(syntax("assert")?, "assert");
+    Ok(())
+}
+
+#[test]
+fn the_quantifiers_and_the_void_comparison_take_their_grammar_forms() -> Result<(), ElError> {
+    // `elExprForAll : SYM_FOR_ALL elVariableId ':' elValueGenerator '¦'
+    // elExpression` — the body separator is the BROKEN BAR.
     assert_eq!(
         syntax("for_all v : items \u{00A6} v.is_valid")?,
         "(for_all v items v.is_valid)"
     );
     assert_eq!(
-        syntax("\u{2200} v : items \u{00A6} v.is_valid")?,
-        "(for_all v items v.is_valid)"
+        syntax("\u{2200} v : items \u{00A6} v > 140.0")?,
+        "(for_all v items (greater_than v 140))"
     );
     assert_eq!(
         syntax("there_exists v : items \u{00A6} v.is_valid")?,
         "(there_exists v items v.is_valid)"
     );
-    // `SYM_EXISTS elValueGenerator` — `ElLexer.g4` calls it the "Non-null
-    // assertion operator", which is `EL_ATTACHED`.
-    assert_eq!(syntax("exists uid")?, "(attached uid)");
-    assert_eq!(syntax("\u{25A1} uid")?, "(attached uid)");
+    // `elExprVoidComparison : SYM_THERE_EXISTS elValueGenerator`, "Equivalent
+    // of aaa != Void", is `EL_ATTACHED`.
+    assert_eq!(syntax("\u{2203} uid")?, "(attached uid)");
+    assert_eq!(syntax("there_exists a.b")?, "(attached a.b)");
+    assert!(syntax("for_all items").is_err());
     Ok(())
 }
 
 #[test]
-fn a_tuple_needs_at_least_two_items() -> Result<(), ElError> {
-    // `elTuple : '[' elExpression ( ',' elExpression )+ ']'`.
-    assert_eq!(syntax("[1, 2] = c")?, "(equal [1,2] c)");
-    assert!(syntax("[1] = c").is_err());
-    // `[name]` is one `LOCAL_TERM_CODE_REF` token, not a one-item tuple
-    // (`ElLexer.g4` `LOCAL_TERM_CODE_REF : '[' ALPHANUM_US_CHAR+ ']'`).
+fn the_ternary_takes_simple_terminals_and_binds_loosest() -> Result<(), ElError> {
+    // `elExprTernary : elExprImplies ( '?' elSimpleTerminal ':'
+    // elSimpleTerminal )?`, the compact condition chain of
+    // `master06-decision_tables.adoc` §Condition Chain.
+    assert_eq!(syntax("expr1 ? 2 : 0")?, "(if expr1 2 0)");
+    assert_eq!(
+        syntax("age > 60 ? 1 : 0")?,
+        "(if (greater_than age 60) 1 0)"
+    );
+    assert_eq!(
+        syntax("a implies b ? #yes : x.y")?,
+        "(if (implication a b) #yes x.y)"
+    );
+    // An operator expression is no `elSimpleTerminal`.
+    assert!(syntax("a ? 1 + 2 : 0").is_err());
+    assert!(syntax("a ? 'c' : 0").is_err());
+    Ok(())
+}
+
+#[test]
+fn a_tuple_is_a_whole_expression_of_at_least_two_items() -> Result<(), ElError> {
+    // `elTuple : '[' elExpression ( ',' elExpression )+ ']'` is an
+    // `elExpression` alternative, never an operand.
+    assert_eq!(syntax("[1, 2]")?, "[1,2]");
+    assert_eq!(syntax("[a + 1, b ? 1 : 2]")?, "[(add a 1),(if b 1 2)]");
+    assert!(syntax("[1]").is_err());
+    // As an operand `[ … ]` is a `primitiveArray`, which this reader refuses.
+    assert!(matches!(
+        syntax("[1, 2] = c"),
+        Err(ElError::Unsupported { .. })
+    ));
+    // `[name]` is one `LOCAL_TERM_CODE_REF` token, not a one-item tuple.
     assert_eq!(syntax("[heart_rate] = c")?, "(equal [heart_rate] c)");
     Ok(())
 }
 
 #[test]
-fn a_decision_table_is_refused_as_unsupported() {
-    let error = syntax("choice in").expect_err("a decision table has no reader");
-    assert!(
-        matches!(error, ElError::Unsupported { .. }),
-        "expected an Unsupported refusal, got {error}"
-    );
+fn the_productions_this_reader_does_not_realise_are_unsupported() {
+    for src in [
+        "case x in\n====\n1: 2,\n*: 3\n====\n",
+        "when\n====\na -> 1,\n* -> 2\n====\n",
+        "{1, 2}",
+        "|1..2|",
+        "(1, 2)",
+    ] {
+        let error = syntax(src).expect_err("the production has no reader");
+        assert!(
+            matches!(error, ElError::Unsupported { .. }),
+            "{src:?}: expected an Unsupported refusal, got {error}"
+        );
+    }
+}
+
+#[test]
+fn comments_follow_the_el_lexer() -> Result<(), ElError> {
+    // `767ce213` `ElLexer.g4`: `CMT_LINE : '||' ~[\r\n]*` and `BLOCK_ROW :
+    // '----' '-'* EOL` are comments; `--` is `SYM_DOUBLE_MINUS`, which no
+    // production reaches.
+    assert_eq!(syntax("a || a comment\n+ b")?, "(add a b)");
+    assert_eq!(syntax("a\n------\n+ b")?, "(add a b)");
+    assert!(matches!(
+        syntax("a -- a comment\n+ b"),
+        Err(ElError::Lex { at: 2, .. })
+    ));
+    assert!(matches!(syntax("a ---- b"), Err(ElError::Lex { .. })));
+    Ok(())
 }
 
 #[test]
 fn the_el_reading_reserves_only_what_el_lexer_declares() -> Result<(), ElError> {
-    // `existence`, `occurrences` and `infinity` are cADL constraint keywords,
-    // reachable in EL only inside a `matches { … }` block; in expression
-    // position they are ordinary feature names.
+    // `existence`, `occurrences` and `infinity` are cADL constraint keywords;
+    // in expression position they are ordinary feature names.
     assert_eq!(
         syntax("existence.lower >= 0 and occurrences.upper <= 1")?,
         "(conjunction (greater_than_or_equal existence.lower 0) \
          (less_than_or_equal occurrences.upper 1))"
     );
-    // `Self`, `Result`, `case`, `choice` and `assert` ARE declared there.
+    // `Self`, `Result`, `case`, `when` and `assert` ARE declared there;
+    // `choice` no longer is.
     assert_eq!(syntax("Self = Result")?, "(equal Self Result)");
+    assert_eq!(syntax("choice")?, "choice");
     Ok(())
 }
 
-// ── the general expression entry point ───────────────────────────────────
+// ── the expression entry point ───────────────────────────────────────────
 
 #[test]
-fn the_general_entry_point_reads_arithmetic_expressions() -> Result<(), ElError> {
+fn the_entry_point_reads_arithmetic_expressions() -> Result<(), ElError> {
     // `LANG/docs/EL/master05-expressions.adoc` §Primitive Operators: "where
     // the expression `100 - 5` is encountered in EL, what is really invoked
     // is `{Integer}._subtract_()`".
-    assert_eq!(expression("100 - 5")?, "(subtract 100 5)");
+    assert_eq!(syntax("100 - 5")?, "(subtract 100 5)");
     // `master02-overview.adoc` §Design Background: `total + 1`.
-    assert_eq!(expression("total + 1")?, "(add total 1)");
+    assert_eq!(syntax("total + 1")?, "(add total 1)");
     assert_eq!(
-        expression("2 ^ 3 * 4 % 5 / 6")?,
+        syntax("2 ^ 3 * 4 % 5 / 6")?,
         "(divide (modulus (multiply (exponent 2 3) 4) 5) 6)"
     );
     Ok(())
 }
 
 #[test]
-fn the_general_entry_point_reads_relational_and_boolean_expressions() -> Result<(), ElError> {
+fn the_entry_point_reads_relational_and_boolean_expressions() -> Result<(), ElError> {
     // `master05-expressions.adoc` §Primitive Operators, the example under the
-    // operator tables.
+    // operator tables, in both spellings.
+    let words = syntax("systolic_bp > 140 AND (is_smoker OR is_hypertensive)")?;
     assert_eq!(
-        expression("systolic_bp > 140 AND (is_smoker OR is_hypertensive)")?,
+        words,
         "(conjunction (greater_than systolic_bp 140) (disjunction is_smoker is_hypertensive))"
+    );
+    assert_eq!(
+        syntax("systolic_bp > 140 \u{2227} (is_smoker \u{2228} is_hypertensive)")?,
+        words
     );
     // `master04-terminal_entities.adoc` §Constants.
     assert_eq!(
-        expression("Mph_to_kmh_factor = 1.6")?,
+        syntax("Mph_to_kmh_factor = 1.6")?,
         "(equal Mph_to_kmh_factor 1.6)"
     );
     Ok(())
 }
 
 #[test]
-fn the_general_entry_point_reads_terminals_and_function_calls() -> Result<(), ElError> {
+fn the_entry_point_reads_terminals_and_function_calls() -> Result<(), ElError> {
     // `master04-terminal_entities.adoc` §Literals, §Qualified Referencing,
     // §Constants and §Function Calls.
-    assert_eq!(expression("\"this is a string\"")?, "this is a string");
-    assert_eq!(expression("2004-08-12")?, "2004-08-12");
-    assert_eq!(expression("P2Y8M")?, "P2Y8M");
-    assert_eq!(expression("True")?, "true");
-    assert_eq!(expression("person1.name")?, "person1.name");
+    assert_eq!(syntax("\"this is a string\"")?, "this is a string");
+    assert_eq!(syntax("2004-08-12")?, "2004-08-12");
     assert_eq!(
-        expression("Safe_glucose_limits.has (3.5)")?,
+        syntax("2004-08-12T12:00:59+0100")?,
+        "2004-08-12T12:00:59+0100"
+    );
+    assert_eq!(syntax("12:00:59")?, "12:00:59");
+    assert_eq!(syntax("P2Y8M")?, "P2Y8M");
+    assert_eq!(syntax("True")?, "true");
+    assert_eq!(syntax("person1.name")?, "person1.name");
+    assert_eq!(
+        syntax("blood_pressure.history.events.data.systolic")?,
+        "blood_pressure.history.events.data.systolic"
+    );
+    assert_eq!(
+        syntax("Safe_glucose_limits.has (3.5)")?,
         "Safe_glucose_limits.has(3.5)"
     );
     assert_eq!(
-        expression("tnm_major_number (tnm_t)")?,
+        syntax("tnm_major_number (tnm_t)")?,
         "tnm_major_number(tnm_t)"
     );
     assert_eq!(
-        expression("tnm_major_number (\"Tis\")")?,
+        syntax("tnm_major_number (\"Tis\")")?,
         "tnm_major_number(Tis)"
     );
     // "In EL, this may be called with or without parentheses, e.g. `age` or
     // `age()`."
-    assert_eq!(expression("age")?, "age");
-    assert_eq!(expression("age()")?, "age()");
-    Ok(())
-}
-
-#[test]
-fn the_general_entry_point_reads_a_tuple() -> Result<(), ElError> {
-    // `master04-terminal_entities.adoc` §Literals: tuples "take the literal
-    // form `[a, b, c]`"; `ElParser.g4` `elExpression` reaches `elTuple`.
-    assert_eq!(expression("[a, b, c]")?, "[a,b,c]");
-    assert_eq!(expression("[1, \"x\", 2.5]")?, "[1,x,2.5]");
+    assert_eq!(syntax("age")?, "age");
+    assert_eq!(syntax("age()")?, "age()");
     Ok(())
 }
 
 #[test]
 fn empty_and_trailing_input_are_typed_errors() {
-    for src in ["", "   "] {
-        let error = expression(src).expect_err("empty input has no expression");
+    for src in ["", "   ", "|| only a comment"] {
+        let error = syntax(src).expect_err("empty input has no expression");
         assert!(
             matches!(error, ElError::Parse { .. }),
             "empty input {src:?}: expected a Parse error, got {error}"
         );
     }
-    let error = expression("a + b c").expect_err("trailing input is refused");
+    let error = syntax("a + b c").expect_err("trailing input is refused");
     assert!(
         matches!(error, ElError::Parse { at: 6, .. }),
         "expected a Parse error at the trailing token, got {error}"
     );
-}
-
-#[test]
-fn the_two_entry_points_agree_on_a_boolean_expression() -> Result<(), ElError> {
-    for src in [
-        "a xor b or c",
-        "for_all v : items \u{00A6} v.is_valid",
-        "exists uid",
-        "x matches {|0..5|}",
-    ] {
-        assert_eq!(expression(src)?, syntax(src)?, "{src}");
-    }
-    Ok(())
 }
 
 #[test]
@@ -532,23 +710,20 @@ fn nesting_past_the_bound_is_a_typed_refusal() {
         .stack_size(256 << 20)
         .spawn(move || {
             let deep = format!("{}a{}", "(".repeat(limit + 1), ")".repeat(limit + 1));
-            let error = expression(&deep).expect_err("nesting past the bound is refused");
+            let error = syntax(&deep).expect_err("nesting past the bound is refused");
             assert!(
                 matches!(error, ElError::NestingTooDeep { limit: l, .. } if l == limit),
                 "expected NestingTooDeep, got {error}"
             );
             let nots = format!("{}a", "not ".repeat(limit + 1));
-            assert!(matches!(
-                expression(&nots),
-                Err(ElError::NestingTooDeep { .. })
-            ));
+            assert!(matches!(syntax(&nots), Err(ElError::NestingTooDeep { .. })));
             let powers = format!("a{}", " ^ a".repeat(limit + 1));
             assert!(matches!(
-                expression(&powers),
+                syntax(&powers),
                 Err(ElError::NestingTooDeep { .. })
             ));
             let shallow = format!("{}a{}", "(".repeat(100), ")".repeat(100));
-            assert_eq!(expression(&shallow).ok().as_deref(), Some("a"));
+            assert_eq!(syntax(&shallow).ok().as_deref(), Some("a"));
         });
     walk.expect("the walk thread spawns")
         .join()
@@ -592,7 +767,7 @@ const ASSERTION_SCHEMA: &str = r#"
             >
             invariants = <
                 ["Size_valid"] = <"size >= 0 and size <= Max_size">
-                ["Self_typed"] = <"Self.is_valid">
+                ["Called"] = <"is_valid ()">
                 ["Unknown_name"] = <"Nowhere_constant = 1">
             >
         >
@@ -625,7 +800,7 @@ fn class_invariants_materialise_as_bmm_assertions() -> Result<(), PBmmReadError>
         .as_ref()
         .expect("two invariants materialise");
     let tags: Vec<&str> = invariants.iter().filter_map(|a| a.tag.as_deref()).collect();
-    assert_eq!(tags, vec!["Self_typed", "Size_valid"]);
+    assert_eq!(tags, vec!["Called", "Size_valid"]);
     Ok(())
 }
 
@@ -670,21 +845,22 @@ fn a_bare_name_resolves_to_the_meta_type_its_declaration_gives() -> Result<(), P
         matches!(&*right.right_operand, ElExpression::ElStaticRef(s) if s.name == "Max_size"),
         "a declared constant resolves to EL_STATIC_REF"
     );
-    // `Self.is_valid` — Self is the readonly variable, the scoped call the
-    // declared function.
-    let self_typed = invariants
+    // `is_valid ()` — an unscoped call resolves against the owning class,
+    // which `Self` would name (`master04-terminal_entities.adoc` §Self: it
+    // "is not needed as a qualifier", and `elBareRef` cannot scope with it).
+    let called = invariants
         .iter()
-        .find(|a| a.tag.as_deref() == Some("Self_typed"))
-        .expect("Self_typed materialises");
-    let ElExpression::ElFunctionCall(call) = &*self_typed.expression.base_expression else {
-        panic!("the node is a scoped function call");
+        .find(|a| a.tag.as_deref() == Some("Called"))
+        .expect("Called materialises");
+    let ElExpression::ElFunctionCall(call) = &*called.expression.base_expression else {
+        panic!("the node is a function call");
     };
     assert_eq!(call.name, "is_valid");
     assert!(
         call.agent.definition.is_some(),
         "the declared function resolves"
     );
-    assert!(call.scoper.is_some(), "Self scopes the call");
+    assert!(call.scoper.is_none(), "the owning class scopes the call");
     Ok(())
 }
 

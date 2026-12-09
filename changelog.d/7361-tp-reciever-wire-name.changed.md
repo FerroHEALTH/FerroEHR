@@ -1,0 +1,1 @@
+- `openehr-proc` keeps the published Task Planning attribute name `reciever` on the canonical-JSON wire for `TASK_NOTIFICATION_RECORD`, so its instances interoperate with other Task Planning implementations; the Rust field is named `receiver`, and the spelling is recorded as a kept typo in the authored BMM's corrections.

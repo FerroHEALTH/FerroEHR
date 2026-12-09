@@ -6,16 +6,13 @@
 //! and decision values), so its lexer and parser read attacker-controlled
 //! bytes.
 //!
-//! Both entry points run on every input under a builder that keeps nothing,
+//! The entry point runs on every input under a builder that keeps nothing,
 //! so the harness exercises the grammar alone.
 
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use openehr_lang::v1_1::el::{
-    ElBuilder, ElError, ElLiteral, ElOperator, parse_boolean_expression_with,
-    parse_expression_with,
-};
+use openehr_lang::v1_1::el::{ElBuilder, ElError, ElLiteral, ElOperator, parse_expression_with};
 
 /// A builder that accepts every production and builds nothing.
 struct Discard;
@@ -59,6 +56,9 @@ impl ElBuilder for Discard {
     fn quantified(&mut self, _: bool, _: &str, _: (), _: (), _: usize) -> Result<(), ElError> {
         Ok(())
     }
+    fn conditional(&mut self, _: (), _: (), _: (), _: usize) -> Result<(), ElError> {
+        Ok(())
+    }
     fn tuple(&mut self, _: Vec<()>, _: usize) -> Result<(), ElError> {
         Ok(())
     }
@@ -72,5 +72,4 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let _ = parse_expression_with(text, &mut Discard);
-    let _ = parse_boolean_expression_with(text, &mut Discard);
 });

@@ -53,6 +53,11 @@ const CONTEXT_OPENEHR_EHR: &str = "context-openehr-ehr";
 /// which every route enforces.
 const OPENEHR_PERMISSION_V1: &str = "openehr-permission-v1";
 
+/// The capability that every restriction directive binds a system caller's
+/// reads, whatever its actor scope names (EHDS Art. 8(1)); no SMART or openEHR
+/// spec defines it: our own extension (#7365).
+pub const RESTRICTION_BINDS_SYSTEM: &str = "ferroehr-restriction-binds-system";
+
 /// The capability of the base64 JSON launch parameter (master09 §Launch
 /// Parameter as a Token), which a deployment adds through `auth.capabilities`.
 #[cfg(test)]
@@ -64,16 +69,17 @@ const LAUNCH_BASE64_JSON: &str = "launch-base64-json";
 /// `org.openehr.rest` is the one service, with an absolute `baseUrl`
 /// (master04 §Services). The capabilities are those the server enforces
 /// (SMART App Launch 2.2.0, Conformance, §Capabilities): the openEHR resource
-/// scopes and the `ehrId` launch context, `permission-user`, and
-/// `permission-patient` only when an issuer is bound for `patient/` grants.
-/// The episode capability follows its flag, and `[auth] capabilities` are
-/// added.
+/// scopes and the `ehrId` launch context, that a restriction binds a system
+/// caller, `permission-user`, and `permission-patient` only when an issuer is
+/// bound for `patient/` grants. The episode capability follows its flag, and
+/// `[auth] capabilities` are added.
 #[must_use]
 pub fn options(cfg: &AppConfig, patient_context: bool) -> SmartOptions {
     let smart = &cfg.auth.smart;
     let mut capabilities = vec![
         CONTEXT_OPENEHR_EHR.to_owned(),
         OPENEHR_PERMISSION_V1.to_owned(),
+        RESTRICTION_BINDS_SYSTEM.to_owned(),
     ];
     if smart.episode_launch {
         capabilities.push(OPENEHR_EPISODE_CAPABILITY.to_owned());
@@ -276,7 +282,10 @@ fn unavailable(reason: &'static str) -> Response {
                         `org.openehr.rest` with an absolute `baseUrl` built from \
                         `server.public_base_url`. `capabilities` advertises what \
                         this server enforces: `context-openehr-ehr` and \
-                        `openehr-permission-v1` always, `permission-user`, \
+                        `openehr-permission-v1` always, \
+                        `ferroehr-restriction-binds-system` always (every \
+                        restriction binds a system caller's reads, whatever it \
+                        names), `permission-user`, \
                         `permission-patient` whenever an issuer is trusted, \
                         the experimental pair only when their flags are on, plus \
                         `[auth] capabilities`. This route exists only when \
@@ -304,7 +313,8 @@ fn unavailable(reason: &'static str) -> Response {
              "capabilities": [
                  "permission-user", "client-confidential-symmetric",
                  "client-confidential-asymmetric", "launch-standalone",
-                 "sso-openid-connect", "context-openehr-ehr", "openehr-permission-v1"
+                 "sso-openid-connect", "context-openehr-ehr", "openehr-permission-v1",
+                 "ferroehr-restriction-binds-system"
              ]
          })),
         (status = 503,
@@ -409,6 +419,12 @@ mod tests {
                 .capabilities
                 .contains(&OPENEHR_PERMISSION_V1.to_owned()),
             "every route enforces the openEHR resource scopes"
+        );
+        assert!(
+            options
+                .capabilities
+                .contains(&RESTRICTION_BINDS_SYSTEM.to_owned()),
+            "a client reads that every restriction binds a system caller"
         );
         // experimental caps are off by default.
         assert!(

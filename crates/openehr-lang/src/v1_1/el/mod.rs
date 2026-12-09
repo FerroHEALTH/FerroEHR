@@ -5,11 +5,11 @@
 //! openEHR **Expression Language (EL)** — a hand-written parser over the
 //! vendored normative grammar.
 //!
-//! Two entry points read EL text, both generic over an [`ElBuilder`]:
-//! [`parse_expression_with`] reads one general `elExpression` (any type:
-//! arithmetic, relational, boolean, terminal, function call or tuple), and
-//! [`parse_boolean_expression_with`] reads one `elBooleanExpr`, the form an
-//! assertion takes.
+//! [`parse_expression_with`] reads one `elExpression` of any type
+//! (arithmetic, relational, boolean, terminal, function call, ternary or
+//! tuple) into the tree an [`ElBuilder`] constructs. The grammar is
+//! openEHR-antlr4 `767ce213`, which has no boolean-only production: an
+//! assertion is an `elExpression` its consumer requires to be Boolean.
 //!
 //! Spec oracle: `docs/specs/openehr/LANG/docs/EL/` — the terminal entities
 //! (`master04-terminal_entities.adoc`), the operator tables and precedence
@@ -177,10 +177,6 @@ impl ElOperator {
             Token::SymOr => ("or", "disjunction"),
             Token::SymXor => ("xor", "exclusive_disjunction"),
             Token::SymImplies => ("implies", "implication"),
-            // `LANG/docs/EL/master05-expressions.adoc` §Primitive Operators
-            // lists no function for `⇔`; the Boolean class's own equality is
-            // what material equivalence evaluates to.
-            Token::SymIff => ("<=>", "equal"),
             Token::SymNot => ("not", "not"),
             Token::SymEq => ("=", "equal"),
             Token::SymNe => ("!=", "not_equal"),
@@ -296,6 +292,20 @@ pub trait ElBuilder {
         at: usize,
     ) -> Result<Self::Expr, ElError>;
 
+    /// Builds a ternary (`ElParser.g4` `elExprTernary`, `condition ? then :
+    /// otherwise`), the binary choice of LANG EL `master06-decision_tables.adoc`
+    /// §Condition Chain.
+    ///
+    /// # Errors
+    /// Returns [`ElError`] when the builder cannot represent a ternary.
+    fn conditional(
+        &mut self,
+        condition: Self::Expr,
+        then: Self::Expr,
+        otherwise: Self::Expr,
+        at: usize,
+    ) -> Result<Self::Expr, ElError>;
+
     /// Builds a tuple (`ElParser.g4` `elTuple`).
     ///
     /// # Errors
@@ -311,38 +321,18 @@ pub trait ElBuilder {
     fn constraint(&mut self, raw: &str, at: usize) -> Result<Self::Expr, ElError>;
 }
 
-/// Parses `src` as one EL `elBooleanExpr`, driving `builder`, and requires the
+/// Parses `src` as one EL `elExpression`, driving `builder`, and requires the
 /// whole input to be consumed.
 ///
-/// Taken from the EL operator tables, NOT from the vendored parser grammar.
-/// `LANG/docs/EL/master05-expressions.adoc` §Primitive Operators lists the
-/// Logical Operators in "descending precendence order" as `NOT` > `AND` >
-/// `OR` > `XOR` > `IMPLIES`, and §Precedence and Parentheses makes that table
-/// normative ("The precedence of operators follows the order shown in the
-/// operator tables above"). `ElParser.g4` `elBooleanExpr` lists its
-/// alternatives in the opposite order for `or`/`xor` (ANTLR reads them
-/// ascending, which binds `xor` tighter). The docs text is the oracle, so
-/// `a xor b or c` reads here as `a xor (b or c)`.
-///
-/// # Errors
-/// Returns [`ElError`] on a lex failure, a parse failure, an unsupported
-/// production, or a builder rejection.
-pub fn parse_boolean_expression_with<B: ElBuilder>(
-    src: &str,
-    builder: &mut B,
-) -> Result<B::Expr, ElError> {
-    let tokens = lex(src)?;
-    parser::Parser::new(src, &tokens, builder).parse_whole_boolean_expression()
-}
-
-/// Parses `src` as one general EL `elExpression`, driving `builder`, and
-/// requires the whole input to be consumed.
-///
-/// `ElParser.g4` `elExpression` is a terminal, an operator expression of any
-/// result type, or a tuple, so this reads the values a Task Planning
-/// `DECISION_GROUP.value` or `CONTEXT_EXPRESSION.expression` holds as well as
-/// a boolean assertion. Operator precedence is the one
-/// [`parse_boolean_expression_with`] documents.
+/// An `elExpression` is a ternary over an operator expression of any result
+/// type, or a tuple: a Task Planning `DECISION_GROUP.value` as well as an
+/// assertion. Precedence follows the EL operator tables
+/// (`LANG/docs/EL/master05-expressions.adoc` §Primitive Operators and
+/// §Precedence and Parentheses): arithmetic, one relational level, then `NOT`
+/// > `AND` > `OR` > `XOR` > `IMPLIES`, and the ternary loosest. `ElParser.g4`
+/// at `767ce213` shares one level for `or` and `xor`, binds `not` tightest and
+/// puts equality below comparison, so `a xor b or c` reads here as `a xor (b
+/// or c)` and `not a = b` as `not (a = b)`.
 ///
 /// # Errors
 /// Returns [`ElError`] on a lex failure, a parse failure (including empty or

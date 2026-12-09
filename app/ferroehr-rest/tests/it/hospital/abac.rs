@@ -14,7 +14,7 @@ use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::common::{BASE, EXT};
-use crate::hospital::build::{directive, eva_directives, settle, world};
+use crate::hospital::build::{directive, eva_directives, eva_lifted_directives, settle, world};
 use crate::hospital::ledger::{Expect, Ledger};
 use crate::hospital::world::{Answer, Ask, Doc, World, admit, ask, call, day};
 
@@ -404,14 +404,27 @@ async fn frank_reads_evas_record_and_no_other() {
     ledger.verify(&world).await;
 }
 
-/// The regional exchange's client of a member provider reads under Eva's
-/// consent; a client of a provider outside the region is refused
-/// `refused-consent-required`; once the consent's year has passed the
-/// member's client is refused too.
+/// While Eva restricts Gina, the regional exchange's clients read nothing of
+/// her record, which reads as absent (#7365). Once she lifts it, the client
+/// of a member provider reads under her consent; a client of a provider
+/// outside the region is refused `refused-consent-required`; once the
+/// consent's year has passed the member's client is refused too.
 #[tokio::test]
 async fn the_regional_exchange_reads_under_the_consent_until_it_lapses() {
     let mut world = Box::pin(world()).await;
     let mut ledger = Ledger::default();
+    for client in ["client:hie-member", "client:hie-outside"] {
+        let answer = read(&world, client, &world.vitals, Some("TREAT")).await;
+        answered(&answer, StatusCode::NOT_FOUND, None);
+        ledger.note(
+            &world,
+            format!("{client} under the restriction against Gina"),
+            &answer,
+            Expect::refused("refused-restricted", 2),
+        );
+    }
+    let lifted = eva_lifted_directives(&world, None);
+    settle(&mut world, &lifted).await;
     let answer = read(&world, "client:hie-member", &world.vitals, Some("TREAT")).await;
     answered(&answer, StatusCode::OK, None);
     ledger.note(&world, "a member", &answer, Expect::granted(&["consent"]));
@@ -427,7 +440,7 @@ async fn the_regional_exchange_reads_under_the_consent_until_it_lapses() {
         &answer,
         Expect::refused("refused-consent-required", 8),
     );
-    let lapsed = eva_directives(&world, Some((-400, -35)), &[]);
+    let lapsed = eva_lifted_directives(&world, Some((-400, -35)));
     settle(&mut world, &lapsed).await;
     let answer = read(&world, "client:hie-member", &world.vitals, Some("TREAT")).await;
     answered(

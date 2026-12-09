@@ -170,8 +170,8 @@ pub enum Token {
     SymResult,
     /// `case` (`SYM_CASE`) — a decision-table case head.
     SymCase,
-    /// `choice` (`SYM_CHOICE`) — a decision-table condition-chain head.
-    SymChoice,
+    /// `when` (`SYM_WHEN`) — a decision-table condition-chain head.
+    SymWhen,
     /// `assert` (`SYM_ASSERT`).
     SymAssert,
 
@@ -389,7 +389,25 @@ pub enum Token {
     )]
     AdlPath(String),
 
+    /// `#code` (`OpenehrIdsLexer.g4` `LOCAL_TERM_CODE_ID`), an EL local
+    /// terminology code.
+    #[regex(r"#[a-zA-Z0-9_.\-]+", |lex| lex.slice().to_owned())]
+    LocalTermCodeId(String),
+    /// `#terminology::code|text|` (`OpenehrIdsLexer.g4`
+    /// `QUALIFIED_TERM_CODE_ID`), an EL qualified terminology code.
+    #[regex(r"#[a-zA-Z0-9_.\-]+(\([a-zA-Z0-9_.\-]+\))?::[a-zA-Z0-9_.\-]+(\|[^|]+\|)?", |lex| lex.slice().to_owned())]
+    QualifiedTermCodeId(String),
+
     // ── atomic primitives (base_lexer.g4) ──
+    /// `REAL_PERCENT` (`PrimitiveTypesLexer.g4`), an EL real written as a
+    /// percentage. Every other reading narrows it back to the number.
+    #[regex(r"[0-9]+(\.[0-9]+)?%", |lex| lex.slice().to_owned())]
+    RealPercent(String),
+    /// A number with a `x 10^n` exponent (`PrimitiveTypesLexer.g4`
+    /// `P10_SUFFIX` on `SCI_INTEGER` and `SCI_REAL`), EL-only. Every other
+    /// reading narrows it back to the number.
+    #[regex(r"[0-9]+(\.[0-9]+)? *x *10 *\^ *[0-9]+", |lex| lex.slice().to_owned())]
+    PowerOfTen(String),
     /// `REAL` — `DIGIT+ '.' DIGIT+` with optional `E` suffix.
     #[regex(r"[0-9]+\.[0-9]+([eE][+\-]?[0-9]+)?", |lex| lex.slice().to_owned())]
     Real(String),
@@ -403,6 +421,11 @@ pub enum Token {
     /// `master03` (`\r \n \t \\ \" \'` + `\uHHHH`/`\uHHHHHHHH`).
     #[token("\"", |lex| scan::string(lex).and_then(|()| validate_string(lex)))]
     String(String),
+    /// A triple-quoted `STRING_LIT` (`PrimitiveTypesLexer.g4`), EL-only. When
+    /// no closing `"""` follows, the token is the bare opener, which no
+    /// reading keeps, so every reading narrows it back to `""` and a string.
+    #[token("\"\"\"", scan::string_lit)]
+    StringLit(String),
     /// A single-quoted `CHARACTER`. An escaped character must be one of the
     /// six legal quoted forms (see `validate_char`).
     #[regex(r"'([^'\\\r\n]|\\.)'", validate_char)]
@@ -508,6 +531,33 @@ pub enum Token {
     /// `|` (`SYM_IVL_DELIM`).
     #[token("|")]
     SymIvlDelim,
+    /// `||` and the rest of its line (`ElLexer.g4` `CMT_LINE`), the EL
+    /// end-of-line comment. Every other reading narrows it back to `|`.
+    #[token("||", scan::rest_of_line)]
+    ElComment,
+    /// A line of four or more `=` (`ElLexer.g4` `BLOCK_DELIM`), the EL
+    /// decision-table delimiter. The EL reading keeps it only before an end
+    /// of line; every other reading narrows it back to `=`.
+    #[regex(r"====+")]
+    BlockDelim,
+    /// `?` (`ElLexer.g4` `SYM_INTERROGATION`), the EL ternary marker.
+    #[token("?")]
+    SymInterrogation,
+    /// `«` (`ElLexer.g4` `SYM_LEFT_GUILLEMET`), opening an EL type value
+    /// constraint.
+    #[token("\u{00AB}")]
+    SymLeftGuillemet,
+    /// `»` (`ElLexer.g4` `SYM_RIGHT_GUILLEMET`), closing an EL type value
+    /// constraint.
+    #[token("\u{00BB}")]
+    SymRightGuillemet,
+    /// `->` under the EL reading (`SymbolsLexer.g4` `SYM_ARROW`), the
+    /// condition-table branch arrow; re-tagged from [`Token::SymImplies`].
+    SymArrow,
+    /// `++` (`ElLexer.g4` `SYM_DOUBLE_PLUS`). Every other reading narrows it
+    /// back to `+`.
+    #[token("++")]
+    SymDoublePlus,
     /// `¦` (`SYM_BROKEN_BAR`) — the EL quantifier body separator
     /// (`ElParser.g4` `elForAllExpr`/`elThereExistsExpr`). EL-only.
     #[token("\u{00A6}")]
