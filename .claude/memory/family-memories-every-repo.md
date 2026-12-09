@@ -9,7 +9,7 @@ When the owner gives a rule that applies to the whole family, it goes into
 `.claude/memory/` (and the matching `.claude/rules/` file) of every
 FerroHEALTH repository: FerroAUDIT, FerroBRIDGE, FerroEHR, FerroFED,
 FerroHEALTH, FerroLICENCE, FerroPIX, FerroPULSE, FerroSMART, FerroSYS,
-FerroTERM and FerroUI. Each goes in through a merged PR, because workers start
+FerroTASK, FerroTERM and FerroUI. Each goes in through a merged PR, because workers start
 from origin/main and never see an uncommitted file. Owner, 2026-11-23:
 "we need to put these memories as well in the other repos so it's not only
 inside bridge ... very very important ... otherwise the agents will never
