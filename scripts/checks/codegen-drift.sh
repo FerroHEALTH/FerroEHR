@@ -44,7 +44,7 @@ generated_files() {
 }
 
 regenerate() {
-  echo "regenerating spec crates (BMM → RM/BASE/AM/TERM/LANG)…"
+  echo "regenerating spec crates (BMM → BASE/RM/LANG/AM/TERM/PROC/CDS)…"
   cargo run -q -p openehr-codegen -- emit
   echo "regenerating ITS-XML (ToXml/FromXml impls)…"
   cargo run -q -p openehr-codegen -- emit-xml

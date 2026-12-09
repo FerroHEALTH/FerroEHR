@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The crate-version guard (.claude/rules/crates-publishing.md). The nine
+# The crate-version guard (.claude/rules/crates-publishing.md). The eleven
 # published crates/openehr-* members share one lockstep version, planned at
 # release by Cargo SemVer (#4555, scripts/checks/semver.sh, #5353):
 # scripts/release/publish-crates.sh reads crates.io, the release pull request
-# stamps the planned version into the nine manifests, the internal
+# stamps the planned version into the eleven manifests, the internal
 # requirements and both lockfiles, and the publish refuses a tree that does
 # not carry it (#7091). Every other pull request leaves that version alone,
 # and this guard refuses one that moves it. Two open pull requests that both
@@ -53,7 +53,7 @@ set -euo pipefail
 # shellcheck source=scripts/lib/changed-paths.sh
 . "$(dirname "$0")/../lib/changed-paths.sh"
 
-readonly CRATES="base rm am adl term lang query its sdt"
+readonly CRATES="base rm am adl term lang query its sdt proc cds"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 readonly HERE
 SELF="$HERE/$(basename "$0")"
@@ -80,11 +80,26 @@ manifest_at() {
 }
 
 # The internal `path = "../openehr-*", version = "…"` requirements at a
-# commit, one `<file>: <requirement>` per line, sorted.
+# commit, one `<file>: <requirement>` per line, sorted; with a second
+# argument, only those of the manifests it lists, one per line.
 internal_requirements() {
-  local rev="$1" grepped
+  local rev="$1" keep="${2-}" grepped line
   grepped="$(git grep -oE 'path = "\.\./openehr-[a-z]+", version = "[^"]+"' "$rev" -- 'crates/*/Cargo.toml' || true)"
-  sed -E "s/^$rev://" <<<"$grepped" | sort
+  grepped="$(sed -E "s/^$rev://" <<<"$grepped" | sort)"
+  if [[ "$#" -lt 2 ]]; then
+    printf '%s\n' "$grepped"
+    return 0
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    grep -qxF -- "${line%%:*}" <<<"$keep" && printf '%s\n' "$line"
+  done <<<"$grepped"
+  return 0
+}
+
+# The member manifests a commit holds, one path per line.
+member_manifests() {
+  git ls-tree -r --name-only "$1" -- crates | grep -E '^crates/[^/]+/Cargo\.toml$' || true
 }
 
 # Whether a root Cargo.toml change moves a [workspace.dependencies] or
@@ -128,7 +143,7 @@ packaged_changed() {
 }
 
 guard() {
-  local base="$1" head="$2" fork c path before after verdict=0
+  local base="$1" head="$2" fork c path before after members verdict=0
   fork="$(change_fork "$base" "$head")" || refuse "no merge base between $base and $head."
   for c in $CRATES; do
     path="crates/openehr-$c/Cargo.toml"
@@ -137,7 +152,9 @@ guard() {
     # A member new in this change has no version to keep.
     [[ -z "$before" || "$before" == "$after" ]] || refuse "This change moves crates/openehr-$c from $before to ${after:-nothing}. The lockstep version moves only in the release pull request, which stamps it with scripts/release/publish-crates.sh and carries the 'no-crate-bump' label: revert the version edit (.claude/rules/crates-publishing.md)."
   done
-  [[ "$(internal_requirements "$fork")" == "$(internal_requirements "$head")" ]] || refuse "This change edits an internal 'path = \"../openehr-*\", version = \"…\"' requirement. The release pull request stamps those with the lockstep version: revert the edit (.claude/rules/crates-publishing.md)."
+  # A member new in this change states its requirements for the first time.
+  members="$(member_manifests "$fork")"
+  [[ "$(internal_requirements "$fork" "$members")" == "$(internal_requirements "$head" "$members")" ]] || refuse "This change edits an internal 'path = \"../openehr-*\", version = \"…\"' requirement. The release pull request stamps those with the lockstep version: revert the edit (.claude/rules/crates-publishing.md)."
   packaged_changed "$base" "$head" || verdict=$?
   case "$verdict" in
   0) echo "Packaged crate content changed: the next release pull request stamps a new lockstep version. Nothing to bump here." ;;
@@ -148,7 +165,7 @@ guard() {
 
 # --- self-test -------------------------------------------------------------
 
-# Write the nine manifests at a version, with one internal requirement each
+# Write the eleven manifests at a version, with one internal requirement each
 # (openehr-rm's at <req>, default the version) and two inherited entries.
 _write_manifests() {
   local ver="$1" req="${2:-$1}" c dep
@@ -213,6 +230,11 @@ _one_crate_moved() {
 }
 _requirement_moved() { _src_change; _write_manifests 0.0.1 0.0.2; }
 _tests_only() { echo "// test" >>crates/openehr-adl/tests/it.rs; }
+_new_member() {
+  mkdir -p crates/openehr-new/src
+  printf '[package]\nname = "openehr-new"\nversion = "0.0.1"\n\n[dependencies]\nopenehr-base = { path = "../openehr-base", version = "0.0.1" }\n' >crates/openehr-new/Cargo.toml
+  echo "// lib" >crates/openehr-new/src/lib.rs
+}
 _workspace_dependency() { _write_root_manifest 1.0.1; }
 _workspace_package() { _write_root_manifest 1.0.0 1.0.0 1.91; }
 _product_version() { _write_root_manifest 1.0.0 1.0.1; }
@@ -248,8 +270,9 @@ self_test() {
   # The pull-request rule: the content changes, the version stays.
   _case "a packaged change without a version edit passes" 0 _src_change || failures=1
   _case "a lockstep bump in a pull request is refused" 1 _bumped || failures=1
-  _case "one of the nine moved by hand is refused" 1 _one_crate_moved || failures=1
+  _case "one of the eleven moved by hand is refused" 1 _one_crate_moved || failures=1
   _case "an internal requirement moved by hand is refused" 1 _requirement_moved || failures=1
+  _case "a new member stating its internal requirements passes" 0 _new_member || failures=1
   _case "a tests-only change passes" 0 _tests_only || failures=1
   _case "a consumed workspace dependency moved passes (manifest past a pipe buffer)" 0 _workspace_dependency || failures=1
   # The publish step's question.

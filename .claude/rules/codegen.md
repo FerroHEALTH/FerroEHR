@@ -1,5 +1,5 @@
 ---
-paths: ["tools/openehr-codegen/**", "crates/openehr-base/**", "crates/openehr-rm/**", "crates/openehr-am/**", "crates/openehr-lang/**", "crates/openehr-term/**", "crates/openehr-its/src/**/generated/**"]
+paths: ["tools/openehr-codegen/**", "crates/openehr-base/**", "crates/openehr-rm/**", "crates/openehr-am/**", "crates/openehr-lang/**", "crates/openehr-term/**", "crates/openehr-proc/**", "crates/openehr-cds/**", "crates/openehr-its/src/**/generated/**"]
 ---
 
 # Code generation
@@ -8,7 +8,10 @@ The openEHR **spec + serialization + REST-contract layer is generated**, not
 hand-written. `openehr-codegen` reads the vendored specs and emits Rust:
 
 - `emit` → the spec crates from BMM: `openehr-base`, `openehr-rm`, `openehr-am`
-  (`v1_4`+`v2_4`), `openehr-term`, `openehr-lang`.
+  (`v1_4`+`v2_4`), `openehr-term`, `openehr-lang`, and `openehr-proc` and
+  `openehr-cds` from the FerroHEALTH-authored BMMs under `authored/bmm/`,
+  whose departures from the vendored class tables `plan::authored` lists and
+  tests.
 - `emit-xml` → canonical-XML `ToXml`/`FromXml` for the RM/BASE types of every
   generation into `openehr-its/src/xml/generated/` (from the vendored XSDs + the
   BMM field model).

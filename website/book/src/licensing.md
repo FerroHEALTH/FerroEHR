@@ -84,20 +84,24 @@ their upstream terms exactly as the table below states.
 
 ## The published `openehr-*` crates
 
-**Six of the nine published `openehr-*` spec crates are Apache-2.0, not
+**Nine of the eleven published `openehr-*` spec crates are Apache-2.0, not
 BUSL-1.1**, so any Rust project can use them, in proprietary and hosted
 products included, with no commercial licence involved. `openehr-base`,
-`openehr-rm`, `openehr-am`, `openehr-lang` and `openehr-term` are the
-generated openEHR model, published on crates.io under the licence of the
+`openehr-rm`, `openehr-am`, `openehr-lang`, `openehr-term`, `openehr-proc` and
+`openehr-cds` are the generated openEHR model, published on crates.io under the licence of the
 openEHR machine-readable artifacts they are generated from. They embed
 openEHR-derived material (specification documentation text in the generated doc
 comments), which is Apache-2.0 as well; their generated files name the openEHR
 Foundation as a second copyright holder. `openehr-term` also embeds the official
 openEHR terminology XML, which is CC-BY-SA 3.0 (see the table below) and is
 redistributed verbatim with attribution, so it declares
-`Apache-2.0 AND CC-BY-SA-3.0` and ships both texts.
+`Apache-2.0 AND CC-BY-SA-3.0` and ships both texts. `openehr-proc` and
+`openehr-cds` are generated from BMM schemas FerroHEALTH wrote from the class
+tables of PROC Release-1.7.0 and CDS Release-2.0.1, since openEHR publishes
+no BMM for either; their doc comments are section references and carry no
+specification text.
 
-`openehr-its`, the ITS wire layer, is the sixth. Its canonical XML codecs,
+`openehr-its`, the ITS wire layer, is the eighth. Its canonical XML codecs,
 `_type` dispatch, REST contract and archetype XML codecs are generated from the
 Apache-2.0 openEHR XSD, OpenAPI and BMM artifacts, and it embeds the vendored
 ITS-JSON schema. The hand-written runtimes, canonical JSON entry points and

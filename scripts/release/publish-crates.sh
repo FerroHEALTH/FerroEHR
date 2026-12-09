@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The crates.io upload of the nine `openehr-*` spec crates, and its read-back,
+# The crates.io upload of the eleven `openehr-*` spec crates, and its read-back,
 # as ONE implementation.
 #
 # Two workflows publish these crates — the `crates` leg of `release.yml` on a
@@ -43,7 +43,7 @@
 # Usage:
 #   publish-crates.sh plan            # print the lockstep version to publish
 #   publish-crates.sh in-step         # print it when the tree carries it, else refuse
-#   publish-crates.sh stamp <version> # write it into the nine manifests, the
+#   publish-crates.sh stamp <version> # write it into the eleven manifests, the
 #                                     # internal requirements and both locks
 #   publish-crates.sh publish         # upload each crate in dependency order
 #   publish-crates.sh verify          # read the registry back, with retries
@@ -76,13 +76,15 @@ readonly CRATES=(
   openehr-term
   openehr-rm
   openehr-am
+  openehr-proc
+  openehr-cds
   openehr-query
   openehr-its
   openehr-sdt
   openehr-adl
 )
 
-# The nine versions move in lockstep (`.claude/rules/crates-publishing.md`), so
+# The eleven versions move in lockstep (`.claude/rules/crates-publishing.md`), so
 # one manifest answers for the set. The `[package]` table's own `version`, never
 # the first `version = ` line in the file: a manifest carries dependency
 # versions too.
@@ -195,7 +197,7 @@ do_in_step() {
   printf '%s\n' "$want"
 }
 
-# Write <version> into the nine manifests, every internal `path =
+# Write <version> into the eleven manifests, every internal `path =
 # "../openehr-*", version = "…"` requirement, and the path entries of
 # Cargo.lock and fuzz/Cargo.lock. The edit stays in the publishing checkout:
 # `cargo package` records it as `"dirty": true` beside the commit. The release
@@ -253,7 +255,7 @@ do_stamp() {
     ' "$lock")"
     [[ "$old" == "$new" || -z "$got" ]] || die "$lock still records an openehr-* path package at $old"
   done
-  echo "publish-crates: the nine crates, their internal requirements and both locks are at $new (from $old)"
+  echo "publish-crates: the eleven crates, their internal requirements and both locks are at $new (from $old)"
 }
 
 # Refuse before any upload when a crate already holds <version> from a commit
@@ -351,7 +353,7 @@ do_verify() {
   echo "publish-crates: confirmed on crates.io — all ${#CRATES[@]} crates at $want"
 }
 
-# A fixture tree at lockstep <old>: the nine manifests with their internal
+# A fixture tree at lockstep <old>: the eleven manifests with their internal
 # requirements, both locks with a `"<name> <version>"` reference, and decoys
 # the stamp must leave alone (an external dependency, a `[package.metadata]`
 # version, a lock entry of another crate at the same version, a registry

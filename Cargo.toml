@@ -544,8 +544,10 @@ criterion = { version = "0.8.2", features = ["html_reports"] }
 openehr-adl = { path = "crates/openehr-adl" }
 openehr-am = { path = "crates/openehr-am" }
 openehr-base = { path = "crates/openehr-base" }
+openehr-cds = { path = "crates/openehr-cds" }
 openehr-its = { path = "crates/openehr-its" }
 openehr-lang = { path = "crates/openehr-lang" }
+openehr-proc = { path = "crates/openehr-proc" }
 openehr-query = { path = "crates/openehr-query" }
 openehr-rm = { path = "crates/openehr-rm" }
 openehr-sdt = { path = "crates/openehr-sdt" }

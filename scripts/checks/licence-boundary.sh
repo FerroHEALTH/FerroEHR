@@ -35,7 +35,7 @@ set -euo pipefail
 . "$(dirname "$0")/../lib/guard-args.sh"
 cd "$(dirname "$0")/../.."
 
-readonly -a APACHE_CRATES=(openehr-base openehr-lang openehr-term openehr-rm openehr-am openehr-its openehr-query)
+readonly -a APACHE_CRATES=(openehr-base openehr-lang openehr-term openehr-rm openehr-am openehr-proc openehr-cds openehr-its openehr-query)
 readonly -a BUSL_CRATES=(openehr-adl openehr-sdt)
 
 for tool in yq jq; do

@@ -1,0 +1,77 @@
+= GDL2 Object Model
+
+== Package Structure
+
+The Guideline Object Model, the object model of GDL2 consists of three packages, the `guideline` package, `expression` package and the `terminology` package, each described in detail through the following sections.
+
+[.text-center]
+.`cds` Package
+image::{uml_diagrams_uri}/CDS-cds-packages.svg[id=cds_packages, align="center"]
+
+== Guideline Package
+
+=== Overview
+
+The following UML diagram shows the `guideline` and `terminology` packages.
+
+[.text-center]
+.`cds.guideline` Package
+image::{uml_diagrams_uri}/CDS-cds.guideline.svg[id=guideline, align="center"]
+
+=== Class Definitions
+
+include::{uml_export_dir}/classes/guideline.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/guideline_definition.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/rule.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/data_binding.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/element.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/output_template.adoc[leveloffset=+1]
+
+== Expressions Package
+
+=== Overview
+
+The `expression` package is illustrated below.
+
+[.text-center]
+.`cds.expression` Package
+image::{uml_diagrams_uri}/CDS-cds.expression.svg[id=expression, align="center"]
+
+=== Class Definitions
+
+include::{uml_export_dir}/classes/expression_item.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/operator.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/unary_operator.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/binary_operator.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/operator_kind.adoc[leveloffset=+1]
+
+include::{uml_export_dir}/classes/function_call.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/function_kind.adoc[leveloffset=+1]
+
+include::{uml_export_dir}/classes/constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/string_constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/integer_constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/boolean_constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/date_time_constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/code_phrase_constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/coded_text_constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/ordinal_constant.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/quantity_constant.adoc[leveloffset=+1]
+
+include::{uml_export_dir}/classes/variable.adoc[leveloffset=+1]
+
+include::{uml_export_dir}/classes/statement.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/assignment.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/assertion.adoc[leveloffset=+1]
+
+== Terminology Package
+
+=== Overview
+
+The `terminology` package is illustrated earlier. The `TERMINOLOGY` and `TERM` classes are slightly simplified versions of the `ARCHETYPE_TERMINOLOGY` and `ARCHETYPE_TERM` classes from the {openehr_am_aom2}[openEHR AOM2 specification^].
+
+=== Class Definitions
+
+include::{uml_export_dir}/classes/terminology.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/term.adoc[leveloffset=+1]
+include::{uml_export_dir}/classes/term_binding.adoc[leveloffset=+1]

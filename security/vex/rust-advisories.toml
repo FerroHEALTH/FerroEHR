@@ -60,8 +60,8 @@
 id = "https://ferroehr.eu/vex/rust-dependency-advisories"
 author = "Cadasto B.V."
 role = "vendor"
-timestamp = "2026-11-25T00:00:00Z"
-version = 15
+timestamp = "2026-12-09T00:00:00Z"
+version = 16
 
 # What the statements are about: the released server binary, the container
 # image built from it, and the viewer image. The server artifacts carry the
@@ -91,7 +91,9 @@ workspace_roots = [
   "ferroehr-rest",
   "ferroehr-server",
   "openehr-adl",
+  "openehr-cds",
   "openehr-its",
+  "openehr-proc",
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",
@@ -146,7 +148,9 @@ workspace_roots = [
   "ferroehr-rest",
   "ferroehr-server",
   "openehr-adl",
+  "openehr-cds",
   "openehr-its",
+  "openehr-proc",
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",
@@ -200,7 +204,9 @@ workspace_roots = [
   "ferroehr-rest",
   "ferroehr-server",
   "openehr-adl",
+  "openehr-cds",
   "openehr-its",
+  "openehr-proc",
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",
@@ -259,7 +265,9 @@ workspace_roots = [
   "ferroehr-rest",
   "ferroehr-server",
   "openehr-adl",
+  "openehr-cds",
   "openehr-its",
+  "openehr-proc",
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",

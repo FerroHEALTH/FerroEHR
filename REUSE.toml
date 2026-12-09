@@ -60,6 +60,8 @@ path = [
   "crates/openehr-am/**",
   "crates/openehr-lang/**",
   "crates/openehr-term/**",
+  "crates/openehr-proc/**",
+  "crates/openehr-cds/**",
   "crates/openehr-its/**",
   "crates/openehr-query/**",
 ]

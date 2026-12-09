@@ -1,0 +1,964 @@
+{
+  "bmm_version": "2.4",
+  "rm_publisher": "openehr",
+  "schema_name": "cds",
+  "rm_release": "2.0.1",
+  "schema_revision": "2.0.1.1",
+  "schema_lifecycle_state": "unofficial",
+  "schema_description": "openEHR Guideline Definition Language v2 (CDS Release-2.0.1, specifications-CDS tag Release-2.0.1 at 99f5bb10), the guideline, expression and terminology packages, as a P_BMM schema authored by FerroHEALTH from the specification's class tables. Unofficial: openEHR publishes no BMM for CDS. Class and attribute names, types, existence and inheritance follow the class tables except for the corrections FerroEHR's openehr-codegen test lists; every documentation string is a section reference.",
+  "schema_author": "FerroHEALTH (FerroHEALTH/FerroEHR#7361), unofficial: openEHR publishes no BMM for this specification",
+  "includes": {
+    "openehr_base_1.2.0": {
+      "id": "openehr_base_1.2.0"
+    },
+    "openehr_rm_1.1.0": {
+      "id": "openehr_rm_1.1.0"
+    }
+  },
+  "packages": {
+    "org.openehr.cds.guideline": {
+      "name": "org.openehr.cds.guideline",
+      "classes": [
+        "DATA_BINDING",
+        "GDL2_ELEMENT",
+        "GUIDELINE",
+        "GUIDELINE_DEFINITION",
+        "OUTPUT_TEMPLATE",
+        "RULE"
+      ]
+    },
+    "org.openehr.cds.expression": {
+      "name": "org.openehr.cds.expression",
+      "classes": [
+        "ASSERTION",
+        "ASSIGNMENT",
+        "BINARY_OPERATOR",
+        "BOOLEAN_CONSTANT",
+        "CODE_PHRASE_CONSTANT",
+        "CODED_TEXT_CONSTANT",
+        "CONSTANT",
+        "DATE_TIME_CONSTANT",
+        "EXPRESSION_ITEM",
+        "FUNCTION_CALL",
+        "FUNCTION_KIND",
+        "INTEGER_CONSTANT",
+        "OPERATOR",
+        "OPERATOR_KIND",
+        "ORDINAL_CONSTANT",
+        "QUANTITY_CONSTANT",
+        "STATEMENT",
+        "STRING_CONSTANT",
+        "UNARY_OPERATOR",
+        "VARIABLE"
+      ]
+    },
+    "org.openehr.cds.terminology": {
+      "name": "org.openehr.cds.terminology",
+      "classes": [
+        "TERM",
+        "TERM_BINDING",
+        "TERMINOLOGY"
+      ]
+    }
+  },
+  "class_definitions": {
+    "ASSERTION": {
+      "name": "ASSERTION",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.20 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/assertion.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "STATEMENT"
+      ],
+      "properties": {
+        "expression": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "expression",
+          "documentation": "`ASSERTION.expression`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/assertion.adoc`.",
+          "is_mandatory": true,
+          "type": "EXPRESSION_ITEM"
+        }
+      }
+    },
+    "ASSIGNMENT": {
+      "name": "ASSIGNMENT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.19 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/assignment.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "STATEMENT"
+      ],
+      "properties": {
+        "variable": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "variable",
+          "documentation": "`ASSIGNMENT.variable`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/assignment.adoc`.",
+          "is_mandatory": true,
+          "type": "VARIABLE"
+        },
+        "expression": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "expression",
+          "documentation": "`ASSIGNMENT.expression`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/assignment.adoc`.",
+          "is_mandatory": true,
+          "type": "EXPRESSION_ITEM"
+        }
+      }
+    },
+    "BINARY_OPERATOR": {
+      "name": "BINARY_OPERATOR",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.4 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/binary_operator.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "OPERATOR"
+      ],
+      "properties": {
+        "left": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "left",
+          "documentation": "`BINARY_OPERATOR.left`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/binary_operator.adoc`.",
+          "is_mandatory": true,
+          "type": "EXPRESSION_ITEM"
+        },
+        "right": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "right",
+          "documentation": "`BINARY_OPERATOR.right`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/binary_operator.adoc`.",
+          "is_mandatory": true,
+          "type": "EXPRESSION_ITEM"
+        }
+      }
+    },
+    "BOOLEAN_CONSTANT": {
+      "name": "BOOLEAN_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.11 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/boolean_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`BOOLEAN_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/boolean_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "Boolean"
+        }
+      }
+    },
+    "CODED_TEXT_CONSTANT": {
+      "name": "CODED_TEXT_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.14 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/coded_text_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`CODED_TEXT_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/coded_text_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "DV_CODED_TEXT"
+        }
+      }
+    },
+    "CODE_PHRASE_CONSTANT": {
+      "name": "CODE_PHRASE_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.13 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/code_phrase_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`CODE_PHRASE_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/code_phrase_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "CODE_PHRASE"
+        }
+      }
+    },
+    "CONSTANT": {
+      "name": "CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.8 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/constant.adoc`. Structure only: read the specification for the meaning.",
+      "is_abstract": true,
+      "ancestors": [
+        "EXPRESSION_ITEM"
+      ],
+      "properties": {
+        "name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "name",
+          "documentation": "`CONSTANT.name`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/constant.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/constant.adoc`.",
+          "is_mandatory": true,
+          "type": "Any"
+        }
+      }
+    },
+    "DATA_BINDING": {
+      "name": "DATA_BINDING",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.4 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/data_binding.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "model_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "model_id",
+          "documentation": "`DATA_BINDING.model_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "template_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "template_id",
+          "documentation": "`DATA_BINDING.template_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.",
+          "type": "String"
+        },
+        "elements": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "elements",
+          "documentation": "`DATA_BINDING.elements`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.",
+          "type_def": {
+            "root_type": "Hash",
+            "generic_parameters": [
+              "String",
+              "GDL2_ELEMENT"
+            ]
+          }
+        },
+        "predicates": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "predicates",
+          "documentation": "`DATA_BINDING.predicates`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ASSERTION"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "type": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "type",
+          "documentation": "`DATA_BINDING.type`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        }
+      }
+    },
+    "DATE_TIME_CONSTANT": {
+      "name": "DATE_TIME_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.12 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/date_time_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`DATE_TIME_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/date_time_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "Iso8601_date_time"
+        }
+      }
+    },
+    "EXPRESSION_ITEM": {
+      "name": "EXPRESSION_ITEM",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.1 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/expression_item.adoc`. Structure only: read the specification for the meaning.",
+      "is_abstract": true,
+      "functions": {
+        "type": {
+          "name": "type",
+          "documentation": "`EXPRESSION_ITEM.type()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/expression_item.adoc`.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "String"
+          }
+        }
+      }
+    },
+    "FUNCTION_CALL": {
+      "name": "FUNCTION_CALL",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.6 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/function_call.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "EXPRESSION_ITEM"
+      ],
+      "properties": {
+        "items": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "items",
+          "documentation": "`FUNCTION_CALL.items`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/function_call.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "EXPRESSION_ITEM"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "function": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "function",
+          "documentation": "`FUNCTION_CALL.function`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/function_call.adoc`.",
+          "is_mandatory": true,
+          "type": "FUNCTION_KIND"
+        }
+      }
+    },
+    "FUNCTION_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "FUNCTION_KIND",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.7 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/function_kind.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "abs",
+        "ceil",
+        "exp",
+        "floor",
+        "log",
+        "log10",
+        "log1p",
+        "round",
+        "sqrt",
+        "sin",
+        "cos",
+        "max",
+        "min",
+        "count",
+        "sum"
+      ]
+    },
+    "GDL2_ELEMENT": {
+      "name": "GDL2_ELEMENT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.5 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/element.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "id",
+          "documentation": "`GDL2_ELEMENT.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/element.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "path": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "path",
+          "documentation": "`GDL2_ELEMENT.path`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/element.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        }
+      }
+    },
+    "GUIDELINE": {
+      "name": "GUIDELINE",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.1 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/guideline.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "AUTHORED_RESOURCE"
+      ],
+      "properties": {
+        "id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "id",
+          "documentation": "`GUIDELINE.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "gdl_version": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "gdl_version",
+          "documentation": "`GUIDELINE.gdl_version`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "type": "String"
+        },
+        "concept": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "concept",
+          "documentation": "`GUIDELINE.concept`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "definition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "definition",
+          "documentation": "`GUIDELINE.definition`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "is_mandatory": true,
+          "type": "GUIDELINE_DEFINITION"
+        },
+        "terminology": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "terminology",
+          "documentation": "`GUIDELINE.terminology`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.",
+          "is_mandatory": true,
+          "type": "TERMINOLOGY"
+        }
+      }
+    },
+    "GUIDELINE_DEFINITION": {
+      "name": "GUIDELINE_DEFINITION",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.2 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/guideline_definition.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "data_bindings": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "data_bindings",
+          "documentation": "`GUIDELINE_DEFINITION.data_bindings`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline_definition.adoc`.",
+          "type_def": {
+            "root_type": "Hash",
+            "generic_parameters": [
+              "String",
+              "DATA_BINDING"
+            ]
+          }
+        },
+        "pre_conditions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "pre_conditions",
+          "documentation": "`GUIDELINE_DEFINITION.pre_conditions`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline_definition.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ASSERTION"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "rules": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "rules",
+          "documentation": "`GUIDELINE_DEFINITION.rules`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline_definition.adoc`.",
+          "type_def": {
+            "root_type": "Hash",
+            "generic_parameters": [
+              "String",
+              "RULE"
+            ]
+          }
+        },
+        "default_actions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "default_actions",
+          "documentation": "`GUIDELINE_DEFINITION.default_actions`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline_definition.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ASSIGNMENT"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "templates": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "templates",
+          "documentation": "`GUIDELINE_DEFINITION.templates`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline_definition.adoc`.",
+          "type_def": {
+            "root_type": "Hash",
+            "generic_parameters": [
+              "String",
+              "OUTPUT_TEMPLATE"
+            ]
+          }
+        },
+        "internal_variables": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "internal_variables",
+          "documentation": "`GUIDELINE_DEFINITION.internal_variables`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline_definition.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "VARIABLE"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        }
+      }
+    },
+    "INTEGER_CONSTANT": {
+      "name": "INTEGER_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.10 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/integer_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`INTEGER_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/integer_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "Integer"
+        }
+      }
+    },
+    "OPERATOR": {
+      "name": "OPERATOR",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.2 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/operator.adoc`. Structure only: read the specification for the meaning.",
+      "is_abstract": true,
+      "ancestors": [
+        "EXPRESSION_ITEM"
+      ],
+      "properties": {
+        "operator": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "operator",
+          "documentation": "`OPERATOR.operator`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/operator.adoc`.",
+          "is_mandatory": true,
+          "type": "OPERATOR_KIND"
+        }
+      }
+    },
+    "OPERATOR_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "OPERATOR_KIND",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.5 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/operator_kind.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "ADDITION",
+        "SUBTRACTION",
+        "MULTIPLICATION",
+        "DIVISION",
+        "EXPONENT",
+        "AND",
+        "OR",
+        "NOT",
+        "EQUALITY",
+        "INEQUALITY",
+        "LESS_THAN",
+        "GREATER_THAN",
+        "LESS_THAN_OR_EQUAL",
+        "GREATER_THAN_OR_EQUAL",
+        "IS_A",
+        "IS_NOT_A",
+        "FOR_ALL"
+      ]
+    },
+    "ORDINAL_CONSTANT": {
+      "name": "ORDINAL_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.15 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/ordinal_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`ORDINAL_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/ordinal_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "DV_ORDINAL"
+        }
+      }
+    },
+    "OUTPUT_TEMPLATE": {
+      "name": "OUTPUT_TEMPLATE",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.6 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/output_template.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "id",
+          "documentation": "`OUTPUT_TEMPLATE.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "name",
+          "documentation": "`OUTPUT_TEMPLATE.name`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "model_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "model_id",
+          "documentation": "`OUTPUT_TEMPLATE.model_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "template_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "template_id",
+          "documentation": "`OUTPUT_TEMPLATE.template_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.",
+          "type": "String"
+        },
+        "object": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "object",
+          "documentation": "`OUTPUT_TEMPLATE.object`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/output_template.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        }
+      }
+    },
+    "QUANTITY_CONSTANT": {
+      "name": "QUANTITY_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.16 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/quantity_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`QUANTITY_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/quantity_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "DV_QUANTITY"
+        }
+      }
+    },
+    "RULE": {
+      "name": "RULE",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.2.2.3 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/rule.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "id",
+          "documentation": "`RULE.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "when": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "when",
+          "documentation": "`RULE.when`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ASSERTION"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "then": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "then",
+          "documentation": "`RULE.then`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ASSIGNMENT"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "priority": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "priority",
+          "documentation": "`RULE.priority`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/rule.adoc`.",
+          "is_mandatory": true,
+          "type": "Integer"
+        }
+      }
+    },
+    "STATEMENT": {
+      "name": "STATEMENT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.18 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/statement.adoc`. Structure only: read the specification for the meaning.",
+      "is_abstract": true
+    },
+    "STRING_CONSTANT": {
+      "name": "STRING_CONSTANT",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.9 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/string_constant.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "CONSTANT"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "`STRING_CONSTANT.value`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/string_constant.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        }
+      }
+    },
+    "TERM": {
+      "name": "TERM",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.4.2.2 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/term.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "code": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "code",
+          "documentation": "`TERM.code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "text": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "text",
+          "documentation": "`TERM.text`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "description": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "description",
+          "documentation": "`TERM.description`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "other_items": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "other_items",
+          "documentation": "`TERM.other_items`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.",
+          "type_def": {
+            "root_type": "Hash",
+            "generic_parameters": [
+              "String",
+              "String"
+            ]
+          }
+        }
+      }
+    },
+    "TERMINOLOGY": {
+      "name": "TERMINOLOGY",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.4.2.1 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/terminology.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "is_differential": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "is_differential",
+          "documentation": "`TERMINOLOGY.is_differential`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "is_mandatory": true,
+          "type": "Boolean"
+        },
+        "original_language": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "original_language",
+          "documentation": "`TERMINOLOGY.original_language`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "concept_code": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "concept_code",
+          "documentation": "`TERMINOLOGY.concept_code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "term_definitions": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "term_definitions",
+          "documentation": "`TERMINOLOGY.term_definitions`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "is_mandatory": true,
+          "type_def": {
+            "root_type": "Hash",
+            "generic_parameter_defs": {
+              "K": {
+                "_type": "P_BMM_SIMPLE_TYPE",
+                "type": "String"
+              },
+              "V": {
+                "_type": "P_BMM_GENERIC_TYPE",
+                "root_type": "Hash",
+                "generic_parameter_defs": {
+                  "K": {
+                    "_type": "P_BMM_SIMPLE_TYPE",
+                    "type": "String"
+                  },
+                  "V": {
+                    "_type": "P_BMM_SIMPLE_TYPE",
+                    "type": "TERM"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "term_bindings": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "term_bindings",
+          "documentation": "`TERMINOLOGY.term_bindings`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "type_def": {
+            "root_type": "Hash",
+            "generic_parameters": [
+              "String",
+              "TERM_BINDING"
+            ]
+          }
+        }
+      },
+      "functions": {
+        "specialisation_depth": {
+          "name": "specialisation_depth",
+          "documentation": "`TERMINOLOGY.specialisation_depth()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Integer"
+          }
+        },
+        "has_language": {
+          "name": "has_language",
+          "documentation": "`TERMINOLOGY.has_language()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "parameters": {
+            "a_lang": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "a_lang",
+              "type": "String"
+            }
+          },
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Boolean"
+          }
+        },
+        "has_terminology": {
+          "name": "has_terminology",
+          "documentation": "`TERMINOLOGY.has_terminology()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "parameters": {
+            "a_terminology_id": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "a_terminology_id",
+              "type": "String"
+            }
+          },
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Boolean"
+          }
+        },
+        "has_term_code": {
+          "name": "has_term_code",
+          "documentation": "`TERMINOLOGY.has_term_code()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "parameters": {
+            "a_code": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "a_code",
+              "type": "String"
+            }
+          },
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Boolean"
+          }
+        },
+        "term_definition": {
+          "name": "term_definition",
+          "documentation": "`TERMINOLOGY.term_definition()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "parameters": {
+            "a_lang": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "a_lang",
+              "type": "String"
+            },
+            "a_code": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "a_code",
+              "type": "String"
+            }
+          },
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "TERM"
+          }
+        },
+        "term_binding": {
+          "name": "term_binding",
+          "documentation": "`TERMINOLOGY.term_binding()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "parameters": {
+            "a_terminology": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "a_terminology",
+              "type": "String"
+            },
+            "a_code": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "a_code",
+              "type": "String"
+            }
+          },
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Uri"
+          }
+        },
+        "terminologies_available": {
+          "name": "terminologies_available",
+          "documentation": "`TERMINOLOGY.terminologies_available()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "String"
+          }
+        },
+        "languages_available": {
+          "name": "languages_available",
+          "documentation": "`TERMINOLOGY.languages_available()`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/terminology.adoc`.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "String"
+          }
+        }
+      }
+    },
+    "TERM_BINDING": {
+      "name": "TERM_BINDING",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.4.2.3 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/term_binding.adoc`. Structure only: read the specification for the meaning.",
+      "properties": {
+        "bindings": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "bindings",
+          "documentation": "`TERM_BINDING.bindings`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term_binding.adoc`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "TERM"
+          },
+          "cardinality": {
+            "lower": 0,
+            "upper_unbounded": true
+          }
+        },
+        "code": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "code",
+          "documentation": "`TERM_BINDING.code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term_binding.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        }
+      }
+    },
+    "UNARY_OPERATOR": {
+      "name": "UNARY_OPERATOR",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.3 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/unary_operator.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "OPERATOR"
+      ],
+      "properties": {
+        "operand": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "operand",
+          "documentation": "`UNARY_OPERATOR.operand`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/unary_operator.adoc`.",
+          "is_mandatory": true,
+          "type": "EXPRESSION_ITEM"
+        }
+      }
+    },
+    "VARIABLE": {
+      "name": "VARIABLE",
+      "documentation": "CDS Release-2.0.1 GDL2 §5.3.2.17 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/variable.adoc`. Structure only: read the specification for the meaning.",
+      "ancestors": [
+        "EXPRESSION_ITEM"
+      ],
+      "properties": {
+        "name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "name",
+          "documentation": "`VARIABLE.name`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/variable.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        },
+        "code": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "code",
+          "documentation": "`VARIABLE.code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/variable.adoc`.",
+          "is_mandatory": true,
+          "type": "String"
+        }
+      }
+    }
+  }
+}

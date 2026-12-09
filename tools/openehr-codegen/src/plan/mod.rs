@@ -5,6 +5,8 @@
 //! XML shape it classifies as. The decision data lives in [`overrides`],
 //! [`composition`] and [`construction`]; [`crate::render`] writes the text.
 
+#[cfg(test)]
+pub(crate) mod authored;
 pub(crate) mod composition;
 pub(crate) mod construction;
 pub(crate) mod drafts;

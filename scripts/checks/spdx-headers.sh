@@ -64,6 +64,8 @@ readonly -a DUAL_CRATES=(
   openehr-lang
   openehr-rm
   openehr-term
+  openehr-proc
+  openehr-cds
 )
 
 # How far into a file an SPDX tag still counts as the header: a generated
