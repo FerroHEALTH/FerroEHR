@@ -158,8 +158,68 @@ impl GrantsConfig {
     }
 }
 
-/// Authorization configuration: the coarse RBAC gate, the assurance floor, the
-/// party binding and the grant ceiling.
+/// How the authorization server authenticates a client at its token endpoint,
+/// by the OAuth token endpoint authentication method names (RFC 7591 §2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ClientAuthentication {
+    /// A JWT the client signs with its private key (RFC 7523 §2.2).
+    #[default]
+    PrivateKeyJwt,
+    /// Mutual TLS with a certificate a CA issued (RFC 8705 §2.1).
+    TlsClientAuth,
+    /// Mutual TLS with a self-signed certificate (RFC 8705 §2.2).
+    SelfSignedTlsClientAuth,
+}
+
+/// One `[[authz.strong_clients]]` table: a system client that authenticates
+/// by strong client authentication, which the person-assurance minimum of
+/// `[authz.assurance]` does not hold.
+///
+/// EHDS Annex II 3.1 asks for the authentication of health professionals,
+/// natural persons; a client acting for nobody cannot step up, and its
+/// counterpart is how the authorization server authenticates it. The table
+/// states what the authorization server enforces for the client; the CDR
+/// holds the client to its issuer, its `client_id` and, where
+/// `certificate_bound`, a token bound to the TLS client certificate of the
+/// request (RFC 8705 §3). Our own design (#7366).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "trust")))]
+pub struct StrongClient {
+    /// The `iss` of the client's access tokens.
+    pub issuer: String,
+    /// The client's `client_id`.
+    pub client_id: String,
+    /// How the authorization server authenticates the client (default
+    /// `private_key_jwt`).
+    pub authentication: ClientAuthentication,
+    /// Whether the client's token must be bound to the TLS client certificate
+    /// of the request (`cnf` `x5t#S256`, RFC 8705 §3); required for the two
+    /// mutual-TLS methods (default `false`).
+    pub certificate_bound: bool,
+}
+
+impl StrongClient {
+    /// What the access record names as the exemption this client was
+    /// admitted under, in its `assurance_value`.
+    #[must_use]
+    pub const fn exemption(&self) -> &'static str {
+        match (self.authentication, self.certificate_bound) {
+            (ClientAuthentication::PrivateKeyJwt, false) => "client-auth:private_key_jwt",
+            (ClientAuthentication::PrivateKeyJwt, true) => "client-auth:private_key_jwt+mtls",
+            (ClientAuthentication::TlsClientAuth, _) => "client-auth:tls_client_auth",
+            (ClientAuthentication::SelfSignedTlsClientAuth, _) => {
+                "client-auth:self_signed_tls_client_auth"
+            }
+        }
+    }
+}
+
+/// Authorization configuration: the coarse RBAC gate, the assurance floor and
+/// the clients outside it, the party binding and the grant ceiling.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
@@ -170,6 +230,9 @@ pub struct AuthzConfig {
     /// (`[authz.assurance]`, off by default).
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "trust")))]
     pub assurance: ferrohealth_smart::assurance::AssuranceSection,
+    /// The system clients outside the assurance minimum
+    /// (`[[authz.strong_clients]]`, none by default).
+    pub strong_clients: Vec<StrongClient>,
     /// The party binding: the provider, the namespace and the Basic users'
     /// keys (`[authz.party_binding]`).
     pub party_binding: crate::config::binding::PartyBindingConfig,
@@ -184,14 +247,42 @@ pub enum AuthzConfigError {
     /// A required role name was blank.
     #[error("authz.rbac.{0} must not be empty")]
     EmptyRole(&'static str),
+    /// A `[[authz.strong_clients]]` table names no issuer or no `client_id`.
+    #[error("an [[authz.strong_clients]] table must name an issuer and a client_id")]
+    UnnamedStrongClient,
+    /// A `[[authz.strong_clients]]` table of a mutual-TLS method leaves
+    /// `certificate_bound` off, so nothing would hold the token to the
+    /// certificate the client authenticated with.
+    #[error(
+        "the [[authz.strong_clients]] table of client_id {client_id:?} authenticates by mutual \
+         TLS and must set certificate_bound = true"
+    )]
+    UnboundTlsClient {
+        /// The client's `client_id`.
+        client_id: String,
+    },
 }
 
 impl AuthzConfig {
     /// Validate the configuration at boot. All defaults are valid.
     ///
     /// # Errors
-    /// [`AuthzConfigError`] when a role name is blank.
+    /// [`AuthzConfigError`] when a role name is blank, or a strong client
+    /// names no issuer or `client_id` or authenticates by mutual TLS with no
+    /// certificate binding.
     pub fn validate(&self) -> Result<(), AuthzConfigError> {
+        for client in &self.strong_clients {
+            if client.issuer.trim().is_empty() || client.client_id.trim().is_empty() {
+                return Err(AuthzConfigError::UnnamedStrongClient);
+            }
+            if client.authentication != ClientAuthentication::PrivateKeyJwt
+                && !client.certificate_bound
+            {
+                return Err(AuthzConfigError::UnboundTlsClient {
+                    client_id: client.client_id.clone(),
+                });
+            }
+        }
         if self.rbac.admin_role.trim().is_empty() {
             return Err(AuthzConfigError::EmptyRole("admin_role"));
         }
@@ -229,6 +320,70 @@ mod tests {
                 "{text}: {err}"
             );
         }
+    }
+
+    /// A strong client names its issuer and `client_id`, and a mutual-TLS
+    /// method is refused without a certificate binding.
+    #[test]
+    fn a_strong_client_is_validated() {
+        let parsed: AuthzConfig = toml::from_str(
+            "[[strong_clients]]\nissuer = \"https://as.example\"\nclient_id = \"engine\"\n",
+        )
+        .expect("a strong client parses");
+        assert_eq!(
+            parsed.strong_clients,
+            [StrongClient {
+                issuer: "https://as.example".to_owned(),
+                client_id: "engine".to_owned(),
+                authentication: ClientAuthentication::PrivateKeyJwt,
+                certificate_bound: false,
+            }]
+        );
+        assert!(parsed.validate().is_ok());
+        let with = |client: StrongClient| AuthzConfig {
+            strong_clients: vec![client],
+            ..AuthzConfig::default()
+        };
+        let named = StrongClient {
+            issuer: "https://as.example".to_owned(),
+            client_id: "engine".to_owned(),
+            ..StrongClient::default()
+        };
+        assert_eq!(
+            with(StrongClient {
+                issuer: " ".to_owned(),
+                ..named.clone()
+            })
+            .validate(),
+            Err(AuthzConfigError::UnnamedStrongClient)
+        );
+        assert_eq!(
+            with(StrongClient {
+                authentication: ClientAuthentication::TlsClientAuth,
+                ..named.clone()
+            })
+            .validate(),
+            Err(AuthzConfigError::UnboundTlsClient {
+                client_id: "engine".to_owned()
+            })
+        );
+        assert!(
+            with(StrongClient {
+                authentication: ClientAuthentication::SelfSignedTlsClientAuth,
+                certificate_bound: true,
+                ..named
+            })
+            .validate()
+            .is_ok()
+        );
+        let unknown = toml::from_str::<AuthzConfig>(
+            "[[strong_clients]]\nissuer = \"i\"\nclient_id = \"c\"\nsecret = \"s\"\n",
+        )
+        .expect_err("an unknown key");
+        assert!(
+            unknown.to_string().contains("unknown field `secret`"),
+            "{unknown}"
+        );
     }
 
     #[test]

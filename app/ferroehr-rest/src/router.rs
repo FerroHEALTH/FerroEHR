@@ -205,6 +205,7 @@ pub fn routes(state: AppState, authenticator: &Arc<Authenticator>) -> Router {
             patient_data: authn::assurance::PatientDataGate::new(
                 authenticator.bearer_admitted(),
                 &cfg.assurance,
+                &cfg.strong_clients,
                 namespaces.clone(),
                 ferroehr::config::auth::realm(&cfg.auth.shared),
             )
@@ -251,7 +252,10 @@ pub fn routes(state: AppState, authenticator: &Arc<Authenticator>) -> Router {
                 .layer(SetSensitiveRequestHeadersLayer::new(std::iter::once(
                     AUTHORIZATION,
                 )))
-                .layer(cors),
+                .layer(cors)
+                .layer(axum::middleware::from_fn(
+                    authn::certificate::from_connection,
+                )),
         )
         .with_state(state);
 

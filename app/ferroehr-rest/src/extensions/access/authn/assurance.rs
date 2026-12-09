@@ -19,9 +19,13 @@
 //! [`ActorAuthentication`] the access record carries: the person behind the
 //! token as `ferrohealth-smart` classified the caller, a delegated token
 //! recorded as the client acting for its person. A Basic credential carries
-//! no level, so it is refused on patient data whenever a minimum is set. No
-//! openEHR spec governs any of this — our own design/extension.
+//! no level, so it is refused on patient data whenever a minimum is set. A
+//! system caller listed under `[[authz.strong_clients]]` is no natural person
+//! and is held to its strong client authentication instead, which the record
+//! names in its `assurance_value`. No openEHR spec governs any of this — our
+//! own design/extension.
 
+use ferroehr::config::authz::StrongClient;
 use ferroehr::system_log::event::{ActingMode, ActorAuthentication};
 use ferrohealth_smart::assurance::AssuranceSection;
 use ferrohealth_smart::kind::CallerKind;
@@ -74,15 +78,18 @@ pub(crate) struct PatientDataGate {
     namespaces: crate::api::Namespaces,
     realm: String,
     assurance: AssuranceSection,
+    strong_clients: Vec<StrongClient>,
 }
 
 impl PatientDataGate {
-    /// Builds the gate from `[authz.assurance]`, naming `realm` in its
-    /// challenge, or `None` when no bearer token is admitted (`bearer` false).
+    /// Builds the gate from `[authz.assurance]` and the system clients
+    /// outside it, naming `realm` in its challenge, or `None` when no bearer
+    /// token is admitted (`bearer` false).
     #[must_use]
     pub(crate) fn new(
         bearer: bool,
         assurance: &AssuranceSection,
+        strong_clients: &[StrongClient],
         namespaces: crate::api::Namespaces,
         realm: &str,
     ) -> Option<Self> {
@@ -90,6 +97,7 @@ impl PatientDataGate {
             namespaces,
             realm: realm.to_owned(),
             assurance: assurance.clone(),
+            strong_clients: strong_clients.to_vec(),
         })
     }
 
@@ -126,9 +134,12 @@ impl PatientDataGate {
     /// Judges an authenticated request: the [`ActorAuthentication`] for the
     /// record, or the reason a patient-data request is refused.
     ///
+    /// A system caller below the minimum passes as a strong client it meets,
+    /// recorded with that client's exemption as its `assurance_value`.
+    ///
     /// # Errors
     /// [`PatientDataRefusal`] on a patient-data route whose credential misses
-    /// the configured assurance level.
+    /// the configured assurance level and meets no strong client.
     pub(crate) fn judge(
         &self,
         principal: &Principal,
@@ -142,9 +153,36 @@ impl PatientDataGate {
         if let Some(minimum) = self.assurance.minimum
             && actor.assurance_level.is_none_or(|level| level < minimum)
         {
-            return Err((PatientDataRefusal::InsufficientAssurance, actor));
+            return match self.strong_client(principal) {
+                Some(client) => Ok(ActorAuthentication {
+                    assurance_level: None,
+                    assurance_value: Some(client.exemption().to_owned()),
+                    ..actor
+                }),
+                None => Err((PatientDataRefusal::InsufficientAssurance, actor)),
+            };
         }
         Ok(actor)
+    }
+
+    /// The strong client a system caller's bearer token meets: its issuer
+    /// and `client_id`, and a certificate binding where the client needs one.
+    fn strong_client(&self, principal: &Principal) -> Option<&StrongClient> {
+        let caller = principal.access.caller()?;
+        if !matches!(caller.kind(), CallerKind::System) || caller.via() != Via::Bearer {
+            return None;
+        }
+        let client = self.strong_clients.iter().find(|client| {
+            caller.issuer() == Some(client.issuer.as_str())
+                && caller.client_id() == Some(client.client_id.as_str())
+        })?;
+        // NOTE: RFC 8705 §3, the authenticator admits a token whose `cnf` names an `x5t#S256`
+        // only on the TLS client certificate it names, so a bound token here is a proven one.
+        let bound = caller
+            .claim("cnf")
+            .and_then(|cnf| cnf.get("x5t#S256"))
+            .is_some_and(serde_json::Value::is_string);
+        (!client.certificate_bound || bound).then_some(client)
     }
 
     /// The RFC 9470 §3 step-up challenge naming the accepted values.
@@ -214,6 +252,14 @@ mod tests {
     }
 
     fn gate(minimum: Option<AssuranceLevel>) -> PatientDataGate {
+        gate_with(minimum, &[])
+    }
+
+    /// A gate of `minimum` with `strong_clients` outside it.
+    fn gate_with(
+        minimum: Option<AssuranceLevel>,
+        strong_clients: &[StrongClient],
+    ) -> PatientDataGate {
         let assurance = AssuranceSection {
             levels: [
                 ("loa-low".to_owned(), AssuranceLevel::Low),
@@ -228,6 +274,7 @@ mod tests {
         PatientDataGate::new(
             true,
             &assurance,
+            strong_clients,
             crate::api::Namespaces::of(&ferroehr::config::rest::ApiConfig::default()),
             "ferroehr",
         )
@@ -316,6 +363,118 @@ mod tests {
                 .expect("at or above the minimum passes");
             assert_eq!(actor.assurance_value.as_deref(), Some(acr));
         }
+    }
+
+    /// A client-credentials caller of `issuer` and `client_id` with `claims`.
+    fn client(issuer: &str, client_id: &str, claims: &Value) -> Principal {
+        let caller = Caller::new(
+            client_id.to_owned(),
+            Some(client_id.to_owned()),
+            "",
+            None,
+            CallerKind::System,
+        )
+        .with_issuer(issuer.to_owned())
+        .with_claims(claims.as_object().cloned().expect("object"));
+        Principal::new(
+            Access::Caller(Arc::new(caller)),
+            Vec::new(),
+            Honoured::default(),
+        )
+    }
+
+    /// The strong client of `client_id` at `https://as.example`.
+    fn strong(client_id: &str, certificate_bound: bool) -> StrongClient {
+        StrongClient {
+            issuer: "https://as.example".to_owned(),
+            client_id: client_id.to_owned(),
+            authentication: ferroehr::config::authz::ClientAuthentication::PrivateKeyJwt,
+            certificate_bound,
+        }
+    }
+
+    /// EHDS Annex II 3.1 concerns natural persons: a listed system client
+    /// reads patient data under a minimum, recorded with its exemption, and a
+    /// certificate-bound one only with a bound token (#7366).
+    #[test]
+    fn a_strong_system_client_passes_the_minimum() {
+        let gate = gate_with(
+            Some(AssuranceLevel::High),
+            &[strong("engine", false), strong("feed", true)],
+        );
+        let none = json!({});
+        let bound = json!({ "cnf": { "x5t#S256": "bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2" } });
+        let actor = gate
+            .judge(&client("https://as.example", "engine", &none), Some(EHR))
+            .expect("a listed client passes");
+        assert_eq!(
+            actor,
+            ActorAuthentication {
+                mode: Some(ActingMode::System),
+                assurance_value: Some("client-auth:private_key_jwt".to_owned()),
+                ..ActorAuthentication::default()
+            }
+        );
+        let actor = gate
+            .judge(&client("https://as.example", "feed", &bound), Some(EHR))
+            .expect("a bound client with a bound token passes");
+        assert_eq!(
+            actor.assurance_value.as_deref(),
+            Some("client-auth:private_key_jwt+mtls")
+        );
+    }
+
+    /// A system client that meets no strong client, and a person below the
+    /// minimum whatever the list holds, are refused as before.
+    #[test]
+    fn a_client_that_meets_no_strong_client_is_refused() {
+        let gate = gate_with(
+            Some(AssuranceLevel::High),
+            &[strong("engine", false), strong("feed", true)],
+        );
+        let none = json!({});
+        for (name, principal) in [
+            (
+                "an unlisted client",
+                client("https://as.example", "other", &none),
+            ),
+            (
+                "another issuer",
+                client("https://other.example", "engine", &none),
+            ),
+            (
+                "an unbound token",
+                client("https://as.example", "feed", &none),
+            ),
+            (
+                "a user of the listed client",
+                as_kind(
+                    &json!({ "sub": "engine", "acr": "loa-low" }),
+                    CallerKind::User,
+                ),
+            ),
+        ] {
+            let refusal = gate.judge(&principal, Some(EHR)).expect_err(name);
+            assert_eq!(
+                refusal.0,
+                PatientDataRefusal::InsufficientAssurance,
+                "{name}"
+            );
+            assert!(
+                !refusal
+                    .1
+                    .assurance_value
+                    .is_some_and(|value| value.starts_with("client-auth:")),
+                "{name}: a refusal names no exemption"
+            );
+        }
+        let person = gate
+            .judge(
+                &bearer(&json!({ "sub": "p", "acr": "loa-substantial" })),
+                Some(EHR),
+            )
+            .expect_err("a person below the minimum");
+        assert_eq!(person.0, PatientDataRefusal::InsufficientAssurance);
     }
 
     /// The step-up challenge carries the RFC 9470 §3 error code and the
