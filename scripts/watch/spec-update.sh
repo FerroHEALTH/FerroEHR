@@ -123,16 +123,25 @@ grammar_pin() {
   sed -E 's/^ADL_ANTLR_COMMIT="([0-9a-f]{40})".*/\1/' <<<"$line"
 }
 
-# One `comp|repo|ref|sha|record` row per spec-docs.sh pin, then the ITS-BMM
-# row from its provenance record line "Pinned commit: `<sha>` (<ref>)", then
-# ONE adl-antlr row: the AM and LANG grammar scripts vendor `base_lexer.g4`
-# from the same master commit, so a pin that differs between them fails.
+# One `comp|repo|ref|sha|record` row per entry of the spec-docs.sh
+# `COMPONENTS=(` array (other arrays there, such as KNOWN_DANGLING, are not
+# pins), then the ITS-BMM row from its provenance record line
+# "Pinned commit: `<sha>` (<ref>)", then ONE adl-antlr row: the AM and LANG
+# grammar scripts vendor `base_lexer.g4` from the same master commit, so a pin
+# that differs between them fails. A malformed or missing pin row fails.
 rolling_rows() {
   local spec_docs=$1 bmm_record=$2 adl_script=$3 lang_script=$4 line sha ref tick=$'\x60'
-  grep -E '^  "[A-Z-]+\|' "$spec_docs" | sed -e 's/^  "//' -e 's/"$//' |
-    while IFS='|' read -r comp repo ref sha; do
-      printf '%s|%s|%s|%s|%s\n' "$comp" "$repo" "$ref" "$sha" "$spec_docs"
-    done
+  local pins comp repo
+  pins=$(awk '/^COMPONENTS=\(/ { inside = 1; next } inside && /^\)/ { exit } inside' "$spec_docs")
+  [[ -n "$pins" ]] || { echo "spec-update-watcher: no COMPONENTS=( pins in $spec_docs" >&2; return 1; }
+  while IFS= read -r line; do
+    if [[ ! "$line" =~ ^\ \ \"([A-Z-]+)\|([^|]+)\|([^|]+)\|([0-9a-f]{40})\"$ ]]; then
+      echo "spec-update-watcher: malformed pin row in $spec_docs: $line" >&2
+      return 1
+    fi
+    comp=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]} ref=${BASH_REMATCH[3]} sha=${BASH_REMATCH[4]}
+    printf '%s|%s|%s|%s|%s\n' "$comp" "$repo" "$ref" "$sha" "$spec_docs"
+  done <<<"$pins"
   line=$(grep -E "^Pinned commit: ${tick}[0-9a-f]{40}${tick} \\([^)]+\\)" "$bmm_record" | sed -n 1p) || return 1
   [[ -n "$line" ]] || return 1
   sha=$(sed -E "s/^Pinned commit: ${tick}([0-9a-f]{40})${tick}.*/\\1/" <<<"$line")
@@ -326,9 +335,17 @@ self_test() {
   local dir="$tmp/self-test" fail=0 rows
   mkdir -p "$dir"
   cat > "$dir/spec-docs.sh" <<'FIXTURE'
-PINS=(
+COMPONENTS=(
   "RM|specifications-RM|master (RM 1.2.0)|1111111111111111111111111111111111111111"
   "ITS-REST|specifications-ITS-REST|Release-1.1.0 (released 19-Jul-2026)|2222222222222222222222222222222222222222"
+)
+KNOWN_DANGLING=(
+  "RM|UML/diagrams/not-a-pin.svg"
+)
+FIXTURE
+  cat > "$dir/spec-docs-bad.sh" <<'FIXTURE'
+COMPONENTS=(
+  "RM|specifications-RM|master (RM 1.2.0)"
 )
 FIXTURE
   printf 'Source: x\nPinned commit: \x60%s\x60 (master)\n' 3333333333333333333333333333333333333333 > "$dir/PROVENANCE.md"
@@ -348,6 +365,14 @@ FIXTURE
 ITS-REST|specifications-ITS-REST|Release-1.1.0 (released 19-Jul-2026)|2222222222222222222222222222222222222222|$dir/spec-docs.sh
 ITS-BMM|specifications-ITS-BMM|master|3333333333333333333333333333333333333333|$dir/PROVENANCE.md
 ADL-ANTLR|adl-antlr|master (AM and LANG grammars)|5555555555555555555555555555555555555555|$dir/adl.sh, $dir/lang.sh"
+  if rolling_rows "$dir/spec-docs-bad.sh" "$dir/PROVENANCE.md" "$dir/adl.sh" "$dir/lang.sh" 2>/dev/null >/dev/null; then
+    echo "self-test: a pin row without a pinned commit was accepted" >&2
+    fail=1
+  fi
+  if rolling_rows "$dir/PROVENANCE.md" "$dir/PROVENANCE.md" "$dir/adl.sh" "$dir/lang.sh" 2>/dev/null >/dev/null; then
+    echo "self-test: a pin file without a COMPONENTS array was accepted" >&2
+    fail=1
+  fi
   if rolling_rows "$dir/spec-docs.sh" "$dir/BROKEN.md" "$dir/adl.sh" "$dir/lang.sh" >/dev/null; then
     echo "self-test: a provenance record without a pinned commit was accepted" >&2
     fail=1
