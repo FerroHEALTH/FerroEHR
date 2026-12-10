@@ -10,7 +10,7 @@
 
 use openehr_rm::v1_2::model::{
     Cardinality, ClassTable, Container, EnumValue, RmAttribute, RmClass, RmEnumLiteral,
-    RmEnumeration, RmTypeRef,
+    RmEnumeration, RmFunction, RmParameter, RmTypeRef,
 };
 
 /// The classes and enumerations of the CDS 2.0.1 BMM, in name order.
@@ -36,6 +36,7 @@ pub static TABLE: ClassTable = ClassTable {
                 ref_target: None,
             }],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -74,6 +75,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -135,6 +137,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -183,6 +195,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -233,6 +255,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -281,6 +313,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -341,6 +383,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -442,6 +494,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -490,6 +543,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -540,6 +603,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -579,6 +652,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -632,6 +715,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -680,6 +773,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -762,6 +1074,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -872,6 +1185,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -961,6 +1275,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1143,6 +1458,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1271,6 +1587,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1295,6 +1612,7 @@ pub static TABLE: ClassTable = ClassTable {
                 ref_target: None,
             }],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1344,6 +1662,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1367,6 +1695,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -1402,6 +1740,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -1453,6 +1801,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1501,6 +2068,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -1576,6 +2153,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1625,6 +2203,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1673,6 +2261,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -1754,6 +2352,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1767,6 +2366,7 @@ pub static TABLE: ClassTable = ClassTable {
             descendants: &["ASSERTION", "ASSIGNMENT", "USE_TEMPLATE"],
             attributes: &[],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1815,6 +2415,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],
@@ -1889,6 +2499,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1986,6 +2597,151 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "specialisation_depth",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "has_language",
+                    parameters: &[RmParameter {
+                        name: "a_lang",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "has_terminology",
+                    parameters: &[RmParameter {
+                        name: "a_terminology_id",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "has_term_code",
+                    parameters: &[RmParameter {
+                        name: "a_code",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "term_definition",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_lang",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_code",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "TERM",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "term_binding",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_terminology",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_code",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Uri",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "terminologies_available",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "languages_available",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2035,6 +2791,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2100,6 +2857,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2149,6 +2907,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2187,6 +2946,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2228,6 +2988,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2277,6 +3038,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2318,6 +3089,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2390,6 +3162,16 @@ pub static TABLE: ClassTable = ClassTable {
                 nonempty: false,
                 keyed_by: None,
                 ref_target: None,
+            }],
+            functions: &[RmFunction {
+                name: "type",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
             }],
             is_structure_root: false,
             generic_params: &[],

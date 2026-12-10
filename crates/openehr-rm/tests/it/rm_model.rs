@@ -360,3 +360,23 @@ fn every_class_and_enumeration_is_found_by_its_name_and_no_other() {
     assert!(openehr_rm::v1_2::model::enumeration("PROPORTION_KINDS").is_none());
     assert!(openehr_rm::v1_2::model::enumeration("PROPORTION_KINE").is_none());
 }
+
+#[test]
+fn a_function_with_parameters_carries_its_signature_through_inheritance() {
+    // RM `DV_ORDERED.is_strictly_comparable_to(other: DV_ORDERED): Boolean`,
+    // inherited by `DV_QUANTITY`.
+    let f = openehr_rm::v1_2::model::function("DV_QUANTITY", "is_strictly_comparable_to")
+        .expect("DV_QUANTITY inherits is_strictly_comparable_to");
+    let [other] = f.parameters else {
+        panic!("one parameter: {:?}", f.parameters);
+    };
+    assert_eq!(other.name, "other");
+    assert_eq!(other.param_type.name, "DV_ORDERED");
+    assert_eq!(f.result.name, "Boolean");
+    assert!(!f.is_nullable);
+    let quantity = class("DV_QUANTITY").expect("DV_QUANTITY");
+    assert!(quantity.function("is_strictly_comparable_to").is_some());
+    // A function with no parameters is a function too, beside its computed
+    // attribute row.
+    assert!(quantity.functions.iter().any(|f| f.parameters.is_empty()));
+}

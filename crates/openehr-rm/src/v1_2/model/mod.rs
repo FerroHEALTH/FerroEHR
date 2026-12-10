@@ -44,6 +44,9 @@ pub struct RmClass {
     /// no parameters, typed by their result. A name that is also a stored
     /// attribute stays in [`Self::attributes`] only.
     pub computed_attributes: &'static [RmAttribute],
+    /// The flattened BMM functions, ancestor first, each with its full
+    /// signature (`BMM_FUNCTION`), those with no parameters included.
+    pub functions: &'static [RmFunction],
     /// Whether the node codec splits this type into its own `node` row (see the
     /// module docs).
     pub is_structure_root: bool,
@@ -56,6 +59,14 @@ pub struct RmClass {
     pub generic_ancestors: &'static [RmTypeRef],
 }
 
+impl RmClass {
+    /// The function `name` of this class, inherited functions included.
+    #[must_use]
+    pub fn function(&self, name: &str) -> Option<&'static RmFunction> {
+        self.functions.iter().find(|f| f.name == name)
+    }
+}
+
 /// The class table of a package that is no RM release, in the RM table's
 /// shape: its classes and its enumerations, each in name order.
 #[derive(Debug)]
@@ -64,6 +75,30 @@ pub struct ClassTable {
     pub classes: &'static [RmClass],
     /// The package's enumerations.
     pub enumerations: &'static [RmEnumeration],
+}
+
+/// One function of an [`RmClass`] (`BMM_FUNCTION`).
+#[derive(Debug)]
+pub struct RmFunction {
+    /// The function name, verbatim (e.g. `"years_between"`).
+    pub name: &'static str,
+    /// The formal parameters, in declaration order.
+    pub parameters: &'static [RmParameter],
+    /// The result type; a container result is its container type with the
+    /// item type as its one argument (`List` + `[DV_TEXT]`).
+    pub result: RmTypeRef,
+    /// Whether the result may be Void (`BMM is_nullable`).
+    pub is_nullable: bool,
+}
+
+/// One formal parameter of an [`RmFunction`] (`BMM_PARAMETER`).
+#[derive(Debug)]
+pub struct RmParameter {
+    /// The parameter name, verbatim (e.g. `"birth"`).
+    pub name: &'static str,
+    /// The parameter type, in the shape of [`RmFunction::result`]
+    /// (`Interval` + `[Ordered]`).
+    pub param_type: RmTypeRef,
 }
 
 /// One formal generic parameter of an [`RmClass`] (`BMM generic_parameter_defs`).
@@ -187,6 +222,12 @@ pub fn class(name: &str) -> Option<&'static RmClass> {
 #[must_use]
 pub fn attribute(class: &str, attr: &str) -> Option<&'static RmAttribute> {
     find(class)?.attributes.iter().find(|a| a.name == attr)
+}
+
+/// Resolves the function `name` on `class`, through inheritance.
+#[must_use]
+pub fn function(class: &str, name: &str) -> Option<&'static RmFunction> {
+    find(class)?.functions.iter().find(|f| f.name == name)
 }
 
 /// Resolves the computed attribute `attr` on `class`, through inheritance

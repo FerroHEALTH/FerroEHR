@@ -7,12 +7,14 @@
 
 use crate::analyze::Model;
 use crate::load::bmm::{BmmClass, BmmEnumValue, BmmPackage, BmmPropKind, BmmSchema, BmmType};
-use crate::load::bmm_function::BmmFunction;
 use crate::plan::authored_refs::authored_ref_target;
 use crate::plan::draft_refs::draft_ref_target;
 use crate::plan::overrides::{class_binding, ref_target};
 use crate::render::emit::GenFile;
 use crate::render::emit_rm_model_api::emit_mod;
+use crate::render::emit_rm_model_functions::{
+    FunctionModel, flattened_functions, function_lit, functions_of,
+};
 use crate::render::name_index::emit_index_fn;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,6 +62,8 @@ struct ClassModel {
     attributes: Vec<AttrModel>,
     /// The flattened no-parameter functions, typed by their result.
     computed: Vec<AttrModel>,
+    /// The flattened functions with their full signatures.
+    functions: Vec<FunctionModel>,
     is_structure_root: bool,
     /// The class's own formal generic parameters (`BMM generic_parameter_defs`),
     /// in declaration order, with their `conforms_to` bound where declared.
@@ -101,12 +105,12 @@ struct AttrModel {
 }
 
 /// A resolved type reference: a root spec name plus its own generic arguments.
-struct TypeRefModel {
-    name: String,
+pub(super) struct TypeRefModel {
+    pub(super) name: String,
     /// The formal generic parameter this reference is written as, resolved to
     /// `name` (its bound).
-    formal: Option<String>,
-    params: Vec<TypeRefModel>,
+    pub(super) formal: Option<String>,
+    pub(super) params: Vec<TypeRefModel>,
 }
 
 /// A BMM-declared container cardinality interval (`upper = None` ⇒ unbounded).
@@ -215,7 +219,9 @@ pub(crate) fn class_table_file(
         "RmClass",
         "RmEnumLiteral",
         "RmEnumeration",
+        "RmFunction",
         "RmGenericParam",
+        "RmParameter",
         "RmTypeRef",
     ]
     .into_iter()
@@ -284,6 +290,7 @@ fn build(model: &Model, packages: &BTreeMap<String, String>) -> Result<Vec<Class
             .ok_or_else(|| format!("class {name} is declared in no package of the generation"))?;
         let attributes = attributes_of(model, class)?;
         let computed = computed_attributes_of(model, class, &attributes);
+        let functions = functions_of(model, class);
         out.push(ClassModel {
             name: name.clone(),
             package: package.clone(),
@@ -293,6 +300,7 @@ fn build(model: &Model, packages: &BTreeMap<String, String>) -> Result<Vec<Class
             descendants: descendants_of(model, name, &concrete),
             attributes,
             computed,
+            functions,
             is_structure_root: STRUCTURE_ROOTS.contains(&name.as_str()),
             generic_params: class
                 .generic_params
@@ -475,31 +483,9 @@ fn value_shape(
 /// redefinition replacing the inherited one (AOM2 `master04.2` §Attribute
 /// Nodes); a name `stored` carries is left out.
 fn computed_attributes_of(model: &Model, class: &BmmClass, stored: &[AttrModel]) -> Vec<AttrModel> {
-    fn gather<'a>(
-        model: &'a Model,
-        name: &str,
-        order: &mut Vec<String>,
-        map: &mut BTreeMap<String, &'a BmmFunction>,
-    ) {
-        let Some(class) = model.get(name) else {
-            return;
-        };
-        for anc in &class.ancestors {
-            gather(model, anc, order, map);
-        }
-        for f in &class.functions {
-            if map.insert(f.name.clone(), f).is_none() {
-                order.push(f.name.clone());
-            }
-        }
-    }
-    let mut order = Vec::new();
-    let mut map = BTreeMap::new();
-    gather(model, &class.name, &mut order, &mut map);
-    order
+    flattened_functions(model, class)
         .into_iter()
-        .filter_map(|n| map.remove(&n))
-        .filter(|f| f.parameter_count == 0 && !stored.iter().any(|a| a.name == f.name))
+        .filter(|f| f.parameters.is_empty() && !stored.iter().any(|a| a.name == f.name))
         .filter_map(|f| {
             let result = f.result.as_ref()?;
             let (declared_type, container, type_params, _) =
@@ -534,7 +520,7 @@ fn type_ref_params(model: &Model, concrete: &str, t: &BmmType) -> Vec<TypeRefMod
 
 /// Resolve one type reference to its spec name (bare generic parameter → bound,
 /// consistent with [`declared_type`]) plus its own generic-argument tree.
-fn type_ref(model: &Model, concrete: &str, t: &BmmType) -> TypeRefModel {
+pub(super) fn type_ref(model: &Model, concrete: &str, t: &BmmType) -> TypeRefModel {
     TypeRefModel {
         name: declared_type(model, concrete, t),
         formal: formal_param(model, concrete, t),
@@ -610,7 +596,7 @@ fn emit_data(classes: &[ClassModel], enums: &[EnumModel]) -> Result<String, Stri
          )]\n\n\
          use super::{\n    \
          Cardinality, Container, EnumValue, RmAttribute, RmClass, RmEnumLiteral, RmEnumeration,\n    \
-         RmGenericParam, RmTypeRef,\n};\n\n\
+         RmFunction, RmGenericParam, RmParameter, RmTypeRef,\n};\n\n\
          pub(super) static CLASSES: &[RmClass] = &[\n",
     );
     for c in classes {
@@ -681,6 +667,11 @@ fn class_lit(c: &ClassModel) -> String {
         }
         b.push_str("        ],\n");
     }
+    b.push_str("        functions: &[\n");
+    for f in &c.functions {
+        b.push_str(&function_lit(f));
+    }
+    b.push_str("        ],\n");
     b.push_str(&format!(
         "        is_structure_root: {},\n",
         c.is_structure_root
@@ -713,6 +704,16 @@ fn attribute_lit(a: &AttrModel) -> String {
     )
 }
 
+/// Render one `RmTypeRef { … }` literal.
+pub(super) fn type_ref_lit(t: &TypeRefModel) -> String {
+    format!(
+        "RmTypeRef {{ name: {:?}, formal: {}, params: &{} }}",
+        t.name,
+        optional_str(t.formal.as_deref()),
+        type_refs(&t.params)
+    )
+}
+
 /// Render a `&[RmTypeRef { … }]`-body array literal (`[]` when empty), recursing
 /// into each argument's own parameter tree.
 fn type_refs(items: &[TypeRefModel]) -> String {
@@ -721,12 +722,7 @@ fn type_refs(items: &[TypeRefModel]) -> String {
         if i > 0 {
             b.push_str(", ");
         }
-        b.push_str(&format!(
-            "RmTypeRef {{ name: {:?}, formal: {}, params: &{} }}",
-            t.name,
-            optional_str(t.formal.as_deref()),
-            type_refs(&t.params)
-        ));
+        b.push_str(&type_ref_lit(t));
     }
     b.push(']');
     b

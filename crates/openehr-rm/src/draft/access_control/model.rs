@@ -5,7 +5,9 @@
 //! The draft's own classes in the shape of the RM class table, which extend
 //! the RM for the archetype validator.
 
-use crate::v1_2::model::{Cardinality, ClassTable, Container, RmAttribute, RmClass, RmTypeRef};
+use crate::v1_2::model::{
+    Cardinality, ClassTable, Container, RmAttribute, RmClass, RmFunction, RmParameter, RmTypeRef,
+};
 
 /// The draft's own classes and enumerations, in name order.
 pub static TABLE: ClassTable = ClassTable {
@@ -107,6 +109,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -272,6 +275,212 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "parent",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "PATHABLE",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "item_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "items_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: true,
+                },
+                RmFunction {
+                    name: "path_exists",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_unique",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_of_item",
+                    parameters: &[RmParameter {
+                        name: "a_loc",
+                        param_type: RmTypeRef {
+                            name: "PATHABLE",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "concept",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "DV_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_archetype_root",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -328,6 +537,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -478,6 +688,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -872,6 +1083,262 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "parent",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "PATHABLE",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "item_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "items_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: true,
+                },
+                RmFunction {
+                    name: "path_exists",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_unique",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_of_item",
+                    parameters: &[RmParameter {
+                        name: "a_loc",
+                        param_type: RmTypeRef {
+                            name: "PATHABLE",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "concept",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "DV_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_archetype_root",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_deny",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_restriction",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_opt_out",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_controller_rule",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_exclusion",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -995,6 +1462,28 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "scheme",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_normal",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1051,6 +1540,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1116,6 +1606,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1285,6 +1776,212 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "parent",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "PATHABLE",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "item_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "items_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: true,
+                },
+                RmFunction {
+                    name: "path_exists",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_unique",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_of_item",
+                    parameters: &[RmParameter {
+                        name: "a_loc",
+                        param_type: RmTypeRef {
+                            name: "PATHABLE",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "concept",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "DV_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_archetype_root",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -1465,6 +2162,212 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "parent",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "PATHABLE",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "item_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "items_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: true,
+                },
+                RmFunction {
+                    name: "path_exists",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_unique",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_of_item",
+                    parameters: &[RmParameter {
+                        name: "a_loc",
+                        param_type: RmTypeRef {
+                            name: "PATHABLE",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "concept",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "DV_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_archetype_root",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -1911,6 +2814,212 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "parent",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "PATHABLE",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "item_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "items_at_path",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: true,
+                },
+                RmFunction {
+                    name: "path_exists",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_unique",
+                    parameters: &[RmParameter {
+                        name: "a_path",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "path_of_item",
+                    parameters: &[RmParameter {
+                        name: "a_loc",
+                        param_type: RmTypeRef {
+                            name: "PATHABLE",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "concept",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "DV_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_archetype_root",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1991,6 +3100,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2035,6 +3145,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2073,6 +3184,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2111,6 +3223,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2184,6 +3297,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "level",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "Integer",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2248,6 +3371,28 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "scheme",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_normal",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -2389,6 +3534,391 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "version_count",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "all_version_ids",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "all_versions",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "VERSION",
+                            formal: None,
+                            params: &[RmTypeRef {
+                                name: "Any",
+                                formal: Some("T"),
+                                params: &[],
+                            }],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "has_version_at_time",
+                    parameters: &[RmParameter {
+                        name: "a_time",
+                        param_type: RmTypeRef {
+                            name: "DV_DATE_TIME",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "has_version_id",
+                    parameters: &[RmParameter {
+                        name: "a_version_uid",
+                        param_type: RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "version_with_id",
+                    parameters: &[RmParameter {
+                        name: "a_version_uid",
+                        param_type: RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_original_version",
+                    parameters: &[RmParameter {
+                        name: "a_version_uid",
+                        param_type: RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "version_at_time",
+                    parameters: &[RmParameter {
+                        name: "a_time",
+                        param_type: RmTypeRef {
+                            name: "DV_DATE_TIME",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "revision_history",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "REVISION_HISTORY",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "latest_version",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "latest_trunk_version",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "trunk_lifecycle_state",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "DV_CODED_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_original_version",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_contribution",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_REF",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_new_version_uid",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_preceding_version_id",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_audit",
+                            param_type: RmTypeRef {
+                                name: "AUDIT_DETAILS",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_lifecycle_state",
+                            param_type: RmTypeRef {
+                                name: "DV_CODED_TEXT",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_data",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: Some("T"),
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "signing_key",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_original_merged_version",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_contribution",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_REF",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_new_version_uid",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_preceding_version_id",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_audit",
+                            param_type: RmTypeRef {
+                                name: "AUDIT_DETAILS",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_lifecycle_state",
+                            param_type: RmTypeRef {
+                                name: "DV_CODED_TEXT",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_data",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: Some("T"),
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_other_input_uids",
+                            param_type: RmTypeRef {
+                                name: "List",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "OBJECT_VERSION_ID",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "signing_key",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_imported_version",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_contribution",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_REF",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_audit",
+                            param_type: RmTypeRef {
+                                name: "AUDIT_DETAILS",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_version",
+                            param_type: RmTypeRef {
+                                name: "ORIGINAL_VERSION",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_attestation",
+                    parameters: &[
+                        RmParameter {
+                            name: "an_attestation",
+                            param_type: RmTypeRef {
+                                name: "ATTESTATION",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_ver_id",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "signing_key",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2526,6 +4056,391 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "version_count",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "all_version_ids",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "all_versions",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "VERSION",
+                            formal: None,
+                            params: &[RmTypeRef {
+                                name: "Any",
+                                formal: Some("T"),
+                                params: &[],
+                            }],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "has_version_at_time",
+                    parameters: &[RmParameter {
+                        name: "a_time",
+                        param_type: RmTypeRef {
+                            name: "DV_DATE_TIME",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "has_version_id",
+                    parameters: &[RmParameter {
+                        name: "a_version_uid",
+                        param_type: RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "version_with_id",
+                    parameters: &[RmParameter {
+                        name: "a_version_uid",
+                        param_type: RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_original_version",
+                    parameters: &[RmParameter {
+                        name: "a_version_uid",
+                        param_type: RmTypeRef {
+                            name: "OBJECT_VERSION_ID",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "version_at_time",
+                    parameters: &[RmParameter {
+                        name: "a_time",
+                        param_type: RmTypeRef {
+                            name: "DV_DATE_TIME",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "revision_history",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "REVISION_HISTORY",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "latest_version",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "latest_trunk_version",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "VERSION",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "trunk_lifecycle_state",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "DV_CODED_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_original_version",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_contribution",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_REF",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_new_version_uid",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_preceding_version_id",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_audit",
+                            param_type: RmTypeRef {
+                                name: "AUDIT_DETAILS",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_lifecycle_state",
+                            param_type: RmTypeRef {
+                                name: "DV_CODED_TEXT",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_data",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: Some("T"),
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "signing_key",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_original_merged_version",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_contribution",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_REF",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_new_version_uid",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_preceding_version_id",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_audit",
+                            param_type: RmTypeRef {
+                                name: "AUDIT_DETAILS",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_lifecycle_state",
+                            param_type: RmTypeRef {
+                                name: "DV_CODED_TEXT",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_data",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: Some("T"),
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_other_input_uids",
+                            param_type: RmTypeRef {
+                                name: "List",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "OBJECT_VERSION_ID",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "signing_key",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_imported_version",
+                    parameters: &[
+                        RmParameter {
+                            name: "a_contribution",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_REF",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "an_audit",
+                            param_type: RmTypeRef {
+                                name: "AUDIT_DETAILS",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_version",
+                            param_type: RmTypeRef {
+                                name: "ORIGINAL_VERSION",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "commit_attestation",
+                    parameters: &[
+                        RmParameter {
+                            name: "an_attestation",
+                            param_type: RmTypeRef {
+                                name: "ATTESTATION",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "a_ver_id",
+                            param_type: RmTypeRef {
+                                name: "OBJECT_VERSION_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "signing_key",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "void",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,

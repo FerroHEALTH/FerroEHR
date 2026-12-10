@@ -7,7 +7,7 @@
 
 use openehr_rm::v1_2::model::{
     Cardinality, ClassTable, Container, EnumValue, RmAttribute, RmClass, RmEnumLiteral,
-    RmEnumeration, RmTypeRef,
+    RmEnumeration, RmFunction, RmParameter, RmTypeRef,
 };
 
 /// The draft's own classes and enumerations, in name order.
@@ -57,6 +57,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -160,6 +379,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -208,6 +428,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -260,6 +699,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -308,6 +966,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -360,6 +1237,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -408,6 +1504,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -460,6 +1775,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -534,6 +1850,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -582,6 +1899,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -760,6 +2296,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -808,6 +2345,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -941,6 +2697,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -989,6 +2746,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -1041,6 +3017,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1079,6 +3056,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1141,6 +3119,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1206,6 +3185,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1259,6 +3239,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1309,6 +3290,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1347,6 +3547,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1501,6 +3702,16 @@ pub static TABLE: ClassTable = ClassTable {
                 keyed_by: None,
                 ref_target: None,
             }],
+            functions: &[RmFunction {
+                name: "rm_class",
+                parameters: &[],
+                result: RmTypeRef {
+                    name: "String",
+                    formal: None,
+                    params: &[],
+                },
+                is_nullable: false,
+            }],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1575,6 +3786,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -1623,6 +3835,1497 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "now",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Iso8601_date_time",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "today",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Iso8601_date",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "time_zone",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "plus",
+                    parameters: &[
+                        RmParameter {
+                            name: "t",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "d",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_duration",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Temporal",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "minus",
+                    parameters: &[
+                        RmParameter {
+                            name: "t",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "d",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_duration",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Temporal",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "years_between",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "months_between",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "weeks_between",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "days_between",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "hours_between",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Integer64",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "minutes_between",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Integer64",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "seconds_between",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Integer64",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "elapsed",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Iso8601_duration",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "age_in_years",
+                    parameters: &[RmParameter {
+                        name: "birth",
+                        param_type: RmTypeRef {
+                            name: "Temporal",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "age_in_months",
+                    parameters: &[RmParameter {
+                        name: "birth",
+                        param_type: RmTypeRef {
+                            name: "Temporal",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "age_in_days",
+                    parameters: &[RmParameter {
+                        name: "birth",
+                        param_type: RmTypeRef {
+                            name: "Temporal",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "date_of",
+                    parameters: &[RmParameter {
+                        name: "t",
+                        param_type: RmTypeRef {
+                            name: "Iso8601_date_time",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Iso8601_date",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "before",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "after",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "meets",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "met_by",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "overlaps",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "overlapped_by",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "starts",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "started_by",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "during",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "finishes",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "finished_by",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "same_as",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Interval",
+                                formal: None,
+                                params: &[RmTypeRef {
+                                    name: "Ordered",
+                                    formal: None,
+                                    params: &[],
+                                }],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "within",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "d",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_duration",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "before_within",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "d",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_duration",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "after_within",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Temporal",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "d",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_duration",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_present",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_absent",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_known",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "null_flavour",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "DV_CODED_TEXT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "count",
+                    parameters: &[RmParameter {
+                        name: "l",
+                        param_type: RmTypeRef {
+                            name: "List",
+                            formal: None,
+                            params: &[RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            }],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "sum",
+                    parameters: &[RmParameter {
+                        name: "l",
+                        param_type: RmTypeRef {
+                            name: "List",
+                            formal: None,
+                            params: &[RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            }],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "min",
+                    parameters: &[RmParameter {
+                        name: "l",
+                        param_type: RmTypeRef {
+                            name: "List",
+                            formal: None,
+                            params: &[RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            }],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "max",
+                    parameters: &[RmParameter {
+                        name: "l",
+                        param_type: RmTypeRef {
+                            name: "List",
+                            formal: None,
+                            params: &[RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            }],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "mean",
+                    parameters: &[RmParameter {
+                        name: "l",
+                        param_type: RmTypeRef {
+                            name: "List",
+                            formal: None,
+                            params: &[RmTypeRef {
+                                name: "Any",
+                                formal: None,
+                                params: &[],
+                            }],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "round",
+                    parameters: &[
+                        RmParameter {
+                            name: "x",
+                            param_type: RmTypeRef {
+                                name: "Real",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "places",
+                            param_type: RmTypeRef {
+                                name: "Integer",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "floor",
+                    parameters: &[
+                        RmParameter {
+                            name: "x",
+                            param_type: RmTypeRef {
+                                name: "Real",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "places",
+                            param_type: RmTypeRef {
+                                name: "Integer",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "ceiling",
+                    parameters: &[
+                        RmParameter {
+                            name: "x",
+                            param_type: RmTypeRef {
+                                name: "Real",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "places",
+                            param_type: RmTypeRef {
+                                name: "Integer",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "truncate",
+                    parameters: &[
+                        RmParameter {
+                            name: "x",
+                            param_type: RmTypeRef {
+                                name: "Real",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "places",
+                            param_type: RmTypeRef {
+                                name: "Integer",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "abs",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Real",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "exp",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Real",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "ln",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Real",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "log10",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Real",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "power",
+                    parameters: &[
+                        RmParameter {
+                            name: "x",
+                            param_type: RmTypeRef {
+                                name: "Real",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "y",
+                            param_type: RmTypeRef {
+                                name: "Real",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "sqrt",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Real",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "sin",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Real",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "cos",
+                    parameters: &[RmParameter {
+                        name: "x",
+                        param_type: RmTypeRef {
+                            name: "Real",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "convert",
+                    parameters: &[
+                        RmParameter {
+                            name: "q",
+                            param_type: RmTypeRef {
+                                name: "DV_QUANTITY",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "unit",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "DV_QUANTITY",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "magnitude_in",
+                    parameters: &[
+                        RmParameter {
+                            name: "q",
+                            param_type: RmTypeRef {
+                                name: "DV_QUANTITY",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "unit",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Real",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "in_value_set",
+                    parameters: &[
+                        RmParameter {
+                            name: "c",
+                            param_type: RmTypeRef {
+                                name: "Terminology_code",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "value_set",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "subsumes",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Terminology_code",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Terminology_code",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "subsumed_by",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Terminology_code",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Terminology_code",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equivalent",
+                    parameters: &[
+                        RmParameter {
+                            name: "a",
+                            param_type: RmTypeRef {
+                                name: "Terminology_code",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "b",
+                            param_type: RmTypeRef {
+                                name: "Terminology_code",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -2089,6 +5792,46 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "languages_available",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "signature",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "MODULE_SIGNATURE",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "all_data_requirements",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "DATA_REQUIREMENT",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2102,6 +5845,81 @@ pub static TABLE: ClassTable = ClassTable {
             descendants: &["DECISION_SERVICE"],
             attributes: &[],
             computed_attributes: &[],
+            functions: &[
+                RmFunction {
+                    name: "evaluate",
+                    parameters: &[RmParameter {
+                        name: "request",
+                        param_type: RmTypeRef {
+                            name: "EVALUATION_REQUEST",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "HIER_OBJECT_ID",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "get_result",
+                    parameters: &[RmParameter {
+                        name: "uid",
+                        param_type: RmTypeRef {
+                            name: "HIER_OBJECT_ID",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "EVALUATION_RESULT",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "data_requirements",
+                    parameters: &[
+                        RmParameter {
+                            name: "module",
+                            param_type: RmTypeRef {
+                                name: "MODULE_ID",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "instant",
+                            param_type: RmTypeRef {
+                                name: "Iso8601_date_time",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                        RmParameter {
+                            name: "time_zone",
+                            param_type: RmTypeRef {
+                                name: "String",
+                                formal: None,
+                                params: &[],
+                            },
+                        },
+                    ],
+                    result: RmTypeRef {
+                        name: "List",
+                        formal: None,
+                        params: &[RmTypeRef {
+                            name: "DATA_REQUIREMENT_READOUT",
+                            formal: None,
+                            params: &[],
+                        }],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2209,6 +6027,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2271,6 +6090,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2327,6 +6147,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2365,6 +6186,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2415,6 +6237,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2483,6 +6306,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2545,6 +6369,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -2685,6 +6510,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3053,6 +6879,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3103,6 +6930,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3151,6 +7197,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -3227,6 +7492,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3275,6 +7541,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -3327,6 +7812,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3375,6 +7861,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -3454,6 +8159,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3492,6 +8198,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3542,6 +8249,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3580,6 +8506,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3666,6 +8593,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3752,6 +8680,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3805,6 +8734,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3913,6 +8843,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -3961,6 +8892,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -4013,6 +9163,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4054,6 +9423,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4151,6 +9521,68 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "namespace",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "concept_id",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "release_version",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "version_modifier",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "major_version",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_release",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4204,6 +9636,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4252,6 +9685,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -4304,6 +9956,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4342,6 +10213,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4386,6 +10258,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4460,6 +10333,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4498,6 +10372,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4548,6 +10423,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4586,6 +10680,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4684,6 +10779,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4722,6 +10818,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4787,6 +10884,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4849,6 +10947,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4897,6 +10996,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -4949,6 +11267,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -4999,6 +11536,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5047,6 +11585,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -5129,6 +11886,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5194,6 +11952,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5242,6 +12001,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -5297,6 +12275,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5345,6 +12324,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -5397,6 +12595,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5445,6 +12862,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -5533,6 +13169,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5598,6 +13235,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5651,6 +13289,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5719,6 +13358,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5772,6 +13412,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5843,6 +13484,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5893,6 +13535,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -5943,6 +13586,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6017,6 +13661,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6067,6 +13712,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6108,6 +13972,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6392,6 +14257,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6430,6 +14296,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6471,6 +14338,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6521,6 +14389,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6569,6 +14438,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -6720,6 +14808,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6768,6 +14857,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
@@ -6820,6 +15128,7 @@ pub static TABLE: ClassTable = ClassTable {
                 },
             ],
             computed_attributes: &[],
+            functions: &[],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6870,6 +15179,225 @@ pub static TABLE: ClassTable = ClassTable {
                     ref_target: None,
                 },
             ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+            ],
             is_structure_root: false,
             generic_params: &[],
             generic_ancestors: &[],
@@ -6918,6 +15446,225 @@ pub static TABLE: ClassTable = ClassTable {
                     nonempty: false,
                     keyed_by: None,
                     ref_target: None,
+                },
+            ],
+            functions: &[
+                RmFunction {
+                    name: "is_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "instance_of",
+                    parameters: &[RmParameter {
+                        name: "a_type",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Any",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "type_of",
+                    parameters: &[RmParameter {
+                        name: "an_object",
+                        param_type: RmTypeRef {
+                            name: "Any",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "not_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "less_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "greater_than_or_equal",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "Ordered",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_empty",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "is_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "as_integer",
+                    parameters: &[],
+                    result: RmTypeRef {
+                        name: "Integer",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "append",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "String",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
+                },
+                RmFunction {
+                    name: "contains",
+                    parameters: &[RmParameter {
+                        name: "other",
+                        param_type: RmTypeRef {
+                            name: "String",
+                            formal: None,
+                            params: &[],
+                        },
+                    }],
+                    result: RmTypeRef {
+                        name: "Boolean",
+                        formal: None,
+                        params: &[],
+                    },
+                    is_nullable: false,
                 },
             ],
             is_structure_root: false,
