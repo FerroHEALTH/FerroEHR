@@ -7,12 +7,14 @@
 
 use crate::analyze::Model;
 use crate::load::bmm::{BmmClass, BmmEnumValue, BmmPackage, BmmPropKind, BmmSchema, BmmType};
-use crate::load::bmm_function::BmmFunction;
 use crate::plan::authored_refs::authored_ref_target;
 use crate::plan::draft_refs::draft_ref_target;
 use crate::plan::overrides::{class_binding, ref_target};
 use crate::render::emit::GenFile;
 use crate::render::emit_rm_model_api::emit_mod;
+use crate::render::emit_rm_model_functions::{
+    FunctionModel, flattened_functions, function_lit, functions_of,
+};
 use crate::render::name_index::emit_index_fn;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,16 +73,6 @@ struct ClassModel {
     generic_ancestors: Vec<TypeRefModel>,
 }
 
-/// One function signature (`BMM_FUNCTION`), every type resolved in the
-/// class's scope.
-struct FunctionModel {
-    name: String,
-    /// The formal parameters, name and type, in declaration order.
-    parameters: Vec<(String, TypeRefModel)>,
-    result: TypeRefModel,
-    is_nullable: bool,
-}
-
 /// One formal generic parameter of a class (`T conforms_to ITEM_STRUCTURE`).
 struct GenericParamModel {
     name: String,
@@ -113,12 +105,12 @@ struct AttrModel {
 }
 
 /// A resolved type reference: a root spec name plus its own generic arguments.
-struct TypeRefModel {
-    name: String,
+pub(super) struct TypeRefModel {
+    pub(super) name: String,
     /// The formal generic parameter this reference is written as, resolved to
     /// `name` (its bound).
-    formal: Option<String>,
-    params: Vec<TypeRefModel>,
+    pub(super) formal: Option<String>,
+    pub(super) params: Vec<TypeRefModel>,
 }
 
 /// A BMM-declared container cardinality interval (`upper = None` ⇒ unbounded).
@@ -514,72 +506,6 @@ fn computed_attributes_of(model: &Model, class: &BmmClass, stored: &[AttrModel])
         .collect()
 }
 
-/// The functions of `class` and its ancestors, ancestor first, a redefinition
-/// replacing the inherited one in place.
-fn flattened_functions<'a>(model: &'a Model, class: &BmmClass) -> Vec<&'a BmmFunction> {
-    fn gather<'a>(
-        model: &'a Model,
-        name: &str,
-        order: &mut Vec<String>,
-        map: &mut BTreeMap<String, &'a BmmFunction>,
-    ) {
-        let Some(class) = model.get(name) else {
-            return;
-        };
-        for anc in &class.ancestors {
-            gather(model, anc, order, map);
-        }
-        for f in &class.functions {
-            if map.insert(f.name.clone(), f).is_none() {
-                order.push(f.name.clone());
-            }
-        }
-    }
-    let mut order = Vec::new();
-    let mut map = BTreeMap::new();
-    gather(model, &class.name, &mut order, &mut map);
-    order.into_iter().filter_map(|n| map.remove(&n)).collect()
-}
-
-/// The flattened function signatures of `class` (`BMM_FUNCTION`), ancestor
-/// first, each parameter and result type resolved in `class`'s scope; a
-/// function the BMM gives no result is left out, as a procedure.
-fn functions_of(model: &Model, class: &BmmClass) -> Vec<FunctionModel> {
-    flattened_functions(model, class)
-        .into_iter()
-        .filter_map(|f| {
-            let result = f.result.as_ref()?;
-            Some(FunctionModel {
-                name: f.name.clone(),
-                parameters: f
-                    .parameters
-                    .iter()
-                    .map(|p| (p.name.clone(), kind_ref(model, &class.name, &p.kind)))
-                    .collect(),
-                result: kind_ref(model, &class.name, result),
-                is_nullable: f.is_nullable,
-            })
-        })
-        .collect()
-}
-
-/// A property-shaped type as one reference: a container is its container
-/// type with the item as its one argument (`List<Any>`).
-fn kind_ref(model: &Model, concrete: &str, kind: &BmmPropKind) -> TypeRefModel {
-    match kind {
-        BmmPropKind::Single(t) => type_ref(model, concrete, t),
-        BmmPropKind::Container {
-            container_type,
-            item,
-            ..
-        } => TypeRefModel {
-            name: container_type.clone(),
-            formal: None,
-            params: vec![type_ref(model, concrete, item)],
-        },
-    }
-}
-
 /// The generic type-argument tree of `t` (empty for a non-generic type), each
 /// argument resolved via [`type_ref`] in `concrete`'s scope.
 fn type_ref_params(model: &Model, concrete: &str, t: &BmmType) -> Vec<TypeRefModel> {
@@ -594,7 +520,7 @@ fn type_ref_params(model: &Model, concrete: &str, t: &BmmType) -> Vec<TypeRefMod
 
 /// Resolve one type reference to its spec name (bare generic parameter → bound,
 /// consistent with [`declared_type`]) plus its own generic-argument tree.
-fn type_ref(model: &Model, concrete: &str, t: &BmmType) -> TypeRefModel {
+pub(super) fn type_ref(model: &Model, concrete: &str, t: &BmmType) -> TypeRefModel {
     TypeRefModel {
         name: declared_type(model, concrete, t),
         formal: formal_param(model, concrete, t),
@@ -778,29 +704,8 @@ fn attribute_lit(a: &AttrModel) -> String {
     )
 }
 
-/// Render one `RmFunction { … },` row of a function table.
-fn function_lit(f: &FunctionModel) -> String {
-    let mut parameters = String::from("[");
-    for (i, (name, t)) in f.parameters.iter().enumerate() {
-        if i > 0 {
-            parameters.push_str(", ");
-        }
-        parameters.push_str(&format!(
-            "RmParameter {{ name: {name:?}, param_type: {} }}",
-            type_ref_lit(t)
-        ));
-    }
-    parameters.push(']');
-    format!(
-        "            RmFunction {{ name: {:?}, parameters: &{parameters}, result: {}, is_nullable: {} }},\n",
-        f.name,
-        type_ref_lit(&f.result),
-        f.is_nullable,
-    )
-}
-
 /// Render one `RmTypeRef { … }` literal.
-fn type_ref_lit(t: &TypeRefModel) -> String {
+pub(super) fn type_ref_lit(t: &TypeRefModel) -> String {
     format!(
         "RmTypeRef {{ name: {:?}, formal: {}, params: &{} }}",
         t.name,

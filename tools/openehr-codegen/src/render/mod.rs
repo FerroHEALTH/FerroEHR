@@ -16,6 +16,7 @@ pub(crate) mod emit_rest;
 pub(crate) mod emit_rest_headers;
 pub(crate) mod emit_rm_model;
 pub(crate) mod emit_rm_model_api;
+pub(crate) mod emit_rm_model_functions;
 pub(crate) mod emit_templates;
 pub(crate) mod emit_validate;
 pub(crate) mod emit_walk;
