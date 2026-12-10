@@ -21571,7 +21571,11 @@ impl ::serde::Serialize for crate::v1_7::resource::resource_description::Resourc
         if let Some(__v) = &self.other_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_details", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "details", &self.details)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "details",
+            &::openehr_base::serde_support::KeyedArray(&self.details),
+        )?;
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -21709,7 +21713,10 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("details"),
                             );
                         }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new("details", true),
+                        )?);
                     }
                 }
             }
@@ -28993,7 +29000,11 @@ impl ::serde::Serialize for crate::v1_7::task_planning::definition::work_plan::W
         if self.is_controlled.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.description.is_some() {
@@ -29059,8 +29070,14 @@ impl ::serde::Serialize for crate::v1_7::task_planning::definition::work_plan::W
         if let Some(__v) = &self.is_controlled {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "is_controlled", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.description {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "description", __v)?;
@@ -29300,7 +29317,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s2 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F3 => {
                         if __s3.is_some() {

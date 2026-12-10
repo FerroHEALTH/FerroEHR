@@ -75,3 +75,46 @@ fn a_notification_record_reads_and_writes_receiver_and_refuses_reciever() {
     misspelt["reciever"] = party;
     assert!(serde_json::from_value::<TaskNotificationRecord>(misspelt).is_err());
 }
+
+/// `RESOURCE_DESCRIPTION.details` is the ITS-JSON array of items keyed by
+/// their `language` (ITS-JSON BASE Release-1.1.0
+/// `Resource/RESOURCE_DESCRIPTION.json`, `minItems: 1`), as a Task Planning
+/// work plan's description writes it.
+#[test]
+fn a_resource_description_reads_and_writes_details_as_an_array() {
+    use openehr_proc::v1_7::resource::resource_description::ResourceDescription;
+    let item = |language: &str| {
+        json!({
+            "language": { "terminology_id": { "value": "ISO_639-1" }, "code_string": language },
+            "purpose": "Plan the cycle"
+        })
+    };
+    let description = |details: Value| {
+        json!({
+            "original_author": { "name": "A. Author" },
+            "lifecycle_state": "published",
+            "details": details
+        })
+    };
+    let value = description(json!([item("nl"), item("en")]));
+    let read: ResourceDescription = serde_json::from_value(value).expect("the array form reads");
+    assert_eq!(
+        read.details.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["en", "nl"]
+    );
+    let written = serde_json::to_value(&read).expect("serialize");
+    let languages: Vec<&str> = written["details"]
+        .as_array()
+        .expect("details is written as an array")
+        .iter()
+        .filter_map(|i| i.pointer("/language/code_string").and_then(Value::as_str))
+        .collect();
+    assert_eq!(languages, ["en", "nl"]);
+    for refused in [
+        description(json!({ "en": item("en") })),
+        description(json!([item("en"), item("en")])),
+        description(json!([])),
+    ] {
+        assert!(serde_json::from_value::<ResourceDescription>(refused).is_err());
+    }
+}

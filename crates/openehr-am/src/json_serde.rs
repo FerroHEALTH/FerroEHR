@@ -36,7 +36,11 @@ impl ::serde::Serialize for crate::v1_4::aom14::archetype::archetype::Archetype 
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.adl_version.is_some() {
@@ -67,8 +71,14 @@ impl ::serde::Serialize for crate::v1_4::aom14::archetype::archetype::Archetype 
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "definition", &self.definition)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "ontology", &self.ontology)?;
@@ -254,7 +264,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F6 => {
                         if __s6.is_some() {
@@ -7170,7 +7186,7 @@ impl ::serde::Serialize for crate::v1_4::resource::resource_description::Resourc
         if self.conversion_details.is_some() {
             __n += 1;
         }
-        if self.details.is_some() {
+        if self.details.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
         if self.other_details.is_some() {
@@ -7231,8 +7247,14 @@ impl ::serde::Serialize for crate::v1_4::resource::resource_description::Resourc
         if let Some(__v) = &self.conversion_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "conversion_details", __v)?;
         }
-        if let Some(__v) = &self.details {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "details", __v)?;
+        if let Some(__v) = &self.details
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "details",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.other_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_details", __v)?;
@@ -7486,7 +7508,10 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("details"),
                             );
                         }
-                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s14 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new("details", true),
+                        )?);
                     }
                     __Field::__F15 => {
                         if __s15.is_some() {
@@ -7934,7 +7959,11 @@ impl ::serde::Serialize for crate::v2_4::aom2::profile::aom_profile::AomProfile 
         if self.archetype_data_value_parent_class.is_some() {
             __n += 1;
         }
-        if self.aom_rm_type_mappings.is_some() {
+        if self
+            .aom_rm_type_mappings
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.archetype_visualise_descendants_of.is_some() {
@@ -7970,8 +7999,14 @@ impl ::serde::Serialize for crate::v2_4::aom2::profile::aom_profile::AomProfile 
                 __v,
             )?;
         }
-        if let Some(__v) = &self.aom_rm_type_mappings {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "aom_rm_type_mappings", __v)?;
+        if let Some(__v) = &self.aom_rm_type_mappings
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "aom_rm_type_mappings",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.archetype_visualise_descendants_of {
             ::serde::ser::SerializeStruct::serialize_field(
@@ -8138,7 +8173,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("aom_rm_type_mappings"),
                             );
                         }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s3 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "aom_rm_type_mappings",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F4 => {
                         if __s4.is_some() {
@@ -8242,6 +8283,14 @@ impl ::serde::Serialize for crate::v2_4::aom2::profile::aom_property_mapping::Ao
             &self.target_property_name,
         )?;
         ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+impl ::openehr_base::serde_support::KeyedItem
+    for crate::v2_4::aom2::profile::aom_property_mapping::AomPropertyMapping
+{
+    fn item_key(&self) -> &str {
+        self.source_property_name.as_str()
     }
 }
 
@@ -8381,7 +8430,11 @@ impl ::serde::Serialize for crate::v2_4::aom2::profile::aom_type_mapping::AomTyp
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
         let mut __n = 3usize;
-        if self.property_mappings.is_some() {
+        if self
+            .property_mappings
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         let mut __st =
@@ -8397,10 +8450,24 @@ impl ::serde::Serialize for crate::v2_4::aom2::profile::aom_type_mapping::AomTyp
             "target_class_name",
             &self.target_class_name,
         )?;
-        if let Some(__v) = &self.property_mappings {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "property_mappings", __v)?;
+        if let Some(__v) = &self.property_mappings
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "property_mappings",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+impl ::openehr_base::serde_support::KeyedItem
+    for crate::v2_4::aom2::profile::aom_type_mapping::AomTypeMapping
+{
+    fn item_key(&self) -> &str {
+        self.source_class_name.as_str()
     }
 }
 
@@ -8501,7 +8568,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("property_mappings"),
                             );
                         }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s2 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "property_mappings",
+                                false,
+                            ),
+                        )?);
                     }
                 }
             }
@@ -10427,7 +10500,11 @@ impl ::serde::Serialize
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.adl_version.is_some() {
@@ -10483,8 +10560,14 @@ impl ::serde::Serialize
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
@@ -10744,7 +10827,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s12 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F13 => {
                         if __s13.is_some() {
@@ -42335,7 +42424,11 @@ impl ::serde::Serialize
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.adl_version.is_some() {
@@ -42397,8 +42490,14 @@ impl ::serde::Serialize
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
@@ -42676,7 +42775,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s12 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F13 => {
                         if __s13.is_some() {
@@ -56253,7 +56358,7 @@ impl ::serde::Serialize for crate::v2_4::resource::resource_description::Resourc
         if self.conversion_details.is_some() {
             __n += 1;
         }
-        if self.details.is_some() {
+        if self.details.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
         if self.other_details.is_some() {
@@ -56314,8 +56419,14 @@ impl ::serde::Serialize for crate::v2_4::resource::resource_description::Resourc
         if let Some(__v) = &self.conversion_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "conversion_details", __v)?;
         }
-        if let Some(__v) = &self.details {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "details", __v)?;
+        if let Some(__v) = &self.details
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "details",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.other_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_details", __v)?;
@@ -56569,7 +56680,10 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("details"),
                             );
                         }
-                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s14 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new("details", true),
+                        )?);
                     }
                     __Field::__F15 => {
                         if __s15.is_some() {
@@ -57686,7 +57800,11 @@ impl ::serde::Serialize for crate::v2_4::aom2::archetype::template::Template {
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.adl_version.is_some() {
@@ -57744,8 +57862,14 @@ impl ::serde::Serialize for crate::v2_4::aom2::archetype::template::Template {
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.adl_version {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "adl_version", __v)?;
@@ -58010,7 +58134,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s12 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F13 => {
                         if __s13.is_some() {
