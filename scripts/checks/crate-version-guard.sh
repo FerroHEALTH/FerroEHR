@@ -19,10 +19,12 @@
 # Two modes:
 #
 #   <base> <head>      the pull-request check. Refuses a change that edits
-#                      the lockstep version of a member or an internal
-#                      `path = "../openehr-*", version = "…"` requirement,
-#                      and reports whether packaged content changed, which
-#                      the next publish turns into a new version.
+#                      the lockstep version of a member or states an internal
+#                      `path = "../openehr-*", version = "…"` requirement at
+#                      any other version (a requirement added between members
+#                      at the lockstep version passes), and reports whether
+#                      packaged content changed, which the next publish turns
+#                      into a new version.
 #   changed <from> <to>
 #                      the publish step's question: did packaged content
 #                      change between the commit a published version was
@@ -143,7 +145,7 @@ packaged_changed() {
 }
 
 guard() {
-  local base="$1" head="$2" fork c path before after members verdict=0
+  local base="$1" head="$2" fork c path before after members lockstep added line verdict=0
   fork="$(change_fork "$base" "$head")" || refuse "no merge base between $base and $head."
   for c in $CRATES; do
     path="crates/openehr-$c/Cargo.toml"
@@ -152,9 +154,15 @@ guard() {
     # A member new in this change has no version to keep.
     [[ -z "$before" || "$before" == "$after" ]] || refuse "This change moves crates/openehr-$c from $before to ${after:-nothing}. The lockstep version moves only in the release pull request, which stamps it with scripts/release/publish-crates.sh and carries the 'no-crate-bump' label: revert the version edit (.claude/rules/crates-publishing.md)."
   done
-  # A member new in this change states its requirements for the first time.
+  # A member new in this change states its requirements for the first time,
+  # and a requirement added between members carries the lockstep version.
   members="$(member_manifests "$fork")"
-  [[ "$(internal_requirements "$fork" "$members")" == "$(internal_requirements "$head" "$members")" ]] || refuse "This change edits an internal 'path = \"../openehr-*\", version = \"…\"' requirement. The release pull request stamps those with the lockstep version: revert the edit (.claude/rules/crates-publishing.md)."
+  lockstep="$(manifest_version "$(manifest_at "$fork" crates/openehr-base/Cargo.toml)")"
+  added="$(comm -13 <(internal_requirements "$fork" "$members") <(internal_requirements "$head" "$members"))"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    [[ "$line" == *"version = \"$lockstep\"" ]] || refuse "This change edits an internal 'path = \"../openehr-*\", version = \"…\"' requirement ($line). The release pull request stamps those with the lockstep version $lockstep, and a requirement added between members states it: revert the edit (.claude/rules/crates-publishing.md)."
+  done <<<"$added"
   packaged_changed "$base" "$head" || verdict=$?
   case "$verdict" in
   0) echo "Packaged crate content changed: the next release pull request stamps a new lockstep version. Nothing to bump here." ;;
@@ -229,6 +237,19 @@ _one_crate_moved() {
   rm crates/openehr-sdt/Cargo.toml.bak
 }
 _requirement_moved() { _src_change; _write_manifests 0.0.1 0.0.2; }
+_requirement_added() {
+  _src_change
+  printf 'openehr-rm = { path = "../openehr-rm", version = "0.0.1", optional = true }\n' >>crates/openehr-sdt/Cargo.toml
+}
+_requirement_added_off_lockstep() {
+  _src_change
+  printf 'openehr-rm = { path = "../openehr-rm", version = "0.0.2", optional = true }\n' >>crates/openehr-sdt/Cargo.toml
+}
+_requirement_dropped() {
+  _src_change
+  sed -i.bak '/openehr-base = /d' crates/openehr-sdt/Cargo.toml
+  rm crates/openehr-sdt/Cargo.toml.bak
+}
 _tests_only() { echo "// test" >>crates/openehr-adl/tests/it.rs; }
 _new_member() {
   mkdir -p crates/openehr-new/src
@@ -273,6 +294,9 @@ self_test() {
   _case "one of the eleven moved by hand is refused" 1 _one_crate_moved || failures=1
   _case "an internal requirement moved by hand is refused" 1 _requirement_moved || failures=1
   _case "a new member stating its internal requirements passes" 0 _new_member || failures=1
+  _case "a requirement added between members at the lockstep version passes" 0 _requirement_added || failures=1
+  _case "a requirement added at another version is refused" 1 _requirement_added_off_lockstep || failures=1
+  _case "a requirement dropped with its dependency passes" 0 _requirement_dropped || failures=1
   _case "a tests-only change passes" 0 _tests_only || failures=1
   _case "a consumed workspace dependency moved passes (manifest past a pipe buffer)" 0 _workspace_dependency || failures=1
   # The publish step's question.
