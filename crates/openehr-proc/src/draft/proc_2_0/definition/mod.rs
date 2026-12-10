@@ -30,6 +30,7 @@ pub mod external_request_task;
 pub mod external_variable;
 pub mod group_ordering;
 pub mod hand_off_task;
+pub mod item_event;
 pub mod item_point;
 pub mod join_kind;
 pub mod local_variable;

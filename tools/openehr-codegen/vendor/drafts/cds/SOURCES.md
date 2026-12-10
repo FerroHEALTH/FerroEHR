@@ -53,7 +53,7 @@ commit, by the owner decision of 2026-12-10:
 | openEHR LANG, EL and BMM 3 (development) | `openEHR/specifications-LANG` at `46406fe57c606aba7c0c7a9fd60a31bc7749c175` |
 | openEHR AM (development) | `openEHR/specifications-AM` at `522fdc1eed440440516fc41938855d0b670c5927` |
 | openEHR ITS-REST (development) | `openEHR/specifications-ITS-REST` at `9d25ea783f790512e05f908ef743626b4f7e8d2c` |
-| openEHR ITS-BMM schemas | `openEHR/specifications-ITS-BMM` at `1c67840603911a4e8a3e5ec74cd1593b76ce0e3d` |
+| openEHR ITS-BMM (P_BMM shapes) | `openEHR/specifications-ITS-BMM` at `1c67840603911a4e8a3e5ec74cd1593b76ce0e3d` |
 | EL grammar | `openEHR/openEHR-antlr4` at `767ce2137eef5fbf4e74251280244a831c2c874c` |
 | openEHR CDS, GDL2 | Release-2.0.1 at `99f5bb102e31d5ec76f041c9cac7930e21232d84`; development at `0d5c97ccac8483168b83d946b1e27679803e5742` |
 | openEHR PROC, Decision Language | Release-1.7.0 at `4b367a8f305169b4477beb2d037c6b63c75f19ab` |
@@ -75,8 +75,10 @@ commit citations.
 The schema is built from the class tables of the text, so the two cannot
 disagree: each `=== NAME class` or `=== NAME enumeration` table gives one
 class definition, with its attributes, cardinalities, functions and
-literals. The includes are `openehr_base_1.3.0` and `openehr_rm_1.2.0` of
-ITS-BMM at the pin above; where both define a name (`AUTHORED_RESOURCE` and
+literals. The includes are `openehr_base_1.3.0` and `openehr_rm_1.2.0` from
+the `computable/BMM/` directories of the BASE and RM repositories at the
+pins above (the ITS-BMM commit gives the P_BMM shapes and does not yet
+republish them); where both define a name (`AUTHORED_RESOURCE` and
 its closure), the BASE class applies. That is the include FerroEHR's
 `tools/openehr-codegen` takes for a draft schema (its `plan::drafts` table),
 so the schema can be generated into `openehr-cds` as a draft module. A

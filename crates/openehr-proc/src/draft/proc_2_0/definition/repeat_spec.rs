@@ -36,4 +36,6 @@ pub struct RepeatSpec {
     pub instance_variable: Option<String>,
     /// True: each instance's element is a `PARTY_REF` to a patient that becomes the instance's `focus`, with its EHR in the instance's `ehr_id`.
     pub instance_is_focus: bool,
+    /// For `parallel`: the repeat completes as soon as this many instances have completed, and its open instances are then ended as the open members of a parallel group with `join = count` are (BPMN 2.0.2 `completionCondition`).
+    pub join_count: Option<i32>,
 }

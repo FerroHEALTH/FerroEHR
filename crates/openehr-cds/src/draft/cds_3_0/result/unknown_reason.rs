@@ -16,6 +16,8 @@ pub enum UnknownReason {
     UncertainWindow,
     /// `uncertain_selection`
     UncertainSelection,
+    /// `uncertain_currency`
+    UncertainCurrency,
     /// A value outside the `UNKNOWN_REASON` constant set.
     ///
     /// NOTE: no openEHR spec governs an out-of-set value: our own design, kept
@@ -32,6 +34,7 @@ impl UnknownReason {
             Self::Ambiguous => "ambiguous",
             Self::UncertainWindow => "uncertain_window",
             Self::UncertainSelection => "uncertain_selection",
+            Self::UncertainCurrency => "uncertain_currency",
             Self::Other(__s) => __s.as_str(),
         }
     }
@@ -44,6 +47,7 @@ impl UnknownReason {
             "ambiguous" => Self::Ambiguous,
             "uncertain_window" => Self::UncertainWindow,
             "uncertain_selection" => Self::UncertainSelection,
+            "uncertain_currency" => Self::UncertainCurrency,
             _ => Self::Other(__s.to_owned()),
         }
     }
@@ -60,6 +64,7 @@ impl ::core::convert::TryFrom<&str> for UnknownReason {
             "ambiguous" => ::core::result::Result::Ok(Self::Ambiguous),
             "uncertain_window" => ::core::result::Result::Ok(Self::UncertainWindow),
             "uncertain_selection" => ::core::result::Result::Ok(Self::UncertainSelection),
+            "uncertain_currency" => ::core::result::Result::Ok(Self::UncertainCurrency),
             _ => ::core::result::Result::Err(UnknownUnknownReason(__s.to_owned())),
         }
     }
