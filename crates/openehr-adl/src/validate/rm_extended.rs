@@ -8,27 +8,31 @@ use openehr_rm::v1_2::model;
 
 use super::rm::{
     ProductionRmModel, RmAttr, RmEnum, RmModel, base_type_name, cardinality_bounds,
-    production_class, render_declared_type,
+    production_class, render_declared_type, rm_enum_of,
 };
 use crate::aom::interval::Bounds;
 
-/// The openEHR RM 1.2.0 of [`ProductionRmModel`] extended by further classes.
+/// The openEHR RM 1.2.0 of [`ProductionRmModel`] extended by the class tables
+/// of further packages.
 ///
-/// An extension class is found before an RM class of the same name, may
-/// inherit from RM classes and may be the type of an RM attribute it
-/// conforms to, which is the RM adaptation an archetype over such a package
-/// needs (`docs/specs/openehr/AM/docs/AOM2/master11-rm_adaptation.adoc`).
-/// Enumerations are the RM's alone.
+/// An extension class or enumeration is found before an RM one of the same
+/// name; an extension class may inherit from RM classes and may be the type
+/// of an RM attribute it conforms to, which is the RM adaptation an archetype
+/// over such a package needs
+/// (`docs/specs/openehr/AM/docs/AOM2/master11-rm_adaptation.adoc`).
 #[derive(Debug, Clone, Copy)]
 pub struct ExtendedRmModel {
     name: &'static str,
-    extensions: &'static [&'static [model::RmClass]],
+    extensions: &'static [&'static model::ClassTable],
 }
 
 impl ExtendedRmModel {
     /// The RM extended by `extensions`, reported as `name`.
     #[must_use]
-    pub const fn new(name: &'static str, extensions: &'static [&'static [model::RmClass]]) -> Self {
+    pub const fn new(
+        name: &'static str,
+        extensions: &'static [&'static model::ClassTable],
+    ) -> Self {
         Self { name, extensions }
     }
 
@@ -36,7 +40,7 @@ impl ExtendedRmModel {
     fn class(&self, base: &str) -> Option<&'static model::RmClass> {
         self.extensions
             .iter()
-            .flat_map(|table| table.iter())
+            .flat_map(|table| table.classes)
             .find(|class| class.name.eq_ignore_ascii_case(base))
             .or_else(|| production_class(base))
     }
@@ -62,7 +66,13 @@ impl RmModel for ExtendedRmModel {
     }
 
     fn enumeration(&self, rm_type: &str) -> Option<RmEnum> {
-        ProductionRmModel.enumeration(rm_type)
+        let base = base_type_name(rm_type);
+        self.extensions
+            .iter()
+            .flat_map(|table| table.enumerations)
+            .find(|e| e.name.eq_ignore_ascii_case(base))
+            .map(rm_enum_of)
+            .or_else(|| ProductionRmModel.enumeration(rm_type))
     }
 }
 
@@ -121,8 +131,21 @@ mod tests {
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     }];
-    static TABLES: [&[model::RmClass]; 1] = [&DRAFT];
+    static DRAFT_ENUMERATIONS: [model::RmEnumeration; 1] = [model::RmEnumeration {
+        name: "DRAFT_KIND",
+        underlying_type: "STRING",
+        literals: &[model::RmEnumLiteral {
+            name: "one",
+            value: model::EnumValue::Str("one"),
+        }],
+    }];
+    static TABLE: model::ClassTable = model::ClassTable {
+        classes: &DRAFT,
+        enumerations: &DRAFT_ENUMERATIONS,
+    };
+    static TABLES: [&model::ClassTable; 1] = [&TABLE];
 
     #[test]
     fn an_extension_class_is_known_and_conforms_to_its_rm_ancestors() {
@@ -139,6 +162,20 @@ mod tests {
         assert_eq!(
             rm.attribute("OBSERVATION", "data"),
             ProductionRmModel.attribute("OBSERVATION", "data")
+        );
+    }
+
+    #[test]
+    fn an_extension_enumeration_is_found_before_the_rm_ones() {
+        let rm = ExtendedRmModel::new("RM with a draft", &TABLES);
+        let kind = rm
+            .enumeration("DRAFT_KIND")
+            .expect("the extension enumeration");
+        assert_eq!(kind.str_values, ["one"]);
+        assert!(ProductionRmModel.enumeration("DRAFT_KIND").is_none());
+        assert_eq!(
+            rm.enumeration("PROPORTION_KIND"),
+            ProductionRmModel.enumeration("PROPORTION_KIND")
         );
     }
 }

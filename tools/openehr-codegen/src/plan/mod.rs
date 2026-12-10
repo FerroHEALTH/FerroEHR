@@ -7,6 +7,7 @@
 
 #[cfg(test)]
 pub(crate) mod authored;
+pub(crate) mod authored_refs;
 pub(crate) mod composition;
 pub(crate) mod construction;
 pub(crate) mod drafts;

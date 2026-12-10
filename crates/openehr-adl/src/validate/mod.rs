@@ -21,6 +21,7 @@ mod identification;
 pub mod resource_meta;
 pub mod rm;
 pub mod rm_extended;
+pub mod rm_task_planning;
 mod scope;
 pub mod slots;
 mod source_level;

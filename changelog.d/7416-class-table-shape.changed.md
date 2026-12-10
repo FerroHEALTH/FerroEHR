@@ -1,0 +1,1 @@
+- `openehr_rm::v1_2::model::RmClass` (and the `v1_1` twin) gains `generic_ancestors`. The draft class tables are now `openehr_rm::draft::<package>::model::TABLE`, an `openehr_rm::v1_2::model::ClassTable` of classes and enumerations, replacing the bare `CLASSES` slice. `openehr_adl::validate::rm_extended::ExtendedRmModel::new` takes `&'static [&'static ClassTable]`.

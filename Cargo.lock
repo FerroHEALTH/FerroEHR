@@ -4754,6 +4754,7 @@ dependencies = [
  "openehr-base 0.10.0",
  "openehr-its",
  "openehr-lang",
+ "openehr-proc",
  "openehr-rm 0.10.0",
  "openehr-term",
  "regex",

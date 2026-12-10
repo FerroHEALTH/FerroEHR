@@ -26,6 +26,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ACCESS_GROUP_REF",
@@ -72,6 +73,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ACTION",
@@ -341,6 +343,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ACTIVITY",
@@ -490,6 +493,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ACTOR",
@@ -709,6 +713,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ADDRESS",
@@ -847,6 +852,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ADDRESSED_MESSAGE",
@@ -918,6 +924,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ADMIN_ENTRY",
@@ -1125,6 +1132,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "AGENT",
@@ -1344,6 +1352,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ARCHETYPED",
@@ -1390,6 +1399,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ARCHETYPE_ID",
@@ -1534,6 +1544,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ATTESTATION",
@@ -1660,6 +1671,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "AUDIT_DETAILS",
@@ -1728,6 +1740,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "AUTHORED_RESOURCE",
@@ -1830,6 +1843,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Any",
@@ -1922,6 +1936,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Array",
@@ -1960,6 +1975,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("Any"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "BASIC_DEFINITIONS",
@@ -1997,6 +2013,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Boolean",
@@ -2019,6 +2036,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CAPABILITY",
@@ -2161,6 +2179,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CARE_ENTRY",
@@ -2379,6 +2398,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CLUSTER",
@@ -2509,6 +2529,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CODE_PHRASE",
@@ -2555,6 +2576,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CODE_SET_ACCESS",
@@ -2590,6 +2612,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "COMPOSITION",
@@ -2786,6 +2809,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CONTACT",
@@ -2942,6 +2966,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CONTENT_ITEM",
@@ -3066,6 +3091,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "CONTRIBUTION",
@@ -3115,6 +3141,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Cardinality",
@@ -3195,6 +3222,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Character",
@@ -3207,6 +3235,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Comparable",
@@ -3219,6 +3248,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Container",
@@ -3257,6 +3287,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("Any"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DATA_STRUCTURE",
@@ -3390,6 +3421,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DATA_VALUE",
@@ -3425,6 +3457,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_ABSOLUTE_QUANTITY",
@@ -3564,6 +3597,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_AMOUNT",
@@ -3725,6 +3759,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_BOOLEAN",
@@ -3747,6 +3782,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_CODED_TEXT",
@@ -3845,6 +3881,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_COUNT",
@@ -4011,6 +4048,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_DATE",
@@ -4255,6 +4293,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_DATE_TIME",
@@ -4598,6 +4637,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_DURATION",
@@ -4918,6 +4958,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_EHR_URI",
@@ -4990,6 +5031,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_ENCAPSULATED",
@@ -5025,6 +5067,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_GENERAL_TIME_SPECIFICATION",
@@ -5086,6 +5129,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_IDENTIFIER",
@@ -5143,6 +5187,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_INTERVAL",
@@ -5231,6 +5276,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("DV_ORDERED"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_MULTIMEDIA",
@@ -5421,6 +5467,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_ORDERED",
@@ -5513,6 +5560,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_ORDINAL",
@@ -5618,6 +5666,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_PARAGRAPH",
@@ -5643,6 +5692,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_PARSABLE",
@@ -5715,6 +5765,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_PERIODIC_TIME_SPECIFICATION",
@@ -5787,6 +5838,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_PROPORTION",
@@ -6012,6 +6064,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_QUANTIFIED",
@@ -6158,6 +6211,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_QUANTITY",
@@ -6379,6 +6433,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_SCALE",
@@ -6484,6 +6539,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_STATE",
@@ -6519,6 +6575,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_TEMPORAL",
@@ -6659,6 +6716,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_TEXT",
@@ -6741,6 +6799,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_TIME",
@@ -7029,6 +7088,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_TIME_SPECIFICATION",
@@ -7088,6 +7148,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "DV_URI",
@@ -7155,6 +7216,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Double",
@@ -7190,6 +7252,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EHR",
@@ -7325,6 +7388,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EHR_ACCESS",
@@ -7463,6 +7527,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EHR_STATUS",
@@ -7623,6 +7688,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ELEMENT",
@@ -7783,6 +7849,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ENTRY",
@@ -7985,6 +8052,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EVALUATION",
@@ -8221,6 +8289,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EVENT",
@@ -8384,6 +8453,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("ITEM_STRUCTURE"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EVENT_CONTEXT",
@@ -8487,6 +8557,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTERNAL_ENVIRONMENT_ACCESS",
@@ -8549,6 +8620,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT",
@@ -8748,6 +8820,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_ACTION_REQUEST",
@@ -8886,6 +8959,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_CHAPTER",
@@ -9016,6 +9090,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_CONTENT_ITEM",
@@ -9176,6 +9251,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_ENTITY_CHAPTER",
@@ -9317,6 +9393,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_ENTITY_MANIFEST",
@@ -9391,6 +9468,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_ERROR",
@@ -9426,6 +9504,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_FOLDER",
@@ -9556,6 +9635,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_ITEM",
@@ -9676,6 +9756,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_MANIFEST",
@@ -9701,6 +9782,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_PARTICIPATION",
@@ -9762,6 +9844,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_REQUEST",
@@ -9900,6 +9983,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_SPEC",
@@ -10004,6 +10088,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_UPDATE_SPEC",
@@ -10064,6 +10149,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "EXTRACT_VERSION_SPEC",
@@ -10125,6 +10211,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Env",
@@ -10182,6 +10269,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "FEEDER_AUDIT",
@@ -10256,6 +10344,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "FEEDER_AUDIT_DETAILS",
@@ -10346,6 +10435,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "FOLDER",
@@ -10501,6 +10591,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "FUNCTION",
@@ -10522,6 +10613,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 conforms_to: Some("Any"),
             },
         ],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "GENERIC_CONTENT_ITEM",
@@ -10820,6 +10912,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "GENERIC_ENTRY",
@@ -10947,6 +11040,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "GENERIC_ID",
@@ -10982,6 +11076,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "GROUP",
@@ -11201,6 +11296,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "HIER_OBJECT_ID",
@@ -11257,6 +11353,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "HISTORY",
@@ -11460,6 +11557,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("ITEM_STRUCTURE"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Hash",
@@ -11504,6 +11602,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 conforms_to: None,
             },
         ],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Hrid",
@@ -11704,6 +11803,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "IMPORTED_VERSION",
@@ -11846,6 +11946,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: None,
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "INSTRUCTION",
@@ -12118,6 +12219,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "INSTRUCTION_DETAILS",
@@ -12174,6 +12276,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "INTERNET_ID",
@@ -12196,6 +12299,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "INTERVAL_EVENT",
@@ -12403,6 +12507,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: None,
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ISM_TRANSITION",
@@ -12473,6 +12578,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ISO_OID",
@@ -12495,6 +12601,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ITEM",
@@ -12611,6 +12718,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ITEM_LIST",
@@ -12780,6 +12888,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ITEM_SINGLE",
@@ -12924,6 +13033,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ITEM_STRUCTURE",
@@ -13051,6 +13161,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ITEM_TABLE",
@@ -13242,6 +13353,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ITEM_TAG",
@@ -13310,6 +13422,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ITEM_TREE",
@@ -13457,6 +13570,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Integer",
@@ -13479,6 +13593,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Integer64",
@@ -13501,6 +13616,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Interval",
@@ -13588,6 +13704,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("Ordered"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Iso8601_date",
@@ -13705,6 +13822,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Iso8601_date_time",
@@ -13921,6 +14039,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Iso8601_duration",
@@ -14104,6 +14223,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Iso8601_time",
@@ -14265,6 +14385,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Iso8601_timezone",
@@ -14382,6 +14503,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Iso8601_type",
@@ -14437,6 +14559,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "LINK",
@@ -14483,6 +14606,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "LOCATABLE",
@@ -14639,6 +14763,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "LOCATABLE_REF",
@@ -14706,6 +14831,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "List",
@@ -14766,6 +14892,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("Any"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Locale",
@@ -14788,6 +14915,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "MEASUREMENT_SERVICE",
@@ -14800,6 +14928,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "MESSAGE",
@@ -14857,6 +14986,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "MESSAGE_CONTENT",
@@ -14869,6 +14999,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Math",
@@ -14881,6 +15012,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Multiplicity_interval",
@@ -15005,6 +15137,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Numeric",
@@ -15034,6 +15167,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OBJECT_ID",
@@ -15063,6 +15197,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OBJECT_REF",
@@ -15114,6 +15249,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OBJECT_VERSION_ID",
@@ -15214,6 +15350,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OBSERVATION",
@@ -15469,6 +15606,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OPENEHR_CODE_SET_IDENTIFIERS",
@@ -15481,6 +15619,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OPENEHR_CONTENT_ITEM",
@@ -15647,6 +15786,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OPENEHR_DEFINITIONS",
@@ -15683,6 +15823,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS",
@@ -15698,6 +15839,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ORGANISATION",
@@ -15917,6 +16059,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ORIGINAL_VERSION",
@@ -16083,6 +16226,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: None,
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Octet",
@@ -16095,6 +16239,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Ordered",
@@ -16134,6 +16279,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Ordered_Numeric",
@@ -16163,6 +16309,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTICIPATION",
@@ -16224,6 +16371,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY",
@@ -16415,6 +16563,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY_IDENTIFIED",
@@ -16464,6 +16613,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY_IDENTITY",
@@ -16602,6 +16752,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY_PROXY",
@@ -16624,6 +16775,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY_REF",
@@ -16670,6 +16822,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY_RELATED",
@@ -16730,6 +16883,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY_RELATIONSHIP",
@@ -16905,6 +17059,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PARTY_SELF",
@@ -16927,6 +17082,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PATHABLE",
@@ -16992,6 +17148,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PERSON",
@@ -17211,6 +17368,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "POINT_EVENT",
@@ -17374,6 +17532,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: None,
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PROCEDURE",
@@ -17389,6 +17548,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "ARGS",
             conforms_to: Some("TUPLE"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "PROPORTION_KIND",
@@ -17411,6 +17571,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         }],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Point_interval",
@@ -17493,6 +17654,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("Ordered"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Proper_interval",
@@ -17575,6 +17737,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("Ordered"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Quantity_converter",
@@ -17587,6 +17750,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "REFERENCE_RANGE",
@@ -17629,6 +17793,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("DV_ORDERED"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "RESOURCE_ANNOTATIONS",
@@ -17684,6 +17849,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "RESOURCE_DESCRIPTION",
@@ -17810,6 +17976,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "RESOURCE_DESCRIPTION_ITEM",
@@ -17936,6 +18103,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "REVISION_HISTORY",
@@ -17984,6 +18152,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "REVISION_HISTORY_ITEM",
@@ -18022,6 +18191,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ROLE",
@@ -18253,6 +18423,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "ROUTINE",
@@ -18268,6 +18439,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "ARGS",
             conforms_to: Some("TUPLE"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Real",
@@ -18303,6 +18475,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "SECTION",
@@ -18433,6 +18606,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: true,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "SYNC_EXTRACT",
@@ -18471,6 +18645,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "SYNC_EXTRACT_REQUEST",
@@ -18493,6 +18668,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "SYNC_EXTRACT_SPEC",
@@ -18553,6 +18729,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Set",
@@ -18591,6 +18768,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: Some("Any"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Statistical_evaluator",
@@ -18603,6 +18781,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "String",
@@ -18649,6 +18828,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TEMPLATE_ID",
@@ -18760,6 +18940,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TERMINOLOGY_ACCESS",
@@ -18806,6 +18987,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TERMINOLOGY_ID",
@@ -18851,6 +19033,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TERMINOLOGY_SERVICE",
@@ -18911,6 +19094,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TERM_MAPPING",
@@ -19002,6 +19186,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TRANSLATION_DETAILS",
@@ -19081,6 +19266,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TUPLE",
@@ -19093,6 +19279,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TUPLE1",
@@ -19108,6 +19295,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "A",
             conforms_to: Some("Any"),
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "TUPLE2",
@@ -19129,6 +19317,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 conforms_to: Some("Any"),
             },
         ],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Temporal",
@@ -19151,6 +19340,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Terminology_code",
@@ -19208,6 +19398,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Terminology_term",
@@ -19243,6 +19434,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Time_Definitions",
@@ -19266,6 +19458,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "UID",
@@ -19288,6 +19481,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "UID_BASED_ID",
@@ -19344,6 +19538,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "UUID",
@@ -19366,6 +19561,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "Uri",
@@ -19412,6 +19608,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VALIDITY_KIND",
@@ -19458,6 +19655,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSION",
@@ -19585,6 +19783,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: None,
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSIONED_COMPOSITION",
@@ -19724,6 +19923,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSIONED_EHR_ACCESS",
@@ -19852,6 +20052,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSIONED_EHR_STATUS",
@@ -19980,6 +20181,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSIONED_FOLDER",
@@ -20108,6 +20310,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSIONED_OBJECT",
@@ -20246,6 +20449,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: None,
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSIONED_PARTY",
@@ -20374,6 +20578,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSION_STATUS",
@@ -20420,6 +20625,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "VERSION_TREE_ID",
@@ -20498,6 +20704,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         ],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "X_CONTRIBUTION",
@@ -20551,6 +20758,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "X_VERSIONED_COMPOSITION",
@@ -20648,6 +20856,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "X_VERSIONED_EHR_ACCESS",
@@ -20745,6 +20954,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "X_VERSIONED_EHR_STATUS",
@@ -20842,6 +21052,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "X_VERSIONED_FOLDER",
@@ -20939,6 +21150,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "X_VERSIONED_OBJECT",
@@ -21046,6 +21258,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             name: "T",
             conforms_to: None,
         }],
+        generic_ancestors: &[],
     },
     RmClass {
         name: "X_VERSIONED_PARTY",
@@ -21143,6 +21356,7 @@ pub(super) static CLASSES: &[RmClass] = &[
         computed_attributes: &[],
         is_structure_root: false,
         generic_params: &[],
+        generic_ancestors: &[],
     },
 ];
 

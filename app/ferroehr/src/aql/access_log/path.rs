@@ -19,7 +19,7 @@
 )]
 
 use openehr_query::ast::IdentifiedPath;
-use openehr_rm::draft::access_log::model::CLASSES;
+use openehr_rm::draft::access_log::model::TABLE;
 use openehr_rm::v1_2::model::{self, Container, RmAttribute, RmClass, RmTypeRef};
 use serde_json::Value;
 
@@ -188,7 +188,8 @@ fn reached(
 
 /// The class `name` names, of the draft or the RM.
 fn class(name: &str) -> Option<&'static RmClass> {
-    CLASSES
+    TABLE
+        .classes
         .iter()
         .find(|class| class.name == name)
         .or_else(|| model::class(name))
