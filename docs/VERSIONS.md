@@ -114,7 +114,7 @@ issue per image behind.
 
 | Image | Pin | Licence |
 |---|---|---|
-| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.12.0@sha256:7c528c028f5086974373ee80af5838435a3162e0cc547b8d38dfdbfb00937c5e` | BUSL-1.1 (FerroHEALTH) |
+| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.12.1@sha256:d45064652672a5017bb5844290721c535fa2343e72a726b8833382691320bd7a` | BUSL-1.1 (FerroHEALTH) |
 | `keycloak` | `quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43` | Apache-2.0, the pin of `docker-compose.keycloak.yml` |
 | `zitadel` | `ghcr.io/zitadel/zitadel:v4.21.0@sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4` | AGPL-3.0-only, run unmodified |
 | `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.21.0@sha256:1a549d603810df9086c54b95c30f2d1a9e38f7e85a8dc30aa650f18eb5dcf24c` | MIT (`apps/login/`) |
