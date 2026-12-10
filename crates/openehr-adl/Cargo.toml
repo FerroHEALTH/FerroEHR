@@ -19,13 +19,15 @@ serde_json.workspace = true  # default_value payloads (C_DEFINED_OBJECT.default_
 openehr-base = { path = "../openehr-base", version = "0.10.0" }   # VersionStatus for the parsed HRID
 openehr-am = { path = "../openehr-am", version = "0.10.0" }       # v2_4 ArchetypeHrid (the identification target type)
 openehr-rm = { path = "../openehr-rm", version = "0.10.0" }       # openehr_rm::model — the generated RM attribute/type oracle (ProductionRmModel)
-openehr-proc = { path = "../openehr-proc", version = "0.10.0" }   # openehr_proc::v1_7::model — the PROC 1.7.0 class table TASK_PLANNING_RM extends the RM with
 openehr-lang = { path = "../openehr-lang", version = "0.10.0" }   # openehr_lang::odin — the ODIN section parser
 openehr-term = { path = "../openehr-term", version = "0.10.0" }   # the languages code set for the RM resource-meta rows
 openehr-its = { path = "../openehr-its", version = "0.10.0", default-features = false, features = ["opt14"] }   # the OPT 1.4 model `adl14::opt` converts from, and the canonical-JSON default values it carries
 uuid.workspace = true        # meta uid/build_uid (AUTHORED_ARCHETYPE.uid: Uuid)
 jiff.workspace = true        # the ISO 8601 `time` of a 1.4→2 conversion record (AOM2 master01-preface)
 indexmap.workspace = true    # OdinValue::Object body (insertion-ordered map)
+
+[dev-dependencies]
+openehr-proc = { path = "../openehr-proc" }   # the PROC 1.7.0 class table the Task Planning tests extend the RM with
 
 [lints]
 workspace = true

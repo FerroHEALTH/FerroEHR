@@ -3,7 +3,7 @@
 
 //! PROC Release-1.7.0 Task Planning archetypes against
 //! [`TASK_PLANNING_RM`], the RM 1.2.0 extended by the generated PROC 1.7.0
-//! class table (`AOM2/master11-rm_adaptation.adoc`; `master04.5` §Validity
+//! and LANG 1.0.0 class tables as the `ExtendedRmModel` docs construct it (`AOM2/master11-rm_adaptation.adoc`; `master04.5` §Validity
 //! Rules VCORM, VCARM).
 
 use std::path::Path;
@@ -14,9 +14,19 @@ use openehr_adl::validate::catalogue::{Severity, ValidationCode};
 use openehr_adl::validate::rm::{
     ProductionRmModel, RmModel, production_model_governs, validate_rm_conformance,
 };
-use openehr_adl::validate::rm_task_planning::TASK_PLANNING_RM;
+use openehr_adl::validate::rm_extended::ExtendedRmModel;
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
-use openehr_rm::v1_2::model::RmClass;
+use openehr_rm::v1_2::model::{ClassTable, RmClass};
+
+/// The RM 1.2.0 extended by the PROC 1.7.0 table and the LANG 1.0.0 table it
+/// includes.
+static TASK_PLANNING_RM: ExtendedRmModel =
+    ExtendedRmModel::new("openEHR RM 1.2.0 with PROC 1.7.0 Task Planning", &TABLES);
+
+static TABLES: [&ClassTable; 2] = [
+    &openehr_proc::v1_7::model::TABLE,
+    &openehr_proc::v1_7::model::LANG_TABLE,
+];
 
 const TEMPLATES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),

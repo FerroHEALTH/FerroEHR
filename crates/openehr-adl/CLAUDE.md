@@ -55,8 +55,7 @@ else; each helper has exactly ONE home.
 | `validate/specialisation` | the differential-vs-flat-parent walk (`ParentScan`) + the parent-dependent VACSD/VASID/VALC |
 | `validate/slots` | the slot arm of that walk (a second `impl ParentScan` block) + `validate_fillers` |
 | `validate/rm` | the reference-model seam (`RmModel`, `ProductionRmModel`, `validate_rm_conformance(archetype, rm, dialect)` over `RmScan`) |
-| `validate/rm_extended` | `ExtendedRmModel`: the RM extended by the class tables (classes and enumerations) of packages that are no RM release (AOM2 master11 RM adaptation), and the class-table reads `ProductionRmModel` shares |
-| `validate/rm_task_planning` | `TASK_PLANNING_RM`: RM 1.2.0 extended by the generated PROC 1.7.0 and LANG 1.0.0 tables, the model a `TASK_PLANNING` archetype is validated against (`production_model_governs` excludes that package) |
+| `validate/rm_extended` | `ExtendedRmModel`: the RM extended by the class tables (classes and enumerations) of packages that are no RM release (AOM2 master11 RM adaptation), the documented constructor of RM 1.2.0 + PROC 1.7.0 for a `TASK_PLANNING` archetype, and the class-table reads `ProductionRmModel` shares |
 | `validate/conformance` | the `master04.5` conformance functions |
 | `validate/flat` | the flat-form walk (`FlatScan`: `validate_flat_form_structure` + the 1.4 VDFPT twin) + the deferred flat-form halves (`validate_flat_form`) |
 | `flatten` | specialisation flattening (`flatten`, `flat_form`) |
@@ -229,8 +228,7 @@ else; each helper has exactly ONE home.
   a defect goes through adjudication, not case edits, and every refusal keeps
   its accepting twin.
 - Dependencies point downward only: `openehr-am`, `openehr-base`, `openehr-rm`
-  (the generated RM model oracle), `openehr-proc` (the PROC 1.7.0 class
-  table), `openehr-lang` (ODIN/BEL), `openehr-term`
+  (the generated RM model oracle), `openehr-lang` (ODIN/BEL), `openehr-term`
   (the languages code set for the resource-meta rows), `openehr-its` with
   `default-features = false` and only `opt14` (the OPT 1.4 model `adl14/opt`
   reads). No app-crate knowledge, no SQL, no REST.

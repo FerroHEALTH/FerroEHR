@@ -12,9 +12,9 @@ openEHR publishes no BMM for this component.
   `docs/specs/openehr/PROC/`, and every difference is a declared correction.
 - `v1_7::model` is the class table in the RM table's shape
   (`openehr_rm::v1_2::model::ClassTable`): `TABLE` holds the PROC classes and
-  enumerations, `LANG_TABLE` the LANG 1.0.0 ones the BMM includes. It is
-  what `openehr_adl::validate::rm_task_planning::TASK_PLANNING_RM` extends the
-  RM with. Its reference-typed attributes take their targets from
+  enumerations, `LANG_TABLE` the LANG 1.0.0 ones the BMM includes. Both
+  extend the RM through `openehr_adl::validate::rm_extended::ExtendedRmModel`
+  for a Task Planning archetype. Its reference-typed attributes take their targets from
   `plan::authored_refs`.
 - The schema carries structure only. Its documentation strings are section
   references; no specification prose is copied (the rendered documents state CC BY-ND 3.0).
