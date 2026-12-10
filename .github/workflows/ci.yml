@@ -1915,7 +1915,7 @@ jobs:
             echo "### Budgets on PostgreSQL 18, shard ${SHARD}: reported, not gating"
             echo
             echo '```'
-            grep -E '^ +(PASS|FAIL) |per request|buffers|round trips|nested|ceiling' "$RUNNER_TEMP/budgets.log" | cut -c1-300 | head -n 300
+            grep -E '^ +(PASS|FAIL) |per request|buffers|round trips|nested|ceiling' "$RUNNER_TEMP/budgets.log" | cut -c1-300 | sed -n '1,300p'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$verdict"
