@@ -90,6 +90,30 @@ async fn the_s3_client_prefers_x25519mlkem768_and_falls_back_to_x25519() {
     }
 }
 
+/// A binary with no argument of its own, for the run path test.
+#[derive(Debug, clap::Parser)]
+struct Cli {}
+
+// NOTE: rustls `server/hs.rs`; the peer takes the first group of the client's list it supports,
+// so an S3 client over rustls 0.23.48's default order would agree on P-384 here.
+#[test]
+fn the_s3_client_over_the_run_path_defaults_falls_back_to_x25519() {
+    let peer = KxPeer::start(vec![
+        kx_group::SECP384R1,
+        kx_group::X25519,
+        kx_group::SECP256R1,
+    ])
+    .expect("the peer starts");
+    let code = ferrohealth_server::run::Run::new("ferroehr").run(["ferroehr"], |_: Cli| async {
+        assert_eq!(
+            Some(NamedGroup::X25519),
+            agreed_by_the_s3_client(&peer).await
+        );
+        Ok(std::process::ExitCode::SUCCESS)
+    });
+    assert_eq!(std::process::ExitCode::SUCCESS, code);
+}
+
 // NOTE: RFC 9881 and draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0905); every key on
 // both sides is ML-DSA-65, so the handshake can only have signed and verified with ML-DSA.
 #[tokio::test]
