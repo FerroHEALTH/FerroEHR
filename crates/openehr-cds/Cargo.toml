@@ -21,7 +21,9 @@ openehr-rm = { path = "../openehr-rm", version = "0.11.0" }
 serde.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
+# NOTE: preserve_order reads the draft BMM's functions and parameters in
+# declaration order, the order the class table is held to.
+serde_json = { workspace = true, features = ["preserve_order"] }
 
 [features]
 # The FerroHEALTH CDS 3.0.0 draft under `draft::cds_3_0` (openEHR Decision

@@ -136,6 +136,7 @@ mod tests {
             ref_target: None,
         }],
         computed_attributes: &[],
+        functions: &[],
         is_structure_root: false,
         generic_params: &[],
         generic_ancestors: &[],

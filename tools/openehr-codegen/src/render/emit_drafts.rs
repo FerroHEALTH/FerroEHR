@@ -526,9 +526,12 @@ mod tests {
         // The PROC class table holds the PROC classes only, never the CDS
         // classes its model merges.
         let model = body(&files, "crates/openehr-proc/src/draft/proc_2_0/model.rs");
-        assert!(model.contains("name: \"TASK_PLAN\""));
+        // A function signature may name a CDS class as a type; only a class
+        // row would carry it as a class of the table.
+        let row = |class: &str| format!("RmClass {{\n        name: \"{class}\"");
+        assert!(model.contains(&row("TASK_PLAN")));
         assert!(model.contains("ref_target: Some(\"TASK_EXECUTION\")"));
-        assert!(!model.contains("name: \"MODULE_ID\""));
+        assert!(!model.contains(&row("MODULE_ID")));
         assert!(model.contains("use openehr_rm::v1_2::model::{"));
         assert!(
             !files.iter().any(|f| f

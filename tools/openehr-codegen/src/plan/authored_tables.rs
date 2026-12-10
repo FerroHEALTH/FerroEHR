@@ -343,7 +343,7 @@ fn compare(want: &Table, got: &BmmClass, bounds: &BTreeMap<(&str, &str), &str>) 
         .iter()
         .map(|f| Function {
             name: f.name.clone(),
-            parameters: f.parameter_count,
+            parameters: f.parameters.len(),
             result: f.result.as_ref().map(kind_text),
         })
         .collect();
