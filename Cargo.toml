@@ -534,7 +534,7 @@ criterion = { version = "0.8.2", features = ["html_reports"] }
 # The MSRV is the toolchain minus one minor and is only ever raised, the rule every
 # FerroHEALTH repository follows; the toolchain watcher moves both, and the next
 # crates publish takes a new lockstep version for an MSRV move (docs/VERSIONS.md §MSRV policy).
-# Database: PostgreSQL 19 (target 19.0+; 19.x is the current stable line; the server refuses an older one at boot).
+# Database: PostgreSQL 18 or 19 (19 the default; the server refuses an older one than 18.0 at boot).
 
 # ── One openEHR model in the graph ───────────────────────────────────────────
 # A family crate (FerroAUDIT's `ehds-logging`, `ihe-atna`) requires the

@@ -13,6 +13,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::db::server_version::FindOrStore;
 use crate::ids::EhrId;
 use crate::storage::dump_repo::{
     ArchiveRow, AttestationRow, AuditRow, ContributionRow, EhrRow, FolderRankRow, ItemTagRow,
@@ -23,31 +24,68 @@ use crate::storage::version_repo;
 /// The commit-audit insert both waves share, completed by its conflict rule:
 /// each audit's shared part holds its system id alone, and its description
 /// and committer stay on its own row, as an archive says nothing of the
-/// caller that committed it (#6395).
+/// caller that committed it (#6395). The CTE `s` answers each part's id the
+/// way the server finds or stores it ([`FindOrStore`]).
 macro_rules! insert_audits {
+    ($shared:literal, $join:literal) => {
+        concat!(
+            "WITH t AS ( \
+             SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::jsonb[], \
+             $6::jsonb[], $7::jsonb[], $8::text[]) \
+             AS t(id, time_committed, system_id, change_type, description, committer, attestation, \
+             part)), ",
+            $shared,
+            " INSERT INTO commit_audit_facts (id, time_committed, shared, change_type, description, \
+             committer, attestation) \
+             SELECT t.id, t.time_committed::timestamptz, s.id, t.change_type, t.description, \
+             t.committer, t.attestation \
+             FROM t ",
+            $join,
+            " s ON s.digest = sha256(convert_to(t.part, 'UTF8'))"
+        )
+    };
+}
+
+/// The CTE `s` of [`FindOrStore::DoSelect`], storing the parts it answers.
+macro_rules! do_select {
     () => {
-        "WITH t AS ( \
-         SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::jsonb[], \
-         $6::jsonb[], $7::jsonb[], $8::text[]) \
-         AS t(id, time_committed, system_id, change_type, description, committer, attestation, \
-         part)), \
-         s AS (INSERT INTO commit_audit_shared (digest, system_id) \
-         SELECT DISTINCT sha256(convert_to(t.part, 'UTF8')), t.system_id FROM t \
-         ON CONFLICT (digest) DO SELECT RETURNING id, digest) \
-         INSERT INTO commit_audit_facts (id, time_committed, shared, change_type, description, \
-         committer, attestation) \
-         SELECT t.id, t.time_committed::timestamptz, s.id, t.change_type, t.description, \
-         t.committer, t.attestation \
-         FROM t JOIN s ON s.digest = sha256(convert_to(t.part, 'UTF8'))"
+        insert_audits!(
+            "s AS (INSERT INTO commit_audit_shared (digest, system_id) \
+             SELECT DISTINCT sha256(convert_to(t.part, 'UTF8')), t.system_id FROM t \
+             ON CONFLICT (digest) DO SELECT RETURNING id, digest)",
+            "JOIN"
+        )
+    };
+}
+
+/// The CTE `s` of [`FindOrStore::InsertThenRead`], reading the parts
+/// [`STORE_PARTS`] stored; a part it misses leaves `shared` NULL, which the
+/// column refuses.
+macro_rules! read_parts {
+    () => {
+        insert_audits!(
+            "s AS (SELECT id, digest FROM commit_audit_shared \
+             WHERE digest IN (SELECT sha256(convert_to(t.part, 'UTF8')) FROM t))",
+            "LEFT JOIN"
+        )
     };
 }
 
 /// The commit-audit insert refusing an id already stored.
-const INSERT_AUDITS: &str = insert_audits!();
+const INSERT_AUDITS: [&str; 2] = [do_select!(), read_parts!()];
 
 /// [`INSERT_AUDITS`] leaving an id already stored as it is.
-const INSERT_AUDITS_KEEPING_STORED: &str =
-    concat!(insert_audits!(), " ON CONFLICT (id) DO NOTHING");
+const INSERT_AUDITS_KEEPING_STORED: [&str; 2] = [
+    concat!(do_select!(), " ON CONFLICT (id) DO NOTHING"),
+    concat!(read_parts!(), " ON CONFLICT (id) DO NOTHING"),
+];
+
+/// The shared parts of a [`FindOrStore::InsertThenRead`] load, stored in
+/// digest order before its audits name them.
+const STORE_PARTS: &str = "INSERT INTO commit_audit_shared (digest, system_id) \
+     SELECT DISTINCT sha256(convert_to(p.part, 'UTF8')), p.system_id \
+     FROM unnest($1::text[], $2::text[]) AS p(part, system_id) \
+     ORDER BY 1 ON CONFLICT (digest) DO NOTHING";
 
 /// What a commit-audit insert does with an id already stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,9 +112,14 @@ pub async fn insert_audits(
     if audits.is_empty() {
         return Ok(());
     }
-    let sql = match stored {
+    let form = FindOrStore::of(tx);
+    let [do_select, read_parts] = match stored {
         StoredAudit::Refuse => INSERT_AUDITS,
         StoredAudit::Keep => INSERT_AUDITS_KEEPING_STORED,
+    };
+    let sql = match form {
+        FindOrStore::DoSelect => do_select,
+        FindOrStore::InsertThenRead => read_parts,
     };
     let ids: Vec<Uuid> = audits.iter().map(|a| a.id).collect();
     let times: Vec<&str> = audits.iter().map(|a| a.time_committed.as_str()).collect();
@@ -89,6 +132,13 @@ pub async fn insert_audits(
         .iter()
         .map(|a| version_repo::audit_shared::SharedPart::new(&a.system_id, None, None).content())
         .collect();
+    if form == FindOrStore::InsertThenRead {
+        sqlx::query(STORE_PARTS)
+            .bind(&parts)
+            .bind(&systems)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query(sql)
         .bind(ids)
         .bind(times)

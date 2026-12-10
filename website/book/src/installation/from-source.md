@@ -46,7 +46,7 @@ Every database-backed test takes its database from a shared harness: one
 PostgreSQL 19 server, one migrated template database, and a fast clone per
 test. By default the harness starts (or re-adopts) a single reusable `postgres:19` container, so
 Docker must be running; reclaim it afterwards with
-`docker rm -f ferroehr-testkit-pg19`. To use a PostgreSQL 19 server you already
+`docker rm -f ferroehr-testkit-pg19`. To use a PostgreSQL 19 or 18 server you already
 run instead, point the suite at it and Docker is not needed at all:
 
 ```shell

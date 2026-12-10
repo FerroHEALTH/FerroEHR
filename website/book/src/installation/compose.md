@@ -71,7 +71,7 @@ schema](../database-operations.md#which-credential-prepares-the-schema) and
 
 The PostgreSQL image is **init-scripts only**: it creates roles and schemas,
 and bakes in no migration state. The schema needs no extension, so a plain
-PostgreSQL 19 serves just as well. The server owns the schema content
+PostgreSQL 18 or 19 serves just as well. The server owns the schema content
 and applies its migrations idempotently at every boot, so a fresh database
 self-provisions and a restart is a no-op.
 

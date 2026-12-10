@@ -1,8 +1,12 @@
 # PostgreSQL 17, 18 and 19 features: what FerroEHR uses, and what it does not
 
-**Pin: PostgreSQL 19, target 19.0+** (`docs/VERSIONS.md`; CI runs `postgres:19.0`;
-the boot path refuses an older server, `db::server_version`).
-Upstream EHRbase targets **PG 15/16**; we target **19**. This file is the
+**Pin: PostgreSQL 19, target 19.0+, with PostgreSQL 18.0+ supported**
+(`docs/VERSIONS.md`; CI runs the whole suite on `postgres:19.0` and on
+`postgres:18.7`; the boot path refuses a server older than 18,
+`db::server_version`). Upstream EHRbase targets **PG 15/16**; we target **19**
+and support **18**: the one PG 19 statement form the code uses has an 18 form
+(the `INSERT ... ON CONFLICT DO SELECT` row below), and every other feature the
+code uses is PG 18 or older. This file is the
 register of the PG 17, PG 18 and PG 19 features that matter to a JSONB-heavy
 openEHR CDR, and for each one it says whether the code USES it, where, or why
 it is deliberately NOT used. A feature listed here is not a claim that the code
@@ -18,8 +22,8 @@ PostgreSQL adds features **only in major releases**. Every minor release is a
 cumulative **bugfix + security** rollup with **no new SQL features**, and a
 same-major upgrade needs no dump/restore. So the feature delta over EHRbase's
 PG 16 is exactly the **PG 17.0**, **PG 18.0** and **PG 19.0** feature sets
-below; we run the latest patch (19.0, 2026-11-19) for the fixes. PostgreSQL 18
-is no longer supported, and a major upgrade is a dump and restore.
+below; we run the latest patch (19.0, 2026-11-19; 18.7 on the 18 lane) for the
+fixes. A major upgrade is a dump and restore.
 
 ## PG 17.0 — SQL/JSON + query performance
 
@@ -60,9 +64,9 @@ is no longer supported, and a major upgrade is a dump and restore.
 | **`default_toast_compression` lz4** (was pglz) | server default | applies to every compressible column the migrations create, the `STORAGE MAIN` audit columns included; lz4 against pglz is measured in #6219. |
 | **Table scans mark pages all-visible**; **parallel autovacuum of indexes**; **autovacuum scoring** | server default, measured first | helps index-only scans over the append-only `version`, `node` and audit tables before vacuum reaches them; `autovacuum_max_parallel_workers` is left at its default until #6220 measures it. |
 | **Optimizer: `NOT IN` to anti join without NULLs, more left joins to anti joins, eager aggregation, semijoin planning; faster foreign-key checks; `NOTIFY` wakes only listeners** | planner-side | applies without code: the access filter's `NOT IN` (`aql/sql/access.rs`), the commit chain's foreign keys, the cache channels. Measured against 18.6 in #6218. |
-| **JIT off by default** | relied on | the emitter already keeps estimates from switching JIT on (#4430, #4431); on 19 no OLTP statement compiles unless a deployment enables JIT. |
+| **JIT off by default** | relied on | the emitter already keeps estimates from switching JIT on (#4430, #4431); on 19 no OLTP statement compiles unless a deployment enables JIT. On 18, where `jit` defaults to on, every pooled session sets `jit = off` (`db/session.rs`): the access log's page read compiled for about a second on 18 and a burst of first requests exhausted the pools (#7435). |
 | **WAL write and flush wait events, `commit_delay` wait event** | instrument, planned | breaks down the commit flush, the measured limit, and makes group commit measurable (#6221). |
-| **`INSERT ... ON CONFLICT DO SELECT ... RETURNING`** | **used** | the settings class of the `EHR_ACCESS` projection (`storage/access_projection.rs`), the audit search tokens and shared sets (`system_log/search`) and the usage report's installation id (`usage_report/store.rs`) are found or stored in one statement that also returns a row a concurrent writer committed (#6222). Not used where the conflict answer needs no stored row: the EHR create, the template upload and the stored query, each a `409` or a `false`. |
+| **`INSERT ... ON CONFLICT DO SELECT ... RETURNING`** | **used on 19, an 18 form on 18** | the settings class of the `EHR_ACCESS` projection (`storage/access_projection.rs`), the commit audit's shared part (`storage/version_repo/audit_shared.rs`, in the commit chain, and `storage/dump_repo/write.rs`), the audit search tokens and shared sets (`audit.search_tokens_of`) and the usage report's installation id (`usage_report/store.rs`) are found or stored in one statement that also returns a row a concurrent writer committed (#6222). The form is chosen per connection from the server version it reported at startup (`db::server_version::FindOrStore`). On 18 the store inserts with `ON CONFLICT DO NOTHING` and reads the row in a statement after it: the insert waits for a concurrent writer of the same key, so under `READ COMMITTED` the read's snapshot holds its row (`transaction-iso.html`). The commit chain stores a new shared part in a statement before the chain and reads it inside, and audit migration 0012 replaces the body of `search_tokens_of` on 18 only (#7435). On 18 a first sight of a key costs one statement more, so the statement budgets gate on the 19 lane and the 18 lane reports them. Not used where the conflict answer needs no stored row: the EHR create, the template upload and the stored query, each a `409` or a `false`. |
 | **`WAIT FOR LSN` on standbys** | not used | read-your-writes replica reads are a design question under the exact-reads rule (#6223). |
 | **`REPACK (CONCURRENTLY)`** | operator's | rebuilds a bloated table without an `ACCESS EXCLUSIVE` lock; not app code. |
 | **`max_locks_per_transaction` default 128, with halved per-unit capacity** | neutral | no recipe sets it, so the partitioned relations keep the same lock capacity. |
@@ -92,7 +96,8 @@ is no longer supported, and a major upgrade is a dump and restore.
   committed measurement, never on this list; the candidates and their
   instruments are in the storage redesign plan (#3337).
 
-**Discipline:** use PG 19 features where they simplify or speed the SQL, but a
+**Discipline:** use PG 19 features where they simplify or speed the SQL, each
+with a PG 18 form while 18 is supported, but a
 feature that is *only* a perf win (not needed for correctness/conformance) is a
 `// TODO(#NNNN):` on its optimization issue — never trade away REST/AQL
 conformance for it.

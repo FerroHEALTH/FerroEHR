@@ -77,19 +77,21 @@ check --rust-version`, the book's named tool), not just by
 
 | Item | Pin |
 |---|---|
-| PostgreSQL | 19, target 19.0 or newer (CI runs `postgres:19.0`; the server refuses an older one at boot) |
+| PostgreSQL | 19 the default (19.0 or newer), 18 supported (18.0 or newer); CI runs the suite on both, `test (pg19)` on the CI image built from `postgres:19.0` and `test (pg18)` on `postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328`; the server refuses a server older than 18.0 at boot |
 | Required extension | `btree_gist`, installed by the server at boot |
 
 PostgreSQL is the only component in the stack with a meaningful version delta
-(upstream EHRbase targets PG 15/16; we target PG 19, and 18 is no longer
-supported). PG 19 adds `wal_compression = on` choosing the best method,
+(upstream EHRbase targets PG 15/16; we target PG 19 and support PG 18:
+the one statement form 18 lacks, `INSERT ... ON CONFLICT DO SELECT`, has an
+18 form chosen at connect, and the budgets gate on 19 alone, the 18 lane
+reporting them to its job summary, FerroHEALTH's own design). PG 19 adds `wal_compression = on` choosing the best method,
 full-page-image bytes in `pg_stat_wal` and `EXPLAIN (WAL)`, lz4 as the default
 TOAST compression, all-visible marking by table scans, parallel autovacuum of
 indexes, faster foreign-key checks, `NOT IN` to anti-join planning and JIT off
 by default, on top of the PG 17 and PG 18 features. **See
 `docs/postgres-features.md`** for the feature delta over PG 16 and where the
 code uses each one. Minor releases are bugfix/security only (no new
-features); pin the latest patch (19.0, 2026-11-19, the first PG 19 release).
+features); pin the latest patch (19.0, 2026-11-19, the first PG 19 release; 18.7 on the 18 lane).
 
 ## FerroSMART and its example upstream providers
 

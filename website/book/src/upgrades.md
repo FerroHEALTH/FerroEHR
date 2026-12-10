@@ -58,7 +58,7 @@ How to move a running deployment to a new release, and how long a release is sup
 ## Coming from a 5.x release
 
 v6 is the first stable release, and no 5.x installation is upgraded to it: a
-v6 installation starts fresh, on a new, empty PostgreSQL 19 database, and you
+v6 installation starts fresh, on a new, empty PostgreSQL 18 or 19 database, and you
 reimport your data into it.
 
 ## How long the version you pinned is supported
@@ -140,7 +140,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.1.5-rc8 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.1.6-rc8 \
   -n ferroehr -f my-values.yaml | less
 ```
 

@@ -22,6 +22,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
+use crate::db::server_version::FindOrStore;
 
 /// Why a store operation failed.
 #[derive(Debug, thiserror::Error)]
@@ -173,14 +174,35 @@ pub async fn ensure_instance(pool: &PgPool) -> Result<Instance, StoreError> {
 /// # Errors
 /// [`StoreError::Sqlx`] when a statement fails.
 pub async fn ensure_instance_on(conn: &mut PgConnection) -> Result<Instance, StoreError> {
-    // NOTE: PostgreSQL 19 INSERT, DO SELECT returns a row a concurrent replica committed while
-    // the insert waited on it, and `old` is NULL only when this statement inserted the row.
-    let (id, created): (Uuid, bool) = sqlx::query_as(
-        "INSERT INTO usage_report_instance (singleton) VALUES (true) \
-         ON CONFLICT (singleton) DO SELECT RETURNING instance_id, old.instance_id IS NULL",
-    )
-    .fetch_one(&mut *conn)
-    .await?;
+    let (id, created): (Uuid, bool) = match FindOrStore::of(conn) {
+        // NOTE: PostgreSQL 19 INSERT, DO SELECT returns a row a concurrent replica committed while
+        // the insert waited on it, and `old` is NULL only when this statement inserted the row.
+        FindOrStore::DoSelect => {
+            sqlx::query_as(
+                "INSERT INTO usage_report_instance (singleton) VALUES (true) \
+                 ON CONFLICT (singleton) DO SELECT RETURNING instance_id, old.instance_id IS NULL",
+            )
+            .fetch_one(&mut *conn)
+            .await?
+        }
+        FindOrStore::InsertThenRead => {
+            let stored: Option<Uuid> = sqlx::query_scalar(
+                "INSERT INTO usage_report_instance (singleton) VALUES (true) \
+                 ON CONFLICT (singleton) DO NOTHING RETURNING instance_id",
+            )
+            .fetch_optional(&mut *conn)
+            .await?;
+            match stored {
+                Some(id) => (id, true),
+                None => (
+                    sqlx::query_scalar("SELECT instance_id FROM usage_report_instance")
+                        .fetch_one(&mut *conn)
+                        .await?,
+                    false,
+                ),
+            }
+        }
+    };
     Ok(Instance { id, created })
 }
 
