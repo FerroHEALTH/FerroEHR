@@ -1,15 +1,16 @@
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: BUSL-1.1 -->
 
-# Provenance: openEHR Task Planning 2.0.0, a FerroHEALTH draft
+# Sources: openEHR Task Planning 2.0.0, a FerroHEALTH draft
 
 ## What this directory holds
 
 | File | What it is |
 |---|---|
 | `openehr_proc.adoc` | The specification text: overview, definition model, execution model, history model, timing and events, decision calls, service model and conformance, with every class table and the task state machine. |
-| `openehr_proc_2.0.0-draft.bmm.json` | The computable form: a P_BMM 2.4 schema, id `openehr_proc_2.0.0-draft`, with the 68 classes and 21 enumerations of the text, their functions and their invariants by name. |
-| `PROVENANCE.md` | This file. |
+| `openehr_proc_2.0.0-draft.bmm.json` | The computable form: a P_BMM 2.4 schema, id `openehr_proc_2.0.0-draft`, with the 73 classes and 25 enumerations of the text, their functions and their invariants by name, derived from the text's class tables. |
+| `examples/sepsis_screening.work_plan.json` | A worked example of a `WORK_PLAN` definition, for development and tests only, not for clinical use. |
+| `SOURCES.md` | This file. |
 
 ## Authorship
 
@@ -41,6 +42,11 @@ specification text is no example, so the exception does not reach it.
 Offering the draft to openEHR or a community fork under a Creative Commons
 licence is a relicensing that the Licensor decides.
 
+The worked example under `examples/` is FerroTASK's own example content, so
+by owner decision 14 it is under CC BY-SA 4.0
+(<https://creativecommons.org/licenses/by-sa/4.0/>). It is JSON, which
+carries no licence header; this file records its licence.
+
 ## Sources
 
 Each openEHR source is pinned by commit on its default branch, as the
@@ -61,7 +67,7 @@ made after each pin.
 | ITS-REST, `openEHR/specifications-ITS-REST` | `9d25ea783f790512e05f908ef743626b4f7e8d2c` (2026-10-16); release 1.1.0 | CC BY-ND 3.0 (documents), Apache-2.0 (repository) | stored queries by name and version; the resource style of the informative layout |
 | ITS-BMM, `openEHR/specifications-ITS-BMM` | `1c67840603911a4e8a3e5ec74cd1593b76ce0e3d` (2026-10-12) | CC BY-SA 3.0 (computable artefacts, governance page) | the P_BMM JSON shapes; the included `openehr_base_1.3.0` and `openehr_rm_1.2.0` come from the BASE and RM repositories' `computable/BMM/` at the pins above, as FerroEHR's codegen vendors them |
 | CDS, `openEHR/specifications-CDS` | `0d5c97ccac8483168b83d946b1e27679803e5742`; release 2.0.1 | CC BY-ND 3.0 | GDL2, the predecessor of the companion draft |
-| Companion draft, FerroHEALTH CDS 3.0.0 | `docs/drafts/cds/openehr_cds.adoc`, schema `openehr_cds_3.0.0-draft` | BUSL-1.1 | `MODULE_ID`, `DATA_REQUIREMENT`, `MODULE_SIGNATURE`, `EVALUATION_RESULT`, `DEFINITION` |
+| Companion draft, FerroHEALTH CDS 3.0.0 | `docs/drafts/cds/openehr_cds.adoc`, schema `openehr_cds_3.0.0-draft` | BUSL-1.1 | `MODULE_ID`, `DATA_REQUIREMENT`, `MODULE_SIGNATURE`, `EVALUATION_RESULT`, `EVALUATION_REQUEST`, `NAMED_VALUE`, `DECISION_SERVICE`, `DEFINITION`, `VALUE_STATE`, and the chapters on the EL profile, the decision context, absent and unknown values, and temporal semantics |
 
 ### openEHR community and implementers
 
