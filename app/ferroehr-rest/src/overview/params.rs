@@ -309,7 +309,9 @@ pub(crate) fn emit_item_tag_header(entries: &[ItemTagHeaderEntry]) -> Option<Hea
         })
         .collect::<Vec<_>>()
         .join("; ");
-    HeaderValue::from_str(&rendered).ok()
+    // NOTE: RFC 9110 §5.5 admits obs-text in a field value; only the byte
+    // constructor of `HeaderValue` accepts it.
+    HeaderValue::from_bytes(rendered.as_bytes()).ok()
 }
 
 /// Projects one RM [`ItemTag`] onto the [`ItemTagHeaderEntry`]
