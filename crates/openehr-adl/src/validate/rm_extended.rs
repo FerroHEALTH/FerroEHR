@@ -21,13 +21,11 @@ use crate::aom::interval::Bounds;
 /// over such a package needs
 /// (`docs/specs/openehr/AM/docs/AOM2/master11-rm_adaptation.adoc`).
 ///
-/// A PROC 1.7.0 Task Planning archetype is validated against
-/// `ExtendedRmModel::new(name, &[&openehr_proc::v1_7::model::TABLE,
-/// &openehr_proc::v1_7::model::LANG_TABLE])`. The PROC BMM includes RM 1.1.0;
-/// this model answers for the RM classes it reaches with RM 1.2.0, the release
-/// every other archetype is validated against, in which each type the PROC
-/// table names resolves (`tests/it/task_planning_rm.rs`). A GDL2 consumer
-/// extends the RM with `openehr_cds::v2_0::model::TABLE` the same way.
+/// A PROC 1.7.0 Task Planning archetype is validated against this model over
+/// `openehr_proc::v1_7::model::{TABLE, LANG_TABLE}`. The PROC BMM includes RM
+/// 1.1.0, whose classes the PROC table names all resolve in RM 1.2.0
+/// (`tests/it/task_planning_rm.rs`); a GDL2 consumer passes
+/// `openehr_cds::v2_0::model::TABLE`.
 #[derive(Debug, Clone, Copy)]
 pub struct ExtendedRmModel {
     name: &'static str,
