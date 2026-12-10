@@ -41,6 +41,10 @@
     "local run without LOINC sets SANDBOX_TERMINOLOGY=without-loinc and expects",
     "234 / 88. The same test file checks both splits against this pin.",
     "",
+    "Every demo EHR is created at the fixed ehr_id its entry names (PUT /ehr/{ehr_id}), so the",
+    "launch set the SMART on openEHR launcher at launch.ferrohealth.eu lists is the same after",
+    "every wipe (#7452, deploy/hosted/README.md \"The launch set\").",
+    "",
     "Tokens in the body files are substituted by the walker: __SUBJECT_ID__ (an EHR subject,",
     "or under an IHE identity source the pseudonym FerroPIX minted for it), __SUBJECT_NS__",
     "(subject_namespace, or the pseudonym domain), __PERFORMER__ / __SOURCE__ / __TARGET__ (a",
@@ -59,18 +63,20 @@
   },
 
   "ehrs": [
-    { "subject": "sandbox-patient-01", "status": "ehr_status/active.json" },
-    { "subject": "sandbox-patient-02", "status": "ehr_status/active.json" },
-    { "subject": "sandbox-patient-03", "status": "ehr_status/active.json" },
-    { "subject": "sandbox-patient-04", "status": "ehr_status/active.json" },
-    { "subject": "sandbox-patient-05", "status": "ehr_status/active.json" },
-    { "subject": "sandbox-patient-06", "status": "ehr_status/active.json" },
+    { "ehr_id": "c89b7177-a5be-41bd-9d4f-92815ff2b310", "subject": "sandbox-patient-01", "status": "ehr_status/active.json" },
+    { "ehr_id": "b6833da7-6206-498f-a240-bd009ebe7a0a", "subject": "sandbox-patient-02", "status": "ehr_status/active.json" },
+    { "ehr_id": "76bfd316-b226-4878-8992-ebedb523a30c", "subject": "sandbox-patient-03", "status": "ehr_status/active.json" },
+    { "ehr_id": "e98a9dd6-b070-47ee-a3e2-3623c5487ae5", "subject": "sandbox-patient-04", "status": "ehr_status/active.json" },
+    { "ehr_id": "2c35cf40-1a2f-4e70-8000-9266903068bf", "subject": "sandbox-patient-05", "status": "ehr_status/active.json" },
+    { "ehr_id": "ae2f92cf-9c6d-40ae-997f-8945e1f2f544", "subject": "sandbox-patient-06", "status": "ehr_status/active.json" },
     {
+      "ehr_id": "a00d80bb-6181-4ead-8705-d18b6d1f2a37",
       "subject": "sandbox-patient-07",
       "status": "ehr_status/active.json",
       "final_status": "ehr_status/not-queryable.json"
     },
     {
+      "ehr_id": "7c3c2bae-3e73-4ac2-b6b0-400e5253869b",
       "subject": "sandbox-patient-08",
       "status": "ehr_status/active.json",
       "final_status": "ehr_status/locked.json"

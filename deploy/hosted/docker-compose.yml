@@ -25,9 +25,16 @@
 # localhost (CDR 8080, FerroPIX 8090, issuer 8180), and the issuer answers to
 # the name `ferroehr` on the compose network for Caddy and the viewer.
 #
+# The SMART on openEHR launcher at launch.ferrohealth.eu (#7452) is its own
+# compose project on the box (/opt/smart-launcher), released by the launcher
+# repository. It joins the named network `ferroehr-sandbox-shared` declared at
+# the end of this file, where Caddy reaches it as smart-launcher:8080 and it
+# reaches the CDR as ferroehr:8080, the name the issuer answers to there too.
+#
 # Memory on the 8 GB box (limits, not use): CDR 3072m, FerroTERM 1536m,
 # viewer 1024m, FerroPIX 512m, issuer 256m, Caddy 128m, the SCIM provisioner
-# 32m: 6560m, which leaves about 1.1 GiB of the ~7.6 GiB the kernel reports for the OS and Docker.
+# 32m, plus the launcher's 512m in its own project: 7072m, which leaves about
+# 0.7 GiB of the ~7.6 GiB the kernel reports for the OS and Docker.
 
 services:
   ferroehr:
@@ -76,6 +83,7 @@ services:
     secrets:
       - ferroehr-signing-key
       - ferroehr-signing-passphrase
+      - ferroehr-launcher-password-hash
     # [audit.access_log] publish_directory. A tmpfs, so a recreate after the
     # nightly wipe empties it with the database; 1777 because the server runs
     # as 65532 and a tmpfs mounts owned by root.
@@ -106,6 +114,9 @@ services:
     restart: unless-stopped
     networks:
       default:
+        aliases: [ferroehr]
+      # The launcher's project reaches the CDR here, as ferroehr:8080.
+      shared:
         aliases: [ferroehr]
     deploy:
       resources:
@@ -180,9 +191,11 @@ services:
       # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
       # "Database TLS").
       - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
-    # The loader reads the passphrase file of every configuration it loads.
+    # The loader reads the passphrase file and the password hash files of
+    # every configuration it loads.
     secrets:
       - ferroehr-signing-passphrase
+      - ferroehr-launcher-password-hash
     command:
       - party-binding
       - grant
@@ -226,9 +239,11 @@ services:
       # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
       # "Database TLS").
       - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
-    # The loader reads the passphrase file of every configuration it loads.
+    # The loader reads the passphrase file and the password hash files of
+    # every configuration it loads.
     secrets:
       - ferroehr-signing-passphrase
+      - ferroehr-launcher-password-hash
     command:
       - party-binding
       - grant
@@ -269,9 +284,11 @@ services:
       # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
       # "Database TLS").
       - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
-    # The loader reads the passphrase file of every configuration it loads.
+    # The loader reads the passphrase file and the password hash files of
+    # every configuration it loads.
     secrets:
       - ferroehr-signing-passphrase
+      - ferroehr-launcher-password-hash
     command:
       - party-binding
       - grant
@@ -289,8 +306,54 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Provisions the demo users `ferroehr` and `ferroehr-clinician` as
-  # professional PERSONs through the
+  # Grants the PERSON of `ferroehr-launcher`, the Basic user the SMART on
+  # openEHR launcher's proxy calls the CDR as (#7452), read and write on the
+  # EHR data, composition and query families and read on templates. It holds
+  # no product scope, so the ADMIN and DEMOGRAPHIC APIs refuse it.
+  ferroehr-hold-launcher:
+    image: ${FERROEHR_IMAGE:-ghcr.io/ferrohealth/ferroehr:latest}
+    container_name: ferroehr-sandbox-hold-launcher
+    restart: on-failure
+    depends_on:
+      ferroehr-provision:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    environment:
+      FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in /opt/ferroehr-sandbox/.env}
+      FERROEHR__USAGE_REPORT__ENABLED: "false"
+    volumes:
+      - ./ferroehr.sandbox.toml:/etc/ferroehr/ferroehr.toml:ro
+      # The DB box's CA, which DATABASE_URL's sslrootcert names (README,
+      # "Database TLS").
+      - ./db-ca.crt:/etc/ferroehr-db-ca/ca.crt:ro
+    # The loader reads the passphrase file and the password hash files of
+    # every configuration it loads.
+    secrets:
+      - ferroehr-signing-passphrase
+      - ferroehr-launcher-password-hash
+    command:
+      - party-binding
+      - grant
+      - --basic-user
+      - ferroehr-launcher
+      - --operation
+      - hold_scopes
+      - --element
+      - scope=user/composition-*.cruds
+      - --element
+      - scope=user/template-*.rs
+      - --element
+      - scope=user/aql-*.cruds
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Provisions the demo users `ferroehr` and `ferroehr-clinician` and the
+  # launcher's proxy user `ferroehr-launcher` as professional PERSONs through the
   # CDR's SCIM endpoint (RFC 7644 §3.3), the way an identity provider
   # provisions people, so the Basic login is bound to the PERSON FerroEHR
   # issues for its binding key: the `sandbox-scim` client takes a client
@@ -324,7 +387,7 @@ services:
         -d client_secret=sandbox -d scope=ferroehr/scim
         http://localhost:8180/sandbox/token | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p');
         if [ -z "$$token" ]; then echo 'the issuer answered no access token' >&2; exit 1; fi;
-        for user in ferroehr ferroehr-clinician; do
+        for user in ferroehr ferroehr-clinician ferroehr-launcher; do
         status=$$(curl -sS -o /tmp/answer -w '%{http_code}' -X POST
         -H "Authorization: Bearer $$token" -H 'Content-Type: application/scim+json'
         --data "{\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:User\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\"],\"userName\":\"$$user\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\":{\"loginIdentifier\":\"$$user\"}}"
@@ -520,6 +583,10 @@ services:
       # deploy loop meets a rate limit.
       - caddy_data:/data
       - caddy_config:/config
+    # The launcher's project joins `shared`, where Caddy reaches it.
+    networks:
+      - default
+      - shared
     deploy:
       resources:
         limits:
@@ -544,6 +611,18 @@ secrets:
     file: ${FERROEHR_SIGNING_KEY_FILE:?FERROEHR_SIGNING_KEY_FILE must name the signing key in /opt/ferroehr-sandbox/.env}
   ferroehr-signing-passphrase:
     file: ${FERROEHR_SIGNING_PASSPHRASE_FILE:?FERROEHR_SIGNING_PASSPHRASE_FILE must name the signing key passphrase in /opt/ferroehr-sandbox/.env}
+  # The Argon2id hash of the launcher proxy user's password (#7452), made on
+  # the box beside the password the launcher's project reads (README, "The
+  # SMART on openEHR launcher").
+  ferroehr-launcher-password-hash:
+    file: ${FERROEHR_LAUNCHER_PASSWORD_HASH_FILE:?FERROEHR_LAUNCHER_PASSWORD_HASH_FILE must name the launcher user's password hash in /opt/ferroehr-sandbox/.env}
+
+# The network the launcher's own compose project (/opt/smart-launcher) joins
+# as `external: true`. This project creates it under the fixed name, so the
+# box's deploy.sh, which does not update itself, needs no step for it.
+networks:
+  shared:
+    name: ferroehr-sandbox-shared
 
 volumes:
   caddy_data:

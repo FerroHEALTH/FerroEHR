@@ -192,6 +192,48 @@ EOF
   return "$rc"
 }
 
+# The SMART on openEHR launcher's posture (#7452): Caddy alone publishes a
+# port, so the CDR's stays unpublished; the issuer that owns the CDR's
+# namespace and Caddy join the fixed-name network the launcher's own project
+# attaches to; both Caddy sites send the same security headers, and
+# launch.ferrohealth.eu goes to the launcher; and the launch set the README
+# documents is the manifest's, id for id. $1 compose, $2 Caddyfile, $3 README,
+# $4 manifest.
+launcher_posture() {
+  local compose="$1" caddyfile="$2" readme="$3" manifest="$4" site block rc=0
+  if [[ "$(yq -o json -I0 '[.services | to_entries[] | select(.value.ports) | .key]' "$compose")" != '["caddy"]' ]]; then
+    echo "::error::$compose publishes a port on a service other than caddy; the CDR's port stays unpublished" >&2
+    rc=1
+  fi
+  if [[ "$(yq '.networks.shared.name' "$compose")" != ferroehr-sandbox-shared || "$(yq '.networks.shared.external // false' "$compose")" != false ]]; then
+    echo "::error::$compose declares no network shared named ferroehr-sandbox-shared that it creates itself" >&2
+    rc=1
+  fi
+  if ! yq -e '.services.identity-issuer.networks.shared.aliases[] | select(. == "ferroehr")' "$compose" >/dev/null 2>&1 \
+    || ! yq -e '.services.caddy.networks[] | select(. == "shared")' "$compose" >/dev/null 2>&1; then
+    echo "::error::$compose does not put the issuer (as ferroehr) and caddy on the shared network" >&2
+    rc=1
+  fi
+  for site in sandbox.ferroehr.eu launch.ferrohealth.eu; do
+    block="$(awk -v open="$site {" '$0 == open { on = 1 } on { print } on && $0 == "}" { exit }' "$caddyfile")"
+    if ! grep -qx $'\timport security_headers' <<< "$block"; then
+      echo "::error::$caddyfile has no $site site that imports security_headers" >&2
+      rc=1
+    fi
+    if [[ "$site" == launch.ferrohealth.eu ]] && ! grep -qx $'\treverse_proxy smart-launcher:8080' <<< "$block"; then
+      echo "::error::$caddyfile does not proxy $site to smart-launcher:8080" >&2
+      rc=1
+    fi
+  done
+  # shellcheck disable=SC2016 # the backticks are the README's table text being matched
+  if [[ "$(sed -nE 's/^\| [0-9]+ \| `([0-9a-f-]{36})` \| `([a-z0-9-]+)` \|.*/\1 \2/p' "$readme")" \
+    != "$(jq -r '.ehrs[] | "\(.ehr_id) \(.subject)"' "$manifest")" ]]; then
+    echo "::error::the launch set in $readme is not the ehr_id and subject list of $manifest" >&2
+    rc=1
+  fi
+  return "$rc"
+}
+
 readonly VERB_CALLERS=(
   .github/actions/hosted-deploy/action.yml
   .github/workflows/sandbox-reseed.yml
@@ -269,7 +311,22 @@ EOF
     exit 1
   fi
   seed_subjects "$scratch/committed.sh" deploy/hosted/ferroehr.sandbox.toml deploy/hosted/ferropix-seed.sh >/dev/null
-  echo "hosted-deploy-script: self-test OK (a seeded unquoted expansion, an unbaked compose path, a verb the script lacks, a verbs answer that disagrees and an identities verb whose seed names subjects outside privacy.subject_namespaces are caught, the committed files pass)."
+  # The launcher's posture (#7452): a published CDR port, a launch site without
+  # the security headers and a launch set the README misnames are each caught.
+  readonly LAUNCHER_FILES=(deploy/hosted/docker-compose.yml deploy/hosted/Caddyfile deploy/hosted/README.md scripts/sandbox/seed/manifest.json)
+  yq '.services.ferroehr.ports = ["8080:8080"]' deploy/hosted/docker-compose.yml > "$scratch/ported.yml"
+  sed '/^launch.ferrohealth.eu {$/,/^}$/{/import security_headers/d;}' deploy/hosted/Caddyfile > "$scratch/Caddyfile"
+  jq '.ehrs[0].ehr_id = "00000000-0000-4000-8000-000000000000"' scripts/sandbox/seed/manifest.json > "$scratch/manifest.json"
+  for seeded in "$scratch/ported.yml 1" "$scratch/Caddyfile 2" "$scratch/manifest.json 4"; do
+    files=("${LAUNCHER_FILES[@]}")
+    files[${seeded##* } - 1]="${seeded% *}"
+    if launcher_posture "${files[@]}" >/dev/null 2>&1; then
+      echo "::error::the self-test's seeded ${seeded% *} was not caught by the launcher posture check" >&2
+      exit 1
+    fi
+  done
+  launcher_posture "${LAUNCHER_FILES[@]}" >/dev/null
+  echo "hosted-deploy-script: self-test OK (a seeded unquoted expansion, an unbaked compose path, a verb the script lacks, a verbs answer that disagrees, an identities verb whose seed names subjects outside privacy.subject_namespaces, a published CDR port, a launch site without the security headers and a misnamed launch set are caught, the committed files pass)."
   exit 0
 fi
 
@@ -297,9 +354,11 @@ extract "$CLOUD_INIT" > "$script_tmp"
 verb_contract "$script_tmp" "${VERB_CALLERS[@]}" || missing=1
 seed_subjects "$script_tmp" deploy/hosted/ferroehr.sandbox.toml deploy/hosted/ferropix-seed.sh || missing=1
 rm -f "$script_tmp"
+launcher_posture deploy/hosted/docker-compose.yml deploy/hosted/Caddyfile deploy/hosted/README.md \
+  scripts/sandbox/seed/manifest.json || missing=1
 
 # An explicit exit: bash before 4.1 does not stop on a failing [[ ]] under set -e.
 if [[ "$missing" -ne 0 ]]; then
   exit 1
 fi
-echo "hosted-deploy-script: the $SCRIPT_PATH embedded in $CLOUD_INIT is shellcheck-clean, every posture path it reads is baked, every verb a caller names is one it offers, and the seed names its subjects in privacy.subject_namespaces: OK."
+echo "hosted-deploy-script: the $SCRIPT_PATH embedded in $CLOUD_INIT is shellcheck-clean, every posture path it reads is baked, every verb a caller names is one it offers, the seed names its subjects in privacy.subject_namespaces, and the launcher's posture holds: OK."
