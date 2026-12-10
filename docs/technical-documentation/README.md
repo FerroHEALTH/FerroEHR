@@ -208,3 +208,4 @@ source of every release is public at its tag.
 | 2026-12-08 | 6.0.0-rc6 | 6.0.0-rc5 was tagged and not published, so 6.0.0-rc6 carries its row above. The logging component's modules are unchanged since then. |
 | 2026-12-08 | 6.0.0-rc7 | 6.0.0-rc5 and 6.0.0-rc6 were tagged and not published, so 6.0.0-rc7 carries the rows above. The logging component's modules are unchanged since then. |
 | 2026-12-10 | 6.0.0-rc8 | The logging component moves to FerroAUDIT 0.45.0 (`ehds-logging` and `ihe-atna`), which 1(a) names (#7335). Since 6.0.0-rc7: the access record names the RFC 8693 actor chain of every token that carries `act` (#7364); a strong system client's record names its assurance exemption (#7366); audit migration 0012 runs the search-token function on PostgreSQL 18 (#7435). |
+| 2026-12-10 | 6.0.0-rc9 | 6.0.0-rc8 was tagged and not published, so 6.0.0-rc9 carries its row above. The logging component's modules are unchanged since then. |

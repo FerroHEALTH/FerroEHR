@@ -1799,3 +1799,27 @@ every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-10, for 6.0.0-rc9
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc9.
+6.0.0-rc8 was tagged and not published, so the review for it stands for
+everything it carried. The facts added since, checked in every text in scope:
+
+- **The image findings:** CVE-2026-148636 in the `ferroehr-postgres` image's Perl is judged `not_affected` in the OpenVEX statements (#7459).
+- **The `openehr-proc` and `openehr-cds` crates** add the FerroTASK PROC 2.0.0 and CDS 3.0.0 drafts (#7443); the server does not read them, and no text in scope names them.
+- **The hosted sandbox** serves the SMART on openEHR launcher at its own host name (#7452); no text in scope names it.
+- **Chart 44.1.8-rc9** carries `appVersion` 6.0.0-rc9.
+
+### Changed on 2026-12-10, for 6.0.0-rc9
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 44.1.8-rc9 and image 6.0.0-rc9.
+
+### Read and kept on 2026-12-10, for 6.0.0-rc9
+
+- The [exploitability record](../verifying-releases.md#the-exploitability-record) states that each finding of a release carries the OpenVEX statement that judges it, which the judgement of #7459 keeps true; every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-10, for 6.0.0-rc9
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.
