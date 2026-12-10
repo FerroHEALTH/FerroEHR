@@ -358,6 +358,19 @@ fn its_json_min_items_name_a_bounded_optional_container() {
     );
 }
 
+/// Every ITS-JSON keyed array still names a `Hash` of its item that ITS-JSON
+/// writes as an array, with the item's key attribute, so an upstream schema
+/// change fails here.
+#[test]
+fn its_json_keyed_arrays_name_an_array_of_keyed_items() {
+    let stale = testsupport::decision_checks::stale_its_json_keyed_arrays().unwrap();
+    assert!(
+        stale.is_empty(),
+        "stale ITS-JSON keyed-array entries:\n{}",
+        stale.join("\n")
+    );
+}
+
 /// Every ordered-hash entry still names a `Hash` its owner declares, so a
 /// retyped attribute fails here instead of leaving a dead entry.
 #[test]

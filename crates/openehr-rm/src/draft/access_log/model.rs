@@ -27,6 +27,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -38,6 +39,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -49,6 +51,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -60,6 +63,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -71,6 +75,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -85,6 +90,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -99,6 +105,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -113,6 +120,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -124,6 +132,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -149,6 +158,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -160,6 +170,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -171,6 +182,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -185,6 +197,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -199,6 +212,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: Some("GROUP"),
                 },
                 RmAttribute {
@@ -210,6 +224,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -221,6 +236,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -235,6 +251,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -260,6 +277,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -271,6 +289,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -282,6 +301,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -293,6 +313,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -318,6 +339,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -329,6 +351,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -340,6 +363,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -351,6 +375,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -362,6 +387,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -376,6 +402,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -387,6 +414,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -398,6 +426,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -423,6 +452,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -434,6 +464,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -459,6 +490,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -470,6 +502,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -481,6 +514,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -492,6 +526,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -517,6 +552,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -528,6 +564,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -539,6 +576,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -550,6 +588,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -561,6 +600,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -572,6 +612,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -597,6 +638,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -608,6 +650,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -619,6 +662,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -630,6 +674,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -641,6 +686,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -652,6 +698,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -663,6 +710,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -688,6 +736,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -699,6 +748,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -710,6 +760,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -725,6 +776,7 @@ pub static TABLE: ClassTable = ClassTable {
                     }],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -736,6 +788,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -747,6 +800,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -758,6 +812,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -769,6 +824,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -780,6 +836,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -794,6 +851,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -805,6 +863,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -819,6 +878,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -833,6 +893,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -844,6 +905,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -858,6 +920,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -869,6 +932,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -880,6 +944,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -905,6 +970,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -916,6 +982,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -927,6 +994,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -952,6 +1020,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -963,6 +1032,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -974,6 +1044,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -985,6 +1056,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -999,6 +1071,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -1024,6 +1097,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1035,6 +1109,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1046,6 +1121,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -1071,6 +1147,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1082,6 +1159,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1093,6 +1171,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1104,6 +1183,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -1129,6 +1209,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1140,6 +1221,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1151,6 +1233,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1162,6 +1245,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1173,6 +1257,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -1198,6 +1283,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1212,6 +1298,7 @@ pub static TABLE: ClassTable = ClassTable {
                         upper: None,
                     }),
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1223,6 +1310,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],
@@ -1248,6 +1336,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1259,6 +1348,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1270,6 +1360,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1281,6 +1372,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1292,6 +1384,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1303,6 +1396,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1314,6 +1408,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
                 RmAttribute {
@@ -1325,6 +1420,7 @@ pub static TABLE: ClassTable = ClassTable {
                     type_params: &[],
                     cardinality: None,
                     nonempty: false,
+                    keyed_by: None,
                     ref_target: None,
                 },
             ],

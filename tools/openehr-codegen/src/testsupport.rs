@@ -940,6 +940,7 @@ pub fn decision_maps() -> Vec<DeclMap> {
                 .collect(),
         },
         decision_checks::ordered_hash_map(),
+        decision_checks::keyed_array_map(),
         DeclMap {
             map: "spec_contradiction",
             check_existence: true,

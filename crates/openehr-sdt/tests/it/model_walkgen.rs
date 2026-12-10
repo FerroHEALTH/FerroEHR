@@ -108,6 +108,12 @@ fn attribute_value(
     {
         return Some(json!("AA=="));
     }
+    // ITS-JSON writes a `Hash` whose values carry their key as an array of them.
+    if attr.keyed_by.is_some()
+        && let Some(item) = attr.type_params.last()
+    {
+        return Some(json!([value_for(item.name, &[], rich, depth, unknown)?]));
+    }
     // An attribute the class constrains beyond its declared primitive type.
     if let Some(v) = constrained_attribute(class, attr.name) {
         return Some(v);

@@ -108,6 +108,9 @@ pub struct RmAttribute {
     pub cardinality: Option<Cardinality>,
     /// An optional container whose present-but-empty array is refused at parse.
     pub nonempty: bool,
+    /// The key attribute path (`language.code_string`) of a `Hash` canonical
+    /// JSON writes as an array of its values, each filed under that key.
+    pub keyed_by: Option<&'static str>,
     /// The class a reference-typed attribute points to (`EHR.ehr_status` →
     /// `EHR_STATUS`), where the RM text names one.
     pub ref_target: Option<&'static str>,

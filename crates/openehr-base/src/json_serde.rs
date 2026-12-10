@@ -323,7 +323,11 @@ impl ::serde::Serialize for crate::v1_2::resource::authored_resource::AuthoredRe
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         let mut __st =
@@ -346,8 +350,14 @@ impl ::serde::Serialize for crate::v1_2::resource::authored_resource::AuthoredRe
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &crate::serde_support::KeyedArray(__v),
+            )?;
         }
         ::serde::ser::SerializeStruct::end(__st)
     }
@@ -484,7 +494,10 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            crate::serde_support::KeyedArraySeed::new("translations", false),
+                        )?);
                     }
                 }
             }
@@ -4043,7 +4056,7 @@ impl ::serde::Serialize for crate::v1_2::resource::resource_description::Resourc
         if self.other_details.is_some() {
             __n += 1;
         }
-        if self.details.is_some() {
+        if self.details.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
         let mut __st =
@@ -4101,8 +4114,14 @@ impl ::serde::Serialize for crate::v1_2::resource::resource_description::Resourc
         if let Some(__v) = &self.other_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_details", __v)?;
         }
-        if let Some(__v) = &self.details {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "details", __v)?;
+        if let Some(__v) = &self.details
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "details",
+                &crate::serde_support::KeyedArray(__v),
+            )?;
         }
         ::serde::ser::SerializeStruct::end(__st)
     }
@@ -4347,7 +4366,10 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("details"),
                             );
                         }
-                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s14 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            crate::serde_support::KeyedArraySeed::new("details", true),
+                        )?);
                     }
                 }
             }
@@ -4462,6 +4484,14 @@ impl ::serde::Serialize
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_details", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+impl crate::serde_support::KeyedItem
+    for crate::v1_2::resource::resource_description_item::ResourceDescriptionItem
+{
+    fn item_key(&self) -> &str {
+        self.language.code_string.as_str()
     }
 }
 
@@ -4961,6 +4991,14 @@ impl ::serde::Serialize for crate::v1_2::resource::translation_details::Translat
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_contributors", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+impl crate::serde_support::KeyedItem
+    for crate::v1_2::resource::translation_details::TranslationDetails
+{
+    fn item_key(&self) -> &str {
+        self.language.code_string.as_str()
     }
 }
 
@@ -6358,7 +6396,11 @@ impl ::serde::Serialize for crate::v1_3::resource::authored_resource::AuthoredRe
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         let mut __st =
@@ -6381,8 +6423,14 @@ impl ::serde::Serialize for crate::v1_3::resource::authored_resource::AuthoredRe
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &crate::serde_support::KeyedArray(__v),
+            )?;
         }
         ::serde::ser::SerializeStruct::end(__st)
     }
@@ -6519,7 +6567,10 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            crate::serde_support::KeyedArraySeed::new("translations", false),
+                        )?);
                     }
                 }
             }
@@ -10246,7 +10297,7 @@ impl ::serde::Serialize for crate::v1_3::resource::resource_description::Resourc
         if self.conversion_details.is_some() {
             __n += 1;
         }
-        if self.details.is_some() {
+        if self.details.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
         if self.other_details.is_some() {
@@ -10307,8 +10358,14 @@ impl ::serde::Serialize for crate::v1_3::resource::resource_description::Resourc
         if let Some(__v) = &self.conversion_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "conversion_details", __v)?;
         }
-        if let Some(__v) = &self.details {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "details", __v)?;
+        if let Some(__v) = &self.details
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "details",
+                &crate::serde_support::KeyedArray(__v),
+            )?;
         }
         if let Some(__v) = &self.other_details {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_details", __v)?;
@@ -10560,7 +10617,10 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("details"),
                             );
                         }
-                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s14 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            crate::serde_support::KeyedArraySeed::new("details", true),
+                        )?);
                     }
                     __Field::__F15 => {
                         if __s15.is_some() {
@@ -10684,6 +10744,14 @@ impl ::serde::Serialize
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_details", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+impl crate::serde_support::KeyedItem
+    for crate::v1_3::resource::resource_description_item::ResourceDescriptionItem
+{
+    fn item_key(&self) -> &str {
+        self.language.code_string.as_str()
     }
 }
 
@@ -11183,6 +11251,14 @@ impl ::serde::Serialize for crate::v1_3::resource::translation_details::Translat
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "other_contributors", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+impl crate::serde_support::KeyedItem
+    for crate::v1_3::resource::translation_details::TranslationDetails
+{
+    fn item_key(&self) -> &str {
+        self.language.code_string.as_str()
     }
 }
 
