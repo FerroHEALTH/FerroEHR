@@ -13,7 +13,7 @@ use crate::draft::cds_3_0::module::content_digest::ContentDigest;
 #[doc(alias = "ARTEFACT_PIN")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArtefactPin {
-    /// `ARTEFACT_PIN.kind`: Archetype or operational template.
+    /// `ARTEFACT_PIN.kind`: Archetype, operational template or work plan definition.
     pub kind: ArtefactKind,
     /// `ARTEFACT_PIN.id`: The archetype identifier, the template identifier as the CDR names the operational template, or the complete identifier of a work plan definition.
     pub id: String,

@@ -3,7 +3,7 @@
     "rm_publisher": "openehr",
     "schema_name": "cds",
     "rm_release": "3.0.0-draft",
-    "schema_revision": "3.0.0-draft.2",
+    "schema_revision": "3.0.0-draft.3",
     "schema_lifecycle_state": "draft",
     "schema_description": "openEHR Decision Modules (CDS 3.0.0-draft), the FerroHEALTH-authored successor draft to GDL2: the module, logic, context, data, terminology, output, result and test packages, built from the class tables of docs/drafts/cds in FerroHEALTH/FerroTASK. Unofficial: not an openEHR publication. Function signatures with a type parameter are widened to its constraint (T to Any; Interval<T> to Interval<Ordered>); the specification text is the authority.",
     "schema_author": "FerroHEALTH (FerroHEALTH/FerroTASK#450), draft for review",
@@ -216,7 +216,7 @@
                 "plan_id": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "plan_id",
-                    "documentation": "`ACTION_DEFINITION.plan_id`: For a `plan_activation`, the complete identifier of the work plan definition, in the `module-id` form of <<_grammar>> that Task Planning definition identifiers share, pinned in the dependency manifest.",
+                    "documentation": "`ACTION_DEFINITION.plan_id`: For a `plan_activation`, the complete identifier of the work plan definition, matching the `work-plan-id` rule of <<_grammar>>, pinned in the dependency manifest.",
                     "type": "String"
                 },
                 "values": {
@@ -235,7 +235,8 @@
             },
             "invariants": {
                 "Draft_shape": "`kind = draft_entry` implies `template_id` and `rm_class` present and `plan_id` absent.",
-                "Plan_shape": "`kind = plan_activation` implies `plan_id` present and `template_id` absent."
+                "Plan_shape": "`kind = plan_activation` implies `plan_id` present and `template_id` absent.",
+                "Plan_id_grammar": "`plan_id`, when present, matches the `work-plan-id` rule of <<_grammar>>."
             }
         },
         "ACTION_KIND": {
@@ -309,7 +310,7 @@
                 "kind": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "kind",
-                    "documentation": "`ARTEFACT_PIN.kind`: Archetype or operational template.",
+                    "documentation": "`ARTEFACT_PIN.kind`: Archetype, operational template or work plan definition.",
                     "type": "ARTEFACT_KIND",
                     "is_mandatory": true
                 },
@@ -3952,7 +3953,7 @@
             "invariants": {
                 "Target_class": "`target` present implies `rm_class` present, and `rm_class` equals the RM class of the entry that holds the target path.",
                 "Score_class": "`action_class = score` implies `rm_class` is `OBSERVATION` or `EVALUATION`.",
-                "Priority_class": "`action_class = worklist_priority` implies no `rm_class`, no `target`, and `type` `Integer` or `DV_COUNT`."
+                "Priority_class": "`action_class = worklist_priority` implies no `rm_class`, no `target`, and `type` `DV_CODED_TEXT`, whose values are codes of the Task Planning `task priority` group."
             }
         },
         "OUTPUT_TARGET": {
@@ -5037,7 +5038,7 @@
                 "worklist_items": {
                     "_type": "P_BMM_CONTAINER_PROPERTY",
                     "name": "worklist_items",
-                    "documentation": "`UNATTENDED_ACT_RECORD.worklist_items`: For an apply, the keys of the worklist items it set.",
+                    "documentation": "`UNATTENDED_ACT_RECORD.worklist_items`: For an apply, the `uid` values of the Task Planning task executions whose priority it set.",
                     "type_def": {
                         "container_type": "List",
                         "type": "String"
@@ -5076,7 +5077,8 @@
             "item_names": [
                 "ambiguous",
                 "uncertain_window",
-                "uncertain_selection"
+                "uncertain_selection",
+                "uncertain_currency"
             ]
         },
         "VALUE_SET_REF": {

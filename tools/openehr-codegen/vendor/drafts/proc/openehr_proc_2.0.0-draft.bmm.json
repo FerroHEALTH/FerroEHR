@@ -3,7 +3,7 @@
   "rm_publisher": "openehr",
   "schema_name": "proc",
   "rm_release": "2.0.0-draft",
-  "schema_revision": "2.0.0-draft.2",
+  "schema_revision": "2.0.0-draft.3",
   "schema_lifecycle_state": "draft",
   "schema_description": "openEHR Task Planning 2.0.0, a FerroHEALTH-authored draft (Cadasto B.V.); unofficial, no openEHR publication. Structure only; the specification text is docs/drafts/proc/openehr_proc.adoc, from whose class tables this schema is derived.",
   "schema_author": "FerroHEALTH (Cadasto B.V.)",
@@ -69,6 +69,7 @@
         "APPOINTMENT_EVENT",
         "STATE_TRIGGER",
         "NOTIFICATION_EVENT",
+        "ITEM_EVENT",
         "SUBJECT_KIND",
         "GROUP_ORDERING",
         "JOIN_KIND",
@@ -422,6 +423,7 @@
         "Inv_no_link_cycle": "no task plan reaches itself through the target_plan of its sub-plan and hand-off tasks.",
         "Inv_top_level_exists": "top_level_plans () is not empty.",
         "Inv_relations_resolve": "every RELATED_TIMING._target_id_ names a plan item of the work plan.",
+        "Inv_item_events_resolve": "every ITEM_EVENT._item_id_ names a plan item of the same task plan as the item whose specification holds the event, and not that item itself.",
         "Inv_group_commits_per_patient": "subject_kind = group implies every task of entry_tasks () has a patient focus: its own focus of type PARTY_REF, or an enclosing repeat with instance_is_focus (<<_group_subjects>>).",
         "Inv_group_reads_per_patient": "subject_kind = group implies every expression that reads a patient-derived variable sits within an item that has a patient focus."
       }
@@ -2330,7 +2332,7 @@
       },
       "invariants": {
         "Inv_actor_for_people": "source in {performer, notification} implies actor /= Void.",
-        "Inv_actor_for_callbacks": "source = callback implies actor /= Void.",
+        "Inv_actor_for_callbacks": "source in {callback, service} implies actor /= Void.",
         "Inv_no_actor_for_engine": "source in {system, timer, state_trigger} implies actor = Void."
       }
     },
@@ -3045,6 +3047,12 @@
           "documentation": "True: each instance's element is a `PARTY_REF` to a patient that becomes the instance's `focus`, with its EHR in the instance's `ehr_id`.",
           "type": "Boolean",
           "is_mandatory": true
+        },
+        "join_count": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "join_count",
+          "documentation": "For `parallel`: the repeat completes as soon as this many instances have completed, and its open instances are then ended as the open members of a parallel group with `join = count` are (BPMN 2.0.2 `completionCondition`).",
+          "type": "Integer"
         }
       },
       "invariants": {
@@ -3054,7 +3062,8 @@
         "Inv_parallel_bounded": "parallel implies instances present or max_count present.",
         "Inv_counts": "min_count and max_count, when present, are not negative, and min_count <= max_count when both are present.",
         "Inv_focus_from_list": "instance_is_focus implies instances is of type List<PARTY_REF>.",
-        "Inv_periodic_schedule": "schedule present implies its value is a periodic (PIVL) expression."
+        "Inv_periodic_schedule": "schedule present implies its value is a periodic (PIVL) expression.",
+        "Inv_join_count": "join_count present implies parallel, join_count >= 1, and join_count <= max_count when max_count is present."
       }
     },
     "RELATED_TIMING": {
@@ -3234,6 +3243,39 @@
           "documentation": "Who may post it; absent: any party with access to the execution.",
           "type": "PERFORMER_SPEC"
         }
+      }
+    },
+    "ITEM_EVENT": {
+      "name": "ITEM_EVENT",
+      "documentation": "Occurs when an execution of another plan item of the same task plan enters one of the given states (CMMN 1.1 sentry with a plan item on-part; BPMN 2.0.2 error and escalation boundary events; FHIR `RequestOrchestration.action.relatedAction`).",
+      "ancestors": [
+        "PLAN_EVENT"
+      ],
+      "properties": {
+        "item_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_id",
+          "documentation": "The `id` of the other plan item.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "states": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "states",
+          "documentation": "The states any one of which makes the event occur.",
+          "type_def": {
+            "container_type": "List",
+            "type": "TASK_STATE"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          },
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_states_entered": "states does not hold planned, the state an execution is created in."
       }
     },
     "WORKLIST_FILTER": {
@@ -3841,12 +3883,13 @@
     "EVENT_SOURCE": {
       "_type": "P_BMM_ENUMERATION_STRING",
       "name": "EVENT_SOURCE",
-      "documentation": "The kind of input that caused an event.",
+      "documentation": "The kind of input that caused an event: a person's operation, an operation an authenticated system called, a dispatch target's callback, a notification, a timer, a state trigger, or the engine's own rule.",
       "ancestors": [
         "String"
       ],
       "item_names": [
         "performer",
+        "service",
         "callback",
         "notification",
         "timer",

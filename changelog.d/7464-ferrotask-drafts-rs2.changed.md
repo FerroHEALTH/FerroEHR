@@ -1,0 +1,1 @@
+- The `draft` features of `openehr-proc` and `openehr-cds` follow the FerroTASK RS2 review fixes of the PROC 2.0.0 and CDS 3.0.0 drafts (revision `.draft.3`).
