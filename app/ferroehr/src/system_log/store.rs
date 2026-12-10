@@ -296,6 +296,34 @@ impl AuditStore {
         self.writing.change(change);
     }
 
+    /// Registers the render policy each of `records` is written under that
+    /// the store does not hold yet, each on a connection of its own, before
+    /// the write takes the connection it writes on: a write that holds a
+    /// connection then asks the pool for no other, so writes that fill the
+    /// pool never wait on each other for one (#5906). No specification
+    /// governs this: our own design.
+    ///
+    /// # Errors
+    /// [`AuditError::Store`] when a policy cannot be stored.
+    pub(super) async fn register_policies(&self, records: &[AuditRecord]) -> Result<(), AuditError> {
+        for (writing, _, _) in self.writing.runs(records) {
+            self.writing_digest(&writing).await?;
+        }
+        Ok(())
+    }
+
+    /// The digest of `writing`, which [`Self::register_policies`] stored.
+    ///
+    /// # Errors
+    /// [`AuditError::PolicyUnregistered`] when it did not.
+    pub(super) fn registered_digest(writing: &WritePolicy) -> Result<Vec<u8>, AuditError> {
+        writing
+            .digest
+            .get()
+            .cloned()
+            .ok_or(AuditError::PolicyUnregistered)
+    }
+
     /// The digest of `writing`, storing the policy the first time.
     ///
     /// # Errors
@@ -473,6 +501,8 @@ impl AuditStore {
             return Ok((Vec::new(), intake::Chains::default()));
         }
         // NOTE: our own design (#5770), entries alone go into the gathered one-statement write.
+        #[cfg(feature = "fhir")]
+        self.register_policies(&records).await?;
         #[cfg(feature = "fhir")]
         if reserved_by.is_none() && Self::only_entries(&records) {
             let (uids, intake, tokens) = self.entry_rows(self.with_entries(records).await?).await?;
