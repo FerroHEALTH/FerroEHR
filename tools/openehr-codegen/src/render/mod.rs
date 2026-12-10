@@ -7,6 +7,7 @@ pub(crate) mod bound_presence;
 pub(crate) mod doc_prose;
 pub(crate) mod emit;
 pub(crate) mod emit_access;
+pub(crate) mod emit_component_tables;
 pub(crate) mod emit_drafts;
 pub(crate) mod emit_json;
 pub(crate) mod emit_opt;

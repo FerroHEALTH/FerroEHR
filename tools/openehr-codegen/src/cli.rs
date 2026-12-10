@@ -12,11 +12,11 @@ use crate::load::impls::SiblingImpls;
 use crate::load::{oas, xsd};
 use crate::plan::composition::{self, ComposedGeneration, ComposedUnit, compose};
 use crate::render::emit::{CrateGeneration, GenFile, RenderUnit, emit_composed, type_module_path};
-use crate::render::emit_templates;
 use crate::render::{
     emit, emit_json, emit_opt, emit_rest, emit_rm_model, emit_validate, emit_xml, model_query,
     naming, spdx,
 };
+use crate::render::{emit_component_tables, emit_templates};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -923,6 +923,11 @@ fn render_crate_files(
                     module,
                 ),
             );
+        }
+    }
+    for g in &c.generations {
+        if let Some(table) = emit_component_tables::component_table(comp.key, g)? {
+            inject_rm_model(&mut files, vec![table], g.spec.module);
         }
     }
     // A template stamp colliding with a generated file is an error.

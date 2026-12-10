@@ -232,6 +232,25 @@ fn vcosu_duplicate_node_id() {
 }
 
 #[test]
+fn vcosu_spares_regular_primitives_in_any_case_carrying_the_primitive_node_id() {
+    // ADL2 master04.3 §Reference Model Type Matching: type names match
+    // case-insensitively; master04.5: a regular-form primitive may carry
+    // `Primitive_node_id`, so two such siblings are no VCOSU duplicate.
+    let src = BASE.replace(
+        "        element_attr matches {\n            ELEMENT[id2]\n        }\n",
+        "        element_attr matches {\n            ELEMENT[id2]\n        }\n        \
+         template_id matches {\n            STRING[id9999]\n        }\n        \
+         form_id matches {\n            STRING[id9999]\n        }\n",
+    );
+    assert_ne!(src, BASE, "the fixture must change the base archetype");
+    let issues = validate_source_integrity(&src, Dialect::Adl2, None).unwrap();
+    assert!(
+        !mnemonics(&issues).contains(&"VCOSU"),
+        "regular-form primitives sharing the primitive node id: {issues:?}"
+    );
+}
+
+#[test]
 fn vtvsid_value_set_id_not_defined() {
     // master07 §Validity Rules — VTVSID: a value-set id must be defined in the
     // terminology.

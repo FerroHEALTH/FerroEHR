@@ -89,7 +89,19 @@ pub(crate) fn render_draft_files() -> Result<Vec<EmittedFile>, Box<dyn std::erro
         };
         files.push((
             format!("{dir}/model.rs"),
-            emit_rm_model::draft_model_file(&c.model, &model_schemas, &c.schema, rm_model)?,
+            emit_rm_model::class_table_file(
+                &c.model,
+                &model_schemas,
+                &[emit_rm_model::TableSpec {
+                    name: "TABLE".to_string(),
+                    doc: "The draft's own classes and enumerations, in name order.".to_string(),
+                    schema: &c.schema,
+                }],
+                rm_model,
+                "emit-drafts",
+                "The draft's own classes in the shape of the RM class table, which extend\n\
+                 the RM for the archetype validator.",
+            )?,
         ));
         for (path, body) in files {
             out.push(EmittedFile {

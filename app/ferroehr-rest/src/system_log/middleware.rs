@@ -601,7 +601,12 @@ pub(super) fn fill_common(
     // How the person authenticated and who that person is (EHDS Annex II 3.1
     // and 3.2(b)), as the authentication layer judged it.
     event.actor = caller.actor.cloned().unwrap_or_default();
-    event.binding = caller.binding.cloned();
+    // NOTE: EHDS Annex II 3.2(b), a refusal no binding judged still names the actor
+    // chain of a delegated token (#7364).
+    event.binding = caller
+        .binding
+        .cloned()
+        .or_else(|| principal.and_then(crate::extensions::access::authn::record::delegated));
     event.client_ip = client_ip;
     event.timestamp = timestamp;
 }

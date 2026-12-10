@@ -97,14 +97,14 @@ pub(crate) fn members(
         });
     let external = matches!(
         record.code,
-        BindingCode::External | BindingCode::Organisation
+        Some(BindingCode::External | BindingCode::Organisation)
     );
     let relayed = match (&record.agreement, external) {
         (Some(agreement), true) => Some(relayed(record, agreement, issuer)?),
         _ => None,
     };
     Ok(Members {
-        binding: Some(binding(record)?),
+        binding: record.code.map(|code| binding(record, code)).transpose()?,
         actors: record
             .actor_chain
             .iter()
@@ -167,9 +167,8 @@ pub(crate) fn entities(members: Members, subject: String) -> Vec<(&'static str, 
     entities
 }
 
-/// The binding outcome of `record`.
-fn binding(record: &BindingRecord) -> Result<Binding, BindingError> {
-    let code = record.code;
+/// The binding outcome `code` of `record`.
+fn binding(record: &BindingRecord, code: BindingCode) -> Result<Binding, BindingError> {
     let party = || {
         record
             .party
@@ -350,7 +349,7 @@ fn relayed(
     let trc_assertion_id = one(take("trc.id"));
     let message_id = one(take("message_id"));
     let consent = one(take("consent.reference"));
-    let organisation = record.code == BindingCode::Organisation;
+    let organisation = record.code == Some(BindingCode::Organisation);
     let access_class = match agreement.access_class.as_deref() {
         None => None,
         Some("automated") => Some(AccessClass::Automated),
@@ -537,6 +536,17 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_delegated_caller_no_binding_names_carries_its_actors_alone() {
+        let record = BindingRecord::delegated(vec!["https://gateway.example task".to_owned()]);
+        let members = members(&record, Some("https://idp.example.org")).expect("members");
+        assert!(members.binding.is_none());
+        assert_eq!(
+            pairs(&entities(members, "user-1".to_owned()), "ehds-accessor"),
+            [pair("actor", "https://gateway.example|task")]
+        );
+    }
+
+    #[test]
     fn a_federation_organisation_carries_its_agreement_fields_and_correlation() {
         let members =
             members(&organisation(), Some("https://federation.example.org")).expect("members");
@@ -611,17 +621,17 @@ pub(crate) mod tests {
                 BTreeMap::from([("claim".to_owned(), vec!["oid".to_owned()])]),
             );
             record.party = representative().party;
-            let binding = binding(&record).expect("a binding");
+            let binding = binding(&record, code).expect("a binding");
             assert_eq!(binding.code(), code.as_str());
         }
         let unnamed = BindingRecord::refused(BindingCode::RefusedInactive, BTreeMap::new());
         assert!(matches!(
-            binding(&unnamed),
+            binding(&unnamed, BindingCode::RefusedInactive),
             Err(BindingError::PartyMissing(_))
         ));
         let no_claim = BindingRecord::refused(BindingCode::RefusedKeyClaimMissing, BTreeMap::new());
         assert!(matches!(
-            binding(&no_claim),
+            binding(&no_claim, BindingCode::RefusedKeyClaimMissing),
             Err(BindingError::DetailMissing { name: "claim", .. })
         ));
     }

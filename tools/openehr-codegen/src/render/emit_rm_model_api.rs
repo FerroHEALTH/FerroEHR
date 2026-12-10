@@ -59,6 +59,20 @@ pub struct RmClass {
     /// The class's own formal generic parameters, in declaration order (empty for
     /// a non-generic class), e.g. `[T conforms_to ITEM_STRUCTURE]` on `HISTORY`.
     pub generic_params: &'static [RmGenericParam],
+    /// The direct ancestors the class binds with generic arguments, in the
+    /// class's scope (`BMM ancestor_defs`: `CONTEXT_EXPRESSION` carries
+    /// `CONTEXT_VALUE<TT>`); empty when every ancestor is non-generic.
+    pub generic_ancestors: &'static [RmTypeRef],
+}
+
+/// The class table of a package that is no RM release, in the RM table's
+/// shape: its classes and its enumerations, each in name order.
+#[derive(Debug)]
+pub struct ClassTable {
+    /// The package's classes.
+    pub classes: &'static [RmClass],
+    /// The package's enumerations.
+    pub enumerations: &'static [RmEnumeration],
 }
 
 /// One formal generic parameter of an [`RmClass`] (`BMM generic_parameter_defs`).

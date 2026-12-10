@@ -12,7 +12,7 @@
 //! our own design (#5512).
 
 use openehr_adl::validate::rm_extended::ExtendedRmModel;
-use openehr_rm::v1_2::model::RmClass;
+use openehr_rm::v1_2::model::ClassTable;
 
 /// The openEHR RM 1.2.0 with the classes of the access control and access
 /// log drafts.
@@ -22,7 +22,7 @@ pub static RM_WITH_DRAFTS: ExtendedRmModel = ExtendedRmModel::new(
 );
 
 /// The class tables of the draft packages.
-static DRAFT_CLASSES: [&[RmClass]; 2] = [
-    openehr_rm::draft::access_control::model::CLASSES,
-    openehr_rm::draft::access_log::model::CLASSES,
+static DRAFT_CLASSES: [&ClassTable; 2] = [
+    &openehr_rm::draft::access_control::model::TABLE,
+    &openehr_rm::draft::access_log::model::TABLE,
 ];

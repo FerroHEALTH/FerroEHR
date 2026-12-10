@@ -14,11 +14,6 @@
 //! backend call, post-checks on a successful response. A deny is a `403` and a
 //! lookup failure a `503` or `500`, each carrying the [`Principal`] for the
 //! ATNA layer.
-#![expect(
-    clippy::result_large_err,
-    reason = "the Err variant of every decision point in this module is a \
-              ready-to-return axum `Response`, which is large by nature"
-)]
 
 use axum::response::{IntoResponse, Response};
 
