@@ -132,6 +132,7 @@ mod tests {
                 upper: None,
             }),
             nonempty: true,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],

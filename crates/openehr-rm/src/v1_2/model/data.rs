@@ -45,6 +45,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -56,6 +57,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -67,6 +69,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -99,6 +102,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -110,6 +114,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -121,6 +126,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -135,6 +141,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -146,6 +153,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -157,6 +165,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -168,6 +177,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -179,6 +189,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -193,6 +204,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -204,6 +216,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -215,6 +228,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -226,6 +240,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -237,6 +252,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -248,6 +264,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -259,6 +276,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -270,6 +288,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -281,6 +300,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -292,6 +312,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -305,6 +326,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -316,6 +338,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -327,6 +350,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -338,6 +362,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -362,6 +387,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -373,6 +399,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -384,6 +411,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -398,6 +426,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -409,6 +438,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -420,6 +450,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -431,6 +462,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -442,6 +474,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -453,6 +486,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -466,6 +500,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -477,6 +512,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -488,6 +524,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -512,6 +549,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -523,6 +561,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -534,6 +573,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -548,6 +588,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -559,6 +600,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -570,6 +612,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -584,6 +627,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -598,6 +642,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -609,6 +654,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -623,6 +669,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -637,6 +684,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -651,6 +699,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
         ],
@@ -664,6 +713,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -675,6 +725,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -686,6 +737,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -697,6 +749,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -708,6 +761,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -732,6 +786,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -743,6 +798,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -754,6 +810,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -768,6 +825,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -779,6 +837,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -790,6 +849,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -801,6 +861,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -814,6 +875,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -825,6 +887,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -836,6 +899,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -847,6 +911,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -871,6 +936,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -882,6 +948,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -896,6 +963,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -907,6 +975,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -918,6 +987,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -943,6 +1013,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -954,6 +1025,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -965,6 +1037,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -979,6 +1052,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -990,6 +1064,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1001,6 +1076,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1012,6 +1088,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1023,6 +1100,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1037,6 +1115,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1048,6 +1127,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1059,6 +1139,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1070,6 +1151,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1081,6 +1163,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1094,6 +1177,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1105,6 +1189,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1116,6 +1201,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1127,6 +1213,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1151,6 +1238,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1162,6 +1250,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1173,6 +1262,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1187,6 +1277,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1198,6 +1289,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1209,6 +1301,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1223,6 +1316,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1237,6 +1331,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1248,6 +1343,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1262,6 +1358,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1276,6 +1373,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1290,6 +1388,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
         ],
@@ -1303,6 +1402,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1314,6 +1414,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1325,6 +1426,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1336,6 +1438,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1347,6 +1450,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1371,6 +1475,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1382,6 +1487,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1393,6 +1499,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1417,6 +1524,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -1429,6 +1537,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1440,6 +1549,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1451,6 +1561,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1462,6 +1573,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1473,6 +1585,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1484,6 +1597,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1495,6 +1609,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1506,6 +1621,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1517,6 +1633,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1528,6 +1645,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1539,6 +1657,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1563,6 +1682,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1574,6 +1694,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1585,6 +1706,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1596,6 +1718,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1607,6 +1730,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1618,6 +1742,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1629,6 +1754,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1643,6 +1769,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1654,6 +1781,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1665,6 +1793,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1690,6 +1819,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1701,6 +1831,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1712,6 +1843,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1723,6 +1855,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1734,6 +1867,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1759,6 +1893,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1770,6 +1905,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1792,6 +1928,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: Some("language.code_string"),
                 ref_target: None,
             },
             RmAttribute {
@@ -1803,6 +1940,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1814,6 +1952,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1827,6 +1966,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1838,6 +1978,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -1956,6 +2097,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -1967,6 +2109,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2032,6 +2175,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -2055,6 +2199,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2066,6 +2211,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2077,6 +2223,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2091,6 +2238,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2102,6 +2250,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2113,6 +2262,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2124,6 +2274,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2139,6 +2290,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2152,6 +2304,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2163,6 +2316,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2174,6 +2328,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2198,6 +2353,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2209,6 +2365,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2220,6 +2377,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2234,6 +2392,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2245,6 +2404,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2256,6 +2416,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2267,6 +2428,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2278,6 +2440,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2292,6 +2455,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2303,6 +2467,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2314,6 +2479,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2325,6 +2491,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2336,6 +2503,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2347,6 +2515,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2360,6 +2529,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2371,6 +2541,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2382,6 +2553,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2393,6 +2565,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2417,6 +2590,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2428,6 +2602,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2439,6 +2614,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2453,6 +2629,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2464,6 +2641,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2475,6 +2653,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2489,6 +2668,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2502,6 +2682,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2513,6 +2694,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2524,6 +2706,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2548,6 +2731,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2559,6 +2743,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2570,6 +2755,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2596,6 +2782,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2607,6 +2794,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2631,6 +2819,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2642,6 +2831,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2653,6 +2843,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2667,6 +2858,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2678,6 +2870,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2689,6 +2882,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2700,6 +2894,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2711,6 +2906,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2722,6 +2918,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2733,6 +2930,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2744,6 +2942,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2758,6 +2957,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2771,6 +2971,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2782,6 +2983,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2793,6 +2995,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2804,6 +3007,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2828,6 +3032,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2839,6 +3044,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2850,6 +3056,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2864,6 +3071,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2875,6 +3083,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2886,6 +3095,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2900,6 +3110,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2915,6 +3126,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2928,6 +3140,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2939,6 +3152,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2950,6 +3164,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -2961,6 +3176,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -2993,6 +3209,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3004,6 +3221,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3015,6 +3233,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3029,6 +3248,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3040,6 +3260,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3051,6 +3272,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3064,6 +3286,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3075,6 +3298,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3086,6 +3310,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3110,6 +3335,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3124,6 +3350,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("VERSION"),
             },
             RmAttribute {
@@ -3135,6 +3362,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3160,6 +3388,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3171,6 +3400,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3182,6 +3412,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3195,6 +3426,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3206,6 +3438,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3217,6 +3450,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3268,6 +3502,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3279,6 +3514,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3312,6 +3548,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3323,6 +3560,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3334,6 +3572,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3348,6 +3587,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3359,6 +3599,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3370,6 +3611,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3383,6 +3625,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3394,6 +3637,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3405,6 +3649,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3416,6 +3661,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3484,6 +3730,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3495,6 +3742,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3513,6 +3761,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3524,6 +3773,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3535,6 +3785,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3548,6 +3799,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3559,6 +3811,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3570,6 +3823,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3581,6 +3835,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3592,6 +3847,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3624,6 +3880,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3635,6 +3892,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3653,6 +3911,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3664,6 +3923,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3675,6 +3935,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3686,6 +3947,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3699,6 +3961,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3710,6 +3973,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3721,6 +3985,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3732,6 +3997,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3743,6 +4009,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3754,6 +4021,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3777,6 +4045,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -3806,6 +4075,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3817,6 +4087,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3828,6 +4099,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3842,6 +4114,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3853,6 +4126,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3864,6 +4138,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3875,6 +4150,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3909,6 +4185,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3924,6 +4201,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3942,6 +4220,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3953,6 +4232,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3964,6 +4244,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3975,6 +4256,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -3986,6 +4268,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -3999,6 +4282,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4010,6 +4294,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4021,6 +4306,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4032,6 +4318,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4043,6 +4330,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -4081,6 +4369,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4092,6 +4381,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4110,6 +4400,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4121,6 +4412,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4132,6 +4424,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4143,6 +4436,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -4156,6 +4450,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4167,6 +4462,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4178,6 +4474,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4189,6 +4486,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4200,6 +4498,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4211,6 +4510,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4222,6 +4522,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4233,6 +4534,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4244,6 +4546,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4255,6 +4558,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4266,6 +4570,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4277,6 +4582,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4288,6 +4594,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -4326,6 +4633,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4337,6 +4645,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4355,6 +4664,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4366,6 +4676,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4377,6 +4688,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4388,6 +4700,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -4401,6 +4714,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4412,6 +4726,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4423,6 +4738,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4434,6 +4750,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4445,6 +4762,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4456,6 +4774,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4467,6 +4786,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4478,6 +4798,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4489,6 +4810,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4500,6 +4822,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4511,6 +4834,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4522,6 +4846,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4533,6 +4858,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4544,6 +4870,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4555,6 +4882,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4566,6 +4894,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4577,6 +4906,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4588,6 +4918,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4599,6 +4930,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4610,6 +4942,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4621,6 +4954,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4632,6 +4966,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -4669,6 +5004,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4680,6 +5016,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4698,6 +5035,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4709,6 +5047,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4720,6 +5059,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4731,6 +5071,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4742,6 +5083,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -4755,6 +5097,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4766,6 +5109,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4777,6 +5121,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4788,6 +5133,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4799,6 +5145,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4810,6 +5157,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4821,6 +5169,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4832,6 +5181,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4843,6 +5193,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4854,6 +5205,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4865,6 +5217,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4876,6 +5229,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4887,6 +5241,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4898,6 +5253,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4909,6 +5265,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4920,6 +5277,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4931,6 +5289,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4942,6 +5301,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -4953,6 +5313,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -4981,6 +5342,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -4993,6 +5355,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5004,6 +5367,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5015,6 +5379,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5026,6 +5391,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5050,6 +5416,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5061,6 +5428,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5090,6 +5458,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -5102,6 +5471,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5113,6 +5483,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5124,6 +5495,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5148,6 +5520,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5159,6 +5532,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5170,6 +5544,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5181,6 +5556,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5212,6 +5588,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5223,6 +5600,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5234,6 +5612,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5245,6 +5624,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5256,6 +5636,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5267,6 +5648,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5300,6 +5682,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5311,6 +5694,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5322,6 +5706,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5333,6 +5718,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5347,6 +5733,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5358,6 +5745,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5369,6 +5757,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5383,6 +5772,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5394,6 +5784,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5405,6 +5796,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5416,6 +5808,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5429,6 +5822,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5440,6 +5834,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5451,6 +5846,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5462,6 +5858,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5502,6 +5899,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5513,6 +5911,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5531,6 +5930,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5544,6 +5944,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5555,6 +5956,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5586,6 +5988,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5597,6 +6000,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5615,6 +6019,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5626,6 +6031,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5637,6 +6043,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5650,6 +6057,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5661,6 +6069,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5687,6 +6096,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 upper: None,
             }),
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -5716,6 +6126,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5727,6 +6138,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5738,6 +6150,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5749,6 +6162,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5761,6 +6175,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -5788,6 +6203,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -5800,6 +6216,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5811,6 +6228,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5822,6 +6240,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5833,6 +6252,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5870,6 +6290,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5885,6 +6306,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5903,6 +6325,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5914,6 +6337,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5925,6 +6349,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5936,6 +6361,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5947,6 +6373,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5958,6 +6385,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5969,6 +6397,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -5980,6 +6409,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -5993,6 +6423,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6004,6 +6435,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6015,6 +6447,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6026,6 +6459,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6037,6 +6471,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6048,6 +6483,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6059,6 +6495,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6098,6 +6535,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6109,6 +6547,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6127,6 +6566,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6138,6 +6578,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6149,6 +6590,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6162,6 +6604,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6173,6 +6616,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6184,6 +6628,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6195,6 +6640,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6206,6 +6652,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6239,6 +6686,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6254,6 +6702,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6272,6 +6721,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6283,6 +6733,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6294,6 +6745,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6305,6 +6757,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6316,6 +6769,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6327,6 +6781,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6338,6 +6793,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6349,6 +6805,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6360,6 +6817,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6373,6 +6831,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6384,6 +6843,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6395,6 +6855,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6406,6 +6867,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6417,6 +6879,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6428,6 +6891,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6459,6 +6923,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6470,6 +6935,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6488,6 +6954,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6499,6 +6966,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6510,6 +6978,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6523,6 +6992,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6534,6 +7004,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6558,6 +7029,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6569,6 +7041,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6603,6 +7076,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6614,6 +7088,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6632,6 +7107,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6643,6 +7119,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6654,6 +7131,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6667,6 +7145,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6678,6 +7157,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6689,6 +7169,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6700,6 +7181,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6711,6 +7193,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6735,6 +7218,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6746,6 +7230,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6757,6 +7242,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6771,6 +7257,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6782,6 +7269,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6793,6 +7281,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6832,6 +7321,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6843,6 +7333,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6861,6 +7352,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6872,6 +7364,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6883,6 +7376,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6894,6 +7388,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -6907,6 +7402,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6918,6 +7414,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6929,6 +7426,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6940,6 +7438,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6951,6 +7450,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6962,6 +7462,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6973,6 +7474,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6984,6 +7486,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -6995,6 +7498,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7006,6 +7510,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7017,6 +7522,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7028,6 +7534,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7039,6 +7546,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7050,6 +7558,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7061,6 +7570,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7072,6 +7582,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7083,6 +7594,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7109,6 +7621,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -7121,6 +7634,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7132,6 +7646,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7143,6 +7658,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7166,6 +7682,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -7178,6 +7695,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7189,6 +7707,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7200,6 +7719,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7211,6 +7731,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7236,6 +7757,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7247,6 +7769,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7271,6 +7794,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7282,6 +7806,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7296,6 +7821,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("CONTRIBUTION"),
             },
             RmAttribute {
@@ -7307,6 +7833,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR_STATUS"),
             },
             RmAttribute {
@@ -7318,6 +7845,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR_ACCESS"),
             },
             RmAttribute {
@@ -7332,6 +7860,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_COMPOSITION"),
             },
             RmAttribute {
@@ -7343,6 +7872,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("FOLDER"),
             },
             RmAttribute {
@@ -7354,6 +7884,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7368,6 +7899,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("FOLDER"),
             },
             RmAttribute {
@@ -7382,6 +7914,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("ITEM_TAG"),
             },
         ],
@@ -7407,6 +7940,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7418,6 +7952,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7429,6 +7964,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7443,6 +7979,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7454,6 +7991,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7465,6 +8003,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7476,6 +8015,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7489,6 +8029,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7500,6 +8041,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7511,6 +8053,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7522,6 +8065,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7546,6 +8090,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7557,6 +8102,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7568,6 +8114,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7582,6 +8129,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7593,6 +8141,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7604,6 +8153,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7615,6 +8165,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7626,6 +8177,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7637,6 +8189,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7648,6 +8201,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7661,6 +8215,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7672,6 +8227,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7683,6 +8239,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7707,6 +8264,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7718,6 +8276,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7729,6 +8288,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7743,6 +8303,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7754,6 +8315,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7765,6 +8327,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7776,6 +8339,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7787,6 +8351,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7798,6 +8363,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7811,6 +8377,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7822,6 +8389,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7833,6 +8401,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7844,6 +8413,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -7874,6 +8444,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7885,6 +8456,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7896,6 +8468,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7910,6 +8483,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7921,6 +8495,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7932,6 +8507,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7943,6 +8519,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7954,6 +8531,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7968,6 +8546,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7979,6 +8558,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -7990,6 +8570,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8001,6 +8582,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8014,6 +8596,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8025,6 +8608,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8036,6 +8620,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8047,6 +8632,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8078,6 +8664,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8089,6 +8676,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8100,6 +8688,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8114,6 +8703,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8125,6 +8715,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8136,6 +8727,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8147,6 +8739,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8158,6 +8751,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8172,6 +8766,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8183,6 +8778,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8194,6 +8790,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8205,6 +8802,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8216,6 +8814,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8227,6 +8826,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8238,6 +8838,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8251,6 +8852,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8262,6 +8864,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8273,6 +8876,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8284,6 +8888,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8308,6 +8913,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8319,6 +8925,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8330,6 +8937,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8344,6 +8952,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8355,6 +8964,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8366,6 +8976,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8377,6 +8988,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8388,6 +9000,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8399,6 +9012,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8412,6 +9026,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8423,6 +9038,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8434,6 +9050,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8445,6 +9062,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8472,6 +9090,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8483,6 +9102,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8494,6 +9114,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8505,6 +9126,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8516,6 +9138,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8527,6 +9150,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8541,6 +9165,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8553,6 +9178,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: true,
@@ -8582,6 +9208,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8604,6 +9231,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8615,6 +9243,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8639,6 +9268,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8650,6 +9280,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8661,6 +9292,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8675,6 +9307,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8686,6 +9319,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8697,6 +9331,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8711,6 +9346,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8722,6 +9358,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8733,6 +9370,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8744,6 +9382,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8755,6 +9394,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8766,6 +9406,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8780,6 +9421,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8793,6 +9435,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8804,6 +9447,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8815,6 +9459,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8839,6 +9484,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8850,6 +9496,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8861,6 +9508,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8875,6 +9523,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8886,6 +9535,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8897,6 +9547,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8908,6 +9559,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EXTRACT_REQUEST"),
             },
             RmAttribute {
@@ -8919,6 +9571,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8932,6 +9585,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8943,6 +9597,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8954,6 +9609,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -8978,6 +9634,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -8989,6 +9646,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9000,6 +9658,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9014,6 +9673,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9025,6 +9685,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9036,6 +9697,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9050,6 +9712,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9063,6 +9726,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9074,6 +9738,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9085,6 +9750,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9109,6 +9775,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9120,6 +9787,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9131,6 +9799,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9145,6 +9814,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9156,6 +9826,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9167,6 +9838,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9178,6 +9850,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9189,6 +9862,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9200,6 +9874,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9211,6 +9886,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9224,6 +9900,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9235,6 +9912,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9246,6 +9924,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9270,6 +9949,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9281,6 +9961,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9292,6 +9973,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9306,6 +9988,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9317,6 +10000,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9328,6 +10012,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9342,6 +10027,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9353,6 +10039,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9366,6 +10053,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9377,6 +10065,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9388,6 +10077,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9412,6 +10102,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9423,6 +10114,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9434,6 +10126,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9448,6 +10141,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9462,6 +10156,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9487,6 +10182,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9498,6 +10194,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9523,6 +10220,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9534,6 +10232,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9545,6 +10244,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9559,6 +10259,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9570,6 +10271,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9581,6 +10283,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9595,6 +10298,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9608,6 +10312,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9619,6 +10324,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9630,6 +10336,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9658,6 +10365,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9669,6 +10377,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9680,6 +10389,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9694,6 +10404,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9705,6 +10416,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9716,6 +10428,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9729,6 +10442,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9740,6 +10454,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9751,6 +10466,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9777,6 +10493,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 upper: None,
             }),
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -9805,6 +10522,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9816,6 +10534,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9827,6 +10546,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9838,6 +10558,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9863,6 +10584,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9874,6 +10596,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9885,6 +10608,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9899,6 +10623,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9910,6 +10635,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9921,6 +10647,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9932,6 +10659,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9943,6 +10671,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -9956,6 +10685,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9967,6 +10697,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -9978,6 +10709,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10002,6 +10734,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10013,6 +10746,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10024,6 +10758,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10035,6 +10770,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10046,6 +10782,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10057,6 +10794,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10071,6 +10809,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10082,6 +10821,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10107,6 +10847,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10118,6 +10859,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10132,6 +10874,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10143,6 +10886,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10168,6 +10912,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10183,6 +10928,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10194,6 +10940,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10205,6 +10952,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10231,6 +10979,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10242,6 +10991,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10253,6 +11003,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10264,6 +11015,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10291,6 +11043,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10305,6 +11058,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10316,6 +11070,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10327,6 +11082,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10338,6 +11094,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10363,6 +11120,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10374,6 +11132,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10385,6 +11144,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10396,6 +11156,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10407,6 +11168,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10418,6 +11180,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10429,6 +11192,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10454,6 +11218,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10465,6 +11230,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10476,6 +11242,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10490,6 +11257,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10501,6 +11269,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10512,6 +11281,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10526,6 +11296,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10540,6 +11311,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10551,6 +11323,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10564,6 +11337,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10575,6 +11349,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10586,6 +11361,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10638,6 +11414,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10649,6 +11426,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10660,6 +11438,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10674,6 +11453,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10685,6 +11465,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10696,6 +11477,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10707,6 +11489,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10718,6 +11501,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10729,6 +11513,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10740,6 +11525,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10751,6 +11537,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10762,6 +11549,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10773,6 +11561,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10784,6 +11573,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10795,6 +11585,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10806,6 +11597,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10817,6 +11609,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10828,6 +11621,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10839,6 +11633,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10850,6 +11645,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10872,6 +11668,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10885,6 +11682,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10896,6 +11694,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10907,6 +11706,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -10931,6 +11731,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10942,6 +11743,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10953,6 +11755,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10967,6 +11770,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10978,6 +11782,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -10989,6 +11794,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11000,6 +11806,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11013,6 +11820,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11024,6 +11832,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11035,6 +11844,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11059,6 +11869,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11070,6 +11881,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11095,6 +11907,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11106,6 +11919,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11117,6 +11931,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11131,6 +11946,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11142,6 +11958,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11153,6 +11970,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11167,6 +11985,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11181,6 +12000,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11192,6 +12012,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11206,6 +12027,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11220,6 +12042,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11234,6 +12057,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
         ],
@@ -11247,6 +12071,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11258,6 +12083,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11269,6 +12095,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11280,6 +12107,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11291,6 +12119,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11314,6 +12143,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -11326,6 +12156,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11337,6 +12168,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11348,6 +12180,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11372,6 +12205,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11383,6 +12217,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11394,6 +12229,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11408,6 +12244,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11419,6 +12256,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11430,6 +12268,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11441,6 +12280,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11452,6 +12292,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11463,6 +12304,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11474,6 +12316,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11492,6 +12335,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11505,6 +12349,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11516,6 +12361,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11527,6 +12373,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11538,6 +12385,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11549,6 +12397,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11577,6 +12426,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11588,6 +12438,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11622,6 +12473,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11633,6 +12485,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11644,6 +12497,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11655,6 +12509,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11666,6 +12521,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11677,6 +12533,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11688,6 +12545,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11699,6 +12557,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11710,6 +12569,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11721,6 +12581,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11732,6 +12593,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11743,6 +12605,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11754,6 +12617,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11765,6 +12629,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11776,6 +12641,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11787,6 +12653,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11798,6 +12665,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11822,6 +12690,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("CONTRIBUTION"),
             },
             RmAttribute {
@@ -11833,6 +12702,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11844,6 +12714,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11859,6 +12730,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11872,6 +12744,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11883,6 +12756,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11894,6 +12768,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11905,6 +12780,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11916,6 +12792,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11927,6 +12804,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11938,6 +12816,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -11972,6 +12851,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11983,6 +12863,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -11994,6 +12875,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12008,6 +12890,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12019,6 +12902,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12030,6 +12914,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12041,6 +12926,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12052,6 +12938,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12066,6 +12953,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12077,6 +12965,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12088,6 +12977,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12099,6 +12989,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12110,6 +13001,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12121,6 +13013,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12132,6 +13025,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12143,6 +13037,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12154,6 +13049,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12168,6 +13064,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12181,6 +13078,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12192,6 +13090,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12203,6 +13102,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12214,6 +13114,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12238,6 +13139,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("INSTRUCTION"),
             },
             RmAttribute {
@@ -12249,6 +13151,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12260,6 +13163,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12272,6 +13176,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -12294,6 +13199,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -12318,6 +13224,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12329,6 +13236,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12340,6 +13248,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12354,6 +13263,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12365,6 +13275,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12376,6 +13287,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12387,6 +13299,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12398,6 +13311,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12409,6 +13323,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12420,6 +13335,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12431,6 +13347,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12442,6 +13359,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12455,6 +13373,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12466,6 +13385,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12477,6 +13397,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12488,6 +13409,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12499,6 +13421,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12526,6 +13449,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12537,6 +13461,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12548,6 +13473,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12562,6 +13488,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12574,6 +13501,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -12596,6 +13524,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -12620,6 +13549,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12631,6 +13561,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12642,6 +13573,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12656,6 +13588,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12667,6 +13600,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12678,6 +13612,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12691,6 +13626,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12702,6 +13638,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12713,6 +13650,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12743,6 +13681,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12754,6 +13693,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12765,6 +13705,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12779,6 +13720,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12790,6 +13732,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12801,6 +13744,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12815,6 +13759,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12828,6 +13773,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12839,6 +13785,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12850,6 +13797,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12861,6 +13809,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12872,6 +13821,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12883,6 +13833,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12913,6 +13864,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12924,6 +13876,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12935,6 +13888,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12949,6 +13903,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12960,6 +13915,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12971,6 +13927,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -12982,6 +13939,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -12995,6 +13953,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13006,6 +13965,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13017,6 +13977,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13028,6 +13989,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13052,6 +14014,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13063,6 +14026,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13074,6 +14038,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13088,6 +14053,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13099,6 +14065,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13110,6 +14077,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13123,6 +14091,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13134,6 +14103,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13145,6 +14115,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13156,6 +14127,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13186,6 +14158,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13197,6 +14170,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13208,6 +14182,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13222,6 +14197,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13233,6 +14209,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13244,6 +14221,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13258,6 +14236,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13271,6 +14250,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13282,6 +14262,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13293,6 +14274,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13304,6 +14286,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13315,6 +14298,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13326,6 +14310,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13337,6 +14322,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13348,6 +14334,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13372,6 +14359,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13383,6 +14371,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13394,6 +14383,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13405,6 +14395,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13416,6 +14407,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13447,6 +14439,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13458,6 +14451,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13469,6 +14463,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13483,6 +14478,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13494,6 +14490,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13505,6 +14502,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13519,6 +14517,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13532,6 +14531,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13543,6 +14543,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13554,6 +14555,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13565,6 +14567,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13589,6 +14592,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -13612,6 +14616,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -13640,6 +14645,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13651,6 +14657,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13662,6 +14669,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13673,6 +14681,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13684,6 +14693,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13695,6 +14705,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13728,6 +14739,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -13740,6 +14752,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13751,6 +14764,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13762,6 +14776,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13773,6 +14788,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13784,6 +14800,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13795,6 +14812,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13806,6 +14824,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13817,6 +14836,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -13846,6 +14866,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -13858,6 +14879,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13869,6 +14891,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13880,6 +14903,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13891,6 +14915,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13902,6 +14927,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13913,6 +14939,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13924,6 +14951,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13935,6 +14963,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13946,6 +14975,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13957,6 +14987,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13968,6 +14999,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13979,6 +15011,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -13990,6 +15023,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14001,6 +15035,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14012,6 +15047,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14023,6 +15059,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14034,6 +15071,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14063,6 +15101,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -14075,6 +15114,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14086,6 +15126,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14097,6 +15138,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14108,6 +15150,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14119,6 +15162,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14130,6 +15174,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14141,6 +15186,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14152,6 +15198,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14163,6 +15210,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14174,6 +15222,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14185,6 +15234,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14196,6 +15246,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14207,6 +15258,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14218,6 +15270,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14247,6 +15300,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -14259,6 +15313,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14270,6 +15325,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14281,6 +15337,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14292,6 +15349,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14303,6 +15361,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14314,6 +15373,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14325,6 +15385,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14336,6 +15397,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14347,6 +15409,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14358,6 +15421,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14369,6 +15433,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14380,6 +15445,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14409,6 +15475,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -14421,6 +15488,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14432,6 +15500,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14443,6 +15512,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14454,6 +15524,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14465,6 +15536,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14476,6 +15548,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14487,6 +15560,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14498,6 +15572,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14531,6 +15606,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -14543,6 +15619,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14554,6 +15631,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14578,6 +15656,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14589,6 +15668,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14600,6 +15680,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14665,6 +15746,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14676,6 +15758,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14687,6 +15770,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14701,6 +15785,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14712,6 +15797,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14723,6 +15809,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14736,6 +15823,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14747,6 +15835,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14758,6 +15847,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14782,6 +15872,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14793,6 +15884,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14804,6 +15896,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14815,6 +15908,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14827,6 +15921,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -14851,6 +15946,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14862,6 +15958,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14873,6 +15970,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14884,6 +15982,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -14911,6 +16010,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -14947,6 +16047,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14958,6 +16059,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14969,6 +16071,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -14980,6 +16083,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15031,6 +16135,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15042,6 +16147,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15053,6 +16159,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15064,6 +16171,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15075,6 +16183,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15086,6 +16195,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15099,6 +16209,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15110,6 +16221,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15121,6 +16233,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15132,6 +16245,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15163,6 +16277,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -15192,6 +16307,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -15221,6 +16337,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15232,6 +16349,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15243,6 +16361,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15267,6 +16386,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -15279,6 +16399,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15290,6 +16411,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15301,6 +16423,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15312,6 +16435,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15323,6 +16447,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15334,6 +16459,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15345,6 +16471,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15376,6 +16503,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15387,6 +16515,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15398,6 +16527,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15412,6 +16542,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15423,6 +16554,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15434,6 +16566,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15445,6 +16578,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15456,6 +16590,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15470,6 +16605,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15481,6 +16617,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15492,6 +16629,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15503,6 +16641,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15514,6 +16653,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15525,6 +16665,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15540,6 +16681,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15555,6 +16697,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15568,6 +16711,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15579,6 +16723,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15590,6 +16735,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15601,6 +16747,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15644,6 +16791,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15655,6 +16803,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15666,6 +16815,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15680,6 +16830,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15691,6 +16842,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15702,6 +16854,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15713,6 +16866,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15724,6 +16878,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15735,6 +16890,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15746,6 +16902,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15759,6 +16916,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15770,6 +16928,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15781,6 +16940,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -15858,6 +17018,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15869,6 +17030,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15880,6 +17042,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15894,6 +17057,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15905,6 +17069,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15916,6 +17081,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15930,6 +17096,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15944,6 +17111,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15955,6 +17123,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15969,6 +17138,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15983,6 +17153,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -15997,6 +17168,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
         ],
@@ -16010,6 +17182,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16021,6 +17194,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16032,6 +17206,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16043,6 +17218,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16054,6 +17230,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16078,6 +17255,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("CONTRIBUTION"),
             },
             RmAttribute {
@@ -16089,6 +17267,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16100,6 +17279,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16111,6 +17291,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16122,6 +17303,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16136,6 +17318,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16147,6 +17330,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16161,6 +17345,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16172,6 +17357,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16185,6 +17371,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16196,6 +17383,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16207,6 +17395,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16218,6 +17407,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16305,6 +17495,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -16328,6 +17519,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16339,6 +17531,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16350,6 +17543,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16365,6 +17559,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16390,6 +17585,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16401,6 +17597,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16412,6 +17609,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16426,6 +17624,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16437,6 +17636,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16448,6 +17648,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16462,6 +17663,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16476,6 +17678,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16487,6 +17690,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16501,6 +17705,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16514,6 +17719,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16525,6 +17731,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16536,6 +17743,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16547,6 +17755,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16558,6 +17767,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16582,6 +17792,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16593,6 +17804,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16607,6 +17819,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16632,6 +17845,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16643,6 +17857,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16654,6 +17869,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16668,6 +17884,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16679,6 +17896,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16690,6 +17908,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16701,6 +17920,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16714,6 +17934,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16725,6 +17946,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16736,6 +17958,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16747,6 +17970,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16770,6 +17994,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -16794,6 +18019,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16805,6 +18031,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16816,6 +18043,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16841,6 +18069,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16852,6 +18081,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16866,6 +18096,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16877,6 +18108,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -16902,6 +18134,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16913,6 +18146,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16924,6 +18158,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16938,6 +18173,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16949,6 +18185,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16960,6 +18197,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16971,6 +18209,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -16982,6 +18221,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
             RmAttribute {
@@ -16997,6 +18237,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17008,6 +18249,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
         ],
@@ -17021,6 +18263,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17032,6 +18275,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17043,6 +18287,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17054,6 +18299,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -17077,6 +18323,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -17144,6 +18391,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -17167,6 +18415,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17178,6 +18427,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17189,6 +18439,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17203,6 +18454,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17214,6 +18466,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17225,6 +18478,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17239,6 +18493,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17253,6 +18508,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17264,6 +18520,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17278,6 +18535,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17292,6 +18550,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17306,6 +18565,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
         ],
@@ -17319,6 +18579,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17330,6 +18591,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17341,6 +18603,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17352,6 +18615,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17363,6 +18627,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -17387,6 +18652,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17398,6 +18664,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17409,6 +18676,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17423,6 +18691,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17434,6 +18703,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17445,6 +18715,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17456,6 +18727,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17467,6 +18739,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17478,6 +18751,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -17491,6 +18765,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17502,6 +18777,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17513,6 +18789,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17524,6 +18801,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -17567,6 +18845,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         is_structure_root: false,
@@ -17590,6 +18869,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17601,6 +18881,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17612,6 +18893,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17623,6 +18905,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17634,6 +18917,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17645,6 +18929,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -17673,6 +18958,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17684,6 +18970,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17695,6 +18982,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17706,6 +18994,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17717,6 +19006,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17728,6 +19018,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -17769,6 +19060,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17784,6 +19076,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -17844,6 +19137,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             ],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -17879,6 +19173,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17893,6 +19188,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17904,6 +19200,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17915,6 +19212,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17937,6 +19235,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17948,6 +19247,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -17970,6 +19270,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: Some("language.code_string"),
                 ref_target: None,
             },
         ],
@@ -17995,6 +19296,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18006,6 +19308,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18020,6 +19323,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18031,6 +19335,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18042,6 +19347,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18053,6 +19359,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18075,6 +19382,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18097,6 +19405,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18124,6 +19433,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 upper: None,
             }),
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -18136,6 +19446,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18147,6 +19458,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18171,6 +19483,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18185,6 +19498,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18210,6 +19524,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18221,6 +19536,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18232,6 +19548,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18246,6 +19563,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18257,6 +19575,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18268,6 +19587,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18282,6 +19602,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18296,6 +19617,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18307,6 +19629,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18321,6 +19644,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18336,6 +19660,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18347,6 +19672,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("VERSIONED_PARTY"),
             },
             RmAttribute {
@@ -18361,6 +19687,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18374,6 +19701,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18385,6 +19713,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18396,6 +19725,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18407,6 +19737,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18418,6 +19749,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18459,6 +19791,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18470,6 +19803,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18494,6 +19828,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18505,6 +19840,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18516,6 +19852,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18530,6 +19867,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18541,6 +19879,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18552,6 +19891,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18566,6 +19906,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: true,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18579,6 +19920,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18590,6 +19932,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18601,6 +19944,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18625,6 +19969,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18639,6 +19984,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18663,6 +20009,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -18687,6 +20034,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18701,6 +20049,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18712,6 +20061,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18723,6 +20073,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18749,6 +20100,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18760,6 +20112,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18801,6 +20154,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18812,6 +20166,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18823,6 +20178,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18846,6 +20202,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -18858,6 +20215,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18869,6 +20227,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18880,6 +20239,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18891,6 +20251,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18902,6 +20263,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18913,6 +20275,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18924,6 +20287,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18935,6 +20299,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -18960,6 +20325,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18971,6 +20337,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -18982,6 +20349,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19005,6 +20373,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -19017,6 +20386,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19028,6 +20398,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19056,6 +20427,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19078,6 +20450,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19089,6 +20462,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19113,6 +20487,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19124,6 +20499,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19135,6 +20511,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19148,6 +20525,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19159,6 +20537,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19170,6 +20549,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19181,6 +20561,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19205,6 +20586,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19227,6 +20609,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19238,6 +20621,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19260,6 +20644,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 ],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19359,6 +20744,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19370,6 +20756,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19381,6 +20768,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19392,6 +20780,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19417,6 +20806,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19428,6 +20818,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19476,6 +20867,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -19499,6 +20891,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -19511,6 +20904,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19522,6 +20916,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19533,6 +20928,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19556,6 +20952,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[],
@@ -19581,6 +20978,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19592,6 +20990,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19603,6 +21002,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19628,6 +21028,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19639,6 +21040,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19650,6 +21052,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19674,6 +21077,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("CONTRIBUTION"),
             },
             RmAttribute {
@@ -19685,6 +21089,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19696,6 +21101,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19709,6 +21115,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19720,6 +21127,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19731,6 +21139,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19742,6 +21151,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19753,6 +21163,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19764,6 +21175,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19775,6 +21187,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19802,6 +21215,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19813,6 +21227,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19824,6 +21239,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19837,6 +21253,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19848,6 +21265,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19863,6 +21281,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19874,6 +21293,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19885,6 +21305,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19896,6 +21317,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19907,6 +21329,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19918,6 +21341,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19942,6 +21366,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19953,6 +21378,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19964,6 +21390,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -19977,6 +21404,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -19988,6 +21416,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20003,6 +21432,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20014,6 +21444,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20025,6 +21456,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20036,6 +21468,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20047,6 +21480,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20071,6 +21505,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20082,6 +21517,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20093,6 +21529,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20106,6 +21543,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20117,6 +21555,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20132,6 +21571,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20143,6 +21583,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20154,6 +21595,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20165,6 +21607,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20176,6 +21619,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20200,6 +21644,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20211,6 +21656,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20222,6 +21668,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20235,6 +21682,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20246,6 +21694,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20261,6 +21710,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20272,6 +21722,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20283,6 +21734,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20294,6 +21746,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20305,6 +21758,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20336,6 +21790,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20347,6 +21802,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20358,6 +21814,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20371,6 +21828,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20382,6 +21840,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20397,6 +21856,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20408,6 +21868,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20419,6 +21880,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20430,6 +21892,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20441,6 +21904,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20468,6 +21932,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20479,6 +21944,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20490,6 +21956,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20503,6 +21970,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20514,6 +21982,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20529,6 +21998,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 }],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20540,6 +22010,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20551,6 +22022,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20562,6 +22034,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20573,6 +22046,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20598,6 +22072,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20609,6 +22084,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20620,6 +22096,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20643,6 +22120,7 @@ pub(super) static CLASSES: &[RmClass] = &[
             type_params: &[],
             cardinality: None,
             nonempty: false,
+            keyed_by: None,
             ref_target: None,
         }],
         computed_attributes: &[
@@ -20655,6 +22133,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20666,6 +22145,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20677,6 +22157,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20688,6 +22169,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20699,6 +22181,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20723,6 +22206,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20734,6 +22218,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20752,6 +22237,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20777,6 +22263,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20788,6 +22275,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR"),
             },
             RmAttribute {
@@ -20799,6 +22287,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20810,6 +22299,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20821,6 +22311,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20832,6 +22323,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20850,6 +22342,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20875,6 +22368,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20886,6 +22380,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR"),
             },
             RmAttribute {
@@ -20897,6 +22392,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20908,6 +22404,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20919,6 +22416,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20930,6 +22428,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20948,6 +22447,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -20973,6 +22473,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -20984,6 +22485,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR"),
             },
             RmAttribute {
@@ -20995,6 +22497,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21006,6 +22509,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21017,6 +22521,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21028,6 +22533,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21046,6 +22552,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -21071,6 +22578,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21082,6 +22590,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR"),
             },
             RmAttribute {
@@ -21093,6 +22602,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21104,6 +22614,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21115,6 +22626,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21126,6 +22638,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21144,6 +22657,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -21176,6 +22690,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21187,6 +22702,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR"),
             },
             RmAttribute {
@@ -21198,6 +22714,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21209,6 +22726,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21220,6 +22738,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21231,6 +22750,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21249,6 +22769,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],
@@ -21277,6 +22798,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21288,6 +22810,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: Some("EHR"),
             },
             RmAttribute {
@@ -21299,6 +22822,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21310,6 +22834,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21321,6 +22846,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21332,6 +22858,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                 type_params: &[],
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
             RmAttribute {
@@ -21350,6 +22877,7 @@ pub(super) static CLASSES: &[RmClass] = &[
                     upper: None,
                 }),
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             },
         ],

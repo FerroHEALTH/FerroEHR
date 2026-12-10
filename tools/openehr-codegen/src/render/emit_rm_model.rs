@@ -92,6 +92,9 @@ struct AttrModel {
     /// Optional container carrying a present-implies-non-empty invariant
     /// (`Option<NonEmptyVec<T>>` emission).
     nonempty: bool,
+    /// The key attribute path of a `Hash` canonical JSON writes as an array
+    /// ([`crate::plan::its_json_keyed::ITS_JSON_KEYED_ARRAYS`]).
+    keyed_by: Option<String>,
     /// The class a reference-typed attribute points to, where the RM text
     /// names one ([`crate::plan::overrides::REF_TARGETS`]).
     ref_target: Option<String>,
@@ -425,6 +428,8 @@ fn attributes_of(model: &Model, class: &BmmClass) -> Result<Vec<AttrModel>, Stri
                                 && (decl == &rp.owner || model.inherits(&rp.owner, decl))
                         })
                         || crate::plan::its_json_bounds::refuses_empty(&rp.owner, &rp.prop.name)),
+                keyed_by: crate::plan::its_json_keyed::keyed_array(&rp.owner, &rp.prop.name)
+                    .map(|e| e.key_path.join(".")),
                 ref_target,
             })
         })
@@ -508,6 +513,7 @@ fn computed_attributes_of(model: &Model, class: &BmmClass, stored: &[AttrModel])
                 formal: formal_param(model, &class.name, value_type(result)),
                 cardinality: None,
                 nonempty: false,
+                keyed_by: None,
                 ref_target: None,
             })
         })
@@ -693,7 +699,7 @@ fn class_lit(c: &ClassModel) -> String {
 /// Render one `RmAttribute { … },` row of an attribute table.
 fn attribute_lit(a: &AttrModel) -> String {
     format!(
-        "            RmAttribute {{ name: {:?}, declared_type: {:?}, formal: {}, container: Container::{}, is_mandatory: {}, type_params: &{}, cardinality: {}, nonempty: {}, ref_target: {} }},\n",
+        "            RmAttribute {{ name: {:?}, declared_type: {:?}, formal: {}, container: Container::{}, is_mandatory: {}, type_params: &{}, cardinality: {}, nonempty: {}, keyed_by: {}, ref_target: {} }},\n",
         a.name,
         a.declared_type,
         optional_str(a.formal.as_deref()),
@@ -702,6 +708,7 @@ fn attribute_lit(a: &AttrModel) -> String {
         type_refs(&a.type_params),
         cardinality(a.cardinality.as_ref()),
         a.nonempty,
+        optional_str(a.keyed_by.as_deref()),
         optional_str(a.ref_target.as_deref()),
     )
 }
