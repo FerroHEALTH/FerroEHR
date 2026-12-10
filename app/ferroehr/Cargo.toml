@@ -180,6 +180,9 @@ testkit = { path = "../../tools/testkit" }
 # The key exchange tests name the groups the family's test peer offers.
 rustls = { workspace = true }
 ferrohealth-server = { workspace = true, features = ["test-peer"] }
+# The process default key exchange test starts its job through `run::Run`,
+# which parses a command line.
+clap.workspace = true
 # The outbound client assertion test makes its ML-DSA-65 key (RFC 9964) and
 # writes it as PEM.
 aws-lc-rs.workspace = true
