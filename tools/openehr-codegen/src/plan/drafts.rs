@@ -220,9 +220,9 @@ pub(crate) const DRAFTS: &[DraftModule] = &[
         crate_name: "openehr-cds",
         crate_dir: "crates/openehr-cds",
         package: "cds_3_0",
-        includes: &["openehr_rm_1.2.0"],
-        model_deps: RM_1_2_MODEL_DEPS,
-        prelude_deps: RM_1_2_PRELUDE_DEPS,
+        includes: &["openehr_base_1.3.0", "openehr_rm_1.2.0"],
+        model_deps: BASE_RESOURCE_MODEL_DEPS,
+        prelude_deps: BASE_RESOURCE_PRELUDE_DEPS,
         draft_deps: &[],
         doc: ferrotask_draft_doc!(
             "openEHR Decision Modules (CDS 3.0.0-draft)",

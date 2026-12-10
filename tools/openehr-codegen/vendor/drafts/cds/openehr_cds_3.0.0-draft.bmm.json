@@ -3,11 +3,14 @@
     "rm_publisher": "openehr",
     "schema_name": "cds",
     "rm_release": "3.0.0-draft",
-    "schema_revision": "3.0.0-draft.1",
+    "schema_revision": "3.0.0-draft.2",
     "schema_lifecycle_state": "draft",
     "schema_description": "openEHR Decision Modules (CDS 3.0.0-draft), the FerroHEALTH-authored successor draft to GDL2: the module, logic, context, data, terminology, output, result and test packages, built from the class tables of docs/drafts/cds in FerroHEALTH/FerroTASK. Unofficial: not an openEHR publication. Function signatures with a type parameter are widened to its constraint (T to Any; Interval<T> to Interval<Ordered>); the specification text is the authority.",
     "schema_author": "FerroHEALTH (FerroHEALTH/FerroTASK#450), draft for review",
     "includes": {
+        "openehr_base_1.3.0": {
+            "id": "openehr_base_1.3.0"
+        },
         "openehr_rm_1.2.0": {
             "id": "openehr_rm_1.2.0"
         }

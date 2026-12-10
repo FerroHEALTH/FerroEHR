@@ -75,8 +75,9 @@ commit citations.
 The schema is built from the class tables of the text, so the two cannot
 disagree: each `=== NAME class` or `=== NAME enumeration` table gives one
 class definition, with its attributes, cardinalities, functions and
-literals. The one include is `openehr_rm_1.2.0` of ITS-BMM at the pin above,
-which brings `openehr_base_1.3.0`. That is the include FerroEHR's
+literals. The includes are `openehr_base_1.3.0` and `openehr_rm_1.2.0` of
+ITS-BMM at the pin above; where both define a name (`AUTHORED_RESOURCE` and
+its closure), the BASE class applies. That is the include FerroEHR's
 `tools/openehr-codegen` takes for a draft schema (its `plan::drafts` table),
 so the schema can be generated into `openehr-cds` as a draft module. A
 trial run on FerroEHR at `1376271726` (in a scratch clone, FerroEHR

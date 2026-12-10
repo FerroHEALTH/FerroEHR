@@ -27,10 +27,11 @@ use crate::draft::cds_3_0::output::card_definition::CardDefinition;
 use crate::draft::cds_3_0::output::output_definition::OutputDefinition;
 use crate::draft::cds_3_0::terminology::module_terminology::ModuleTerminology;
 use crate::draft::cds_3_0::test::test_suite::TestSuite;
-use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
-use openehr_rm::v1_2::common::resource::resource_description::ResourceDescription;
-use openehr_rm::v1_2::common::resource::translation_details::TranslationDetails;
-use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
+use openehr_base::v1_3::base_types::identification::uuid::Uuid;
+use openehr_base::v1_3::foundation_types::terminology::terminology_code::TerminologyCode;
+use openehr_base::v1_3::resource::resource_annotations::ResourceAnnotations;
+use openehr_base::v1_3::resource::resource_description::ResourceDescription;
+use openehr_base::v1_3::resource::translation_details::TranslationDetails;
 
 /// CDS 3.0.0-draft, DECISION_MODULE: A versioned unit of decision logic for one clinical purpose, evaluated for one subject at one instant.
 ///
@@ -39,20 +40,22 @@ use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionModule {
     // inherited: AUTHORED_RESOURCE
+    /// Unique identifier of the family of archetypes having the same interface identifier (same major version).
+    pub uid: Option<Uuid>,
     /// Language in which this resource was initially authored.
     ///
     /// Although there is no language primacy of resources overall, the language of original authoring is required to ensure natural language translations can preserve quality. Language is relevant in both the description and ontology sections.
-    pub original_language: CodePhrase,
+    pub original_language: TerminologyCode,
+    /// Description and lifecycle information of the resource.
+    pub description: Option<Box<ResourceDescription>>,
     /// True if this resource is under any kind of change control (even file copying), in which case revision history is created.
     pub is_controlled: Option<bool>,
-    /// List of details for each natural-language translation made of this resource, keyed by language.
+    /// Annotations on individual items within the resource, keyed by path. The inner table takes the form of a Hash table of String values keyed by String tags.
+    pub annotations: Option<ResourceAnnotations>,
+    /// List of details for each natural translation made of this resource, keyed by language code.
     ///
     /// For each translation listed here, there must be corresponding sections in all language-dependent parts of the resource. The `_original_language_` does not appear in this list.
     pub translations: Option<std::collections::BTreeMap<String, TranslationDetails>>,
-    /// Description and lifecycle information of the resource.
-    pub description: Option<Box<ResourceDescription>>,
-    /// The revision history of the resource. Only required if `_is_controlled_ = True` (avoids large revision histories for informal or private editing situations).
-    pub revision_history: Option<RevisionHistory>,
     /// `DECISION_MODULE.id`: The complete identifier of this version of the module.
     pub id: ModuleId,
     /// `DECISION_MODULE.kind`: What the module produces.

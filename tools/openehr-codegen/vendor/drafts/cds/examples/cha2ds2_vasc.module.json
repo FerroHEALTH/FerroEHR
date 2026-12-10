@@ -9,11 +9,8 @@
   "language_version": "3.0.0-draft",
   "rm_release": "1.2.0",
   "original_language": {
-    "_type": "CODE_PHRASE",
-    "terminology_id": {
-      "_type": "TERMINOLOGY_ID",
-      "value": "ISO_639-1"
-    },
+    "_type": "Terminology_code",
+    "terminology_id": "ISO_639-1",
     "code_string": "en"
   },
   "description": {
@@ -26,11 +23,8 @@
       {
         "_type": "RESOURCE_DESCRIPTION_ITEM",
         "language": {
-          "_type": "CODE_PHRASE",
-          "terminology_id": {
-            "_type": "TERMINOLOGY_ID",
-            "value": "ISO_639-1"
-          },
+          "_type": "Terminology_code",
+          "terminology_id": "ISO_639-1",
           "code_string": "en"
         },
         "purpose": "Compute the CHA2DS2-VASc stroke risk score for an adult with atrial fibrillation and suggest considering anticoagulation from a score of 2.",

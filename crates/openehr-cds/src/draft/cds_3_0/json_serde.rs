@@ -3184,7 +3184,16 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
         let mut __n = 10usize;
+        if self.uid.is_some() {
+            __n += 1;
+        }
+        if self.description.is_some() {
+            __n += 1;
+        }
         if self.is_controlled.is_some() {
+            __n += 1;
+        }
+        if self.annotations.is_some() {
             __n += 1;
         }
         if self
@@ -3192,12 +3201,6 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
             .as_ref()
             .is_some_and(|__v| !__v.is_empty())
         {
-            __n += 1;
-        }
-        if self.description.is_some() {
-            __n += 1;
-        }
-        if self.revision_history.is_some() {
             __n += 1;
         }
         if self.lifecycle.is_some() {
@@ -3262,13 +3265,22 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "DECISION_MODULE", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "DECISION_MODULE")?;
+        if let Some(__v) = &self.uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
             "original_language",
             &self.original_language,
         )?;
+        if let Some(__v) = &self.description {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "description", __v)?;
+        }
         if let Some(__v) = &self.is_controlled {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "is_controlled", __v)?;
+        }
+        if let Some(__v) = &self.annotations {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
         if let Some(__v) = &self.translations
             && !__v.is_empty()
@@ -3278,12 +3290,6 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
                 "translations",
                 &::openehr_base::serde_support::KeyedArray(__v),
             )?;
-        }
-        if let Some(__v) = &self.description {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "description", __v)?;
-        }
-        if let Some(__v) = &self.revision_history {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "revision_history", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "id", &self.id)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "kind", &self.kind)?;
@@ -3396,6 +3402,7 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
 const _: () = {
     const __FIELDS: &[&str] = &[
         "actions",
+        "annotations",
         "applicability",
         "authentication",
         "cards",
@@ -3418,12 +3425,12 @@ const _: () = {
         "original_language",
         "outputs",
         "parameters",
-        "revision_history",
         "rm_release",
         "rule_sets",
         "terminology",
         "test_suites",
         "translations",
+        "uid",
     ];
     enum __Field {
         __Type,
@@ -3456,6 +3463,7 @@ const _: () = {
         __F26,
         __F27,
         __F28,
+        __F29,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -3473,35 +3481,36 @@ const _: () = {
                 ) -> ::core::result::Result<__Field, __E> {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "original_language" => ::core::result::Result::Ok(__Field::__F0),
-                        "is_controlled" => ::core::result::Result::Ok(__Field::__F1),
-                        "translations" => ::core::result::Result::Ok(__Field::__F2),
-                        "description" => ::core::result::Result::Ok(__Field::__F3),
-                        "revision_history" => ::core::result::Result::Ok(__Field::__F4),
-                        "id" => ::core::result::Result::Ok(__Field::__F5),
-                        "kind" => ::core::result::Result::Ok(__Field::__F6),
-                        "lifecycle_state" => ::core::result::Result::Ok(__Field::__F7),
-                        "language_version" => ::core::result::Result::Ok(__Field::__F8),
-                        "rm_release" => ::core::result::Result::Ok(__Field::__F9),
-                        "lifecycle" => ::core::result::Result::Ok(__Field::__F10),
-                        "intended_use" => ::core::result::Result::Ok(__Field::__F11),
-                        "inputs" => ::core::result::Result::Ok(__Field::__F12),
-                        "parameters" => ::core::result::Result::Ok(__Field::__F13),
-                        "imports" => ::core::result::Result::Ok(__Field::__F14),
-                        "data_requirements" => ::core::result::Result::Ok(__Field::__F15),
-                        "applicability" => ::core::result::Result::Ok(__Field::__F16),
-                        "definitions" => ::core::result::Result::Ok(__Field::__F17),
-                        "functions" => ::core::result::Result::Ok(__Field::__F18),
-                        "decision_tables" => ::core::result::Result::Ok(__Field::__F19),
-                        "rule_sets" => ::core::result::Result::Ok(__Field::__F20),
-                        "outputs" => ::core::result::Result::Ok(__Field::__F21),
-                        "actions" => ::core::result::Result::Ok(__Field::__F22),
-                        "cards" => ::core::result::Result::Ok(__Field::__F23),
-                        "evidence" => ::core::result::Result::Ok(__Field::__F24),
-                        "terminology" => ::core::result::Result::Ok(__Field::__F25),
-                        "dependencies" => ::core::result::Result::Ok(__Field::__F26),
-                        "test_suites" => ::core::result::Result::Ok(__Field::__F27),
-                        "authentication" => ::core::result::Result::Ok(__Field::__F28),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "original_language" => ::core::result::Result::Ok(__Field::__F1),
+                        "description" => ::core::result::Result::Ok(__Field::__F2),
+                        "is_controlled" => ::core::result::Result::Ok(__Field::__F3),
+                        "annotations" => ::core::result::Result::Ok(__Field::__F4),
+                        "translations" => ::core::result::Result::Ok(__Field::__F5),
+                        "id" => ::core::result::Result::Ok(__Field::__F6),
+                        "kind" => ::core::result::Result::Ok(__Field::__F7),
+                        "lifecycle_state" => ::core::result::Result::Ok(__Field::__F8),
+                        "language_version" => ::core::result::Result::Ok(__Field::__F9),
+                        "rm_release" => ::core::result::Result::Ok(__Field::__F10),
+                        "lifecycle" => ::core::result::Result::Ok(__Field::__F11),
+                        "intended_use" => ::core::result::Result::Ok(__Field::__F12),
+                        "inputs" => ::core::result::Result::Ok(__Field::__F13),
+                        "parameters" => ::core::result::Result::Ok(__Field::__F14),
+                        "imports" => ::core::result::Result::Ok(__Field::__F15),
+                        "data_requirements" => ::core::result::Result::Ok(__Field::__F16),
+                        "applicability" => ::core::result::Result::Ok(__Field::__F17),
+                        "definitions" => ::core::result::Result::Ok(__Field::__F18),
+                        "functions" => ::core::result::Result::Ok(__Field::__F19),
+                        "decision_tables" => ::core::result::Result::Ok(__Field::__F20),
+                        "rule_sets" => ::core::result::Result::Ok(__Field::__F21),
+                        "outputs" => ::core::result::Result::Ok(__Field::__F22),
+                        "actions" => ::core::result::Result::Ok(__Field::__F23),
+                        "cards" => ::core::result::Result::Ok(__Field::__F24),
+                        "evidence" => ::core::result::Result::Ok(__Field::__F25),
+                        "terminology" => ::core::result::Result::Ok(__Field::__F26),
+                        "dependencies" => ::core::result::Result::Ok(__Field::__F27),
+                        "test_suites" => ::core::result::Result::Ok(__Field::__F28),
+                        "authentication" => ::core::result::Result::Ok(__Field::__F29),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -3541,7 +3550,7 @@ const _: () = {
             let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s12: ::core::option::Option<_> = None;
+            let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s13: ::core::option::Option<_> = None;
             let mut __s14: ::core::option::Option<_> = None;
             let mut __s15: ::core::option::Option<_> = None;
@@ -3554,10 +3563,11 @@ const _: () = {
             let mut __s22: ::core::option::Option<_> = None;
             let mut __s23: ::core::option::Option<_> = None;
             let mut __s24: ::core::option::Option<_> = None;
-            let mut __s25: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s25: ::core::option::Option<_> = None;
             let mut __s26: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s27: ::core::option::Option<_> = None;
-            let mut __s28: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s27: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s28: ::core::option::Option<_> = None;
+            let mut __s29: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -3575,7 +3585,7 @@ const _: () = {
                     __Field::__F0 => {
                         if __s0.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("original_language"),
+                                ::serde::de::Error::duplicate_field("uid"),
                             );
                         }
                         __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3583,7 +3593,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("is_controlled"),
+                                ::serde::de::Error::duplicate_field("original_language"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3591,21 +3601,15 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("translations"),
+                                ::serde::de::Error::duplicate_field("description"),
                             );
                         }
-                        __s2 = Some(::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::KeyedArraySeed::new(
-                                "translations",
-                                false,
-                            ),
-                        )?);
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("description"),
+                                ::serde::de::Error::duplicate_field("is_controlled"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3613,7 +3617,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("revision_history"),
+                                ::serde::de::Error::duplicate_field("annotations"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3621,15 +3625,21 @@ const _: () = {
                     __Field::__F5 => {
                         if __s5.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("id"),
+                                ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("kind"),
+                                ::serde::de::Error::duplicate_field("id"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3637,7 +3647,7 @@ const _: () = {
                     __Field::__F7 => {
                         if __s7.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("lifecycle_state"),
+                                ::serde::de::Error::duplicate_field("kind"),
                             );
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3645,7 +3655,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("language_version"),
+                                ::serde::de::Error::duplicate_field("lifecycle_state"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3653,7 +3663,7 @@ const _: () = {
                     __Field::__F9 => {
                         if __s9.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("rm_release"),
+                                ::serde::de::Error::duplicate_field("language_version"),
                             );
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3661,7 +3671,7 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("lifecycle"),
+                                ::serde::de::Error::duplicate_field("rm_release"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3669,7 +3679,7 @@ const _: () = {
                     __Field::__F11 => {
                         if __s11.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("intended_use"),
+                                ::serde::de::Error::duplicate_field("lifecycle"),
                             );
                         }
                         __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3677,7 +3687,7 @@ const _: () = {
                     __Field::__F12 => {
                         if __s12.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("inputs"),
+                                ::serde::de::Error::duplicate_field("intended_use"),
                             );
                         }
                         __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3685,7 +3695,7 @@ const _: () = {
                     __Field::__F13 => {
                         if __s13.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("parameters"),
+                                ::serde::de::Error::duplicate_field("inputs"),
                             );
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3693,7 +3703,7 @@ const _: () = {
                     __Field::__F14 => {
                         if __s14.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("imports"),
+                                ::serde::de::Error::duplicate_field("parameters"),
                             );
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3701,7 +3711,7 @@ const _: () = {
                     __Field::__F15 => {
                         if __s15.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("data_requirements"),
+                                ::serde::de::Error::duplicate_field("imports"),
                             );
                         }
                         __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3709,7 +3719,7 @@ const _: () = {
                     __Field::__F16 => {
                         if __s16.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("applicability"),
+                                ::serde::de::Error::duplicate_field("data_requirements"),
                             );
                         }
                         __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3717,7 +3727,7 @@ const _: () = {
                     __Field::__F17 => {
                         if __s17.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("definitions"),
+                                ::serde::de::Error::duplicate_field("applicability"),
                             );
                         }
                         __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3725,7 +3735,7 @@ const _: () = {
                     __Field::__F18 => {
                         if __s18.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("functions"),
+                                ::serde::de::Error::duplicate_field("definitions"),
                             );
                         }
                         __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3733,7 +3743,7 @@ const _: () = {
                     __Field::__F19 => {
                         if __s19.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("decision_tables"),
+                                ::serde::de::Error::duplicate_field("functions"),
                             );
                         }
                         __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3741,7 +3751,7 @@ const _: () = {
                     __Field::__F20 => {
                         if __s20.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("rule_sets"),
+                                ::serde::de::Error::duplicate_field("decision_tables"),
                             );
                         }
                         __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3749,7 +3759,7 @@ const _: () = {
                     __Field::__F21 => {
                         if __s21.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("outputs"),
+                                ::serde::de::Error::duplicate_field("rule_sets"),
                             );
                         }
                         __s21 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3757,7 +3767,7 @@ const _: () = {
                     __Field::__F22 => {
                         if __s22.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("actions"),
+                                ::serde::de::Error::duplicate_field("outputs"),
                             );
                         }
                         __s22 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3765,7 +3775,7 @@ const _: () = {
                     __Field::__F23 => {
                         if __s23.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("cards"),
+                                ::serde::de::Error::duplicate_field("actions"),
                             );
                         }
                         __s23 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3773,7 +3783,7 @@ const _: () = {
                     __Field::__F24 => {
                         if __s24.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("evidence"),
+                                ::serde::de::Error::duplicate_field("cards"),
                             );
                         }
                         __s24 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3781,7 +3791,7 @@ const _: () = {
                     __Field::__F25 => {
                         if __s25.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("terminology"),
+                                ::serde::de::Error::duplicate_field("evidence"),
                             );
                         }
                         __s25 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3789,7 +3799,7 @@ const _: () = {
                     __Field::__F26 => {
                         if __s26.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("dependencies"),
+                                ::serde::de::Error::duplicate_field("terminology"),
                             );
                         }
                         __s26 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3797,7 +3807,7 @@ const _: () = {
                     __Field::__F27 => {
                         if __s27.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("test_suites"),
+                                ::serde::de::Error::duplicate_field("dependencies"),
                             );
                         }
                         __s27 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3805,62 +3815,71 @@ const _: () = {
                     __Field::__F28 => {
                         if __s28.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("authentication"),
+                                ::serde::de::Error::duplicate_field("test_suites"),
                             );
                         }
                         __s28 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F29 => {
+                        if __s29.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("authentication"),
+                            );
+                        }
+                        __s29 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
             ::core::result::Result::Ok(
                 crate::draft::cds_3_0::module::decision_module::DecisionModule {
-                    original_language: __s0
+                    uid: __s0.flatten(),
+                    original_language: __s1
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("original_language"))?,
-                    is_controlled: __s1.flatten(),
-                    translations: __s2.flatten(),
-                    description: __s3.flatten(),
-                    revision_history: __s4.flatten(),
-                    id: __s5
+                    description: __s2.flatten(),
+                    is_controlled: __s3.flatten(),
+                    annotations: __s4.flatten(),
+                    translations: __s5.flatten(),
+                    id: __s6
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("id"))?,
-                    kind: __s6
+                    kind: __s7
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
-                    lifecycle_state: __s7
+                    lifecycle_state: __s8
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("lifecycle_state"))?,
-                    language_version: __s8
+                    language_version: __s9
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("language_version"))?,
-                    rm_release: __s9
+                    rm_release: __s10
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
-                    lifecycle: __s10.flatten(),
-                    intended_use: __s11
+                    lifecycle: __s11.flatten(),
+                    intended_use: __s12
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("intended_use"))?,
-                    inputs: __s12,
-                    parameters: __s13,
-                    imports: __s14,
-                    data_requirements: __s15,
-                    applicability: __s16,
-                    definitions: __s17,
-                    functions: __s18,
-                    decision_tables: __s19,
-                    rule_sets: __s20,
-                    outputs: __s21,
-                    actions: __s22,
-                    cards: __s23,
-                    evidence: __s24,
-                    terminology: __s25
+                    inputs: __s13,
+                    parameters: __s14,
+                    imports: __s15,
+                    data_requirements: __s16,
+                    applicability: __s17,
+                    definitions: __s18,
+                    functions: __s19,
+                    decision_tables: __s20,
+                    rule_sets: __s21,
+                    outputs: __s22,
+                    actions: __s23,
+                    cards: __s24,
+                    evidence: __s25,
+                    terminology: __s26
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("terminology"))?,
-                    dependencies: __s26
+                    dependencies: __s27
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("dependencies"))?,
-                    test_suites: __s27,
-                    authentication: __s28.flatten(),
+                    test_suites: __s28,
+                    authentication: __s29.flatten(),
                 },
             )
         }
