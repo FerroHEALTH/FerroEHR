@@ -824,6 +824,9 @@ jobs:
       - name: shellcheck / No workflow or shell program feeds a reader that stops early from a pipe
         if: ${{ !cancelled() }}
         run: bash scripts/checks/pipe-early-exit.sh
+      - name: shellcheck / The apt install reads the Ubuntu sources under any name, writes one where a runner has none, and refuses without a keyring or a release
+        if: ${{ !cancelled() }}
+        run: bash scripts/lib/apt-install.sh --self-test
       - name: shellcheck / The GitHub API retry rides out a 5xx burst, blames the API when it gives up and refuses a 4xx at once
         if: ${{ !cancelled() }}
         run: bash scripts/lib/gh-retry.sh --self-test
