@@ -66,6 +66,7 @@ mod writers;
 
 use crate::access_log::store::AccessLogStore;
 use crate::db::acquire::acquire;
+use crate::system_log::binding::{BindingCode, BindingRecord};
 use crate::system_log::event::{AuditEvent, EventOutcome, EventType, ObjectClass};
 use crate::system_log::render::RenderPolicy;
 use crate::system_log::store::frontier::Owed;
@@ -1182,19 +1183,20 @@ fn origin_count(event: &AuditEvent) -> Option<i64> {
 /// ([`crate::system_log::binding::BindingRecord::json_columns`]), with the
 /// `summary` column last.
 fn binding_columns(event: &AuditEvent) -> (Option<&'static str>, [Option<serde_json::Value>; 10]) {
-    let (code, binding) = event.binding.as_ref().map_or_else(
-        || (None, Default::default()),
-        |binding| (Some(binding.code.as_str()), binding.json_columns()),
-    );
+    let code = event.binding.as_ref().and_then(|binding| binding.code);
+    let binding = event.binding.as_ref().map(BindingRecord::json_columns);
     let summary = event
         .summary
         .as_ref()
         .and_then(|summary| serde_json::to_value(summary).ok());
     let mut columns: [Option<serde_json::Value>; 10] = Default::default();
-    for (column, value) in columns.iter_mut().zip(binding.into_iter().chain([summary])) {
+    for (column, value) in columns
+        .iter_mut()
+        .zip(binding.unwrap_or_default().into_iter().chain([summary]))
+    {
         *column = value;
     }
-    (code, columns)
+    (code.map(BindingCode::as_str), columns)
 }
 
 /// The `ehr_id` column value: the EHR a classified access reached, which its

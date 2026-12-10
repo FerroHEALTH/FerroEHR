@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The binding outcome every access record of an admitted request carries:
-//! how the caller was bound and the fields that outcome needs (EHDS
+//! how the caller was bound and the fields that outcome needs, with the
+//! RFC 8693 §4.1 actor chain of every delegated token, bound or not (EHDS
 //! Annex II 3.2(a) and (b), `docs/law/eu/ehds/text.html`). Which fields carry
 //! the binding is our own design.
 
@@ -48,7 +49,14 @@ pub(super) fn refused(
     }
     let mut record = BindingRecord::refused(code, detail);
     record.party = party.cloned();
-    Some(record)
+    chained(Some(record), caller)
+}
+
+/// The record of `principal` when its token carries an RFC 8693 §4.1 `act`:
+/// the actor chain alone, for a request whose binding the layer never
+/// judged, such as one a gate refused.
+pub(crate) fn delegated(principal: &super::Principal) -> Option<BindingRecord> {
+    chained(None, principal.access.caller())
 }
 
 /// The binding record of the request `principal` commits as `committer`,
@@ -60,8 +68,23 @@ pub(super) fn refused(
 /// identifier of the provider its acts-for relationship targets or, when it
 /// names none, the deployment's provider (EHDS Annex II 3.2(a)). A
 /// representative's record names their `PERSON` as the party and the subject
-/// they represent.
+/// they represent. Every record of a caller whose token carries an RFC 8693
+/// §4.1 `act` names its actor chain, and a caller the binding names nothing
+/// about is recorded by that chain alone.
 pub(super) fn of_request(
+    principal: &super::Principal,
+    committer: &ferroehr::versioning::committer::CommitterIdentity,
+    granted: &Capabilities,
+    auth: Option<&super::Authenticator>,
+) -> Option<BindingRecord> {
+    chained(
+        admitted(principal, committer, granted, auth),
+        principal.access.caller(),
+    )
+}
+
+/// The binding record [`of_request`] gives before the actor chain.
+fn admitted(
     principal: &super::Principal,
     committer: &ferroehr::versioning::committer::CommitterIdentity,
     granted: &Capabilities,
@@ -144,7 +167,7 @@ fn of(
         }),
         _ => {
             let bound = caller.party().and_then(Outcome::bound)?;
-            let mut record = BindingRecord::bound(
+            let record = BindingRecord::bound(
                 triple(&bound.party),
                 bound.provisional,
                 bound
@@ -156,9 +179,6 @@ fn of(
                     .and_then(|details| details.provider.clone())
                     .map(|(issuer, id)| Identified { issuer, id }),
             );
-            if caller.actor().is_some() {
-                record.actor_chain = actor_chain(caller);
-            }
             Some(record)
         }
     }
@@ -251,6 +271,24 @@ fn strings(value: &Attribute) -> Vec<String> {
     }
 }
 
+/// `record` naming the RFC 8693 §4.1 actor chain of `caller`'s token, or
+/// the chain alone, with no party, when the binding names nothing about a
+/// caller whose token carries `act` (EHDS Annex II 3.2(b)).
+fn chained(record: Option<BindingRecord>, caller: Option<&Caller>) -> Option<BindingRecord> {
+    let chain = caller
+        .filter(|caller| caller.actor().is_some())
+        .map(actor_chain)
+        .filter(|chain| !chain.is_empty());
+    match (record, chain) {
+        (Some(mut record), Some(chain)) => {
+            record.actor_chain = chain;
+            Some(record)
+        }
+        (None, Some(chain)) => Some(BindingRecord::delegated(chain)),
+        (record, None) => record,
+    }
+}
+
 /// The RFC 8693 §4.1 actor chain of `caller`'s token, outermost first, each
 /// actor as `iss sub` (the token's issuer when `act` names none).
 fn actor_chain(caller: &Caller) -> Vec<String> {
@@ -288,7 +326,7 @@ mod tests {
     fn a_patient_is_self_and_a_system_caller_carries_its_provider() {
         let patient =
             of(&caller(CallerKind::Patient, &json!({})), None, None, None).expect("a record");
-        assert_eq!(patient.code, BindingCode::SelfPatient);
+        assert_eq!(patient.code, Some(BindingCode::SelfPatient));
         let provider = Identified {
             issuer: "urn:oid:2.999.7.9".to_owned(),
             id: "dev".to_owned(),
@@ -300,13 +338,72 @@ mod tests {
             None,
         )
         .expect("a record");
-        assert_eq!(system.code, BindingCode::System);
+        assert_eq!(system.code, Some(BindingCode::System));
         assert_eq!(system.provider, Some(provider));
     }
 
     #[test]
     fn an_unbound_person_carries_no_binding() {
-        assert!(of(&caller(CallerKind::User, &json!({})), None, None, None).is_none());
+        let unbound = caller(CallerKind::User, &json!({}));
+        assert!(of(&unbound, None, None, None).is_none());
+        assert!(chained(None, Some(&unbound)).is_none());
+    }
+
+    /// A token naming `act` (RFC 8693 §4.1) whose `actor` the classification read.
+    fn delegated_caller(kind: CallerKind) -> Caller {
+        caller(
+            kind,
+            &json!({ "act": { "iss": "https://gateway.example", "sub": "task" } }),
+        )
+        .with_actor(ferrohealth_smart::kind::Actor {
+            issuer: "https://gateway.example".to_owned(),
+            sub: "task".to_owned(),
+        })
+    }
+
+    #[test]
+    fn an_unbound_delegated_person_is_recorded_by_the_chain_alone() {
+        let delegated = delegated_caller(CallerKind::Practitioner);
+        assert!(of(&delegated, None, None, None).is_none());
+        let record = chained(None, Some(&delegated)).expect("a record");
+        assert_eq!(record.code, None);
+        assert_eq!(record.party, None);
+        assert_eq!(
+            record.actor_chain,
+            vec!["https://gateway.example task".to_owned()]
+        );
+    }
+
+    #[test]
+    fn every_delegated_record_names_the_chain() {
+        let system = of(&delegated_caller(CallerKind::System), None, None, None);
+        let record =
+            chained(system, Some(&delegated_caller(CallerKind::System))).expect("a record");
+        assert_eq!(record.code, Some(BindingCode::System));
+        assert_eq!(
+            record.actor_chain,
+            vec!["https://gateway.example task".to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_refusal_names_the_chain_of_a_delegated_caller() {
+        let principal = super::super::Principal::new(
+            ferrohealth_smart::resource::Access::Caller(std::sync::Arc::new(delegated_caller(
+                CallerKind::Practitioner,
+            ))),
+            Vec::new(),
+            ferrohealth_smart::resource::Honoured::default(),
+        );
+        let refused = refused("refused-unbound", None, None, Some(&principal)).expect("a record");
+        assert_eq!(refused.code, Some(BindingCode::RefusedUnbound));
+        assert_eq!(
+            refused.actor_chain,
+            vec!["https://gateway.example task".to_owned()]
+        );
+        let gated = delegated(&principal).expect("a record");
+        assert_eq!(gated.code, None);
+        assert_eq!(gated.actor_chain, refused.actor_chain);
     }
 
     #[test]

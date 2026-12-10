@@ -65,6 +65,19 @@ fn config() -> AppConfig {
     }
 }
 
+/// The configuration trusting the machines issuer alone, with no party
+/// binding.
+fn unbound_config() -> AppConfig {
+    AppConfig {
+        server: common::server(),
+        auth: common::auth(AuthSection {
+            issuer: common::bound(vec![machines(MACHINES)], Vec::new()),
+            ..AuthSection::default()
+        }),
+        ..AppConfig::default()
+    }
+}
+
 /// The router over `svc` under `config`, binding through the local source.
 async fn router(svc: Arc<FerroEhrService>, config: AppConfig) -> Router {
     let source = Arc::new(svc.party_source("demographic"));
@@ -233,4 +246,84 @@ async fn an_onward_token_is_the_persons_with_its_client() {
     let (mode, client) = delegated_record(&db.pool(), sub).await;
     assert_eq!(mode.as_deref(), Some("person"));
     assert_eq!(client.as_deref(), Some(ONWARD));
+}
+
+/// The `(binding, party, actor_chain)` of the first record of `principal`
+/// whose `binding` is `binding`, or carries none when `binding` is `None`.
+async fn chain_record(
+    pool: &sqlx::PgPool,
+    principal: &str,
+    binding: Option<&str>,
+) -> (
+    Option<String>,
+    Option<serde_json::Value>,
+    Option<serde_json::Value>,
+) {
+    for _ in 0..50 {
+        let row = sqlx::query_as(
+            "SELECT binding, party, actor_chain FROM audit.access_trail \
+             WHERE principal = $1 AND binding IS NOT DISTINCT FROM $2 \
+             ORDER BY recorded_at LIMIT 1",
+        )
+        .bind(principal)
+        .bind(binding)
+        .fetch_optional(pool)
+        .await
+        .expect("query");
+        if let Some(row) = row {
+            return row;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("no {binding:?} record of {principal} was stored");
+}
+
+/// A token that names an actor (RFC 8693 §4.1) from `gateway`: the record
+/// names the chain as `iss sub` for a bound person, beside the subject of a
+/// person no party binding names, and on a refusal (EHDS Annex II 3.2(b),
+/// #7364).
+#[tokio::test]
+async fn every_delegated_record_names_the_actor_chain() {
+    let (db, _audit, svc) = audited_service().await;
+    let bound = "6f5e4d3c-2b1a-4c0d-9e8f-7a6b5c4d3e2f";
+    professional_of(&svc, PERSONS_LOGIN, bound, "532").await;
+    let app = router(Arc::clone(&svc), config()).await;
+    let act = json!({ "iss": "https://gateway.example", "sub": "task" });
+    let chain = Some(json!(["https://gateway.example task"]));
+
+    let token = bearer(
+        PERSONS,
+        &audience(PERSONS),
+        &json!({ "sub": bound, "client_id": ONWARD, "act": act,
+                 "scope": common::FULL_SCOPES }),
+    );
+    committer_of_new_ehr(&app, &token).await;
+    let (_, party, actors) = chain_record(&db.pool(), bound, Some("bound")).await;
+    assert!(party.is_some(), "a bound person names their party");
+    assert_eq!(actors, chain, "a bound person");
+
+    let unbound = "an-unbound-person";
+    let token = bearer(
+        MACHINES,
+        &audience(MACHINES),
+        &json!({ "sub": unbound, "client_id": ONWARD, "act": act,
+                 "scope": common::FULL_SCOPES }),
+    );
+    let (status, body) = list(&router(svc, unbound_config()).await, &token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, party, actors) = chain_record(&db.pool(), unbound, None).await;
+    assert_eq!(party, None, "no party binding names the person");
+    assert_eq!(actors, chain, "a person no party binding names");
+
+    let stranger = "7a6b5c4d-3e2f-4a1b-8c0d-9e8f7a6b5c4d";
+    let token = bearer(
+        PERSONS,
+        &audience(PERSONS),
+        &json!({ "sub": stranger, "client_id": ONWARD, "act": act,
+                 "scope": common::FULL_SCOPES }),
+    );
+    let (status, body) = list(&app, &token).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (_, _, actors) = chain_record(&db.pool(), stranger, Some("refused-unbound")).await;
+    assert_eq!(actors, chain, "a refused person");
 }

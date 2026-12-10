@@ -281,7 +281,9 @@ fn accessor(event: &AuditEvent, system_id: &str) -> Accessor {
                 .collect(),
         ),
         groups: binding.and_then(|binding| nonempty(groups(binding))),
-        binding: binding.map(|binding| binding.code.term().coded()),
+        binding: binding
+            .and_then(|binding| binding.code)
+            .map(|code| code.term().coded()),
         credential: credential(event),
         delegation: binding.and_then(|binding| {
             nonempty(
@@ -307,10 +309,10 @@ fn accessor(event: &AuditEvent, system_id: &str) -> Accessor {
 fn accessor_kind(event: &AuditEvent) -> AccessorKind {
     if let Some(binding) = &event.binding {
         match binding.code {
-            BindingCode::SelfPatient => return AccessorKind::SubjectOfCare,
-            BindingCode::External => return AccessorKind::ExternalPerson,
-            BindingCode::Organisation => return AccessorKind::Organisation,
-            BindingCode::System => return AccessorKind::System,
+            Some(BindingCode::SelfPatient) => return AccessorKind::SubjectOfCare,
+            Some(BindingCode::External) => return AccessorKind::ExternalPerson,
+            Some(BindingCode::Organisation) => return AccessorKind::Organisation,
+            Some(BindingCode::System) => return AccessorKind::System,
             _ if binding.representation.is_some() => return AccessorKind::Representative,
             _ => {}
         }
@@ -327,7 +329,7 @@ fn accessor_kind(event: &AuditEvent) -> AccessorKind {
 /// its reference, anyone else by the login the credential names.
 fn party(event: &AuditEvent, issuer: &str) -> PartyProxy {
     let binding = event.binding.as_ref();
-    if binding.is_some_and(|binding| binding.code == BindingCode::SelfPatient) {
+    if binding.is_some_and(|binding| binding.code == Some(BindingCode::SelfPatient)) {
         return PartyProxy::PartySelf(PartySelf { external_ref: None });
     }
     if let Some(party) = binding.and_then(|binding| binding.party.as_ref()) {
