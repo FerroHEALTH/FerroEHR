@@ -19,13 +19,13 @@ use openehr_base::v1_2::foundation_types::time::iso8601_date_time::Iso8601DateTi
 #[derive(Debug, Clone, PartialEq)]
 pub struct MTaskPlan {
     /// `M_TASK_PLAN.start_time`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_task_plan.adoc`.
-    pub start_time: Option<Iso8601DateTime>,
+    pub start_time: Option<Box<Iso8601DateTime>>,
     /// `M_TASK_PLAN.definition`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_task_plan.adoc`.
     pub definition: MTaskGroup,
     /// `M_TASK_PLAN.owner`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_task_plan.adoc`.
-    pub owner: TaskPlan,
+    pub owner: Box<TaskPlan>,
     /// `M_TASK_PLAN.pending_callbacks`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_task_plan.adoc`.
     pub pending_callbacks: Option<Vec<MCallback>>,
     /// `M_TASK_PLAN.principal_performer`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_task_plan.adoc`.
-    pub principal_performer: MPerformerAllocation,
+    pub principal_performer: Box<MPerformerAllocation>,
 }

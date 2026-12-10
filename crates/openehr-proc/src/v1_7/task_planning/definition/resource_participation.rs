@@ -18,5 +18,5 @@ pub struct ResourceParticipation {
     /// `RESOURCE_PARTICIPATION.resource_type`, PROC Release-1.7.0 TP class table `docs/UML/classes/resource_participation.adoc`.
     pub resource_type: DvText,
     /// `RESOURCE_PARTICIPATION.external_ref`, PROC Release-1.7.0 TP class table `docs/UML/classes/resource_participation.adoc`.
-    pub external_ref: Option<ObjectRef>,
+    pub external_ref: Option<Box<ObjectRef>>,
 }

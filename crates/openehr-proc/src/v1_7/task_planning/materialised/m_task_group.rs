@@ -16,7 +16,7 @@ use crate::v1_7::task_planning::materialised::m_plan_item::MPlanItem;
 #[derive(Debug, Clone, PartialEq)]
 pub struct MTaskGroup {
     /// `M_TASK_GROUP.definition`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_task_group.adoc`.
-    pub definition: TaskGroup,
+    pub definition: Box<TaskGroup>,
     /// `M_TASK_GROUP.members`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_task_group.adoc`.
     pub members: Option<Vec<MPlanItem>>,
 }

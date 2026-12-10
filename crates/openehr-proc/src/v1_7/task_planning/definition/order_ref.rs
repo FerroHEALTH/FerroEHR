@@ -35,9 +35,9 @@ pub struct OrderRef {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
     /// `ORDER_REF.order_tag`, PROC Release-1.7.0 TP class table `docs/UML/classes/order_ref.adoc`.
     pub order_tag: String,
     /// `ORDER_REF.instruction_archetype_id`, PROC Release-1.7.0 TP class table `docs/UML/classes/order_ref.adoc`.
@@ -45,5 +45,5 @@ pub struct OrderRef {
     /// `ORDER_REF.action_archetype_id`, PROC Release-1.7.0 TP class table `docs/UML/classes/order_ref.adoc`.
     pub action_archetype_id: Option<String>,
     /// `ORDER_REF.order_ref`, PROC Release-1.7.0 TP class table `docs/UML/classes/order_ref.adoc`.
-    pub order_ref: Option<LocatableRef>,
+    pub order_ref: Option<Box<LocatableRef>>,
 }

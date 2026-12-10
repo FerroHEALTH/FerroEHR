@@ -22,3 +22,15 @@ pub enum TimeSpecifier {
     /// The `CUSTOMARY_TIME` subtype of `TIME_SPECIFIER`.
     CustomaryTime(CustomaryTime),
 }
+
+impl From<ClockTime> for TimeSpecifier {
+    fn from(value: ClockTime) -> Self {
+        Self::ClockTime(value)
+    }
+}
+
+impl From<CustomaryTime> for TimeSpecifier {
+    fn from(value: CustomaryTime) -> Self {
+        Self::CustomaryTime(value)
+    }
+}

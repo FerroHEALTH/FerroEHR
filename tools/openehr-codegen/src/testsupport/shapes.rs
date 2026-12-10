@@ -132,3 +132,42 @@ pub fn reachable_mandatory_containers(roots: &[&str]) -> Result<Vec<String>, Err
     out.dedup();
     Ok(out)
 }
+
+/// Every single-valued field of `key`'s current generation whose type can hold
+/// a value of the field's own class, through any field or container, and is
+/// emitted inline, as `CLASS.attribute: emission` (#7425).
+///
+/// # Errors
+/// Returns an error if the composition's BMM files cannot be loaded or the
+/// model-query report cannot be rendered.
+pub fn inline_self_reaching_fields(key: &str) -> Result<Vec<String>, Error> {
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(&super::model_query(Some(key), None, None, "json", true)?)?;
+    let c = compose(key)?;
+    let g = c.current();
+    let field = |row: &serde_json::Value, name: &str| {
+        row.get(name)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut out = BTreeSet::new();
+    for row in &rows {
+        let (class, emission) = (field(row, "class"), field(row, "emission"));
+        let bmm_type = field(row, "bmm_type");
+        let root = bmm_type.split('<').next().unwrap_or_default();
+        let boxed = emission.starts_with("Box<") || emission.starts_with("Option<Box<");
+        if field(row, "container") != "-" || boxed {
+            continue;
+        }
+        let reaches = g.units.iter().any(|u| {
+            u.schema.classes.contains_key(&class)
+                && u.model
+                    .reaches_through_any(root, &class, &mut BTreeSet::new())
+        });
+        if reaches {
+            out.insert(format!("{class}.{}: {emission}", field(row, "attribute")));
+        }
+    }
+    Ok(out.into_iter().collect())
+}

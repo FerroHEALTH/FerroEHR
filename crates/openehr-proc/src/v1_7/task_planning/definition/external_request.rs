@@ -39,19 +39,19 @@ pub struct ExternalRequest {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
 
     // inherited: TASK_ACTION
     /// `TASK_ACTION.instruction_activity`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_action.adoc`.
-    pub instruction_activity: Option<LocatableRef>,
+    pub instruction_activity: Option<Box<LocatableRef>>,
     /// `TASK_ACTION.subject_preconditions`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_action.adoc`.
     pub subject_preconditions: Option<Vec<SubjectPrecondition>>,
     /// `TASK_ACTION.costing_data`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_action.adoc`.
     pub costing_data: Option<TaskCosting>,
     /// `EXTERNAL_REQUEST.organisation`, PROC Release-1.7.0 TP class table `docs/UML/classes/external_request.adoc`.
-    pub organisation: PartyProxy,
+    pub organisation: Box<PartyProxy>,
     /// `EXTERNAL_REQUEST.request_id`, PROC Release-1.7.0 TP class table `docs/UML/classes/external_request.adoc`.
     pub request_id: String,
     /// `EXTERNAL_REQUEST.other_details`, PROC Release-1.7.0 TP class table `docs/UML/classes/external_request.adoc`.

@@ -23,17 +23,59 @@ use crate::v1_7::task_planning::definition::timer_event::TimerEvent;
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanEvent {
     /// The `CALENDAR_EVENT` subtype of `PLAN_EVENT`.
-    CalendarEvent(CalendarEvent),
+    CalendarEvent(Box<CalendarEvent>),
     /// The `MANUAL_NOTIFICATION` subtype of `PLAN_EVENT`.
-    ManualNotification(ManualNotification),
+    ManualNotification(Box<ManualNotification>),
     /// The `STATE_TRIGGER` subtype of `PLAN_EVENT`.
-    StateTrigger(StateTrigger),
+    StateTrigger(Box<StateTrigger>),
     /// The `SYSTEM_NOTIFICATION` subtype of `PLAN_EVENT`.
-    SystemNotification(SystemNotification),
+    SystemNotification(Box<SystemNotification>),
     /// The `TASK_TRANSITION` subtype of `PLAN_EVENT`.
-    TaskTransition(TaskTransition),
+    TaskTransition(Box<TaskTransition>),
     /// The `TIMELINE_MOMENT` subtype of `PLAN_EVENT`.
-    TimelineMoment(TimelineMoment),
+    TimelineMoment(Box<TimelineMoment>),
     /// The `TIMER_EVENT` subtype of `PLAN_EVENT`.
-    TimerEvent(TimerEvent),
+    TimerEvent(Box<TimerEvent>),
+}
+
+impl From<CalendarEvent> for PlanEvent {
+    fn from(value: CalendarEvent) -> Self {
+        Self::CalendarEvent(Box::new(value))
+    }
+}
+
+impl From<ManualNotification> for PlanEvent {
+    fn from(value: ManualNotification) -> Self {
+        Self::ManualNotification(Box::new(value))
+    }
+}
+
+impl From<StateTrigger> for PlanEvent {
+    fn from(value: StateTrigger) -> Self {
+        Self::StateTrigger(Box::new(value))
+    }
+}
+
+impl From<SystemNotification> for PlanEvent {
+    fn from(value: SystemNotification) -> Self {
+        Self::SystemNotification(Box::new(value))
+    }
+}
+
+impl From<TaskTransition> for PlanEvent {
+    fn from(value: TaskTransition) -> Self {
+        Self::TaskTransition(Box::new(value))
+    }
+}
+
+impl From<TimelineMoment> for PlanEvent {
+    fn from(value: TimelineMoment) -> Self {
+        Self::TimelineMoment(Box::new(value))
+    }
+}
+
+impl From<TimerEvent> for PlanEvent {
+    fn from(value: TimerEvent) -> Self {
+        Self::TimerEvent(Box::new(value))
+    }
 }

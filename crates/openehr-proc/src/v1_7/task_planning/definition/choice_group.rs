@@ -20,11 +20,35 @@ use crate::v1_7::task_planning::definition::event_group::EventGroup;
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChoiceGroup {
     /// The `ADHOC_GROUP` subtype of `CHOICE_GROUP`.
-    AdhocGroup(AdhocGroup),
+    AdhocGroup(Box<AdhocGroup>),
     /// The `CONDITION_GROUP` subtype of `CHOICE_GROUP`.
-    ConditionGroup(ConditionGroup),
+    ConditionGroup(Box<ConditionGroup>),
     /// The `DECISION_GROUP` subtype of `CHOICE_GROUP`.
-    DecisionGroup(DecisionGroup),
+    DecisionGroup(Box<DecisionGroup>),
     /// The `EVENT_GROUP` subtype of `CHOICE_GROUP`.
-    EventGroup(EventGroup),
+    EventGroup(Box<EventGroup>),
+}
+
+impl From<AdhocGroup> for ChoiceGroup {
+    fn from(value: AdhocGroup) -> Self {
+        Self::AdhocGroup(Box::new(value))
+    }
+}
+
+impl From<ConditionGroup> for ChoiceGroup {
+    fn from(value: ConditionGroup) -> Self {
+        Self::ConditionGroup(Box::new(value))
+    }
+}
+
+impl From<DecisionGroup> for ChoiceGroup {
+    fn from(value: DecisionGroup) -> Self {
+        Self::DecisionGroup(Box::new(value))
+    }
+}
+
+impl From<EventGroup> for ChoiceGroup {
+    fn from(value: EventGroup) -> Self {
+        Self::EventGroup(Box::new(value))
+    }
 }

@@ -21,13 +21,43 @@ use crate::v1_7::task_planning::definition::system_request::SystemRequest;
 #[derive(Debug, Clone, PartialEq)]
 pub enum TaskAction {
     /// The `DEFINED_ACTION` subtype of `TASK_ACTION`.
-    DefinedAction(DefinedAction),
+    DefinedAction(Box<DefinedAction>),
     /// The `EXTERNAL_REQUEST` subtype of `TASK_ACTION`.
-    ExternalRequest(ExternalRequest),
+    ExternalRequest(Box<ExternalRequest>),
     /// The `HAND_OFF` subtype of `TASK_ACTION`.
-    HandOff(HandOff),
+    HandOff(Box<HandOff>),
     /// The `SUB_PLAN` subtype of `TASK_ACTION`.
-    SubPlan(SubPlan),
+    SubPlan(Box<SubPlan>),
     /// The `SYSTEM_REQUEST` subtype of `TASK_ACTION`.
-    SystemRequest(SystemRequest),
+    SystemRequest(Box<SystemRequest>),
+}
+
+impl From<DefinedAction> for TaskAction {
+    fn from(value: DefinedAction) -> Self {
+        Self::DefinedAction(Box::new(value))
+    }
+}
+
+impl From<ExternalRequest> for TaskAction {
+    fn from(value: ExternalRequest) -> Self {
+        Self::ExternalRequest(Box::new(value))
+    }
+}
+
+impl From<HandOff> for TaskAction {
+    fn from(value: HandOff) -> Self {
+        Self::HandOff(Box::new(value))
+    }
+}
+
+impl From<SubPlan> for TaskAction {
+    fn from(value: SubPlan) -> Self {
+        Self::SubPlan(Box::new(value))
+    }
+}
+
+impl From<SystemRequest> for TaskAction {
+    fn from(value: SystemRequest) -> Self {
+        Self::SystemRequest(Box::new(value))
+    }
 }

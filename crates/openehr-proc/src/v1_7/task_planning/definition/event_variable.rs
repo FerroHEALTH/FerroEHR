@@ -23,7 +23,7 @@ pub struct EventVariableData<TT> {
 
     // inherited: EXTERNAL_VARIABLE
     /// `EXTERNAL_VARIABLE.populating_request`, PROC Release-1.7.0 TP class table `docs/UML/classes/external_variable.adoc`.
-    pub populating_request: Option<SystemCall>,
+    pub populating_request: Option<Box<SystemCall>>,
 }
 
 /// Polymorphic slot of `EVENT_VARIABLE`, dispatched on each payload's `_type`.
@@ -38,4 +38,16 @@ pub enum EventVariable<TT> {
     ContinuousEventVariable(ContinuousEventVariable<TT>),
     /// An instance of `EVENT_VARIABLE` itself (its own, least-rich form).
     EventVariable(EventVariableData<TT>),
+}
+
+impl<TT> From<ContinuousEventVariable<TT>> for EventVariable<TT> {
+    fn from(value: ContinuousEventVariable<TT>) -> Self {
+        Self::ContinuousEventVariable(value)
+    }
+}
+
+impl<TT> From<EventVariableData<TT>> for EventVariable<TT> {
+    fn from(value: EventVariableData<TT>) -> Self {
+        Self::EventVariable(value)
+    }
 }

@@ -22,19 +22,67 @@ use crate::v1_7::task_planning::definition::timer_event::TimerEvent;
 #[derive(Debug, Clone, PartialEq)]
 pub enum TpEvent {
     /// The `CALENDAR_EVENT` subtype of `TP_EVENT`.
-    CalendarEvent(CalendarEvent),
+    CalendarEvent(Box<CalendarEvent>),
     /// The `CALLBACK_NOTIFICATION` subtype of `TP_EVENT`.
-    CallbackNotification(CallbackNotification),
+    CallbackNotification(Box<CallbackNotification>),
     /// The `MANUAL_NOTIFICATION` subtype of `TP_EVENT`.
-    ManualNotification(ManualNotification),
+    ManualNotification(Box<ManualNotification>),
     /// The `STATE_TRIGGER` subtype of `TP_EVENT`.
-    StateTrigger(StateTrigger),
+    StateTrigger(Box<StateTrigger>),
     /// The `SYSTEM_NOTIFICATION` subtype of `TP_EVENT`.
-    SystemNotification(SystemNotification),
+    SystemNotification(Box<SystemNotification>),
     /// The `TASK_TRANSITION` subtype of `TP_EVENT`.
-    TaskTransition(TaskTransition),
+    TaskTransition(Box<TaskTransition>),
     /// The `TIMELINE_MOMENT` subtype of `TP_EVENT`.
-    TimelineMoment(TimelineMoment),
+    TimelineMoment(Box<TimelineMoment>),
     /// The `TIMER_EVENT` subtype of `TP_EVENT`.
-    TimerEvent(TimerEvent),
+    TimerEvent(Box<TimerEvent>),
+}
+
+impl From<CalendarEvent> for TpEvent {
+    fn from(value: CalendarEvent) -> Self {
+        Self::CalendarEvent(Box::new(value))
+    }
+}
+
+impl From<CallbackNotification> for TpEvent {
+    fn from(value: CallbackNotification) -> Self {
+        Self::CallbackNotification(Box::new(value))
+    }
+}
+
+impl From<ManualNotification> for TpEvent {
+    fn from(value: ManualNotification) -> Self {
+        Self::ManualNotification(Box::new(value))
+    }
+}
+
+impl From<StateTrigger> for TpEvent {
+    fn from(value: StateTrigger) -> Self {
+        Self::StateTrigger(Box::new(value))
+    }
+}
+
+impl From<SystemNotification> for TpEvent {
+    fn from(value: SystemNotification) -> Self {
+        Self::SystemNotification(Box::new(value))
+    }
+}
+
+impl From<TaskTransition> for TpEvent {
+    fn from(value: TaskTransition) -> Self {
+        Self::TaskTransition(Box::new(value))
+    }
+}
+
+impl From<TimelineMoment> for TpEvent {
+    fn from(value: TimelineMoment) -> Self {
+        Self::TimelineMoment(Box::new(value))
+    }
+}
+
+impl From<TimerEvent> for TpEvent {
+    fn from(value: TimerEvent) -> Self {
+        Self::TimerEvent(Box::new(value))
+    }
 }

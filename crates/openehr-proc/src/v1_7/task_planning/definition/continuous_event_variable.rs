@@ -22,7 +22,7 @@ pub struct ContinuousEventVariable<TT> {
 
     // inherited: EXTERNAL_VARIABLE
     /// `EXTERNAL_VARIABLE.populating_request`, PROC Release-1.7.0 TP class table `docs/UML/classes/external_variable.adoc`.
-    pub populating_request: Option<SystemCall>,
+    pub populating_request: Option<Box<SystemCall>>,
     /// `CONTINUOUS_EVENT_VARIABLE.update_variation`, PROC Release-1.7.0 TP class table `docs/UML/classes/continuous_event_variable.adoc`.
     pub update_variation: Option<f64>,
 }

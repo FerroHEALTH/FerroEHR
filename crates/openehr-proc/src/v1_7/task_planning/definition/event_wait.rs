@@ -20,7 +20,7 @@ pub struct EventWaitData<P> {
     /// `EVENT_WAIT.event`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
     pub event: P,
     /// `EVENT_WAIT.success_action`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
-    pub success_action: Option<EventAction>,
+    pub success_action: Option<Box<EventAction>>,
     /// `EVENT_WAIT.timeout`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
     pub timeout: Option<TimerWait>,
 }
@@ -41,4 +41,28 @@ pub enum EventWait<P> {
     TimerWait(TimerWait),
     /// An instance of `EVENT_WAIT` itself (its own, least-rich form).
     EventWait(EventWaitData<P>),
+}
+
+impl<P> From<CallbackWait> for EventWait<P> {
+    fn from(value: CallbackWait) -> Self {
+        Self::CallbackWait(value)
+    }
+}
+
+impl<P> From<Reminder> for EventWait<P> {
+    fn from(value: Reminder) -> Self {
+        Self::Reminder(value)
+    }
+}
+
+impl<P> From<TimerWait> for EventWait<P> {
+    fn from(value: TimerWait) -> Self {
+        Self::TimerWait(value)
+    }
+}
+
+impl<P> From<EventWaitData<P>> for EventWait<P> {
+    fn from(value: EventWaitData<P>) -> Self {
+        Self::EventWait(value)
+    }
 }

@@ -20,11 +20,35 @@ use crate::v1_7::task_planning::definition::event_branch::EventBranch;
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChoiceBranch {
     /// The `ADHOC_BRANCH` subtype of `CHOICE_BRANCH`.
-    AdhocBranch(AdhocBranch),
+    AdhocBranch(Box<AdhocBranch>),
     /// The `CONDITION_BRANCH` subtype of `CHOICE_BRANCH`.
-    ConditionBranch(ConditionBranch),
+    ConditionBranch(Box<ConditionBranch>),
     /// The `DECISION_BRANCH` subtype of `CHOICE_BRANCH`.
-    DecisionBranch(DecisionBranch),
+    DecisionBranch(Box<DecisionBranch>),
     /// The `EVENT_BRANCH` subtype of `CHOICE_BRANCH`.
-    EventBranch(EventBranch),
+    EventBranch(Box<EventBranch>),
+}
+
+impl From<AdhocBranch> for ChoiceBranch {
+    fn from(value: AdhocBranch) -> Self {
+        Self::AdhocBranch(Box::new(value))
+    }
+}
+
+impl From<ConditionBranch> for ChoiceBranch {
+    fn from(value: ConditionBranch) -> Self {
+        Self::ConditionBranch(Box::new(value))
+    }
+}
+
+impl From<DecisionBranch> for ChoiceBranch {
+    fn from(value: DecisionBranch) -> Self {
+        Self::DecisionBranch(Box::new(value))
+    }
+}
+
+impl From<EventBranch> for ChoiceBranch {
+    fn from(value: EventBranch) -> Self {
+        Self::EventBranch(Box::new(value))
+    }
 }

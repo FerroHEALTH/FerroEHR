@@ -205,6 +205,43 @@ impl Model {
         })
     }
 
+    /// Whether `from` reaches `target` through any field type, container items
+    /// included: a value of `target` can hold another one through `from`.
+    pub(crate) fn reaches_through_any(
+        &self,
+        from: &str,
+        target: &str,
+        seen: &mut BTreeSet<String>,
+    ) -> bool {
+        if from == target {
+            return true;
+        }
+        if Self::is_mapped(from) || !seen.insert(from.to_string()) {
+            return false;
+        }
+        let Some(class) = self.get(from) else {
+            return false;
+        };
+        if class.is_abstract
+            && self
+                .enum_variants(from)
+                .iter()
+                .any(|d| self.reaches_through_any(d, target, seen))
+        {
+            return true;
+        }
+        // A field typed by a generic parameter reaches what its bound reaches.
+        self.field_roots(from).iter().any(|r| {
+            let root = match self.get(r) {
+                Some(_) => r.clone(),
+                None => self
+                    .resolved_param_bound(from, r)
+                    .unwrap_or_else(|| r.clone()),
+            };
+            self.reaches_through_any(&root, target, seen)
+        })
+    }
+
     /// The immediate concrete subtypes of `name`, the variants of its enum.
     ///
     /// A descendant below another concrete descendant is covered by that one's

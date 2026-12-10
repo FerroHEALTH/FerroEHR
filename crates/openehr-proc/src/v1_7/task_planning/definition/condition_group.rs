@@ -45,9 +45,9 @@ pub struct ConditionGroup {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
 
     // inherited: PLAN_ITEM
     /// `PLAN_ITEM.description`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
@@ -57,7 +57,7 @@ pub struct ConditionGroup {
     /// `PLAN_ITEM.classification`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
     pub classification: Option<ItemStructure>,
     /// `PLAN_ITEM.wait_spec`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
-    pub wait_spec: Option<TaskWait>,
+    pub wait_spec: Option<Box<TaskWait>>,
     /// `PLAN_ITEM.review_dataset`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
     pub review_dataset: Option<Vec<ReviewDatasetSpec>>,
     /// `PLAN_ITEM.guideline_step`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
