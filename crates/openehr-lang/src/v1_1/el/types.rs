@@ -12,6 +12,8 @@
 
 use std::fmt;
 
+use crate::v1_1::el::ElOperator;
+
 /// An EL type.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ElType {
@@ -165,8 +167,18 @@ pub enum Scope<'a> {
     Type(&'a str),
 }
 
-/// The caller's typing of names: the data context, its model's features, and
-/// the conformance of its model types.
+/// The operands of an operator, as [`TypeEnv::operator`] is asked about them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operands<'a> {
+    /// The operand of a prefix operator (`not`).
+    Unary(&'a ElType),
+    /// The left and right operands of an infix operator.
+    Binary(&'a ElType, &'a ElType),
+}
+
+/// The caller's typing of names: the data context, its model's features, the
+/// conformance of its model types, and the operators and conversions its
+/// model adds to the EL operator tables.
 ///
 /// LANG EL `master04-terminal_entities.adoc` §Built-in Functions: "there are
 /// no built-in functions as such"; every function, on a Foundation type as on
@@ -202,6 +214,29 @@ pub trait TypeEnv {
     /// always conforms to itself.
     fn model_conforms(&self, _sub: &str, _sup: &str) -> bool {
         false
+    }
+
+    /// The result type of `operator` over `operands`, or `None` to leave the
+    /// operator to the checker's own rules.
+    ///
+    /// The checker asks this before its operator table, so an answer here
+    /// types an operator over model operands the table refuses (`<` over two
+    /// quantities) and replaces a result the table gives (`/` over two
+    /// integers).
+    fn operator(&self, _operator: ElOperator, _operands: Operands<'_>) -> Option<ElType> {
+        None
+    }
+
+    /// The type a value of `from` converts to where another type is expected
+    /// (an argument, an operand, a declared type), or `None` when it converts
+    /// to none.
+    ///
+    /// [`conforms`](crate::v1_1::el::check::conforms) accepts `from` wherever
+    /// its conversion conforms, and an operator the table refuses is typed
+    /// again over the converted operands. A conversion is applied once and
+    /// never chained.
+    fn conversion(&self, _from: &ElType) -> Option<ElType> {
+        None
     }
 }
 

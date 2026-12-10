@@ -15,7 +15,7 @@
 //! decides the rule.
 
 use crate::v1_1::el::ast::{Expr, ExprKind};
-use crate::v1_1::el::types::{ElType, ElTypeError, ElTypeErrorKind, Scope, TypeEnv};
+use crate::v1_1::el::types::{ElType, ElTypeError, ElTypeErrorKind, Operands, Scope, TypeEnv};
 use crate::v1_1::el::{ElInterval, ElLiteral, ElMatcher, ElOperator, ElPrimitive};
 
 /// The type of `expr` over `env`.
@@ -43,9 +43,18 @@ pub fn check(expr: &Expr, env: &impl TypeEnv) -> Result<ElType, ElTypeError> {
 /// type promotion from `Integer` to `Real`"); containers and intervals
 /// conform item-wise (§Interval Type extends the promotion to
 /// `Interval<Integer>`), and an item type `Any` is an empty literal, which
-/// conforms to any container of its kind.
+/// conforms to any container of its kind. A type the environment converts
+/// ([`TypeEnv::conversion`]) also conforms wherever its conversion does.
 #[must_use]
 pub fn conforms(sub: &ElType, sup: &ElType, env: &impl TypeEnv) -> bool {
+    conforms_as_is(sub, sup, env)
+        || env
+            .conversion(sub)
+            .is_some_and(|converted| conforms_as_is(&converted, sup, env))
+}
+
+/// Whether `sub` conforms to `sup` with no conversion of `sub` itself.
+fn conforms_as_is(sub: &ElType, sup: &ElType, env: &impl TypeEnv) -> bool {
     if sub == sup || *sup == ElType::Any {
         return true;
     }
@@ -119,7 +128,7 @@ impl<E: TypeEnv> Checker<'_, E> {
             }
             ExprKind::Unary { operator, operand } => {
                 let operand = self.check(operand)?;
-                unary(*operator, &operand, at)
+                self.unary(*operator, &operand, at)
             }
             ExprKind::Attached(operand) => {
                 self.check(operand)?;
@@ -325,7 +334,9 @@ impl<E: TypeEnv> Checker<'_, E> {
         }
     }
 
-    /// The result type of a binary operator over `left` and `right`.
+    /// The result type of a binary operator over `left` and `right`: the
+    /// environment's answer, else the table's over the operands as they are,
+    /// else the table's over their conversions.
     fn binary(
         &self,
         operator: ElOperator,
@@ -333,15 +344,35 @@ impl<E: TypeEnv> Checker<'_, E> {
         right: &ElType,
         at: usize,
     ) -> Result<ElType, ElTypeError> {
-        let refused = || ElTypeError {
-            at,
-            kind: ElTypeErrorKind::Operands {
-                operator: operator.symbol,
-                operands: format!("{left} and {right}"),
-            },
-        };
+        self.env
+            .operator(operator, Operands::Binary(left, right))
+            .or_else(|| self.binary_table(operator, left, right))
+            .or_else(|| {
+                let converted_left = self.env.conversion(left);
+                let converted_right = self.env.conversion(right);
+                if converted_left.is_none() && converted_right.is_none() {
+                    return None;
+                }
+                self.binary_table(
+                    operator,
+                    converted_left.as_ref().unwrap_or(left),
+                    converted_right.as_ref().unwrap_or(right),
+                )
+            })
+            .ok_or_else(|| ElTypeError {
+                at,
+                kind: ElTypeErrorKind::Operands {
+                    operator: operator.symbol,
+                    operands: format!("{left} and {right}"),
+                },
+            })
+    }
+
+    /// The result type the EL operator tables give a binary operator over
+    /// `left` and `right`.
+    fn binary_table(&self, operator: ElOperator, left: &ElType, right: &ElType) -> Option<ElType> {
         let numeric = left.numeric_rank().zip(right.numeric_rank());
-        let result = match operator.function {
+        match operator.function {
             "conjunction" | "disjunction" | "exclusive_disjunction" | "implication" => {
                 (*left == ElType::Boolean && *right == ElType::Boolean).then_some(ElType::Boolean)
             }
@@ -394,24 +425,41 @@ impl<E: TypeEnv> Checker<'_, E> {
                 .flatten(),
             "exponent" => numeric.map(|_| ElType::Double),
             _ => None,
-        };
-        result.ok_or_else(refused)
+        }
+    }
+
+    /// The result type of a unary operator: the environment's answer, else
+    /// the table's over the operand, else the table's over its conversion.
+    fn unary(
+        &self,
+        operator: ElOperator,
+        operand: &ElType,
+        at: usize,
+    ) -> Result<ElType, ElTypeError> {
+        self.env
+            .operator(operator, Operands::Unary(operand))
+            .or_else(|| unary_table(operator, operand))
+            .or_else(|| {
+                self.env
+                    .conversion(operand)
+                    .and_then(|converted| unary_table(operator, &converted))
+            })
+            .ok_or_else(|| ElTypeError {
+                at,
+                kind: ElTypeErrorKind::Operands {
+                    operator: operator.symbol,
+                    operands: operand.to_string(),
+                },
+            })
     }
 }
 
-/// The result type of a unary operator.
-fn unary(operator: ElOperator, operand: &ElType, at: usize) -> Result<ElType, ElTypeError> {
-    let result = match operator.function {
+/// The result type the EL operator tables give a unary operator.
+fn unary_table(operator: ElOperator, operand: &ElType) -> Option<ElType> {
+    match operator.function {
         "negation" => (*operand == ElType::Boolean).then_some(ElType::Boolean),
         _ => None,
-    };
-    result.ok_or_else(|| ElTypeError {
-        at,
-        kind: ElTypeErrorKind::Operands {
-            operator: operator.symbol,
-            operands: operand.to_string(),
-        },
-    })
+    }
 }
 
 /// The wider of two numeric types.
