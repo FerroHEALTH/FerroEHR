@@ -71,6 +71,17 @@ password_hash = "$argon2id$v=19$m=19456,t=2,p=1$ZmVycm9laHJEZXZTYWx0$be5nPwWjfUl
 user = "ferroehr-proxy"
 password_hash = "$argon2id$v=19$m=19456,t=2,p=1$ZmVycm9laHJEZXZTYWx0$be5nPwWjfUl1qvSrvkvqvdMOuCgM0VFcN/VN4MFLjT8"
 
+# The SMART on openEHR launcher's proxy (#7452, launch.ferrohealth.eu), which
+# calls the CDR over the compose network for the apps it launches. Its
+# password is not the public one and lives only on the box: the hash is a
+# compose secret made there (deploy/hosted/README.md, "The SMART on openEHR
+# launcher"). The ferroehr-hold-launcher service grants its PERSON read and
+# write on EHR data, compositions and queries; it holds no product scope, so
+# the ADMIN and DEMOGRAPHIC APIs refuse it.
+[[auth.basic.users]]
+user = "ferroehr-launcher"
+password_hash_file = "/run/secrets/ferroehr-launcher-password-hash"
+
 # The healthcare provider the sandbox acts for (an example id under the OID
 # arc 2.999), and the binding key of the demo user.
 [authz.party_binding]
@@ -90,6 +101,11 @@ key = "ferroehr-clinician"
 user = "ferroehr-proxy"
 key_issuer = "urn:example:basic-user"
 key = "ferroehr-proxy"
+
+[[authz.party_binding.basic_user]]
+user = "ferroehr-launcher"
+key_issuer = "urn:example:basic-user"
+key = "ferroehr-launcher"
 
 # The SCIM endpoint the demo PERSON is provisioned through (RFC 7644 §3.3), as
 # an identity provider provisions people: the ferroehr-grant service of the

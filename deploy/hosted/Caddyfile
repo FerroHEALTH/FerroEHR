@@ -1,4 +1,5 @@
-# TLS for sandbox.ferroehr.eu, which Caddy obtains and renews on its own.
+# TLS for sandbox.ferroehr.eu and launch.ferrohealth.eu, which Caddy obtains
+# and renews on its own.
 #
 # The file reaches the box from inside the ferroehr image (/opt/sandbox-posture,
 # docker/Dockerfile) and is installed by the deploy script, which restarts the
@@ -7,17 +8,23 @@
 #
 # The routing table is the one vercel.json used to hold: the CDR owns its base
 # path and the operational families, the viewer is the landing surface for
-# everything else.
+# everything else. launch.ferrohealth.eu is the SMART on openEHR launcher
+# (#7452), its own compose project on the box, reached on the shared network.
 
-sandbox.ferroehr.eu {
-	encode zstd gzip
-
+# The response headers every site of the box sends.
+(security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
+}
+
+sandbox.ferroehr.eu {
+	encode zstd gzip
+
+	import security_headers
 
 	redir /favicon.ico /ferroehr/rest/swagger-ui/favicon-32x32.png
 
@@ -30,6 +37,19 @@ sandbox.ferroehr.eu {
 	handle {
 		reverse_proxy viewer:3000
 	}
+
+	log {
+		output stdout
+		format console
+	}
+}
+
+launch.ferrohealth.eu {
+	encode zstd gzip
+
+	import security_headers
+
+	reverse_proxy smart-launcher:8080
 
 	log {
 		output stdout

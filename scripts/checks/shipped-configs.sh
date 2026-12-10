@@ -141,7 +141,23 @@ if [[ -n "${FERROEHR_CONFIG_IMAGE:-}" || -n "${FERROEHR_BIN:-}" ]]; then
       echo "FERROEHR__RECORD__SIGNING__KEY_PASSPHRASE_FILE=$work/signing-passphrase" >>"$work/hosted.env"
     fi
   fi
-  check deploy/hosted/ferroehr.sandbox.toml deploy/hosted/ferroehr.sandbox.toml "$work/hosted.env"
+  # Each Basic user's password hash file is a compose secret on the box too: a
+  # stand-in at the demo hash takes its place, mounted at the same path in an
+  # image and named in a copy of the file for a binary.
+  hosted_toml=deploy/hosted/ferroehr.sandbox.toml
+  printf '%s' "$(yq -p toml -o yaml '.auth.basic.users[0].password_hash' "$hosted_toml")" >"$work/password-hash"
+  chmod 0644 "$work/password-hash"
+  while IFS= read -r hash_file; do
+    [[ -n "$hash_file" ]] || continue
+    if [[ -n "${FERROEHR_CONFIG_IMAGE:-}" ]]; then
+      mounts+=(-v "$work/password-hash:$hash_file:ro")
+    else
+      sed "s|\"$hash_file\"|\"$work/password-hash\"|" "$hosted_toml" >"$work/hosted.toml.next"
+      mv "$work/hosted.toml.next" "$work/hosted.toml"
+      hosted_toml="$work/hosted.toml"
+    fi
+  done < <(yq -p toml -o yaml '.auth.basic.users[].password_hash_file // ""' deploy/hosted/ferroehr.sandbox.toml)
+  check deploy/hosted/ferroehr.sandbox.toml "$hosted_toml" "$work/hosted.env"
   mounts=()
 
   # ── Every overlay on the quickstart ──────────────────────────────────────────
@@ -305,6 +321,7 @@ viewer_compose() {
 # profile. The box's .env supplies these; a placeholder stands in for each.
 if ! COMPOSE_PROFILES="*" DATABASE_URL="$dsn" FERROPIX_DATABASE_URL="$dsn" FERROPIX_DATA_KEY=placeholder \
   FERROEHR_SIGNING_KEY_FILE="$work/placeholder" FERROEHR_SIGNING_PASSPHRASE_FILE="$work/placeholder" \
+  FERROEHR_LAUNCHER_PASSWORD_HASH_FILE="$work/placeholder" \
   "${compose[@]}" -f deploy/hosted/docker-compose.yml config --format json </dev/null >"$work/hosted.json" 2>"$work/hosted.err"; then
   echo "::error file=deploy/hosted/docker-compose.yml::docker compose cannot resolve the hosted sandbox's compose file:" >&2
   cat "$work/hosted.err" >&2

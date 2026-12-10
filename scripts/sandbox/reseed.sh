@@ -102,6 +102,14 @@ mf() { local filter="$1"; jq -r "$filter" "$MANIFEST"; }
 # Every EHR entry of the manifest, one compact JSON object per line.
 manifest_ehrs() { jq -c '.ehrs[]' "$MANIFEST"; }
 
+# The launch set (#7452): every demo EHR names its own fixed ehr_id, a
+# lower-case UUID, before anything is sent.
+jq -e '[.ehrs[].ehr_id] | (map(test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) | all) and (unique | length) == length' \
+  "$MANIFEST" >/dev/null || {
+  echo "::error::every entry of the manifest's ehrs names a distinct lower-case UUID ehr_id" >&2
+  exit 1
+}
+
 SUBJECT_NS="$(mf '.subject_namespace')"
 
 # The identity source the deployment resolves subjects through: `local` (the
@@ -458,7 +466,9 @@ echo "==> $adl2_artefacts ADL 2 archetypes + $adl2_templates ADL 2 templates of 
 #
 # Resolved by subject first: the subject of an EHR_STATUS is unique across the
 # repository, so a re-run reuses what it finds instead of failing on the
-# duplicate. Only a freshly created EHR is filled below.
+# duplicate. Only a freshly created EHR is filled below. Each is created at the
+# manifest's fixed ehr_id (ITS-REST EHR `PUT /ehr/{ehr_id}`), so the launch
+# set the SMART on openEHR launcher lists is the same after every wipe (#7452).
 
 ehrs=()
 created=()
@@ -467,6 +477,7 @@ index=0
 while read -r entry; do
   subject=$(printf '%s' "$entry" | jq -r '.subject')
   subject_ref="$(subject_id "$subject")"
+  ehr_id=$(printf '%s' "$entry" | jq -r '.ehr_id')
   status_file="$SEED_DIR/$(printf '%s' "$entry" | jq -r '.status')"
   token "__SUBJECT_ID:${index}__" "$subject_ref"
   code=$(request "ehr lookup $subject" GET \
@@ -474,16 +485,20 @@ while read -r entry; do
   case "$code" in
     200)
       ehrs[index]=$(jq -r '.ehr_id.value' "$BODY")
+      if [[ "${ehrs[index]}" != "$ehr_id" ]]; then
+        echo "::error::the EHR of $subject is ${ehrs[index]}, not the manifest's $ehr_id" >&2
+        exit 1
+      fi
       created[index]=no
       reused=$((reused + 1))
       ;;
     404)
       render "$status_file" "$WORK/status.json" "__SUBJECT_ID__=$subject_ref" \
         "__SUBJECT_NS__=$SUBJECT_NS"
-      code=$(request "ehr create $subject" POST "$BASE/ehr" \
+      code=$(request "ehr create $subject" PUT "$BASE/ehr/$ehr_id" \
         -H "$CT_JSON" --data-binary @"$WORK/status.json")
       expect "ehr create $subject" "$code" 201
-      ehrs[index]=$(etag_uid)
+      ehrs[index]="$ehr_id"
       created[index]=yes
       ;;
     *) expect "ehr lookup $subject" "$code" 200 404 ;;
