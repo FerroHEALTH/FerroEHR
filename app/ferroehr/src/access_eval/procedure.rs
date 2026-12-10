@@ -185,6 +185,13 @@ pub struct Policy<'a> {
     pub care_purposes: Option<&'a [DvCodedText]>,
 }
 
+<<<<<<< HEAD
+=======
+/// The purposes `care_purposes` reads as when void.
+// NOTE: draft BMM ACCESS_POLICY.care_purposes, void means TREAT, ETREAT and CAREMGT.
+const DEFAULT_CARE_PURPOSES: [&str; 3] = ["TREAT", "ETREAT", "CAREMGT"];
+
+>>>>>>> origin/main
 impl<'a> Policy<'a> {
     /// The requirements of `policy`; none when no version is committed.
     #[must_use]
@@ -217,8 +224,12 @@ impl<'a> Policy<'a> {
             Some(codes) => codes
                 .iter()
                 .any(|coded| coded.defining_code.code_string == purpose),
+<<<<<<< HEAD
             // NOTE: draft BMM ACCESS_POLICY.care_purposes, void means TREAT, ETREAT and CAREMGT.
             None => ["TREAT", "ETREAT", "CAREMGT"].contains(&purpose),
+=======
+            None => DEFAULT_CARE_PURPOSES.contains(&purpose),
+>>>>>>> origin/main
         })
     }
 }
