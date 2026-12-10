@@ -14,6 +14,7 @@
 use sqlx::{PgConnection, PgPool, Row};
 
 use crate::db::acquire::acquire;
+use crate::db::server_version::FindOrStore;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 
@@ -114,22 +115,41 @@ pub async fn replace(
 }
 
 /// The id of the class of `classed`, stored on `tx` when no EHR made it
-/// before, in one statement: a class a concurrent commit stores first is
-/// returned once that commit ends, the insert waiting for it (PostgreSQL 19,
-/// `INSERT`, "ON CONFLICT DO SELECT ... allows an atomic INSERT or SELECT
-/// outcome").
+/// before: a class a concurrent commit stores first is returned once that
+/// commit ends, the insert waiting for it ([`FindOrStore`]).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 async fn class_id(tx: &mut PgConnection, classed: &Classed) -> Result<i64, StorageError> {
-    Ok(sqlx::query_scalar::<_, i64>(
-        "INSERT INTO access_class (digest, settings) VALUES ($1, $2::jsonb) \
-         ON CONFLICT (digest) DO SELECT RETURNING id",
-    )
-    .bind(&classed.digest)
-    .bind(&classed.class)
-    .fetch_one(&mut *tx)
-    .await?)
+    match FindOrStore::of(tx) {
+        FindOrStore::DoSelect => Ok(sqlx::query_scalar::<_, i64>(
+            "INSERT INTO access_class (digest, settings) VALUES ($1, $2::jsonb) \
+             ON CONFLICT (digest) DO SELECT RETURNING id",
+        )
+        .bind(&classed.digest)
+        .bind(&classed.class)
+        .fetch_one(&mut *tx)
+        .await?),
+        FindOrStore::InsertThenRead => {
+            let stored = sqlx::query_scalar::<_, i64>(
+                "INSERT INTO access_class (digest, settings) VALUES ($1, $2::jsonb) \
+                 ON CONFLICT (digest) DO NOTHING RETURNING id",
+            )
+            .bind(&classed.digest)
+            .bind(&classed.class)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(id) = stored {
+                return Ok(id);
+            }
+            Ok(
+                sqlx::query_scalar::<_, i64>("SELECT id FROM access_class WHERE digest = $1")
+                    .bind(&classed.digest)
+                    .fetch_one(&mut *tx)
+                    .await?,
+            )
+        }
+    }
 }
 
 /// One EHR's settings row as stored.

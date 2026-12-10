@@ -7,11 +7,11 @@ paths: ["app/ferroehr/**"]
 `ferroehr` is the only crate that talks to PostgreSQL, using `sqlx` 0.9 (driver,
 pool, migrations) + `sea-query` 1.0 + `sea-query-sqlx` (the dynamic SQL builder
 + binder; `sea-query-binder` is the obsolete sea-query-0.32 pairing — do not
-use it). **Not sea-orm.** Target PostgreSQL 19.0+.
+use it). **Not sea-orm.** Target PostgreSQL 19, with 18.0+ supported (`db::server_version::FindOrStore`).
 
 ## Migrations
 
-- The schema is **our own PG19-native design**: the append-only `version`
+- The schema is **our own design on PostgreSQL 18 and 19**: the append-only `version`
   table with its mutable `vo_head` row, the unified `node` table, the
   tier partitions that hold the archival tier, supporting tables, and our
   `ext` helper functions. It is live and CNF-pipeline-verified. The clinical

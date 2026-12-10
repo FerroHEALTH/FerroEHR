@@ -19,8 +19,11 @@ use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use super::audit_shared::{AuditShares, SharedPart, SharedPlan, SharedRef, shared_value};
+use super::audit_shared::{
+    AuditShares, SharedPart, SharedPlan, SharedRef, SinglePart, shared_value, store_parts,
+};
 use super::head_upsert::Placement;
+use crate::db::server_version::FindOrStore;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
@@ -366,23 +369,16 @@ pub(super) fn bind_episodes<'q>(
     )
 }
 
-/// The statement texts of one shape, for an audit whose shared part is known
-/// and for one whose part the statement inserts.
-type ByPart<T> = [T; 2];
-
-/// The text of `texts` for an audit whose shared part the statement inserts
-/// when `new`.
-fn by_part<T>(texts: &ByPart<T>, new: bool) -> &T {
-    let [known, inserting] = texts;
-    if new { inserting } else { known }
-}
+/// The texts of a statement shape by the kind of its one audit's shared part,
+/// in [`SinglePart::ALL`] order.
+type ByPart<T> = [T; 3];
 
 /// The texts of one guarded shape `beside`, by part and placement, checking
 /// the access fences when `fence` (#6851).
 fn guarded_texts(beside: super::guarded::Beside, fence: bool) -> ByPart<[String; 3]> {
-    [false, true].map(|new| {
+    SinglePart::ALL.map(|part| {
         Placement::ALL
-            .map(|p| super::guarded::text::statement(beside, p, &SharedPlan::single(new), fence))
+            .map(|p| super::guarded::text::statement(beside, p, &SharedPlan::single(part), fence))
     })
 }
 
@@ -397,21 +393,21 @@ fn guarded_both(beside: super::guarded::Beside) -> ByFence {
 
 /// The texts of one folded shape, by part and placement.
 fn folded_texts(shape: Shape) -> ByPart<[String; 3]> {
-    [false, true]
-        .map(|new| Placement::ALL.map(|p| folded_statement(shape, p, &SharedPlan::single(new))))
+    SinglePart::ALL
+        .map(|part| Placement::ALL.map(|p| folded_statement(shape, p, &SharedPlan::single(part))))
 }
 
 /// The statement text `folded` runs: its shape, what it writes beside the
 /// version, what the version does with its object's episodes, and whether
-/// the statement inserts its audit's shared part (`new`).
-fn folded_text(folded: &Folded<'_>, new: bool) -> &'static str {
+/// how the statement names its audit's shared part (`part`).
+fn folded_text(folded: &Folded<'_>, part: SinglePart) -> &'static str {
     use super::guarded::Beside;
     static CONTRIBUTION: LazyLock<ByPart<String>> = LazyLock::new(|| {
-        [false, true].map(|new| {
+        SinglePart::ALL.map(|part| {
             folded_statement(
                 Shape::Contribution,
                 Placement::Untouched,
-                &SharedPlan::single(new),
+                &SharedPlan::single(part),
             )
         })
     });
@@ -430,7 +426,7 @@ fn folded_text(folded: &Folded<'_>, new: bool) -> &'static str {
         if fence { fenced } else { plain }
     };
     let (texts, version): (&'static ByPart<[String; 3]>, _) = match folded {
-        Folded::Contribution { .. } => return by_part(&CONTRIBUTION, new).as_str(),
+        Folded::Contribution { .. } => return part.pick(&CONTRIBUTION).as_str(),
         Folded::Standalone { version, .. } => (&*STANDALONE, version),
         Folded::Into { version, .. } => (&*INTO, version),
         Folded::Guarded { version, guard, .. } if guard.status.is_some() => {
@@ -447,7 +443,7 @@ fn folded_text(folded: &Folded<'_>, new: bool) -> &'static str {
         }
         Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard.fence.is_some()), version),
     };
-    Placement::of(version).pick(by_part(texts, new))
+    Placement::of(version).pick(part.pick(texts))
 }
 
 /// Run one folded commit statement ([`Folded`]), returning the rows it wrote.
@@ -475,7 +471,11 @@ pub async fn commit_folded(
         .get(audit.shared.digest())
         .map_or(SharedRef::New(0), SharedRef::Known);
     let new = shared == SharedRef::New(0);
-    let sql = folded_text(&folded, new);
+    let form = FindOrStore::of(tx);
+    let sql = folded_text(&folded, SinglePart::of(shared, form));
+    if new && form == FindOrStore::InsertThenRead {
+        store_parts(tx, &[audit.shared.content()]).await?;
+    }
     let (id, ehr_id, version, guard) = match folded {
         Folded::Contribution { id, ehr_id } => (id, ehr_id, None, None),
         Folded::Standalone { id, version } | Folded::Into { id, version } => {
