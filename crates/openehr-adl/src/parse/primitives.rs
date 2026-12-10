@@ -22,6 +22,7 @@ use crate::error::SyntaxErrorCode;
 use crate::odin::{decode_string, escape_regex_delimiter, regex_inner};
 use crate::parse::values::PrimKind;
 use crate::parse::{Dialect, PResult, Parser};
+use crate::validate::rm::normalise_type_name;
 use openehr_lang::v1_1::lexer::Token;
 
 // ── inline primitives (`cadl2_primitives.g4`) ─────────────────────────────
@@ -562,8 +563,10 @@ impl Parser<'_> {
     }
 
     /// A body-less type-headed primitive object (`String[id2]`): recognise the
-    /// fixed set of ADL primitive RM type names (`master04.5`) and build an
-    /// unconstrained primitive; non-primitive names fall through to a complex
+    /// fixed set of ADL primitive RM type names (`master04.5`), matched
+    /// case-insensitively with whitespace ignored (`master04.3` §Reference
+    /// Model Type Matching), and build an unconstrained primitive that keeps
+    /// the name as written; non-primitive names fall through to a complex
     /// object.
     pub(crate) fn primitive_any(rm_type: &str, node_id: &str) -> Option<CObject> {
         let node = ObjectNode {
@@ -571,16 +574,16 @@ impl Parser<'_> {
             node_id: node_id.to_owned(),
             occurrences: None,
         };
-        Some(match rm_type {
-            "Boolean" => CObject::CBoolean(node.c_boolean(Vec::new(), None)),
-            "String" => CObject::CString(node.c_string(Vec::new(), None)),
-            "Integer" => CObject::CInteger(node.c_integer(Vec::new(), None)),
-            "Real" => CObject::CReal(node.c_real(Vec::new(), None)),
-            "Iso8601_date" => CObject::CDate(node.c_date(Vec::new(), None, None)),
-            "Iso8601_time" => CObject::CTime(node.c_time(Vec::new(), None, None)),
-            "Iso8601_date_time" => CObject::CDateTime(node.c_date_time(Vec::new(), None, None)),
-            "Iso8601_duration" => CObject::CDuration(node.c_duration(Vec::new(), None, None)),
-            "Terminology_code" => {
+        Some(match normalise_type_name(rm_type).as_str() {
+            "BOOLEAN" => CObject::CBoolean(node.c_boolean(Vec::new(), None)),
+            "STRING" => CObject::CString(node.c_string(Vec::new(), None)),
+            "INTEGER" => CObject::CInteger(node.c_integer(Vec::new(), None)),
+            "REAL" => CObject::CReal(node.c_real(Vec::new(), None)),
+            "ISO8601_DATE" => CObject::CDate(node.c_date(Vec::new(), None, None)),
+            "ISO8601_TIME" => CObject::CTime(node.c_time(Vec::new(), None, None)),
+            "ISO8601_DATE_TIME" => CObject::CDateTime(node.c_date_time(Vec::new(), None, None)),
+            "ISO8601_DURATION" => CObject::CDuration(node.c_duration(Vec::new(), None, None)),
+            "TERMINOLOGY_CODE" => {
                 CObject::CTerminologyCode(node.c_terminology_code(String::new(), None, None))
             }
             _ => return None,
