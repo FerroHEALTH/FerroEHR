@@ -7,4 +7,6 @@
 
 pub mod term;
 pub mod term_binding;
+pub mod term_binding_codes;
+pub mod term_definitions;
 pub mod terminology;

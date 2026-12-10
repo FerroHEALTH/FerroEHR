@@ -14,4 +14,8 @@ pub struct Variable {
     pub name: String,
     /// `VARIABLE.code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/variable.adoc`.
     pub code: String,
+    /// `VARIABLE.attribute`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/variable.adoc`.
+    pub attribute: Option<String>,
+    /// `VARIABLE.path`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/variable.adoc`.
+    pub path: Option<String>,
 }

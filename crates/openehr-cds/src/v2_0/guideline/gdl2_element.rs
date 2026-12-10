@@ -14,4 +14,10 @@ pub struct Gdl2Element {
     pub id: String,
     /// `GDL2_ELEMENT.path`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/element.adoc`.
     pub path: String,
+    /// `GDL2_ELEMENT.data_type`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/element.adoc`.
+    pub data_type: Option<String>,
+    /// `GDL2_ELEMENT.allowed_values`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/element.adoc`.
+    pub allowed_values: Option<Vec<String>>,
+    /// `GDL2_ELEMENT.units`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/element.adoc`.
+    pub units: Option<Vec<String>>,
 }

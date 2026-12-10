@@ -68,6 +68,9 @@ a patch that no longer applies; the vendored text is never written.
 | `CDS/patches/221-terminology-boolean.patch` | `TERMINOLOGY.has_terminology()` and `has_term_code()` return `Boolean` |
 | `CDS/patches/230-guideline-ontology.patch` | `GUIDELINE.ontology` |
 | `CDS/patches/231-rule-then-statements.patch` | `USE_TEMPLATE`, a `STATEMENT`; `RULE.then` is a `List<STATEMENT>` |
+| `CDS/patches/321-variable-attribute-path.patch` | `VARIABLE.attribute` and `path`, and `NULL_CONSTANT` |
+| `CDS/patches/323-json-form-tables.patch` | the tables of the GDL2 JSON form: `GUIDELINE` without `AUTHORED_RESOURCE`, with `GUIDELINE_LANGUAGE`, `GDL2_RESOURCE_DESCRIPTION` and `GDL2_RESOURCE_DESCRIPTION_ITEM`; `TERMINOLOGY` with `TERM_DEFINITIONS` and `TERM_BINDING` with `TERM_BINDING_CODES`; `TERM` with `id`; the optional `DATA_BINDING.id`, `ELEMENT.data_type`, `allowed_values` and `units`, and `RULE.description`, and an optional `OUTPUT_TEMPLATE.name` |
+| `CDS/patches/335-expression-constants-and-template-object.patch` | `OPERATOR_KIND.UNARY_MINUS`, `DATE_CONSTANT` with `value: Iso8601_date`, the `e` exponent of a `REAL_CONSTANT`, and `OUTPUT_TEMPLATE.object` as the template's JSON object text |
 
 ## Modelling choices
 

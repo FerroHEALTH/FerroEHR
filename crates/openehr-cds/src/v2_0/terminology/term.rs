@@ -10,12 +10,12 @@
 #[doc(alias = "TERM")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Term {
-    /// `TERM.code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.
-    pub code: String,
+    /// `TERM.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.
+    pub id: String,
     /// `TERM.text`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.
     pub text: String,
     /// `TERM.description`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.
-    pub description: String,
+    pub description: Option<String>,
     /// `TERM.other_items`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term.adoc`.
     pub other_items: Option<std::collections::BTreeMap<String, String>>,
 }

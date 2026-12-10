@@ -12,3 +12,4 @@
 )]
 
 mod canonical_json;
+mod patched_shapes;

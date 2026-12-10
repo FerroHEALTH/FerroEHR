@@ -6,14 +6,14 @@
 //! The openEHR `TERM_BINDING` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::v2_0::terminology::term::Term;
+use crate::v2_0::terminology::term_binding_codes::TermBindingCodes;
 
 /// CDS Release-2.0.1 GDL2 §5.4.2.3 (`docs/GDL2/master05-model.adoc`), class table `docs/UML/classes/term_binding.adoc`. Structure only: read the specification for the meaning.
 #[doc(alias = "TERM_BINDING")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TermBinding {
+    /// `TERM_BINDING.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term_binding.adoc`.
+    pub id: String,
     /// `TERM_BINDING.bindings`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term_binding.adoc`.
-    pub bindings: Option<Vec<Term>>,
-    /// `TERM_BINDING.code`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/term_binding.adoc`.
-    pub code: String,
+    pub bindings: Option<std::collections::BTreeMap<String, TermBindingCodes>>,
 }

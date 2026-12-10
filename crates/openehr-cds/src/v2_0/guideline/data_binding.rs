@@ -13,6 +13,8 @@ use crate::v2_0::guideline::gdl2_element::Gdl2Element;
 #[doc(alias = "DATA_BINDING")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataBinding {
+    /// `DATA_BINDING.id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.
+    pub id: Option<String>,
     /// `DATA_BINDING.model_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.
     pub model_id: String,
     /// `DATA_BINDING.template_id`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/data_binding.adoc`.

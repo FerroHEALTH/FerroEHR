@@ -7,8 +7,11 @@
 
 pub mod data_binding;
 pub mod gdl2_element;
+pub mod gdl2_resource_description;
+pub mod gdl2_resource_description_item;
 pub mod guideline;
 pub mod guideline_definition;
+pub mod guideline_language;
 pub mod output_template;
 pub mod rule;
 pub mod translated_description;

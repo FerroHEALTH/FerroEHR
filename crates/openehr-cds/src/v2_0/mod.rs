@@ -8,5 +8,4 @@
 pub mod expression;
 pub mod guideline;
 pub mod prelude;
-pub mod resource;
 pub mod terminology;
