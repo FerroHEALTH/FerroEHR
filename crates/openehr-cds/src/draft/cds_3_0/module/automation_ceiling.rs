@@ -12,10 +12,8 @@
 pub enum AutomationCeiling {
     /// `proposal`
     Proposal,
-    /// `unattended_logistics`
-    UnattendedLogistics,
-    /// `unattended_score`
-    UnattendedScore,
+    /// `unattended_derived`
+    UnattendedDerived,
     /// A value outside the `AUTOMATION_CEILING` constant set.
     ///
     /// NOTE: no openEHR spec governs an out-of-set value: our own design, kept
@@ -30,8 +28,7 @@ impl AutomationCeiling {
     pub fn as_str(&self) -> &str {
         match self {
             Self::Proposal => "proposal",
-            Self::UnattendedLogistics => "unattended_logistics",
-            Self::UnattendedScore => "unattended_score",
+            Self::UnattendedDerived => "unattended_derived",
             Self::Other(__s) => __s.as_str(),
         }
     }
@@ -42,8 +39,7 @@ impl AutomationCeiling {
     pub fn from_wire(__s: &str) -> Self {
         match __s {
             "proposal" => Self::Proposal,
-            "unattended_logistics" => Self::UnattendedLogistics,
-            "unattended_score" => Self::UnattendedScore,
+            "unattended_derived" => Self::UnattendedDerived,
             _ => Self::Other(__s.to_owned()),
         }
     }
@@ -58,8 +54,7 @@ impl ::core::convert::TryFrom<&str> for AutomationCeiling {
     fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
         match __s {
             "proposal" => ::core::result::Result::Ok(Self::Proposal),
-            "unattended_logistics" => ::core::result::Result::Ok(Self::UnattendedLogistics),
-            "unattended_score" => ::core::result::Result::Ok(Self::UnattendedScore),
+            "unattended_derived" => ::core::result::Result::Ok(Self::UnattendedDerived),
             _ => ::core::result::Result::Err(UnknownAutomationCeiling(__s.to_owned())),
         }
     }

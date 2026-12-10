@@ -52,10 +52,13 @@
         "org.openehr.cds.module": {
             "name": "org.openehr.cds.module",
             "classes": [
+                "ART22_GROUND",
+                "ART9_GROUND",
                 "ARTEFACT_KIND",
                 "ARTEFACT_PIN",
                 "ARTEFACT_SIGNATURE",
                 "AUTOMATION_CEILING",
+                "AUTOMATION_GRANT",
                 "CONTENT_DIGEST",
                 "DECISION_MODULE",
                 "DEPENDENCY_MANIFEST",
@@ -102,8 +105,11 @@
             "classes": [
                 "CONDITION_OUTCOME",
                 "CONDITION_STATE",
+                "DATA_REQUIREMENT_READOUT",
+                "DECISION_SERVICE",
                 "EMITTED_ITEM",
                 "EVALUATION_MESSAGE",
+                "EVALUATION_REQUEST",
                 "EVALUATION_RESULT",
                 "EVALUATION_STATUS",
                 "EXCLUSION_REASON",
@@ -117,6 +123,8 @@
                 "RULE_OUTCOME_KIND",
                 "TABLE_OUTCOME",
                 "TERMINOLOGY_ANSWER",
+                "UNATTENDED_ACT_KIND",
+                "UNATTENDED_ACT_RECORD",
                 "UNKNOWN_REASON",
                 "VALUE_STATE"
             ]
@@ -167,7 +175,7 @@
         },
         "ACTION_DEFINITION": {
             "name": "ACTION_DEFINITION",
-            "documentation": "CDS 3.0.0-draft, ACTION_DEFINITION: A proposal a rule may emit.",
+            "documentation": "CDS 3.0.0-draft, ACTION_DEFINITION: A proposal a rule may emit. It always reaches a person.",
             "properties": {
                 "name": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
@@ -205,7 +213,7 @@
                 "plan_id": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "plan_id",
-                    "documentation": "`ACTION_DEFINITION.plan_id`: For a `plan_activation`, the identifier of the work plan definition.",
+                    "documentation": "`ACTION_DEFINITION.plan_id`: For a `plan_activation`, the complete identifier of the work plan definition, in the `module-id` form of <<_grammar>> that Task Planning definition identifiers share, pinned in the dependency manifest.",
                     "type": "String"
                 },
                 "values": {
@@ -221,6 +229,10 @@
                         "upper_unbounded": true
                     }
                 }
+            },
+            "invariants": {
+                "Draft_shape": "`kind = draft_entry` implies `template_id` and `rm_class` present and `plan_id` absent.",
+                "Plan_shape": "`kind = plan_activation` implies `plan_id` present and `template_id` absent."
             }
         },
         "ACTION_KIND": {
@@ -249,6 +261,31 @@
                 "count"
             ]
         },
+        "ART22_GROUND": {
+            "_type": "P_BMM_ENUMERATION_STRING",
+            "name": "ART22_GROUND",
+            "documentation": "CDS 3.0.0-draft, ART22_GROUND: The grounds of GDPR Art 22(2).",
+            "ancestors": [
+                "String"
+            ],
+            "item_names": [
+                "contract",
+                "law",
+                "explicit_consent"
+            ]
+        },
+        "ART9_GROUND": {
+            "_type": "P_BMM_ENUMERATION_STRING",
+            "name": "ART9_GROUND",
+            "documentation": "CDS 3.0.0-draft, ART9_GROUND: The GDPR Art 9(2) grounds Art 22(4) admits.",
+            "ancestors": [
+                "String"
+            ],
+            "item_names": [
+                "explicit_consent",
+                "substantial_public_interest"
+            ]
+        },
         "ARTEFACT_KIND": {
             "_type": "P_BMM_ENUMERATION_STRING",
             "name": "ARTEFACT_KIND",
@@ -258,7 +295,8 @@
             ],
             "item_names": [
                 "archetype",
-                "operational_template"
+                "operational_template",
+                "work_plan"
             ]
         },
         "ARTEFACT_PIN": {
@@ -275,7 +313,7 @@
                 "id": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "id",
-                    "documentation": "`ARTEFACT_PIN.id`: The archetype identifier, or the template identifier as the CDR names the operational template.",
+                    "documentation": "`ARTEFACT_PIN.id`: The archetype identifier, the template identifier as the CDR names the operational template, or the complete identifier of a work plan definition.",
                     "type": "String",
                     "is_mandatory": true
                 },
@@ -337,9 +375,121 @@
             ],
             "item_names": [
                 "proposal",
-                "unattended_logistics",
-                "unattended_score"
+                "unattended_derived"
             ]
+        },
+        "AUTOMATION_GRANT": {
+            "name": "AUTOMATION_GRANT",
+            "documentation": "CDS 3.0.0-draft, AUTOMATION_GRANT: A deployment's recorded permission for named outputs of one module version to act without a person. It is held by the deployment, never carried in a module, and no module ships with one.",
+            "properties": {
+                "uid": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "uid",
+                    "documentation": "`AUTOMATION_GRANT.uid`: The grant's identifier.",
+                    "type": "HIER_OBJECT_ID",
+                    "is_mandatory": true
+                },
+                "module": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module",
+                    "documentation": "`AUTOMATION_GRANT.module`: The complete identifier of the module version.",
+                    "type": "MODULE_ID",
+                    "is_mandatory": true
+                },
+                "module_digest": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module_digest",
+                    "documentation": "`AUTOMATION_GRANT.module_digest`: The module's content digest.",
+                    "type": "CONTENT_DIGEST",
+                    "is_mandatory": true
+                },
+                "template_digests": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "template_digests",
+                    "documentation": "`AUTOMATION_GRANT.template_digests`: The digest of every operational template pin of the module's manifest.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "CONTENT_DIGEST"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "outputs": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "outputs",
+                    "documentation": "`AUTOMATION_GRANT.outputs`: Names of the outputs covered, each of class `score` or `worklist_priority`.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "String"
+                    },
+                    "cardinality": {
+                        "lower": 1,
+                        "upper_unbounded": true
+                    },
+                    "is_mandatory": true
+                },
+                "approver": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "approver",
+                    "documentation": "`AUTOMATION_GRANT.approver`: The identity of the approving person.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "approved": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "approved",
+                    "documentation": "`AUTOMATION_GRANT.approved`: When the grant was approved.",
+                    "type": "Iso8601_date_time",
+                    "is_mandatory": true
+                },
+                "reason": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "reason",
+                    "documentation": "`AUTOMATION_GRANT.reason`: The approver's reason.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "art22_ground": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "art22_ground",
+                    "documentation": "`AUTOMATION_GRANT.art22_ground`: The GDPR Art 22(2) ground.",
+                    "type": "ART22_GROUND",
+                    "is_mandatory": true
+                },
+                "art9_ground": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "art9_ground",
+                    "documentation": "`AUTOMATION_GRANT.art9_ground`: The GDPR Art 9(2) ground that Art 22(4) requires.",
+                    "type": "ART9_GROUND",
+                    "is_mandatory": true
+                },
+                "measures_reference": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "measures_reference",
+                    "documentation": "`AUTOMATION_GRANT.measures_reference`: A reference to the controller's suitable measures.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "impact_assessment_reference": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "impact_assessment_reference",
+                    "documentation": "`AUTOMATION_GRANT.impact_assessment_reference`: A reference to the controller's Art 35 assessment.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "withdrawn": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "withdrawn",
+                    "documentation": "`AUTOMATION_GRANT.withdrawn`: When the grant was withdrawn; absent while it holds.",
+                    "type": "Iso8601_date_time"
+                }
+            },
+            "invariants": {
+                "Outputs_class": "every named output is of class `score` or `worklist_priority` in the module.",
+                "Approver_independent": "the approver is no author named in the module's `description` and not the person who deployed the module."
+            }
         },
         "CARDINALITY_KIND": {
             "_type": "P_BMM_ENUMERATION_STRING",
@@ -567,6 +717,9 @@
                         "upper_unbounded": true
                     }
                 }
+            },
+            "invariants": {
+                "Ids_disjoint": "no `openehr_ids` value appears in two code system references."
             }
         },
         "CONDITION_OUTCOME": {
@@ -734,6 +887,51 @@
                         "_type": "P_BMM_SIMPLE_TYPE",
                         "type": "String"
                     }
+                }
+            },
+            "invariants": {
+                "Entry_class": "`rm_class()` is one of `OBSERVATION`, `EVALUATION`, `INSTRUCTION`, `ACTION`, `ADMIN_ENTRY`.",
+                "First_needs_order": "`reduction = first` implies `order` is not empty.",
+                "Elements_unique": "element names are unique within the requirement and none is `anchor_time`.",
+                "Currency_positive": "`currency`, when present, is not negative."
+            }
+        },
+        "DATA_REQUIREMENT_READOUT": {
+            "name": "DATA_REQUIREMENT_READOUT",
+            "documentation": "CDS 3.0.0-draft, DATA_REQUIREMENT_READOUT: One data requirement as an engine compiles it, for a deployer or a caller.",
+            "properties": {
+                "module": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module",
+                    "documentation": "`DATA_REQUIREMENT_READOUT.module`: The module that declares the requirement.",
+                    "type": "MODULE_ID",
+                    "is_mandatory": true
+                },
+                "requirement": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "requirement",
+                    "documentation": "`DATA_REQUIREMENT_READOUT.requirement`: The requirement's name.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "query": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "query",
+                    "documentation": "`DATA_REQUIREMENT_READOUT.query`: The compiled AQL, with `$ehr_id` as its parameter.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "window_lower": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "window_lower",
+                    "documentation": "`DATA_REQUIREMENT_READOUT.window_lower`: The window's lower bound at the instant asked.",
+                    "type": "Iso8601_date_time"
+                },
+                "window_upper": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "window_upper",
+                    "documentation": "`DATA_REQUIREMENT_READOUT.window_upper`: The window's upper bound at the instant asked.",
+                    "type": "Iso8601_date_time"
                 }
             }
         },
@@ -2198,6 +2396,86 @@
                         "_type": "P_BMM_SIMPLE_TYPE",
                         "type": "MODULE_SIGNATURE"
                     }
+                },
+                "all_data_requirements": {
+                    "name": "all_data_requirements",
+                    "documentation": "`DECISION_MODULE.all_data_requirements()`: The data requirements of the module and of every module in its import closure, as loaded, each once; what a caller watches to know when a new evaluation could give another answer.",
+                    "result": {
+                        "_type": "P_BMM_CONTAINER_TYPE",
+                        "container_type": "List",
+                        "type": "DATA_REQUIREMENT"
+                    }
+                }
+            },
+            "invariants": {
+                "Names_unique": "every name of an input, parameter, data requirement, definition, function, decision table and output is unique across those lists.",
+                "Library_shape": "`kind = library` implies no outputs, actions, cards or rule sets, and at least one public definition or function.",
+                "Calculator_shape": "`kind = calculator` implies at least one output and no actions, cards or rule sets.",
+                "Decision_shape": "`kind = decision` implies at least one rule set.",
+                "Published_complete": "`lifecycle_state = published` implies `authentication` present with at least one signature, at least one test suite, and an `id` with no version modifier.",
+                "Lifecycle_text": "the inherited `description.lifecycle_state` equals the literal of `lifecycle_state`.",
+                "Published_approved": "`lifecycle_state = published` implies `lifecycle` present with `approval_date` present."
+            }
+        },
+        "DECISION_SERVICE": {
+            "name": "DECISION_SERVICE",
+            "documentation": "CDS 3.0.0-draft, DECISION_SERVICE: The operations an engine offers (<<_the_evaluation_service>>).",
+            "functions": {
+                "evaluate": {
+                    "name": "evaluate",
+                    "documentation": "`DECISION_SERVICE.evaluate()`: Evaluate and return the result's `uid`.",
+                    "parameters": {
+                        "request": {
+                            "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+                            "name": "request",
+                            "type": "EVALUATION_REQUEST"
+                        }
+                    },
+                    "result": {
+                        "_type": "P_BMM_SIMPLE_TYPE",
+                        "type": "HIER_OBJECT_ID"
+                    }
+                },
+                "get_result": {
+                    "name": "get_result",
+                    "documentation": "`DECISION_SERVICE.get_result()`: The result with that `uid`.",
+                    "parameters": {
+                        "uid": {
+                            "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+                            "name": "uid",
+                            "type": "HIER_OBJECT_ID"
+                        }
+                    },
+                    "result": {
+                        "_type": "P_BMM_SIMPLE_TYPE",
+                        "type": "EVALUATION_RESULT"
+                    }
+                },
+                "data_requirements": {
+                    "name": "data_requirements",
+                    "documentation": "`DECISION_SERVICE.data_requirements()`: The compiled queries and window bounds of the module's import closure.",
+                    "parameters": {
+                        "module": {
+                            "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+                            "name": "module",
+                            "type": "MODULE_ID"
+                        },
+                        "instant": {
+                            "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+                            "name": "instant",
+                            "type": "Iso8601_date_time"
+                        },
+                        "time_zone": {
+                            "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+                            "name": "time_zone",
+                            "type": "String"
+                        }
+                    },
+                    "result": {
+                        "_type": "P_BMM_CONTAINER_TYPE",
+                        "container_type": "List",
+                        "type": "DATA_REQUIREMENT_READOUT"
+                    }
                 }
             }
         },
@@ -2274,6 +2552,11 @@
                     },
                     "is_mandatory": true
                 }
+            },
+            "invariants": {
+                "Row_width": "every row has as many input entries as there are inputs and as many output entries as there are outputs.",
+                "Aggregation_shape": "`aggregation` present implies `hit_policy = collect` and exactly one output, of a numeric type unless the aggregation is `count`.",
+                "Rows_unique": "row names are unique within the table."
             }
         },
         "DEFINITION": {
@@ -2347,6 +2630,12 @@
                         "upper_unbounded": true
                     }
                 }
+            },
+            "invariants": {
+                "Artefacts_complete": "every `archetype_id`, `template_id` and `plan_id` named anywhere in the module appears in `artefacts`.",
+                "Modules_complete": "every module in the transitive import closure appears in `modules`, once.",
+                "Published_digests": "in a `published` module every module pin, every `operational_template` pin and every `work_plan` pin has a digest. An archetype pin MAY omit it, since ITS-REST 1.1.0 serves operational templates and no archetypes.",
+                "Released_plans": "in a `published` or `deprecated` module no `work_plan` pin carries a version modifier."
             }
         },
         "DYNAMIC_VALUE": {
@@ -2356,7 +2645,7 @@
                 "target": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "target",
-                    "documentation": "`DYNAMIC_VALUE.target`: For a `draft_entry`, a path from the composition root in the `composition-path` grammar; for a `plan_activation`, the name of a context variable of the plan.",
+                    "documentation": "`DYNAMIC_VALUE.target`: For a `draft_entry`, a path from the composition root in the `composition-path` grammar; for a `plan_activation`, the name of a parameter variable of the plan.",
                     "type": "String",
                     "is_mandatory": true
                 },
@@ -2475,6 +2764,93 @@
                 }
             }
         },
+        "EVALUATION_REQUEST": {
+            "name": "EVALUATION_REQUEST",
+            "documentation": "CDS 3.0.0-draft, EVALUATION_REQUEST: A request to evaluate one module version for one subject at one instant.",
+            "properties": {
+                "module": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module",
+                    "documentation": "`EVALUATION_REQUEST.module`: The complete identifier of the module version.",
+                    "type": "MODULE_ID",
+                    "is_mandatory": true
+                },
+                "subject": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "subject",
+                    "documentation": "`EVALUATION_REQUEST.subject`: The EHR identifier of the subject.",
+                    "type": "HIER_OBJECT_ID",
+                    "is_mandatory": true
+                },
+                "instant": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "instant",
+                    "documentation": "`EVALUATION_REQUEST.instant`: The evaluation instant, with offset.",
+                    "type": "Iso8601_date_time",
+                    "is_mandatory": true
+                },
+                "time_zone": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "time_zone",
+                    "documentation": "`EVALUATION_REQUEST.time_zone`: The IANA time zone name.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "inputs": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "inputs",
+                    "documentation": "`EVALUATION_REQUEST.inputs`: Supplied input values.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "NAMED_VALUE"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "parameters": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "parameters",
+                    "documentation": "`EVALUATION_REQUEST.parameters`: Parameter values other than the deployment's.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "NAMED_VALUE"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "clinical_use": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "clinical_use",
+                    "documentation": "`EVALUATION_REQUEST.clinical_use`: Whether the result will reach clinical care; `R-NOT-CLINICAL` checks it.",
+                    "type": "Boolean",
+                    "is_mandatory": true
+                },
+                "requested_by": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "requested_by",
+                    "documentation": "`EVALUATION_REQUEST.requested_by`: The identity of the person or system making the request.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "requested_time": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "requested_time",
+                    "documentation": "`EVALUATION_REQUEST.requested_time`: When the request was made, which may differ from `instant`.",
+                    "type": "Iso8601_date_time",
+                    "is_mandatory": true
+                },
+                "request_id": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "request_id",
+                    "documentation": "`EVALUATION_REQUEST.request_id`: The caller's own identifier for the request.",
+                    "type": "String"
+                }
+            }
+        },
         "EVALUATION_RESULT": {
             "name": "EVALUATION_RESULT",
             "documentation": "CDS 3.0.0-draft, EVALUATION_RESULT: The result of one evaluation of one module for one subject at one instant.",
@@ -2505,6 +2881,20 @@
                     "name": "request_id",
                     "documentation": "`EVALUATION_RESULT.request_id`: The caller's identifier for the request, such as a CDS Hooks `hookInstance`.",
                     "type": "String"
+                },
+                "requested_by": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "requested_by",
+                    "documentation": "`EVALUATION_RESULT.requested_by`: The identity of the person or system that made the request.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "clinical_use": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "clinical_use",
+                    "documentation": "`EVALUATION_RESULT.clinical_use`: Whether the request was for clinical use.",
+                    "type": "Boolean",
+                    "is_mandatory": true
                 },
                 "subject": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
@@ -2730,6 +3120,10 @@
                         "upper_unbounded": true
                     }
                 }
+            },
+            "invariants": {
+                "No_output_unless_completed": "`status != completed` implies no output with state `present`, no action and no card.",
+                "Unmet_iff_data_required": "`unmet_requirements` is not empty exactly when `status = data_required`."
             }
         },
         "EVALUATION_STATUS": {
@@ -2989,9 +3383,19 @@
                 "data_requirement": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "data_requirement",
-                    "documentation": "`INPUT_DEFINITION.data_requirement`: Name of a data requirement whose reduced value fills the input when the caller supplies none.",
+                    "documentation": "`INPUT_DEFINITION.data_requirement`: Name of a data requirement that fills the input when the caller supplies none.",
+                    "type": "String"
+                },
+                "element": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "element",
+                    "documentation": "`INPUT_DEFINITION.element`: The name of the requirement's element that fills the input.",
                     "type": "String"
                 }
+            },
+            "invariants": {
+                "Requirement_pair": "`data_requirement` and `element` are both present or both absent, and `element` names an element of that requirement.",
+                "Requirement_type": "for a requirement of cardinality `one`, `type` conforms to the element's `rm_type`; for cardinality `many`, `type` is a `List` of a type the element's `rm_type` conforms to (<<_inputs_parameters_and_the_signature>>)."
             }
         },
         "INPUT_RECORD": {
@@ -3028,8 +3432,8 @@
                 "anchor_time": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "anchor_time",
-                    "documentation": "`INPUT_RECORD.anchor_time`: The row's anchor time.",
-                    "type": "Iso8601_date_time"
+                    "documentation": "`INPUT_RECORD.anchor_time`: The row's anchor time, as the ISO 8601 date-time or date the entry records.",
+                    "type": "String"
                 },
                 "digest": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
@@ -3193,7 +3597,7 @@
         },
         "MODULE_ID": {
             "name": "MODULE_ID",
-            "documentation": "CDS 3.0.0-draft, MODULE_ID: The complete identifier of one version of a decision module. Like BASE `ARCHETYPE_ID`, it holds the identifier's string form in `value`, and its parts are functions of that string.",
+            "documentation": "CDS 3.0.0-draft, MODULE_ID: The complete identifier of one version of a decision module. It has the shape of BASE `ARCHETYPE_ID`, the identifier's string form in `value` with its parts as functions of that string, and does not inherit `OBJECT_ID`: a new descendant of `OBJECT_ID` would widen every RM attribute typed `OBJECT_ID` to admit a module identifier, which no RM attribute means.",
             "properties": {
                 "value": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
@@ -3252,6 +3656,9 @@
                         "type": "Boolean"
                     }
                 }
+            },
+            "invariants": {
+                "Value_grammar": "`value` matches the `module-id` rule of <<_grammar>>."
             }
         },
         "MODULE_IMPORT": {
@@ -3285,6 +3692,9 @@
                         "upper_unbounded": true
                     }
                 }
+            },
+            "invariants": {
+                "Alias_unique": "the alias differs from every other alias and every feature name of the importing module."
             }
         },
         "MODULE_KIND": {
@@ -3423,6 +3833,11 @@
                         "upper_unbounded": true
                     }
                 }
+            },
+            "invariants": {
+                "Languages_unique": "no two term sets have the same language.",
+                "Original_language": "a term set exists for the original language of the module.",
+                "Names_unique": "names are unique across code systems, value sets and codes."
             }
         },
         "NAMED_VALUE": {
@@ -3475,6 +3890,9 @@
                     "type": "ORDER_DIRECTION",
                     "is_mandatory": true
                 }
+            },
+            "invariants": {
+                "Ordered_type": "the element's type is ordered. A row whose key is absent or unknown sorts after every row with a present key, in either direction."
             }
         },
         "OUTPUT_DEFINITION": {
@@ -3527,6 +3945,11 @@
                     "documentation": "`OUTPUT_DEFINITION.target`: Where the output is written when committed.",
                     "type": "OUTPUT_TARGET"
                 }
+            },
+            "invariants": {
+                "Target_class": "`target` present implies `rm_class` present, and `rm_class` equals the RM class of the entry that holds the target path.",
+                "Score_class": "`action_class = score` implies `rm_class` is `OBSERVATION` or `EVALUATION`.",
+                "Priority_class": "`action_class = worklist_priority` implies no `rm_class`, no `target`, and `type` `Integer` or `DV_COUNT`."
             }
         },
         "OUTPUT_TARGET": {
@@ -3543,7 +3966,7 @@
                 "path": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "path",
-                    "documentation": "`OUTPUT_TARGET.path`: A path from the composition root, in the `composition-path` grammar, to a node whose RM type conforms to the output's type.",
+                    "documentation": "`OUTPUT_TARGET.path`: A path from the composition root, in the `composition-path` grammar, to a node whose RM type conforms to the output's type. A primitive value is written into the matching data value: an `Integer` or `Integer64` as `DV_COUNT.magnitude`, a `Boolean` as `DV_BOOLEAN.value`, a `String` as `DV_TEXT.value`; any other type SHALL be the node's RM type.",
                     "type": "String",
                     "is_mandatory": true
                 }
@@ -3827,6 +4250,10 @@
                     },
                     "is_mandatory": true
                 }
+            },
+            "invariants": {
+                "Priorities_unique": "no two rules have the same priority.",
+                "Names_unique": "rule names are unique within the module."
             }
         },
         "RULE_SET_POLICY": {
@@ -3900,6 +4327,12 @@
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "data_requirement",
                     "documentation": "`SIGNATURE_ITEM.data_requirement`: For an input, the data requirement that fills it, if any.",
+                    "type": "String"
+                },
+                "element": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "element",
+                    "documentation": "`SIGNATURE_ITEM.element`: For an input, the element of that requirement that fills it.",
                     "type": "String"
                 }
             }
@@ -4200,6 +4633,9 @@
                     "type": "FIXTURE_ANSWER",
                     "is_mandatory": true
                 }
+            },
+            "invariants": {
+                "Arguments": "`in_value_set` has `value_set` and no `code_b`; the others have `code_b` and no `value_set`."
             }
         },
         "TERMINOLOGY_FUNCTION": {
@@ -4241,6 +4677,9 @@
                     },
                     "is_mandatory": true
                 }
+            },
+            "invariants": {
+                "Codes_unique": "term codes are unique within the set."
             }
         },
         "TEST_CASE": {
@@ -4274,6 +4713,12 @@
                     "type": "String",
                     "is_mandatory": true
                 },
+                "tzdb_version": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "tzdb_version",
+                    "documentation": "`TEST_CASE.tzdb_version`: The IANA time zone database version the case was written against. An engine with another version runs the case and reports the difference beside its outcome.",
+                    "type": "String"
+                },
                 "parameters": {
                     "_type": "P_BMM_CONTAINER_PROPERTY",
                     "name": "parameters",
@@ -4281,6 +4726,38 @@
                     "type_def": {
                         "container_type": "List",
                         "type": "NAMED_VALUE"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "clinical_use": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "clinical_use",
+                    "documentation": "`TEST_CASE.clinical_use`: The request's `clinical_use`.",
+                    "type": "Boolean",
+                    "is_mandatory": true
+                },
+                "deployment_ceiling": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "deployment_ceiling",
+                    "documentation": "`TEST_CASE.deployment_ceiling`: The deployment ceiling for the case; absent means `proposal`.",
+                    "type": "AUTOMATION_CEILING"
+                },
+                "grant": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "grant",
+                    "documentation": "`TEST_CASE.grant`: A grant the deployment holds for the case.",
+                    "type": "AUTOMATION_GRANT"
+                },
+                "expected_unattended": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "expected_unattended",
+                    "documentation": "`TEST_CASE.expected_unattended`: The outputs the engine acts on without a person in the case; absent means none. Every other output and every action reaches a person.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "String"
                     },
                     "cardinality": {
                         "lower": 0,
@@ -4403,6 +4880,10 @@
                     "documentation": "`TEST_CASE.expected_refusal`: A request refusal code (`R-`); when present, no other expectation is stated.",
                     "type": "String"
                 }
+            },
+            "invariants": {
+                "One_kind": "exactly one of `expected_refusal` and `expected_status` is present.",
+                "No_patient_data": "the case's compositions are synthetic. A module that carries data of a real person SHALL NOT be published."
             }
         },
         "TEST_COMPOSITION": {
@@ -4474,6 +4955,112 @@
                     "documentation": "`TIME_WINDOW.end_offset`: The upper bound as `plus(now(), end_offset)`; absent means `now()`.",
                     "type": "Iso8601_duration"
                 }
+            },
+            "invariants": {
+                "Ordered": "when both are present, the window is never empty. The check: subtract `start_offset` from `end_offset` component by component, with a year as 12 months and a week as 7 days, and take the least length the difference can have, counting a positive month as 28 days and a negative one as 31, a positive day as 23 hours and a negative one as 25, and hours, minutes and seconds as they are; that least length is not negative. So `-P1M` to `-P20D` is admitted (at least 8 days) and `-P1M` to `-P30D` is refused (at least -2 days)."
+            }
+        },
+        "UNATTENDED_ACT_KIND": {
+            "_type": "P_BMM_ENUMERATION_STRING",
+            "name": "UNATTENDED_ACT_KIND",
+            "documentation": "CDS 3.0.0-draft, UNATTENDED_ACT_KIND: The two acts that may run without a person.",
+            "ancestors": [
+                "String"
+            ],
+            "item_names": [
+                "commit",
+                "apply"
+            ]
+        },
+        "UNATTENDED_ACT_RECORD": {
+            "name": "UNATTENDED_ACT_RECORD",
+            "documentation": "CDS 3.0.0-draft, UNATTENDED_ACT_RECORD: The record an engine keeps of each act it performed without a person (<<_automation_ceiling_and_action_classes>>).",
+            "properties": {
+                "result": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "result",
+                    "documentation": "`UNATTENDED_ACT_RECORD.result`: The evaluation result whose output was acted on; its inputs are the act's inputs.",
+                    "type": "HIER_OBJECT_ID",
+                    "is_mandatory": true
+                },
+                "output": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "output",
+                    "documentation": "`UNATTENDED_ACT_RECORD.output`: The output's name.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "kind": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "kind",
+                    "documentation": "`UNATTENDED_ACT_RECORD.kind`: Commit or apply.",
+                    "type": "UNATTENDED_ACT_KIND",
+                    "is_mandatory": true
+                },
+                "grant": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "grant",
+                    "documentation": "`UNATTENDED_ACT_RECORD.grant`: The grant that authorised it.",
+                    "type": "HIER_OBJECT_ID",
+                    "is_mandatory": true
+                },
+                "approver": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "approver",
+                    "documentation": "`UNATTENDED_ACT_RECORD.approver`: The grant's approver, copied so the record stands alone.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "module_digest": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module_digest",
+                    "documentation": "`UNATTENDED_ACT_RECORD.module_digest`: The digest of the module acted for.",
+                    "type": "CONTENT_DIGEST",
+                    "is_mandatory": true
+                },
+                "value": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "value",
+                    "documentation": "`UNATTENDED_ACT_RECORD.value`: The value written, as in `OUTPUT_VALUE.value`.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "committed_version": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "committed_version",
+                    "documentation": "`UNATTENDED_ACT_RECORD.committed_version`: For a commit, the composition version created.",
+                    "type": "OBJECT_VERSION_ID"
+                },
+                "worklist_items": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "worklist_items",
+                    "documentation": "`UNATTENDED_ACT_RECORD.worklist_items`: For an apply, the keys of the worklist items it set.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "String"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "time": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "time",
+                    "documentation": "`UNATTENDED_ACT_RECORD.time`: When the act happened.",
+                    "type": "Iso8601_date_time",
+                    "is_mandatory": true
+                },
+                "actor": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "actor",
+                    "documentation": "`UNATTENDED_ACT_RECORD.actor`: The system identity that acted.",
+                    "type": "String",
+                    "is_mandatory": true
+                }
+            },
+            "invariants": {
+                "Kind_target": "`kind = commit` implies `committed_version` present; `kind = apply` implies `worklist_items` present."
             }
         },
         "UNKNOWN_REASON": {

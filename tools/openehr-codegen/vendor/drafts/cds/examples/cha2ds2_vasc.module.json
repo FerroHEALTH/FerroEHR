@@ -360,7 +360,12 @@
       "type": "Integer",
       "expression": "points.score",
       "action_class": "score",
-      "rm_class": "OBSERVATION"
+      "rm_class": "OBSERVATION",
+      "target": {
+        "_type": "OUTPUT_TARGET",
+        "template_id": "Stroke risk score",
+        "path": "/content[openEHR-EHR-OBSERVATION.chadsvas_score.v1]/data[at0001]/events[at0002]/data[at0003]/items[at0099]/value"
+      }
     }
   ],
   "cards": [
@@ -727,6 +732,16 @@
         "_type": "ARTEFACT_PIN",
         "kind": "archetype",
         "id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1"
+      },
+      {
+        "_type": "ARTEFACT_PIN",
+        "kind": "operational_template",
+        "id": "Stroke risk score"
+      },
+      {
+        "_type": "ARTEFACT_PIN",
+        "kind": "archetype",
+        "id": "openEHR-EHR-OBSERVATION.chadsvas_score.v1"
       }
     ]
   },
@@ -743,6 +758,8 @@
             "value": "2026-03-31T10:00:00+02:00"
           },
           "time_zone": "Europe/Amsterdam",
+          "tzdb_version": "2026a",
+          "clinical_use": false,
           "inputs": [
             {
               "_type": "NAMED_VALUE",
@@ -1054,6 +1071,8 @@
             "value": "2025-06-14T09:00:00+02:00"
           },
           "time_zone": "Europe/Amsterdam",
+          "tzdb_version": "2026a",
+          "clinical_use": false,
           "inputs": [
             {
               "_type": "NAMED_VALUE",
@@ -1258,6 +1277,8 @@
             "value": "2025-06-15T09:00:00+02:00"
           },
           "time_zone": "Europe/Amsterdam",
+          "tzdb_version": "2026a",
+          "clinical_use": false,
           "inputs": [
             {
               "_type": "NAMED_VALUE",

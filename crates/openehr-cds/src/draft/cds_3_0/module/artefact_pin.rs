@@ -15,7 +15,7 @@ use crate::draft::cds_3_0::module::content_digest::ContentDigest;
 pub struct ArtefactPin {
     /// `ARTEFACT_PIN.kind`: Archetype or operational template.
     pub kind: ArtefactKind,
-    /// `ARTEFACT_PIN.id`: The archetype identifier, or the template identifier as the CDR names the operational template.
+    /// `ARTEFACT_PIN.id`: The archetype identifier, the template identifier as the CDR names the operational template, or the complete identifier of a work plan definition.
     pub id: String,
     /// `ARTEFACT_PIN.digest`: Digest of the artefact as the CDR serves it (\<\<_digests_and_signatures\>\>).
     pub digest: Option<ContentDigest>,

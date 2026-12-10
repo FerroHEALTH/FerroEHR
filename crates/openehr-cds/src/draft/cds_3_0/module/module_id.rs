@@ -8,7 +8,7 @@
 
 /// CDS 3.0.0-draft, MODULE_ID: The complete identifier of one version of a decision module.
 ///
-/// Like BASE `ARCHETYPE_ID`, it holds the identifier's string form in `value`, and its parts are functions of that string.
+/// It has the shape of BASE `ARCHETYPE_ID`, the identifier's string form in `value` with its parts as functions of that string, and does not inherit `OBJECT_ID`: a new descendant of `OBJECT_ID` would widen every RM attribute typed `OBJECT_ID` to admit a module identifier, which no RM attribute means.
 #[doc(alias = "MODULE_ID")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModuleId {

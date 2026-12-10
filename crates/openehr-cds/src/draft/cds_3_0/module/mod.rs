@@ -5,10 +5,13 @@
 
 //! The openEHR spec package `draft/cds_3_0/module` — generated module tree.
 
+pub mod art22_ground;
+pub mod art9_ground;
 pub mod artefact_kind;
 pub mod artefact_pin;
 pub mod artefact_signature;
 pub mod automation_ceiling;
+pub mod automation_grant;
 pub mod content_digest;
 pub mod decision_module;
 pub mod dependency_manifest;

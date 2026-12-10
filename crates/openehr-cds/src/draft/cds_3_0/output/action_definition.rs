@@ -11,7 +11,7 @@ use crate::draft::cds_3_0::output::action_kind::ActionKind;
 use crate::draft::cds_3_0::output::dynamic_value::DynamicValue;
 use crate::draft::cds_3_0::output::rm_entry_class::RmEntryClass;
 
-/// CDS 3.0.0-draft, ACTION_DEFINITION: A proposal a rule may emit.
+/// CDS 3.0.0-draft, ACTION_DEFINITION: A proposal a rule may emit. It always reaches a person.
 #[doc(alias = "ACTION_DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActionDefinition {
@@ -25,7 +25,7 @@ pub struct ActionDefinition {
     pub rm_class: Option<RmEntryClass>,
     /// `ACTION_DEFINITION.template_id`: For a `draft_entry`, the template of the draft composition.
     pub template_id: Option<String>,
-    /// `ACTION_DEFINITION.plan_id`: For a `plan_activation`, the identifier of the work plan definition.
+    /// `ACTION_DEFINITION.plan_id`: For a `plan_activation`, the complete identifier of the work plan definition, in the `module-id` form of \<\<_grammar\>\> that Task Planning definition identifiers share, pinned in the dependency manifest.
     pub plan_id: Option<String>,
     /// `ACTION_DEFINITION.values`: Values set by path or bound by name.
     pub values: Option<Vec<DynamicValue>>,

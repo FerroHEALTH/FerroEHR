@@ -10,7 +10,7 @@
 #[doc(alias = "DYNAMIC_VALUE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DynamicValue {
-    /// `DYNAMIC_VALUE.target`: For a `draft_entry`, a path from the composition root in the `composition-path` grammar; for a `plan_activation`, the name of a context variable of the plan.
+    /// `DYNAMIC_VALUE.target`: For a `draft_entry`, a path from the composition root in the `composition-path` grammar; for a `plan_activation`, the name of a parameter variable of the plan.
     pub target: String,
     /// `DYNAMIC_VALUE.expression`: An EL expression of a type that conforms to the target's type.
     pub expression: String,

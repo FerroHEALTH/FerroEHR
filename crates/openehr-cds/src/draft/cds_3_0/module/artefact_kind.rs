@@ -14,6 +14,8 @@ pub enum ArtefactKind {
     Archetype,
     /// `operational_template`
     OperationalTemplate,
+    /// `work_plan`
+    WorkPlan,
     /// A value outside the `ARTEFACT_KIND` constant set.
     ///
     /// NOTE: no openEHR spec governs an out-of-set value: our own design, kept
@@ -29,6 +31,7 @@ impl ArtefactKind {
         match self {
             Self::Archetype => "archetype",
             Self::OperationalTemplate => "operational_template",
+            Self::WorkPlan => "work_plan",
             Self::Other(__s) => __s.as_str(),
         }
     }
@@ -40,6 +43,7 @@ impl ArtefactKind {
         match __s {
             "archetype" => Self::Archetype,
             "operational_template" => Self::OperationalTemplate,
+            "work_plan" => Self::WorkPlan,
             _ => Self::Other(__s.to_owned()),
         }
     }
@@ -55,6 +59,7 @@ impl ::core::convert::TryFrom<&str> for ArtefactKind {
         match __s {
             "archetype" => ::core::result::Result::Ok(Self::Archetype),
             "operational_template" => ::core::result::Result::Ok(Self::OperationalTemplate),
+            "work_plan" => ::core::result::Result::Ok(Self::WorkPlan),
             _ => ::core::result::Result::Err(UnknownArtefactKind(__s.to_owned())),
         }
     }

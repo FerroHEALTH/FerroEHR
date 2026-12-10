@@ -20,4 +20,6 @@ pub struct SignatureItem {
     pub max: Option<i32>,
     /// `SIGNATURE_ITEM.data_requirement`: For an input, the data requirement that fills it, if any.
     pub data_requirement: Option<String>,
+    /// `SIGNATURE_ITEM.element`: For an input, the element of that requirement that fills it.
+    pub element: Option<String>,
 }

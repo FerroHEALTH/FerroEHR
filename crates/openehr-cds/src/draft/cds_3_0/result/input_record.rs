@@ -8,7 +8,6 @@
 
 use crate::draft::cds_3_0::module::content_digest::ContentDigest;
 use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVersionId;
-use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 
 /// CDS 3.0.0-draft, INPUT_RECORD: A reference to one row a data requirement kept.
 #[doc(alias = "INPUT_RECORD")]
@@ -22,8 +21,8 @@ pub struct InputRecord {
     pub entry_position: i32,
     /// `INPUT_RECORD.event_position`: For a row per event, the event's position in the history, from 1.
     pub event_position: Option<i32>,
-    /// `INPUT_RECORD.anchor_time`: The row's anchor time.
-    pub anchor_time: Option<Box<Iso8601DateTime>>,
+    /// `INPUT_RECORD.anchor_time`: The row's anchor time, as the ISO 8601 date-time or date the entry records.
+    pub anchor_time: Option<String>,
     /// `INPUT_RECORD.digest`: The digest of the entry's canonical JSON (\<\<_canonical_form\>\>).
     pub digest: ContentDigest,
 }

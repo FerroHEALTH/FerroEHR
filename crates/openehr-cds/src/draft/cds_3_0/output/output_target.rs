@@ -13,5 +13,7 @@ pub struct OutputTarget {
     /// `OUTPUT_TARGET.template_id`: The template.
     pub template_id: String,
     /// `OUTPUT_TARGET.path`: A path from the composition root, in the `composition-path` grammar, to a node whose RM type conforms to the output's type.
+    ///
+    /// A primitive value is written into the matching data value: an `Integer` or `Integer64` as `DV_COUNT.magnitude`, a `Boolean` as `DV_BOOLEAN.value`, a `String` as `DV_TEXT.value`; any other type SHALL be the node's RM type.
     pub path: String,
 }

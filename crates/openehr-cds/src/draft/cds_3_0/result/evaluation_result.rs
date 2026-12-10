@@ -35,6 +35,10 @@ pub struct EvaluationResult {
     pub module_digest: ContentDigest,
     /// `EVALUATION_RESULT.request_id`: The caller's identifier for the request, such as a CDS Hooks `hookInstance`.
     pub request_id: Option<String>,
+    /// `EVALUATION_RESULT.requested_by`: The identity of the person or system that made the request.
+    pub requested_by: String,
+    /// `EVALUATION_RESULT.clinical_use`: Whether the request was for clinical use.
+    pub clinical_use: bool,
     /// `EVALUATION_RESULT.subject`: The EHR identifier of the subject.
     pub subject: HierObjectId,
     /// `EVALUATION_RESULT.instant`: The evaluation instant.

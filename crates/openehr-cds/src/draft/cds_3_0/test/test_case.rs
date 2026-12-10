@@ -6,6 +6,8 @@
 //! The openEHR `TEST_CASE` spec class, generated from the vendored BMM
 //! meta-model.
 
+use crate::draft::cds_3_0::module::automation_ceiling::AutomationCeiling;
+use crate::draft::cds_3_0::module::automation_grant::AutomationGrant;
 use crate::draft::cds_3_0::result::evaluation_status::EvaluationStatus;
 use crate::draft::cds_3_0::result::named_value::NamedValue;
 use crate::draft::cds_3_0::result::output_value::OutputValue;
@@ -27,8 +29,18 @@ pub struct TestCase {
     pub instant: Iso8601DateTime,
     /// `TEST_CASE.time_zone`: The IANA time zone name.
     pub time_zone: String,
+    /// `TEST_CASE.tzdb_version`: The IANA time zone database version the case was written against. An engine with another version runs the case and reports the difference beside its outcome.
+    pub tzdb_version: Option<String>,
     /// `TEST_CASE.parameters`: Parameter values other than the defaults.
     pub parameters: Option<Vec<NamedValue>>,
+    /// `TEST_CASE.clinical_use`: The request's `clinical_use`.
+    pub clinical_use: bool,
+    /// `TEST_CASE.deployment_ceiling`: The deployment ceiling for the case; absent means `proposal`.
+    pub deployment_ceiling: Option<AutomationCeiling>,
+    /// `TEST_CASE.grant`: A grant the deployment holds for the case.
+    pub grant: Option<Box<AutomationGrant>>,
+    /// `TEST_CASE.expected_unattended`: The outputs the engine acts on without a person in the case; absent means none. Every other output and every action reaches a person.
+    pub expected_unattended: Option<Vec<String>>,
     /// `TEST_CASE.inputs`: Supplied input values.
     pub inputs: Option<Vec<NamedValue>>,
     /// `TEST_CASE.compositions`: The subject's EHR for the case.

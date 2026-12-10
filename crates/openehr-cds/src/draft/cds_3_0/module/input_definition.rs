@@ -18,6 +18,8 @@ pub struct InputDefinition {
     pub min: i32,
     /// `INPUT_DEFINITION.max`: With `type` a `List`, the most items; absent means no limit. SHALL be absent for a non-list type.
     pub max: Option<i32>,
-    /// `INPUT_DEFINITION.data_requirement`: Name of a data requirement whose reduced value fills the input when the caller supplies none.
+    /// `INPUT_DEFINITION.data_requirement`: Name of a data requirement that fills the input when the caller supplies none.
     pub data_requirement: Option<String>,
+    /// `INPUT_DEFINITION.element`: The name of the requirement's element that fills the input.
+    pub element: Option<String>,
 }

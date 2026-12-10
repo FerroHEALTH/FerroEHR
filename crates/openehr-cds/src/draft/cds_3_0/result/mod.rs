@@ -7,8 +7,11 @@
 
 pub mod condition_outcome;
 pub mod condition_state;
+pub mod data_requirement_readout;
+pub mod decision_service;
 pub mod emitted_item;
 pub mod evaluation_message;
+pub mod evaluation_request;
 pub mod evaluation_result;
 pub mod evaluation_status;
 pub mod exclusion_reason;
@@ -22,5 +25,7 @@ pub mod rule_outcome;
 pub mod rule_outcome_kind;
 pub mod table_outcome;
 pub mod terminology_answer;
+pub mod unattended_act_kind;
+pub mod unattended_act_record;
 pub mod unknown_reason;
 pub mod value_state;
