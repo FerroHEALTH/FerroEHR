@@ -1678,6 +1678,8 @@ has no matching section here.
   tables `openehr-adl` reads), so the set takes the next minor: a dependant on
   `^0.10` moves to `0.11` (#7447).
 
+- The `draft` features of `openehr-proc` and `openehr-cds` follow the FerroTASK RS2 review fixes of the PROC 2.0.0 and CDS 3.0.0 drafts (revision `.draft.3`) (#7464).
+
 ### Removed
 
 - The book's [Performance](https://ferroehr.eu/docs/latest/performance.html) page no longer shows the figures measured against FerroEHR 4.3.0 with the Veredictum 0.1 line (the class ladder, the proof-of-concept latency, resources and disk growth, and the stress curve). Their records (`docs/conformance/ferroehr/measured.json`, `stress.json`, `aql-probe.json`) and the renderer's 0.1.6 path are removed. Until a Veredictum `perf` record measured on the reference host is committed, the page points at the capacity test and the performance gate, and `scripts/render/perf-assets.sh` draws nothing (#4452).
