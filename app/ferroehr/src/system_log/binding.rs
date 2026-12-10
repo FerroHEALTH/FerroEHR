@@ -255,9 +255,11 @@ pub struct Summary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BindingRecord {
-    /// How the caller was bound, or the refusal.
+    /// How the caller was bound, or the refusal; `None` for a delegated
+    /// caller no party binding names, whose record carries its actor chain
+    /// alone.
     #[serde(with = "code_text")]
-    pub code: BindingCode,
+    pub code: Option<BindingCode>,
     /// The bound party.
     pub party: Option<PartyTriple>,
     /// The ids of the groups the bound party belongs to.
@@ -278,26 +280,35 @@ pub struct BindingRecord {
     pub detail: BTreeMap<String, Vec<String>>,
 }
 
-/// The serialized form of a [`BindingCode`]: its spelling.
+/// The serialized form of a [`BindingCode`]: its spelling, or `null`.
 mod code_text {
     use super::BindingCode;
 
     #[expect(
         clippy::trivially_copy_pass_by_ref,
+        clippy::ref_option,
         reason = "serde's `with` serializer takes the field by reference"
     )]
     pub(super) fn serialize<S: serde::Serializer>(
-        code: &BindingCode,
+        code: &Option<BindingCode>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(code.as_str())
+        match code {
+            Some(code) => serializer.serialize_str(code.as_str()),
+            None => serializer.serialize_none(),
+        }
     }
 
     pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(
         deserializer: D,
-    ) -> Result<BindingCode, D::Error> {
-        let text = <std::borrow::Cow<'de, str> as serde::Deserialize>::deserialize(deserializer)?;
+    ) -> Result<Option<BindingCode>, D::Error> {
+        let Some(text) =
+            <Option<std::borrow::Cow<'de, str>> as serde::Deserialize>::deserialize(deserializer)?
+        else {
+            return Ok(None);
+        };
         BindingCode::parse(&text)
+            .map(Some)
             .ok_or_else(|| serde::de::Error::custom("a binding code this build does not write"))
     }
 }
@@ -305,9 +316,28 @@ mod code_text {
 impl BindingRecord {
     /// The record of `code` with no field beside it.
     #[must_use]
-    pub const fn of(code: BindingCode) -> Self {
+    pub fn of(code: BindingCode) -> Self {
         Self {
-            code,
+            code: Some(code),
+            ..Self::empty()
+        }
+    }
+
+    /// The record of a delegated caller no party binding names: no binding
+    /// outcome, and the RFC 8693 §4.1 actor chain of its token, outermost
+    /// first.
+    #[must_use]
+    pub fn delegated(actor_chain: Vec<String>) -> Self {
+        Self {
+            actor_chain,
+            ..Self::empty()
+        }
+    }
+
+    /// The record with no field set.
+    fn empty() -> Self {
+        Self {
+            code: None,
             party: None,
             groups: Vec::new(),
             provider: None,
@@ -456,7 +486,7 @@ mod tests {
     #[test]
     fn a_bound_and_a_provisional_person_carry_party_groups_and_provider() {
         let bound = BindingRecord::bound(party(), false, vec!["g1".to_owned()], Some(provider()));
-        assert_eq!(bound.code, BindingCode::Bound);
+        assert_eq!(bound.code, Some(BindingCode::Bound));
         let [party_json, groups, provider_json, ..] = bound.json_columns();
         assert_eq!(
             party_json,
@@ -471,7 +501,7 @@ mod tests {
             Some(serde_json::json!({ "issuer": "urn:oid:2.999.7.9", "id": "dev" }))
         );
         let provisional = BindingRecord::bound(party(), true, Vec::new(), None);
-        assert_eq!(provisional.code, BindingCode::Provisional);
+        assert_eq!(provisional.code, Some(BindingCode::Provisional));
         assert_eq!(provisional.json_columns()[1], None, "no group is NULL");
     }
 
@@ -482,7 +512,7 @@ mod tests {
             issuer: "urn:oid:2.999.1".to_owned(),
             id: "ward-7".to_owned(),
         });
-        assert_eq!(system.code, BindingCode::System);
+        assert_eq!(system.code, Some(BindingCode::System));
         assert_eq!(
             system.json_columns()[7],
             Some(serde_json::json!([{ "issuer": "urn:oid:2.999.1", "id": "ward-7" }]))
@@ -505,13 +535,13 @@ mod tests {
             vec!["hp-1".to_owned()],
         )]);
         let person = BindingRecord::external(false, fields.clone(), agreement.clone(), None);
-        assert_eq!(person.code, BindingCode::External);
+        assert_eq!(person.code, Some(BindingCode::External));
         assert_eq!(
             person.json_columns()[4],
             Some(serde_json::json!({ "professional.hp_identifier": ["hp-1"] }))
         );
         let organisation = BindingRecord::external(true, fields, agreement, Some(provider()));
-        assert_eq!(organisation.code, BindingCode::Organisation);
+        assert_eq!(organisation.code, Some(BindingCode::Organisation));
         assert!(organisation.json_columns()[5].is_some());
     }
 
@@ -544,8 +574,10 @@ mod tests {
     #[test]
     fn self_and_every_refusal_carry_their_code() {
         assert_eq!(
-            BindingRecord::of(BindingCode::SelfPatient).code.as_str(),
-            "self"
+            BindingRecord::of(BindingCode::SelfPatient)
+                .code
+                .map(BindingCode::as_str),
+            Some("self")
         );
         for code in BindingCode::ALL
             .into_iter()
@@ -553,12 +585,29 @@ mod tests {
         {
             let detail = BTreeMap::from([("claim".to_owned(), vec!["oid".to_owned()])]);
             let refused = BindingRecord::refused(code, detail);
-            assert_eq!(refused.code, code);
+            assert_eq!(refused.code, Some(code));
             assert_eq!(
                 refused.json_columns()[8],
                 Some(serde_json::json!({ "claim": ["oid"] }))
             );
         }
+    }
+
+    #[test]
+    fn a_delegated_record_carries_its_chain_and_no_outcome() {
+        let record = BindingRecord::delegated(vec!["https://gateway.example task".to_owned()]);
+        let columns = record.json_columns();
+        assert_eq!(columns[0], None);
+        assert_eq!(
+            columns[6],
+            Some(serde_json::json!(["https://gateway.example task"]))
+        );
+        let json = serde_json::to_value(&record).expect("serializes");
+        assert_eq!(json["code"], Value::Null);
+        assert_eq!(
+            serde_json::from_value::<BindingRecord>(json).expect("deserializes"),
+            record
+        );
     }
 
     #[test]

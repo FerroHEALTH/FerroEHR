@@ -49,7 +49,8 @@ fn charge(
             outcome: event
                 .binding
                 .as_ref()
-                .map_or("invalid_token", |binding| binding.code.as_str()),
+                .and_then(|binding| binding.code)
+                .map_or("invalid_token", BindingCode::as_str),
             ehr_id: ehr,
             event,
             summarised: false,
@@ -92,7 +93,7 @@ fn over_its_limit_a_callers_refusals_become_one_summary_with_the_ehr_ids() {
     );
     assert_eq!(due[0].user_id, "u1");
     assert_eq!(
-        due[0].binding.as_ref().map(|b| b.code),
+        due[0].binding.as_ref().and_then(|b| b.code),
         Some(BindingCode::RefusedInactive)
     );
 }
@@ -151,7 +152,7 @@ fn beyond_the_budget_one_summary_is_written_per_issuer_and_outcome() {
         .iter()
         .map(|event| {
             (
-                event.binding.as_ref().map(|b| b.code),
+                event.binding.as_ref().and_then(|b| b.code),
                 event.summary.as_ref().map_or(0, |s| s.count),
                 event.user_id.as_str(),
             )

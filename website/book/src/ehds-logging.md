@@ -187,7 +187,7 @@ beside it hold what each outcome needs:
 
 | `binding` | The caller | Recorded beside it |
 |---|---|---|
-| `bound` | a person bound to a `complete` `PERSON` | `party`, `party_groups`, `provider`, `representation` for a representative, `actor_chain` for a delegated token |
+| `bound` | a person bound to a `complete` `PERSON` | `party`, `party_groups`, `provider`, `representation` for a representative |
 | `provisional` | a person bound to an `incomplete` `PERSON` | `party`, `party_groups`, `provider` |
 | `external` | a verified external person of a `federation` issuer | `external_fields`, `agreement`, `provider` |
 | `organisation` | an organisation under an agreement with `accessor = "organisation"` | `external_fields`, `agreement` (with its legal ground and access class, and for a `chained` request `correlation_id` and `correlation_source`), `provider` |
@@ -199,7 +199,16 @@ beside it hold what each outcome needs:
 or actor, `external` for a verified external accessor and `system` for a client
 acting for nobody (`client` remains on records written before). The FHIR
 `AuditEvent` writes each mode as the person's `agent.role`. A record of a
-request with no authenticated caller carries no binding. The columns are in the
+request with no authenticated caller carries no binding.
+
+`actor_chain` names the actors of a token whose RFC 8693 §4.1 `act` claim
+names one, outermost first, each as `<issuer> <subject>` (the token's issuer
+when `act` names none). Every record of such a caller carries it, whatever its
+`binding`: a refused request, a request a gate refused before the binding was
+judged, and a person no party binding names. That last record has no
+`binding` and no `party`, and carries the chain beside the token's subject in
+`principal`, so it still names the system that acted for the person (Annex II
+3.2(b)). The columns are in the
 chain digest: version 2 hashes them, version 3 adds `token_attributes`, a new
 record is version 3, and a record written before keeps verifying under its own
 version.

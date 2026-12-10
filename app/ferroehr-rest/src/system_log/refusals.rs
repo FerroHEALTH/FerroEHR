@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use axum::response::Response;
-use ferroehr::system_log::binding::{BindingRecord, Summary};
+use ferroehr::system_log::binding::{BindingCode, BindingRecord, Summary};
 use ferroehr::system_log::event::{
     AccessDecision, AuditEvent, EntryScope, EventActionCode, EventType, ObjectClass,
 };
@@ -265,7 +265,7 @@ impl RefusalLedger {
             .event
             .binding
             .as_ref()
-            .is_some_and(|binding| binding.code.is_security_event())
+            .is_some_and(|binding| binding.code.is_some_and(BindingCode::is_security_event))
         {
             return Charge {
                 disposition: Disposition::Record,
@@ -366,7 +366,8 @@ fn anonymous(event: &AuditEvent) -> AuditEvent {
     event.binding = event
         .binding
         .as_ref()
-        .map(|binding| BindingRecord::of(binding.code));
+        .and_then(|binding| binding.code)
+        .map(BindingRecord::of);
     event
 }
 
@@ -430,7 +431,7 @@ pub(super) fn is_refusal(resp: &Response) -> bool {
         || resp
             .extensions()
             .get::<BindingRecord>()
-            .is_some_and(|binding| binding.code.is_security_event())
+            .is_some_and(|binding| binding.code.is_some_and(BindingCode::is_security_event))
 }
 
 /// Records the refusal `resp` answered as a failed user authentication
@@ -484,14 +485,14 @@ pub(super) fn refused(
     let outcome = if summarised {
         "caller-rate".to_owned()
     } else {
-        caller.binding.map_or_else(
+        caller.binding.and_then(|binding| binding.code).map_or_else(
             || {
                 resp.extensions().get::<Reason>().map_or_else(
                     || resp.status().as_str().to_owned(),
                     |Reason(r)| (*r).to_owned(),
                 )
             },
-            |binding| binding.code.as_str().to_owned(),
+            |code| code.as_str().to_owned(),
         )
     };
     record(
