@@ -24,7 +24,7 @@ use openehr_rm::v1_1::data_types::text::dv_text::DvText;
 pub struct HandOff {
     // inherited: LINKED_PLAN
     /// `LINKED_PLAN.target`, PROC Release-1.7.0 TP class table `docs/UML/classes/linked_plan.adoc`.
-    pub target: TaskPlan,
+    pub target: Box<TaskPlan>,
 
     // inherited: LOCATABLE
     /// Runtime name of this fragment, used to build runtime paths.
@@ -42,13 +42,13 @@ pub struct HandOff {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
 
     // inherited: TASK_ACTION
     /// `TASK_ACTION.instruction_activity`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_action.adoc`.
-    pub instruction_activity: Option<LocatableRef>,
+    pub instruction_activity: Option<Box<LocatableRef>>,
     /// `TASK_ACTION.subject_preconditions`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_action.adoc`.
     pub subject_preconditions: Option<Vec<SubjectPrecondition>>,
     /// `TASK_ACTION.costing_data`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_action.adoc`.

@@ -19,7 +19,25 @@ pub enum Statement {
     /// The `ASSERTION` subtype of `STATEMENT`.
     Assertion(Assertion),
     /// The `ASSIGNMENT` subtype of `STATEMENT`.
-    Assignment(Assignment),
+    Assignment(Box<Assignment>),
     /// The `USE_TEMPLATE` subtype of `STATEMENT`.
     UseTemplate(UseTemplate),
+}
+
+impl From<Assertion> for Statement {
+    fn from(value: Assertion) -> Self {
+        Self::Assertion(value)
+    }
+}
+
+impl From<Assignment> for Statement {
+    fn from(value: Assignment) -> Self {
+        Self::Assignment(Box::new(value))
+    }
+}
+
+impl From<UseTemplate> for Statement {
+    fn from(value: UseTemplate) -> Self {
+        Self::UseTemplate(value)
+    }
 }

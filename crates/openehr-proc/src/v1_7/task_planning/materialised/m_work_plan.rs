@@ -21,7 +21,7 @@ pub struct MWorkPlan {
     /// `M_WORK_PLAN.plans`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_work_plan.adoc`.
     pub plans: Option<Vec<MTaskPlan>>,
     /// `M_WORK_PLAN.owner`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_work_plan.adoc`.
-    pub owner: WorkPlan,
+    pub owner: Box<WorkPlan>,
     /// `M_WORK_PLAN.timeline`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_work_plan.adoc`.
     pub timeline: MTimeline,
     /// `M_WORK_PLAN.calendar`, PROC Release-1.7.0 TP class table `docs/UML/classes/m_work_plan.adoc`.

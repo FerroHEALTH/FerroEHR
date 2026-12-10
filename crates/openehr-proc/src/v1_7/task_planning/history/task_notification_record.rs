@@ -15,7 +15,7 @@ use openehr_rm::v1_1::common::generic::party_proxy::PartyProxy;
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskNotificationRecord {
     /// `TASK_NOTIFICATION_RECORD.receiver`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`.
-    pub receiver: PartyProxy,
+    pub receiver: Box<PartyProxy>,
     /// `TASK_NOTIFICATION_RECORD.receiver_task_plan`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`.
     pub receiver_task_plan: String,
     /// `TASK_NOTIFICATION_RECORD.details`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_notification_record.adoc`.

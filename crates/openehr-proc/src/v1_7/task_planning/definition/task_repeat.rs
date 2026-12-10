@@ -21,5 +21,5 @@ pub struct TaskRepeat {
     /// `TASK_REPEAT.terminate_condition`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_repeat.adoc`.
     pub terminate_condition: Option<PlanEvent>,
     /// `TASK_REPEAT.period`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_repeat.adoc`.
-    pub period: Option<Iso8601Duration>,
+    pub period: Option<Box<Iso8601Duration>>,
 }

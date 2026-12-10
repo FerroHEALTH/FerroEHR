@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The by-size boxing decision for the RM: which single-valued fields and enum
-//! variants are emitted behind a `Box`, from a size estimate over the same
-//! rendered field types. RM classes only.
+//! The by-size boxing decision for the recursive models: which single-valued
+//! fields and enum variants are emitted behind a `Box`, from a size estimate
+//! over the same rendered field types. RM, PROC and CDS classes only.
 //!
-//! No openEHR specification governs this: our own design (#6002, #5997).
+//! No openEHR specification governs this: our own design (#6002, #5997, #7425).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,8 +24,19 @@ pub(crate) const MANDATORY_INLINE_MAX: usize = 256;
 /// The largest enum variant payload kept inline, in bytes.
 pub(crate) const VARIANT_INLINE_MAX: usize = 256;
 
-/// The RM schema name (`BmmSchema::schema_name`) the policy applies to.
+/// The schema names (`BmmSchema::schema_name`) the policy applies to: the RM,
+/// and the PROC and CDS definitions, which nest plans in plans (#7425).
+pub(crate) const LAYOUT_SCHEMAS: &[&str] = &["rm", "proc", "cds"];
+
+/// The RM schema name, whose readers count against the one nesting limit
+/// (`openehr_base::nesting`).
 pub(crate) const RM_SCHEMA: &str = "rm";
+
+/// Whether the policy applies to `class`.
+#[must_use]
+pub(crate) fn governs_class(model: &Model, class: &str) -> bool {
+    LAYOUT_SCHEMAS.iter().any(|s| model.in_schema(class, s))
+}
 
 /// An estimated layout: size and alignment in bytes, and whether the type has
 /// a niche an `Option` can use.
@@ -102,7 +113,7 @@ pub(crate) fn boxes_field(
 ) -> bool {
     // A field typed by a bare generic parameter has the size of each
     // instantiation, which the class does not know; it stays `T`.
-    if !model.in_schema(&class.name, RM_SCHEMA) || generics.iter().any(|g| g == inner) {
+    if !governs_class(model, &class.name) || generics.iter().any(|g| g == inner) {
         return false;
     }
     let limit = if mandatory {
@@ -121,7 +132,7 @@ pub(crate) fn boxes_variant(
     payload: &str,
     generics: &[String],
 ) -> bool {
-    if !model.in_schema(&class.name, RM_SCHEMA) {
+    if !governs_class(model, &class.name) {
         return false;
     }
     size_of_rendered(

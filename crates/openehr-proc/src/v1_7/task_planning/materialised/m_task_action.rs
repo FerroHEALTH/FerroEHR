@@ -35,3 +35,21 @@ pub enum MTaskAction {
     /// An instance of `M_TASK_ACTION` itself (its own, least-rich form).
     MTaskAction(MTaskActionData),
 }
+
+impl From<MDispatchableAction> for MTaskAction {
+    fn from(value: MDispatchableAction) -> Self {
+        Self::MDispatchableAction(value)
+    }
+}
+
+impl From<MPerformableAction> for MTaskAction {
+    fn from(value: MPerformableAction) -> Self {
+        Self::MPerformableAction(value)
+    }
+}
+
+impl From<MTaskActionData> for MTaskAction {
+    fn from(value: MTaskActionData) -> Self {
+        Self::MTaskAction(value)
+    }
+}

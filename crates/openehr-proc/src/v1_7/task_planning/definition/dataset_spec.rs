@@ -18,7 +18,19 @@ use crate::v1_7::task_planning::definition::review_dataset_spec::ReviewDatasetSp
 #[derive(Debug, Clone, PartialEq)]
 pub enum DatasetSpec {
     /// The `CAPTURE_DATASET_SPEC` subtype of `DATASET_SPEC`.
-    CaptureDatasetSpec(CaptureDatasetSpec),
+    CaptureDatasetSpec(Box<CaptureDatasetSpec>),
     /// The `REVIEW_DATASET_SPEC` subtype of `DATASET_SPEC`.
-    ReviewDatasetSpec(ReviewDatasetSpec),
+    ReviewDatasetSpec(Box<ReviewDatasetSpec>),
+}
+
+impl From<CaptureDatasetSpec> for DatasetSpec {
+    fn from(value: CaptureDatasetSpec) -> Self {
+        Self::CaptureDatasetSpec(Box::new(value))
+    }
+}
+
+impl From<ReviewDatasetSpec> for DatasetSpec {
+    fn from(value: ReviewDatasetSpec) -> Self {
+        Self::ReviewDatasetSpec(Box::new(value))
+    }
 }

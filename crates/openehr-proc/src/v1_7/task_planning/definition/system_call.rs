@@ -20,3 +20,15 @@ pub enum SystemCall {
     /// The `QUERY_CALL` subtype of `SYSTEM_CALL`.
     QueryCall(QueryCall),
 }
+
+impl From<ApiCall> for SystemCall {
+    fn from(value: ApiCall) -> Self {
+        Self::ApiCall(value)
+    }
+}
+
+impl From<QueryCall> for SystemCall {
+    fn from(value: QueryCall) -> Self {
+        Self::QueryCall(value)
+    }
+}

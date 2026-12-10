@@ -37,13 +37,13 @@ pub struct StateTrigger {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
 
     // inherited: PLAN_EVENT
     /// `PLAN_EVENT.delay`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_event.adoc`.
-    pub delay: Option<Iso8601Duration>,
+    pub delay: Option<Box<Iso8601Duration>>,
     /// `PLAN_EVENT.other_details`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_event.adoc`.
     pub other_details: Option<ItemStructure>,
     /// `STATE_TRIGGER.expression`, PROC Release-1.7.0 TP class table `docs/UML/classes/state_trigger.adoc`.
