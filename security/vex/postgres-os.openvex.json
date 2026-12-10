@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-08T00:00:00Z",
-  "version": 23,
+  "timestamp": "2026-12-10T00:00:00Z",
+  "version": 24,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3285,6 +3285,33 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-146838, and GLIBC-SA-2026-0036: glibc's locale data gives the CP1255 character set an MB_CUR_MAX of 1, so a program whose LC_CTYPE locale uses CP1255 (only yi_US does) and sizes the output of wcrtomb or wcsrtombs by MB_CUR_MAX can overflow that buffer (trixie: glibc 2.41-12+deb13u6 unfixed, no DSA, minor issue). The flaw is in the locale, so it needs a process running in a CP1255 locale. The image's compiled locales are C.utf8 and the one entry of /usr/lib/locale/locale-archive, en_US.utf8, which the image's LANG names (the 6.0.0-rc6 image of 2026-12-08, both architectures); setlocale and newlocale refuse a locale name that is not installed, so no process can enter yi_US.CP1255. PostgreSQL takes a database's or a collation's libc locale through newlocale, so CREATE DATABASE and CREATE COLLATION with such a name are refused, and it converts between WIN1255 and UTF-8 with its own conversion tables (utf8_and_win), not with a glibc locale. iconv conversions to CP1255 (libxml2 and the iconv program) size their output from the buffer the caller passes, not from MB_CUR_MAX. Compiling a CP1255 locale needs localedef run as root inside the container, or a LOCPATH that only the operator's container environment can set, neither of which a database connection reaches."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-148636"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40), which only CPAN::Meta, Parse::CPAN::Meta and TAP::Harness load, the CPAN and test toolchain; no postgresql-common script loads it, and nothing in the image parses YAML a client supplies."
     }
   ]
 }

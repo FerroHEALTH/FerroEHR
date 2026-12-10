@@ -1,0 +1,1 @@
+- CVE-2026-148636, quadratic time in Perl's `CPAN::Meta::YAML` on a YAML value with a long run of whitespace, is judged `not_affected` in the `ferroehr-postgres` image (`security/vex/postgres-os.openvex.json`): only the CPAN and test toolchain loads that module, and nothing in the image runs it.
