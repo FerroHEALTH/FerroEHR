@@ -6,7 +6,8 @@
 //! `commit_audit_shared`, and the ids of the parts this process has seen.
 //!
 //! A commit whose part this process knows binds its id; one it does not
-//! know inserts the part in its own statement (`ON CONFLICT DO SELECT`) and
+//! know inserts the part in its own statement (`ON CONFLICT DO SELECT` on
+//! `PostgreSQL` 19, a statement before it on 18, [`FindOrStore`]) and
 //! learns the id once another transaction's commit made the row. No openEHR
 //! spec governs the storage: our own design.
 
@@ -16,6 +17,7 @@ use std::sync::Arc;
 use arc_swap::ArcSwap;
 use sha2::{Digest as _, Sha256};
 
+use crate::db::server_version::FindOrStore;
 use crate::storage::sql_text::SqlText;
 
 /// The most shared parts a process keeps ids for; a part past it is inserted
@@ -158,22 +160,69 @@ pub(crate) enum SharedRef {
     New(usize),
 }
 
+/// What the text of a statement with one audit depends on of its shared
+/// part: known, or new and found or stored by the server's form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SinglePart {
+    /// The part's id is bound.
+    Known,
+    /// The statement finds or stores the part by the form.
+    New(FindOrStore),
+}
+
+impl SinglePart {
+    /// Every kind, in the order a per-kind cache holds them.
+    pub(crate) const ALL: [Self; 3] = [
+        Self::Known,
+        Self::New(FindOrStore::DoSelect),
+        Self::New(FindOrStore::InsertThenRead),
+    ];
+
+    /// The kind of an audit whose part `shared` names, on a server of `form`.
+    pub(crate) fn of(shared: SharedRef, form: FindOrStore) -> Self {
+        match shared {
+            SharedRef::Known(_) => Self::Known,
+            SharedRef::New(_) => Self::New(form),
+        }
+    }
+
+    /// The entry of `texts`, a per-kind cache in [`SinglePart::ALL`] order,
+    /// for this kind.
+    pub(crate) fn pick<T>(self, texts: &[T; 3]) -> &T {
+        let [known, do_select, insert_then_read] = texts;
+        match self {
+            Self::Known => known,
+            Self::New(FindOrStore::DoSelect) => do_select,
+            Self::New(FindOrStore::InsertThenRead) => insert_then_read,
+        }
+    }
+}
+
 /// The shared parts of one statement's audits: how each audit names its
-/// part, and the parts the statement inserts, once each.
-#[derive(Debug, Default)]
+/// part, the parts the statement inserts, once each, and how the server
+/// finds or stores them.
+#[derive(Debug)]
 pub(crate) struct SharedPlan {
     refs: Vec<SharedRef>,
     new: Vec<[u8; 32]>,
+    form: FindOrStore,
+    contents: Vec<String>,
 }
 
 impl SharedPlan {
     /// The plan of `parts`, the statement's audits in order, against the ids
-    /// `known` holds.
+    /// `known` holds, on a server of `form`.
     pub(crate) fn of<'p, 'a: 'p>(
         known: &SharedIds,
         parts: impl Iterator<Item = &'p SharedPart<'a>>,
+        form: FindOrStore,
     ) -> Self {
-        let mut plan = Self::default();
+        let mut plan = Self {
+            refs: Vec::new(),
+            new: Vec::new(),
+            form,
+            contents: Vec::new(),
+        };
         for part in parts {
             let shared = match known.get(&part.digest) {
                 Some(id) => SharedRef::Known(id),
@@ -183,6 +232,9 @@ impl SharedPlan {
                         .position(|digest| *digest == part.digest)
                         .unwrap_or_else(|| {
                             plan.new.push(part.digest);
+                            if form == FindOrStore::InsertThenRead {
+                                plan.contents.push(part.content());
+                            }
                             plan.new.len() - 1
                         }),
                 ),
@@ -192,20 +244,33 @@ impl SharedPlan {
         plan
     }
 
-    /// The plan whose one audit's part is new, or known, by its kind alone:
-    /// what a statement text cached per kind is built from.
-    pub(crate) fn single(new: bool) -> Self {
-        if new {
-            Self {
+    /// The plan whose one audit's part is of the kind `part`: what a
+    /// statement text cached per kind is built from.
+    pub(crate) fn single(part: SinglePart) -> Self {
+        match part {
+            SinglePart::New(form) => Self {
                 refs: vec![SharedRef::New(0)],
                 new: vec![[0; 32]],
-            }
-        } else {
-            Self {
+                form,
+                contents: Vec::new(),
+            },
+            SinglePart::Known => Self {
                 refs: vec![SharedRef::Known(0)],
                 new: Vec::new(),
-            }
+                form: FindOrStore::DoSelect,
+                contents: Vec::new(),
+            },
         }
+    }
+
+    /// Stores on `conn` the parts the statement names and the table may not
+    /// hold, when the server's form reads them rather than storing them in
+    /// the statement ([`FindOrStore::InsertThenRead`]); nothing otherwise.
+    ///
+    /// # Errors
+    /// The driver's error.
+    pub(crate) async fn store_new(&self, conn: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+        store_parts(conn, &self.contents).await
     }
 
     /// How the audit at `index` names its part.
@@ -220,6 +285,11 @@ impl SharedPlan {
     /// Whether the statement inserts a part.
     pub(crate) fn inserts(&self) -> bool {
         !self.new.is_empty()
+    }
+
+    /// How the server finds or stores the plan's new parts.
+    pub(crate) fn form(&self) -> FindOrStore {
+        self.form
     }
 
     /// What of the plan a statement's text depends on: for each audit, the
@@ -251,7 +321,7 @@ impl SharedPlan {
                 continue;
             };
             sql.push(if wrote { ", " } else { lead });
-            insert_cte(sql, at, first);
+            insert_cte(sql, at, first, self.form);
             wrote = true;
         }
         wrote
@@ -295,12 +365,52 @@ pub(crate) fn shared_value(sql: &mut SqlText, shared: SharedRef, first: usize) {
     };
 }
 
-/// The CTE `s{at}` that stores the part whose JSON text is `$first` unless
-/// the table holds it, and answers its id and whether this transaction
-/// wrote the row: a part a concurrent commit stores first is answered once
-/// that commit ends (PostgreSQL 19, `INSERT`, "ON CONFLICT DO SELECT ...
-/// allows an atomic INSERT or SELECT outcome").
-fn insert_cte(sql: &mut SqlText, at: usize, first: usize) {
+/// Stores on `conn`, in digest order, each part whose JSON text `contents`
+/// holds and the table does not; nothing when `contents` is empty. The insert
+/// waits for a concurrent writer of the same part, so a statement after it
+/// under `READ COMMITTED` reads the row either way ([`FindOrStore`]).
+///
+/// # Errors
+/// The driver's error.
+pub(crate) async fn store_parts(
+    conn: &mut sqlx::PgConnection,
+    contents: &[String],
+) -> Result<(), sqlx::Error> {
+    if contents.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO commit_audit_shared (digest, system_id, description, committer) \
+         SELECT sha256(convert_to(p.part, 'UTF8')), j->>'system_id', \
+         nullif(j->'description', 'null'::jsonb), nullif(j->'committer', 'null'::jsonb) \
+         FROM unnest($1::text[]) AS p(part), LATERAL (SELECT p.part::jsonb AS j) q \
+         ORDER BY 1 ON CONFLICT (digest) DO NOTHING",
+    )
+    .bind(contents)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The CTE `s{at}` that answers the id of the part whose JSON text is
+/// `$first` and whether this transaction wrote the row. Under
+/// [`FindOrStore::DoSelect`] it stores the part unless the table holds it, and
+/// a part a concurrent commit stores first is answered once that commit ends
+/// (PostgreSQL 19, `INSERT`, "ON CONFLICT DO SELECT ... allows an atomic
+/// INSERT or SELECT outcome"); under [`FindOrStore::InsertThenRead`] it reads
+/// the row [`SharedPlan::store_new`] stored.
+fn insert_cte(sql: &mut SqlText, at: usize, first: usize, form: FindOrStore) {
+    if form == FindOrStore::InsertThenRead {
+        sql.push("s")
+            .index(at)
+            .push(
+                " AS ( SELECT id, xmin = pg_current_xact_id()::xid AS ours \
+                 FROM commit_audit_shared WHERE digest = sha256(convert_to(",
+            )
+            .param(first)
+            .push(", 'UTF8')) )");
+        return;
+    }
     sql.push("s")
         .index(at)
         .push(
@@ -324,6 +434,7 @@ fn insert_cte(sql: &mut SqlText, at: usize, first: usize) {
 #[cfg(test)]
 mod tests {
     use super::{SharedIds, SharedPart, SharedPlan, SharedRef};
+    use crate::db::server_version::FindOrStore;
 
     #[test]
     fn a_part_is_keyed_by_its_text() {
@@ -350,7 +461,11 @@ mod tests {
         let first = SharedPart::new("a", None, None);
         let second = SharedPart::new("b", None, None);
         known.remember(*second.digest(), 7);
-        let plan = SharedPlan::of(&known, [&first, &second, &first].into_iter());
+        let plan = SharedPlan::of(
+            &known,
+            [&first, &second, &first].into_iter(),
+            FindOrStore::DoSelect,
+        );
         assert!(plan.inserts());
         assert_eq!(plan.audit(0), SharedRef::New(0));
         assert_eq!(plan.audit(1), SharedRef::Known(7));
@@ -360,5 +475,26 @@ mod tests {
         assert_eq!(ctes.finish().matches(" AS (").count(), 1);
         plan.remember(&known, &[Some(9)]);
         assert_eq!(known.get(first.digest()), Some(9));
+    }
+
+    #[test]
+    fn on_postgresql_18_the_statement_reads_the_parts_a_statement_before_it_stores() {
+        let known = SharedIds::default();
+        let first = SharedPart::new("a", None, None);
+        let second = SharedPart::new("b", None, None);
+        let plan = SharedPlan::of(
+            &known,
+            [&first, &second, &first].into_iter(),
+            FindOrStore::InsertThenRead,
+        );
+        assert_eq!(plan.contents, [first.content(), second.content()]);
+        let mut ctes = crate::storage::sql_text::SqlText::new();
+        assert!(plan.ctes(&mut ctes, &[1, 6, 11], ", "));
+        let text = ctes.finish();
+        assert_eq!(text.matches(" AS (").count(), 2);
+        assert!(!text.contains("INSERT"), "{text}");
+        assert!(!text.contains("DO SELECT"), "{text}");
+        let do_select = SharedPlan::of(&known, [&first].into_iter(), FindOrStore::DoSelect);
+        assert!(do_select.contents.is_empty(), "PostgreSQL 19 stores the part in the statement");
     }
 }

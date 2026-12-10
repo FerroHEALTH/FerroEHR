@@ -6,7 +6,7 @@ paths: ["Cargo.toml", "**/Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchai
 
 Toolchain: Rust stable **1.99** (1.99.1), MSRV 1.98, **edition 2024**,
 resolver v3. Pin via `rust-toolchain.toml`.
-Database: **PostgreSQL 19** (target 19.0+): `uuidv7()`, the SQL/JSON path
+Database: **PostgreSQL 19**, 18.0+ supported: `uuidv7()`, the SQL/JSON path
 functions, and the planner-side gains (skip scan, AIO);
 `docs/postgres-features.md` says which features the code uses and which are
 available and deliberately not. No extension.

@@ -7,7 +7,7 @@ migrations, and backing up and restoring each domain.
 
 ## Database roles and least privilege
 
-FerroEHR connects to an **external** PostgreSQL 19: a managed service or an
+FerroEHR connects to an **external** PostgreSQL 18 or 19 (19 is the default): a managed service or an
 operator-run cluster, never a chart-side sidecar, because a database holding
 PHI must be independently backed up and recoverable. The server carries only a
 connection string, ideally sourced from a secret.

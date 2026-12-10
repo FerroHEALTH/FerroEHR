@@ -45,7 +45,7 @@ flowchart LR
     node -. "AQL: interval joins + promoted columns" .-> rest
 ```
 
-The database is PostgreSQL 19, split into four schemas:
+The database is PostgreSQL 19 or 18, split into four schemas:
 
 | Schema | Holds |
 |---|---|

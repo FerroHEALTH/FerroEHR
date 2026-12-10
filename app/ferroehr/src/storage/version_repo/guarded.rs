@@ -19,6 +19,7 @@
 use serde_json::Value;
 
 use super::audit_shared::SharedPlan;
+use crate::db::server_version::FindOrStore;
 use crate::storage::error::StorageError;
 
 pub(super) mod text;
@@ -270,7 +271,9 @@ pub async fn commit_set(
     let plan = SharedPlan::of(
         known,
         std::iter::once(&head.audit.shared).chain(members.iter().map(|m| &m.audit.shared)),
+        FindOrStore::of(conn),
     );
+    plan.store_new(conn).await?;
     let flags = (guard.fence.is_some(), guard.ehr.is_some());
     let query = super::fence::bind(
         super::ehr_create::query((members, &plan), flags, || {

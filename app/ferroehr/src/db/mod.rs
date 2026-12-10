@@ -1531,6 +1531,13 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
     // NOTE: our own design (#6744): two sessions running `CREATE SCHEMA IF NOT EXISTS`
     // at once collide on `pg_namespace_nspname_index`, before sqlx's own migration lock.
     sqlx::query(PREPARATION_LOCK).execute(&mut *conn).await?;
+    if server_version::FindOrStore::of(conn) == server_version::FindOrStore::InsertThenRead {
+        // NOTE: PostgreSQL 18 docs, check_function_bodies: audit 0001 and 0011 write PL/pgSQL
+        // bodies with ON CONFLICT DO SELECT, which 18 cannot parse; audit 0012 replaces them.
+        sqlx::query("SET check_function_bodies = off")
+            .execute(&mut *conn)
+            .await?;
+    }
     retired::guard(&mut *conn).await?;
     let named_only: Vec<&'static str> = bootstrap_schemas(domains)
         .into_iter()

@@ -5,8 +5,8 @@ practical terms. You do not need any of it to use the API, but it clarifies why
 the server behaves the way it does: why the conformance claims are checkable, why
 versioning is exact, and why AQL does not degenerate into a document scan. Two
 ideas run through everything: the openEHR *specification layer* is generated from
-the official machine-readable models, and the *storage* is designed natively for
-PostgreSQL 19.
+the official machine-readable models, and the *storage* is designed for
+PostgreSQL 19, with PostgreSQL 18 supported.
 
 <!-- toc -->
 
@@ -233,5 +233,5 @@ language and its supported feature envelope.
   [Conformance](../conformance.md).
 - **Exact versioning.** Nothing is overwritten; every version and its audit are
   retained and readable.
-- **Operational simplicity.** One self-contained binary and a PostgreSQL 19
+- **Operational simplicity.** One self-contained binary and a PostgreSQL 18 or 19
   database; see [Installation](../installation/index.md).

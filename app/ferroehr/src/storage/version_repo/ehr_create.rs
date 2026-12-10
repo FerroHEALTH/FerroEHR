@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use super::audit_shared::SharedPlan;
+use crate::db::server_version::FindOrStore;
 use super::guarded::{GuardFlags, SetMember, StatusSync};
 use super::head_upsert::Placement;
 use crate::storage::error::StorageError;
@@ -130,9 +131,9 @@ pub(super) fn read(
 }
 
 /// What a create statement's text depends on beyond its being a create:
-/// each member's placement, each audit's shared part ([`SharedPlan::shape`])
-/// and whether it checks the access fences.
-type Shape = (Vec<Placement>, Vec<Option<usize>>, bool);
+/// each member's placement, each audit's shared part ([`SharedPlan::shape`]),
+/// how the server finds or stores a new one ([`SharedPlan::form`]) and whether it checks the access fences.
+type Shape = (Vec<Placement>, Vec<Option<usize>>, FindOrStore, bool);
 
 /// The create statements' texts by [`Shape`]. A create commits the same two
 /// members under one audit, so it meets a handful of shapes, each built once.
@@ -152,6 +153,7 @@ pub(super) fn query<'q>(
     let shape = (
         members.iter().map(|m| Placement::of(&m.version)).collect(),
         plan.shape(),
+        plan.form(),
         fence,
     );
     let mut texts = TEXTS.lock().unwrap_or_else(PoisonError::into_inner);

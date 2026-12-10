@@ -369,10 +369,11 @@ async fn start_and_daily_payloads_carry_exactly_the_v2_fields() {
     assert_eq!(start["deployment"], "compose");
     assert_eq!(start["status"]["db_ok"], true);
     assert_eq!(start["status"]["migrations_ok"], true);
-    assert_eq!(
-        start["status"]["postgres_major"],
-        ferroehr::db::server_version::MINIMUM.div_euclid(10_000)
-    );
+    let version_num: i32 = sqlx::query_scalar("SELECT current_setting('server_version_num')::int")
+        .fetch_one(&db.pool())
+        .await
+        .expect("server_version_num");
+    assert_eq!(start["status"]["postgres_major"], version_num.div_euclid(10_000));
     assert_eq!(start["instance_id"], daily["instance_id"]);
 
     let window = &daily["metrics"]["window_24h"];

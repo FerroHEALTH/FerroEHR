@@ -68,7 +68,7 @@ asks for. In one paragraph: FerroEHR stores, versions and queries the
 structured health records of one healthcare provider, serves them to that
 provider's clinical applications through the openEHR REST API and AQL, and
 records every access. It runs one instance per organisation, self-hosted by
-the organisation or hosted by Cadasto B.V. as a service, on a PostgreSQL 19
+the organisation or hosted by Cadasto B.V. as a service, on a PostgreSQL 18 or 19
 cluster provisioned for that instance, behind TLS, with users in the
 organisation's identity provider. Its foreseeable misuse (the `sandbox`
 profile holding real data, authentication off, a plaintext listener, several

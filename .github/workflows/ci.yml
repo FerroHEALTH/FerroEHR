@@ -1698,7 +1698,7 @@ jobs:
       - name: Read a document at the nesting limit on the smallest stack, release
         run: cargo nextest run --locked --release -p openehr-its --all-features -E 'test(nesting_limit)'
 
-  # ── One test build, then the tests against PostgreSQL 19.0 in shards ────────
+  # ── One test build, then the tests against PostgreSQL 19.0 and 18.7 in shards 
   # build-tests compiles the workspace's tests once, the viewer excluded (it
   # has its own job), and writes their nextest archive. Each shard runs its
   # partition of that archive and compiles nothing
@@ -1838,6 +1838,73 @@ jobs:
       # The shard index reaches the command through `env:`, never interpolated
       # into the script (the workflow-security rule in reliability.md).
       - run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}"
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ needs.changes.outputs.test_shard_count }}
+
+  # The same suite on PostgreSQL 18, the oldest release FerroEHR supports
+  # (#7435). The upstream image runs as a plain container, so it takes the CI
+  # image's settings on its command line; the digest is the index digest
+  # docs/VERSIONS.md pins. The statement budgets gate on PostgreSQL 19 alone:
+  # here they run after the suite and report their figures without gating.
+  test-pg18:
+    name: test (pg18) ${{ matrix.shard }}/${{ needs.changes.outputs.test_shard_count }}
+    needs: [changes, build-tests]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.test_shards) }}
+    if: github.event_name != 'merge_group' && (needs.changes.outputs.server == 'true' && needs.changes.outputs.queue_verified != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      POSTGRES_18: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+      BUDGETS: __BUDGETS__
+      DATABASE_URL: postgres://openehr:openehr@localhost:5432/openehr_test
+      FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5432/postgres
+      FERROEHR_TEST_PG_ISOLATED_URL: postgres://openehr:openehr@localhost:5433/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PostgreSQL 18, the shared server and the isolated cluster
+        run: |
+          set -euo pipefail
+          for port in 5432 5433; do
+            docker run -d --name "pg18-$port" -p "$port:5432" \
+              -e POSTGRES_USER=openehr -e POSTGRES_PASSWORD=openehr -e POSTGRES_DB=openehr_test \
+              "$POSTGRES_18" postgres \
+              -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
+              -c max_connections=400 -c shared_preload_libraries=pg_stat_statements \
+              -c pg_stat_statements.track=all -c pg_stat_statements.max=100000 \
+              -c wal_keep_size=1GB
+          done
+          for port in 5432 5433; do
+            timeout 120 bash -c "until docker exec pg18-$port pg_isready -h 127.0.0.1 -U openehr; do sleep 2; done"
+          done
+      - name: xmllint
+        run: command -v xmllint >/dev/null || bash scripts/lib/apt-install.sh libxml2-utils
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: rustfmt
+          cache: false
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-nextest
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nextest-archive
+          path: ${{ runner.temp }}
+      - name: The suite on PostgreSQL 18, the statement budgets left out
+        run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}" -E "not ($BUDGETS)"
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ needs.changes.outputs.test_shard_count }}
+      - name: The statement budgets on PostgreSQL 18, reported without gating
+        continue-on-error: true
+        run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}" --success-output final -E "$BUDGETS"
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.test_shard_count }}
@@ -3343,6 +3410,7 @@ jobs:
       - build-tests
       - instructions
       - test
+      - test-pg18
       - smoke
       - test-viewer
       - helm-golden

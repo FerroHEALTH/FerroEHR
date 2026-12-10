@@ -160,3 +160,10 @@ container takes no command
 on `main`, printing the digest; a change that moves the base updates
 `image.ref` to that digest in the next pull request. It is a test image and
 never ships.
+
+The `test (pg18)` shards run the same archive on PostgreSQL 18, the oldest
+release FerroEHR supports (#7435). They start the upstream
+`postgres:18.7` image by its index digest as plain containers, with the CI
+image's settings on the command line, so no image is built for them. The
+statement budgets gate on PostgreSQL 19 alone: on 18 they run after the suite
+in a step that reports their figures and never fails the job.

@@ -58,7 +58,7 @@ How to move a running deployment to a new release, and how long a release is sup
 ## Coming from a 5.x release
 
 v6 is the first stable release, and no 5.x installation is upgraded to it: a
-v6 installation starts fresh, on a new, empty PostgreSQL 19 database, and you
+v6 installation starts fresh, on a new, empty PostgreSQL 18 or 19 database, and you
 reimport your data into it.
 
 ## How long the version you pinned is supported
