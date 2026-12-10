@@ -57,7 +57,7 @@ impl ::core::convert::TryFrom<&str> for OverrideType {
     /// # Errors
     /// Returns [`UnknownOverrideType`] when `__s` is not a `OVERRIDE_TYPE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownOverrideType> {
         match __s {
             "allowed" => ::core::result::Result::Ok(Self::Allowed),
             "allowed_with_reason" => ::core::result::Result::Ok(Self::AllowedWithReason),

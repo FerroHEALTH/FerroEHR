@@ -102,6 +102,15 @@ precedence = "override"
 SPDX-FileCopyrightText = "openEHR Foundation"
 SPDX-License-Identifier = "Apache-2.0"
 
+# ── FerroHEALTH specification drafts — BUSL-1.1 ───────────────────────────────
+# The PROC 2.0.0 and CDS 3.0.0 draft BMMs FerroTASK publishes, vendored by
+# scripts/vendor/ferrotask-drafts.sh; Cadasto B.V. is their Licensor too.
+[[annotations]]
+path = "tools/openehr-codegen/vendor/drafts/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Cadasto B.V."
+SPDX-License-Identifier = "BUSL-1.1"
+
 # ── openEHR specification TEXT — CC-BY-SA-3.0 ───────────────────────────────
 # The conformance oracle: the normative documentation, redistributed verbatim
 # with attribution. Reference and test material, never part of the compiled

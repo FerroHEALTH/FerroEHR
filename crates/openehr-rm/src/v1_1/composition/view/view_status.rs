@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for ViewStatus {
     /// # Errors
     /// Returns [`UnknownViewStatus`] when `__s` is not a `VIEW_STATUS` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownViewStatus> {
         match __s {
             "active" => ::core::result::Result::Ok(Self::Active),
             "inactive" => ::core::result::Result::Ok(Self::Inactive),

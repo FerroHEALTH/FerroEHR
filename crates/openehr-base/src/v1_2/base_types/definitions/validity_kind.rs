@@ -58,7 +58,7 @@ impl ::core::convert::TryFrom<&str> for ValidityKind {
     /// # Errors
     /// Returns [`UnknownValidityKind`] when `__s` is not a `VALIDITY_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownValidityKind> {
         match __s {
             "mandatory" => ::core::result::Result::Ok(Self::Mandatory),
             "optional" => ::core::result::Result::Ok(Self::Optional),

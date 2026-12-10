@@ -17,9 +17,25 @@ use crate::load::bmm::BmmSchema;
 /// re-emitted class, or a field type contains one. Empty for AM 1.4.
 #[must_use]
 pub(crate) fn cross_schema_reemit(model: &Model, schema: &BmmSchema) -> BTreeSet<String> {
+    cross_schema_reemit_except(model, schema, &BTreeSet::new())
+}
+
+/// [`cross_schema_reemit`] with the `bound` upstream classes never re-emitted:
+/// the downstream schema names each by its published path, whatever it
+/// widens.
+#[must_use]
+pub(crate) fn cross_schema_reemit_except(
+    model: &Model,
+    schema: &BmmSchema,
+    bound: &BTreeSet<String>,
+) -> BTreeSet<String> {
     let downstream: BTreeSet<&str> = schema.classes.keys().map(String::as_str).collect();
-    let is_upstream =
-        |n: &str| model.get(n).is_some() && !downstream.contains(n) && !Model::is_mapped(n);
+    let is_upstream = |n: &str| {
+        model.get(n).is_some()
+            && !downstream.contains(n)
+            && !Model::is_mapped(n)
+            && !bound.contains(n)
+    };
 
     let mut reemit: BTreeSet<String> = BTreeSet::new();
     loop {
@@ -51,6 +67,32 @@ pub(crate) fn cross_schema_reemit(model: &Model, schema: &BmmSchema) -> BTreeSet
         }
     }
     reemit
+}
+
+/// Every `CLASS -> TYPE` where one of `schema`'s own classes has a field typed by a
+/// `bound` class whose variant set the schema widens: the published type that
+/// field names cannot hold the schema's subclasses.
+#[must_use]
+pub(crate) fn widened_bound_fields(
+    model: &Model,
+    schema: &BmmSchema,
+    bound: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for name in schema.classes.keys() {
+        for root in model.field_roots(name) {
+            let widens = bound.contains(&root)
+                && !Model::is_mapped(&root)
+                && model
+                    .enum_variants(&root)
+                    .iter()
+                    .any(|v| schema.classes.contains_key(v));
+            if widens {
+                out.insert(format!("{name} -> {root}"));
+            }
+        }
+    }
+    out
 }
 
 /// An augmented copy of `schema` with the [`cross_schema_reemit`] classes

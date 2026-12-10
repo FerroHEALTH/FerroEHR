@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for ResumeType {
     /// # Errors
     /// Returns [`UnknownResumeType`] when `__s` is not a `RESUME_TYPE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownResumeType> {
         match __s {
             "resume_specified" => ::core::result::Result::Ok(Self::ResumeSpecified),
             "retry_current_group" => ::core::result::Result::Ok(Self::RetryCurrentGroup),

@@ -17,4 +17,6 @@
 )]
 
 mod canonical_json;
+#[cfg(feature = "draft")]
+mod draft;
 mod nested_hand_off;

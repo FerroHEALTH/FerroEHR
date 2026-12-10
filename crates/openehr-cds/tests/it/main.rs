@@ -12,4 +12,6 @@
 )]
 
 mod canonical_json;
+#[cfg(feature = "draft")]
+mod draft;
 mod patched_shapes;

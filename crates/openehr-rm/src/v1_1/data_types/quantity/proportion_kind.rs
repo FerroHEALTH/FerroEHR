@@ -63,7 +63,7 @@ impl ::core::convert::TryFrom<i64> for ProportionKind {
     /// # Errors
     /// Returns [`UnknownProportionKind`] when `__v` is not a `PROPORTION_KIND` value
     /// (unlike [`Self::from_value`], which is total).
-    fn try_from(__v: i64) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__v: i64) -> ::core::result::Result<Self, UnknownProportionKind> {
         match __v {
             0 => ::core::result::Result::Ok(Self::PkRatio),
             1 => ::core::result::Result::Ok(Self::PkUnitary),

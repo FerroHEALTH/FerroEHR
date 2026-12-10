@@ -4863,6 +4863,7 @@ name = "openehr-proc"
 version = "0.11.0"
 dependencies = [
  "openehr-base 0.11.0",
+ "openehr-cds",
  "openehr-lang",
  "openehr-rm 0.11.0",
  "serde",

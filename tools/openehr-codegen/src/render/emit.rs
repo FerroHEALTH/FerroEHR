@@ -1051,7 +1051,7 @@ fn single_field_type(
     let inner = crate::plan::ordered_hashes::retype(model, class, &p.name, inner);
     if overridden.is_none()
         && (crate::plan::layout::boxes_field(model, class, p.is_mandatory, &inner, generics)
-            || crate::plan::drafts::boxes_draft_field(&class.name, &p.name))
+            || crate::plan::draft_refs::boxes_draft_field(&class.name, &p.name))
     {
         format!("Box<{inner}>")
     } else {
@@ -1497,7 +1497,9 @@ fn emit_str_wire_conversions(b: &mut String, lits: &[EnumLit]) {
     b.push_str("            _ => Self::Other(__s.to_owned()),\n        }\n    }\n}\n\n");
 }
 
-/// The strict `TryFrom` seam, which never yields `Other`.
+/// The strict `TryFrom` seam, which never yields `Other`. Its signature names
+/// the error type itself: a constant named `error` is the variant `Error`,
+/// which a `Self::Error` would make ambiguous.
 fn emit_enum_try_from(
     b: &mut String,
     ty: &str,
@@ -1511,7 +1513,7 @@ fn emit_enum_try_from(
             "impl ::core::convert::TryFrom<i64> for {ty} {{\n    type Error = {err_ty};\n\n    \
              /// # Errors\n    /// Returns [`{err_ty}`] when `__v` is not a `{spec}` value\n    \
              /// (unlike [`Self::from_value`], which is total).\n    \
-             fn try_from(__v: i64) -> ::core::result::Result<Self, Self::Error> {{\n        match __v {{\n"
+             fn try_from(__v: i64) -> ::core::result::Result<Self, {err_ty}> {{\n        match __v {{\n"
         ));
         for lit in lits {
             if let EnumLitWire::Int(v) = &lit.wire {
@@ -1530,7 +1532,7 @@ fn emit_enum_try_from(
         "impl ::core::convert::TryFrom<&str> for {ty} {{\n    type Error = {err_ty};\n\n    \
          /// # Errors\n    /// Returns [`{err_ty}`] when `__s` is not a `{spec}` value\n    \
          /// (unlike [`Self::from_wire`], which is total).\n    \
-         fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {{\n        match __s {{\n"
+         fn try_from(__s: &str) -> ::core::result::Result<Self, {err_ty}> {{\n        match __s {{\n"
     ));
     for lit in lits {
         if let EnumLitWire::Str(s) = &lit.wire {
@@ -1699,4 +1701,38 @@ fn doc_summary_then(b: &mut String, summary: &str, doc: Option<&str>, indent: &s
 /// `DV_QUANTITY` → `dv_quantity`, `Iso8601_date` → `iso8601_date`.
 fn to_snake(spec: &str) -> String {
     spec.to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::emit_enum_literals;
+    use crate::load::bmm::BmmSchema;
+
+    #[test]
+    fn a_constant_named_error_keeps_its_wire_name_and_its_try_from_compiles() {
+        let schema = BmmSchema::parse_json(
+            r#"{ "schema_name": "cds", "class_definitions": { "MESSAGE_SEVERITY": {
+                "_type": "P_BMM_ENUMERATION_STRING", "name": "MESSAGE_SEVERITY",
+                "ancestors": ["String"], "item_names": ["warning", "error"] } } }"#,
+        )
+        .expect("the snippet parses");
+        let class = &schema.classes["MESSAGE_SEVERITY"];
+        let body = emit_enum_literals(
+            class,
+            class.enumeration.as_ref().expect("an enumeration"),
+            false,
+        );
+        for line in [
+            "    Error,\n",
+            "            Self::Error => \"error\",\n",
+            "            \"error\" => Self::Error,\n",
+            "    type Error = UnknownMessageSeverity;\n",
+            "fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownMessageSeverity> {",
+            "            \"error\" => ::core::result::Result::Ok(Self::Error),\n",
+        ] {
+            assert!(body.contains(line), "{line:?} missing from {body}");
+        }
+        // `Self::Error` beside a variant `Error` trips rustc's `ambiguous_associated_items`.
+        assert!(!body.contains("Self::Error>"), "{body}");
+    }
 }

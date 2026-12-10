@@ -119,7 +119,7 @@ impl ::core::convert::TryFrom<&str> for OperatorKind {
     /// # Errors
     /// Returns [`UnknownOperatorKind`] when `__s` is not a `OPERATOR_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownOperatorKind> {
         match __s {
             "ADDITION" => ::core::result::Result::Ok(Self::Addition),
             "SUBTRACTION" => ::core::result::Result::Ok(Self::Subtraction),

@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for TerminologyStatus {
     /// # Errors
     /// Returns [`UnknownTerminologyStatus`] when `__s` is not a `TERMINOLOGY_STATUS` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownTerminologyStatus> {
         match __s {
             "trial" => ::core::result::Result::Ok(Self::Trial),
             "active" => ::core::result::Result::Ok(Self::Active),

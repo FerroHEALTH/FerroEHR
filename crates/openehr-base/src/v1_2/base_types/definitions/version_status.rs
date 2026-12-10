@@ -63,7 +63,7 @@ impl ::core::convert::TryFrom<&str> for VersionStatus {
     /// # Errors
     /// Returns [`UnknownVersionStatus`] when `__s` is not a `VERSION_STATUS` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownVersionStatus> {
         match __s {
             "alpha" => ::core::result::Result::Ok(Self::Alpha),
             "beta" => ::core::result::Result::Ok(Self::Beta),

@@ -147,7 +147,7 @@ the same release, and counts any item removed or changed as a break (#6998):
 
 Both lanes publish the eleven members **one at a time in dependency order**
 (`openehr-base`, `openehr-lang`, `openehr-term`, `openehr-rm`, `openehr-am`,
-`openehr-proc`, `openehr-cds`, `openehr-query`, `openehr-its`, `openehr-sdt`, `openehr-adl`), treat "already exists on crates.io index" as done once the content is proven the same, and read the registry back
+`openehr-cds`, `openehr-proc`, `openehr-query`, `openehr-its`, `openehr-sdt`, `openehr-adl`), treat "already exists on crates.io index" as done once the content is proven the same, and read the registry back
 before reporting success. That is one implementation,
 `scripts/release/publish-crates.sh` (`plan` / `stamp` / `publish` / `verify`), called
 from an inline step in each lane — never a reusable workflow, because the OIDC

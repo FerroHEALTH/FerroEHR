@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for BmmParameterDirection {
     /// # Errors
     /// Returns [`UnknownBmmParameterDirection`] when `__s` is not a `BMM_PARAMETER_DIRECTION` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownBmmParameterDirection> {
         match __s {
             "in" => ::core::result::Result::Ok(Self::In),
             "out" => ::core::result::Result::Ok(Self::Out),

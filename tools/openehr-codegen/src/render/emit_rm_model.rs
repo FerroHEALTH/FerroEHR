@@ -9,7 +9,7 @@ use crate::analyze::Model;
 use crate::load::bmm::{BmmClass, BmmEnumValue, BmmPackage, BmmPropKind, BmmSchema, BmmType};
 use crate::load::bmm_function::BmmFunction;
 use crate::plan::authored_refs::authored_ref_target;
-use crate::plan::drafts::draft_ref_target;
+use crate::plan::draft_refs::draft_ref_target;
 use crate::plan::overrides::{class_binding, ref_target};
 use crate::render::emit::GenFile;
 use crate::render::emit_rm_model_api::emit_mod;

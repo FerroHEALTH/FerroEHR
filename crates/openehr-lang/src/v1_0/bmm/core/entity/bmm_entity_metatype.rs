@@ -67,7 +67,7 @@ impl ::core::convert::TryFrom<&str> for BmmEntityMetatype {
     /// # Errors
     /// Returns [`UnknownBmmEntityMetatype`] when `__s` is not a `BMM_ENTITY_METATYPE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownBmmEntityMetatype> {
         match __s {
             "Entity_metatype_simple" => ::core::result::Result::Ok(Self::EntityMetatypeSimple),
             "Entity_metatype_generic" => ::core::result::Result::Ok(Self::EntityMetatypeGeneric),

@@ -57,7 +57,7 @@ impl ::core::convert::TryFrom<&str> for TemporalRelation {
     /// # Errors
     /// Returns [`UnknownTemporalRelation`] when `__s` is not a `TEMPORAL_RELATION` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownTemporalRelation> {
         match __s {
             "before" => ::core::result::Result::Ok(Self::Before),
             "with" => ::core::result::Result::Ok(Self::With),

@@ -1,0 +1,1 @@
+- A generated openEHR enumeration with a constant named `error` compiles: the strict `TryFrom` names its error type (`Unknown<Enum>`) instead of `Self::Error`, which the variant `Error` made ambiguous. The wire name stays `error`.
