@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-FileCopyrightText: openEHR Foundation
+// SPDX-License-Identifier: Apache-2.0
+
+#![expect(
+    clippy::expect_used,
+    reason = "test fixtures: a malformed vendored schema should fail loudly"
+)]
+//! The `Hash` attributes whose ITS-JSON form cannot carry the hash key read
+//! and write as a JSON object keyed by it, and the lossy ITS-JSON form is
+//! refused: `RM_OVERLAY.rm_visibility` (#7427),
+//! `RESOURCE_DESCRIPTION_ITEM.original_resource_uri` and
+//! `GENERIC_CONTENT_ITEM.other_details` (#7429).
+
+use std::path::Path;
+
+use openehr_its::json::{from_canonical_value, to_canonical_value};
+
+/// The vendored ITS-JSON property definition at `pointer` in `file`.
+fn schema_property(file: &str, pointer: &str) -> serde_json::Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("schemas/json")
+        .join(file);
+    let schema: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("read the schema"))
+            .expect("parse the schema");
+    schema
+        .pointer(pointer)
+        .cloned()
+        .expect("the property definition")
+}
+
+/// Asserts the vendored schema still writes the property as an array, the
+/// form the upstream report names; an upstream fix fails here, so the codec
+/// and the report are revisited together.
+fn assert_lossy_array(file: &str, pointer: &str) {
+    let property = schema_property(file, pointer);
+    assert_eq!(
+        property.get("type").and_then(serde_json::Value::as_str),
+        Some("array"),
+        "{file}{pointer} no longer writes an array: revisit the codec and the upstream report"
+    );
+}
+
+/// `Hash<String, RM_ATTRIBUTE_VISIBILITY>`, keyed by an RM attribute path
+/// (AOM2 `rm_overlay` class table §Attributes); `RM_ATTRIBUTE_VISIBILITY`
+/// carries only `visibility` and `alias`.
+#[test]
+fn rm_visibility_round_trips_as_an_object_keyed_by_path() {
+    use openehr_am::v2_4::aom2::rm_overlay::rm_overlay::RmOverlay;
+    assert_lossy_array(
+        "AM/Release-2.2.0/Aom2/RM_OVERLAY.json",
+        "/properties/rm_visibility",
+    );
+    let json = serde_json::json!({
+        "rm_visibility": {
+            "/subject": { "visibility": "hide" },
+            "/data[id2]/events[id3]/math_function": { "visibility": "show" }
+        }
+    });
+    let read: RmOverlay = from_canonical_value(&json).expect("the keyed object reads");
+    let visibility = read.rm_visibility.as_ref().expect("rm_visibility");
+    assert_eq!(
+        visibility.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["/data[id2]/events[id3]/math_function", "/subject"]
+    );
+    let written = to_canonical_value(&read);
+    assert!(
+        written["rm_visibility"].is_object(),
+        "the hash keeps its keys: {written}"
+    );
+    let again: RmOverlay = from_canonical_value(&written).expect("reads back");
+    assert_eq!(again, read);
+
+    let lossy = serde_json::json!({ "rm_visibility": [{ "visibility": "hide" }] });
+    assert!(
+        from_canonical_value::<RmOverlay>(&lossy).is_err(),
+        "an array whose items carry no key must be refused"
+    );
+}
+
+/// `Hash<String, String>` keyed by meaning (BASE `resource_description_item`
+/// class table §Attributes).
+#[test]
+fn original_resource_uri_round_trips_as_an_object() {
+    use openehr_base::v1_3::resource::resource_description_item::ResourceDescriptionItem;
+    for file in [
+        "BASE/Release-1.1.0/Resource/RESOURCE_DESCRIPTION_ITEM.json",
+        "RM/Release-1.0.3/Common/RESOURCE_DESCRIPTION_ITEM.json",
+    ] {
+        assert_lossy_array(
+            file,
+            "/definitions/RESOURCE_DESCRIPTION_ITEM/properties/original_resource_uri",
+        );
+    }
+    let item = |uri: serde_json::Value| {
+        serde_json::json!({
+            "language": { "terminology_id": "ISO_639-1", "code_string": "en" },
+            "purpose": "Purpose",
+            "original_resource_uri": uri
+        })
+    };
+    let json = item(serde_json::json!({ "guideline": "https://example.org/guideline" }));
+    let read: ResourceDescriptionItem = from_canonical_value(&json).expect("the object reads");
+    assert_eq!(
+        read.original_resource_uri
+            .as_ref()
+            .and_then(|uris| uris.get("guideline"))
+            .map(String::as_str),
+        Some("https://example.org/guideline")
+    );
+    let written = to_canonical_value(&read);
+    assert_eq!(
+        written["original_resource_uri"],
+        json["original_resource_uri"]
+    );
+
+    let lossy = item(serde_json::json!([{ "guideline": "https://example.org/guideline" }]));
+    assert!(
+        from_canonical_value::<ResourceDescriptionItem>(&lossy).is_err(),
+        "the ITS-JSON array of untyped objects must be refused"
+    );
+}
+
+/// `Hash<String, String>` (RM `generic_content_item` class table
+/// §Attributes), an object in RM Release-1.0.3 and an array of strings since.
+#[test]
+fn generic_content_item_other_details_round_trip_as_an_object() {
+    use openehr_rm::v1_1::ehr_extract::generic_extract::generic_content_item::GenericContentItem;
+    for release in ["1.0.4", "1.1.0"] {
+        assert_lossy_array(
+            &format!("RM/Release-{release}/Ehr_extract/GENERIC_CONTENT_ITEM.json"),
+            "/definitions/GENERIC_CONTENT_ITEM/properties/other_details",
+        );
+    }
+    let content = |details: serde_json::Value| {
+        serde_json::json!({
+            "name": { "value": "Item" },
+            "archetype_node_id": "at0001",
+            "is_primary": true,
+            "other_details": details
+        })
+    };
+    let json = content(serde_json::json!({ "source": "lab", "batch": "7" }));
+    let read: GenericContentItem = from_canonical_value(&json).expect("the object reads");
+    let written = to_canonical_value(&read);
+    assert_eq!(written["other_details"], json["other_details"]);
+    let again: GenericContentItem = from_canonical_value(&written).expect("reads back");
+    assert_eq!(again, read);
+
+    let lossy = content(serde_json::json!(["lab", "7"]));
+    assert!(
+        from_canonical_value::<GenericContentItem>(&lossy).is_err(),
+        "the ITS-JSON array of strings drops the keys and must be refused"
+    );
+}

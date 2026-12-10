@@ -35,6 +35,7 @@ mod fidelity;
 mod fixture_twins;
 mod its_json_delta;
 mod its_json_keyed_hash;
+mod its_json_keyless_hash;
 mod json_codec_parity;
 mod nesting_limit;
 mod nonempty_wire;
