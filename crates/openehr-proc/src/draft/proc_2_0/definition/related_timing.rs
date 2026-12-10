@@ -7,17 +7,18 @@
 //! meta-model.
 
 use crate::draft::proc_2_0::definition::temporal_relationship::TemporalRelationship;
-use openehr_base::v1_3::foundation_types::interval::interval::Interval;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 
-/// Timing of an item relative to another item.
+/// The timing of an item relative to another item of the same task plan (FHIR `RequestOrchestration.action.relatedAction` with `relationship`, `endRelationship` and `offset[x]`).
 #[doc(alias = "RELATED_TIMING")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RelatedTiming {
-    /// The id of the other item.
+    /// The `id` of the other item.
     pub target_id: String,
-    /// The relation.
+    /// How this item's start relates to the other item.
     pub relationship: TemporalRelationship,
-    /// The window after or before the related point.
-    pub offset: Option<Box<Interval<Iso8601Duration>>>,
+    /// The near bound `l` of the window from the related point, zero or positive; absent: `PT0S`.
+    pub offset_min: Option<Box<Iso8601Duration>>,
+    /// The far bound `u`, zero or positive; absent: `PT0S` for the `concurrent_with_*` relations and unbounded for the others.
+    pub offset_max: Option<Box<Iso8601Duration>>,
 }

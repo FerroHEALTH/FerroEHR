@@ -8,34 +8,68 @@
 
 use crate::draft::proc_2_0::execution::execution_status::ExecutionStatus;
 use crate::draft::proc_2_0::history::event_source::EventSource;
+use crate::draft::proc_2_0::history::task_plan_execution_created_event::TaskPlanExecutionCreatedEvent;
+use crate::draft::proc_2_0::history::work_plan_execution_created_event::WorkPlanExecutionCreatedEvent;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A status change of a work plan or task plan execution.
+/// A status change of a work plan execution or task plan execution, its creation included.
 #[doc(alias = "EXECUTION_STATUS_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct ExecutionStatusEvent {
+pub struct ExecutionStatusEventData {
     // inherited: EXECUTION_EVENT
-    /// Position in the history.
+    /// Position in the execution's history.
     pub sequence: i64,
-    /// When it took effect.
+    /// When the event took effect in the engine.
     pub time: Iso8601DateTime,
     /// The kind of input that caused it.
     pub source: EventSource,
     /// The person or system that caused it.
     pub actor: Option<Box<PartyProxy>>,
-    /// Coded reason.
+    /// Coded reason, such as the reason for a cancellation, an override or a failure.
     pub reason: Option<Box<DvCodedText>>,
-    /// Short explanation with no clinical value and no name.
+    /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
     /// The execution record.
     pub target: HierObjectId,
-    /// Status before.
+    /// The status before; absent at creation.
     pub from_status: Option<ExecutionStatus>,
-    /// Status after.
+    /// The status after.
     pub to_status: ExecutionStatus,
-    /// The other execution of a replacement.
+    /// For a replacement, the other execution.
     pub related_execution: Option<HierObjectId>,
+}
+
+/// Polymorphic slot of `EXECUTION_STATUS_EVENT`, dispatched on each payload's `_type`.
+///
+/// A status change of a work plan execution or task plan execution, its creation included.
+#[doc(alias = "EXECUTION_STATUS_EVENT")]
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExecutionStatusEvent {
+    /// The `TASK_PLAN_EXECUTION_CREATED_EVENT` subtype of `EXECUTION_STATUS_EVENT`.
+    TaskPlanExecutionCreatedEvent(Box<TaskPlanExecutionCreatedEvent>),
+    /// The `WORK_PLAN_EXECUTION_CREATED_EVENT` subtype of `EXECUTION_STATUS_EVENT`.
+    WorkPlanExecutionCreatedEvent(Box<WorkPlanExecutionCreatedEvent>),
+    /// An instance of `EXECUTION_STATUS_EVENT` itself (its own, least-rich form).
+    ExecutionStatusEvent(ExecutionStatusEventData),
+}
+
+impl From<TaskPlanExecutionCreatedEvent> for ExecutionStatusEvent {
+    fn from(value: TaskPlanExecutionCreatedEvent) -> Self {
+        Self::TaskPlanExecutionCreatedEvent(Box::new(value))
+    }
+}
+
+impl From<WorkPlanExecutionCreatedEvent> for ExecutionStatusEvent {
+    fn from(value: WorkPlanExecutionCreatedEvent) -> Self {
+        Self::WorkPlanExecutionCreatedEvent(Box::new(value))
+    }
+}
+
+impl From<ExecutionStatusEventData> for ExecutionStatusEvent {
+    fn from(value: ExecutionStatusEventData) -> Self {
+        Self::ExecutionStatusEvent(value)
+    }
 }

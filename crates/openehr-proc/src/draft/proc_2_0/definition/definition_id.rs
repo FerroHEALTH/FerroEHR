@@ -6,11 +6,10 @@
 //! The openEHR `DEFINITION_ID` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// Identifier of a definition artefact, in the BASE Artefact Identification HRID form with the class part openEHR-PROC-WORK_PLAN or openEHR-PROC-TASK_DEFINITION.
+/// Identifier of a definition artefact, in the HRID form of .
 #[doc(alias = "DEFINITION_ID")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DefinitionId {
-    // inherited: OBJECT_ID
-    /// The value of the id in the form defined below.
+    /// The complete identifier.
     pub value: String,
 }

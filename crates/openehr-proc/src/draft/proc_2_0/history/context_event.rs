@@ -13,27 +13,27 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A change of a context value; the value is never recorded.
+/// A change of a context value.
 #[doc(alias = "CONTEXT_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextEvent {
     // inherited: EXECUTION_EVENT
-    /// Position in the history.
+    /// Position in the execution's history.
     pub sequence: i64,
-    /// When it took effect.
+    /// When the event took effect in the engine.
     pub time: Iso8601DateTime,
     /// The kind of input that caused it.
     pub source: EventSource,
     /// The person or system that caused it.
     pub actor: Option<Box<PartyProxy>>,
-    /// Coded reason.
+    /// Coded reason, such as the reason for a cancellation, an override or a failure.
     pub reason: Option<Box<DvCodedText>>,
-    /// Short explanation with no clinical value and no name.
+    /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
-    /// The variable.
+    /// The variable's name.
     pub variable: String,
     /// What happened.
     pub kind: ContextEventKind,
-    /// The EHR entry read.
+    /// The EHR entry the value was read from; target class `ENTRY`.
     pub source_entry: Option<Box<LocatableRef>>,
 }

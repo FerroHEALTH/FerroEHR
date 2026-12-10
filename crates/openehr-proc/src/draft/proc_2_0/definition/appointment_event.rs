@@ -10,14 +10,14 @@ use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::item_point::ItemPoint;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 
-/// Occurs at a point of an external appointment.
+/// Occurs at a point of an appointment an external scheduling system holds (FHIR R5 `Appointment`, §12.14).
 #[doc(alias = "APPOINTMENT_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppointmentEvent {
-    /// Expression of type OBJECT_REF naming the appointment.
+    /// Expression of type `OBJECT_REF` naming the appointment.
     pub appointment: ContextExpression,
-    /// Start or end.
+    /// The appointment's start or end.
     pub point: ItemPoint,
-    /// Offset from the point.
+    /// An offset from that point; negative for before.
     pub offset: Option<Box<Iso8601Duration>>,
 }

@@ -13,16 +13,16 @@ use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId
 #[doc(alias = "HISTORY_SEGMENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistorySegment {
-    /// Identifier.
+    /// Identifier of the segment.
     pub uid: HierObjectId,
     /// The execution.
     pub work_plan_execution: HierObjectId,
-    /// Sequence of the first event.
+    /// Sequence number of its first event; 1 for the first segment.
     pub first_sequence: i64,
-    /// Sequence of the last event, set on closing.
+    /// Sequence number of its last event, set when it is closed.
     pub last_sequence: Option<i64>,
-    /// The preceding segment.
+    /// The segment that ends just before it; absent for the first.
     pub previous_segment: Option<HierObjectId>,
-    /// Events in sequence order.
+    /// Its events, in sequence order.
     pub events: Option<Vec<ExecutionEvent>>,
 }

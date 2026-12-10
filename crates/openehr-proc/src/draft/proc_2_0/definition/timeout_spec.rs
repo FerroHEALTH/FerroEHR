@@ -11,16 +11,16 @@ use crate::draft::proc_2_0::definition::timeout_outcome::TimeoutOutcome;
 use crate::draft::proc_2_0::definition::timer_event::TimerEvent;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 
-/// A bound on how long an item may stay open.
+/// A bound on how long an item may stay open (PROC TP §6.9.4.1).
 #[doc(alias = "TIMEOUT_SPEC")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimeoutSpec {
-    /// Duration from availability, or from dispatch.
+    /// Duration from the moment the item was reached, which is the creation of its execution (for a task plan, its `start_time`; for a callback timeout, the dispatch).
     pub after: Option<Box<Iso8601Duration>>,
-    /// An instant.
+    /// An instant on the timeline or relative to another item.
     pub at: Option<Box<TimerEvent>>,
-    /// What happens.
+    /// What happens when the bound passes.
     pub outcome: TimeoutOutcome,
-    /// Who is notified.
+    /// Who is notified when it passes; absent: the owner, or the performer kind of the item.
     pub notify: Option<PerformerSpec>,
 }

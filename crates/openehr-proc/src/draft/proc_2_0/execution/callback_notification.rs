@@ -11,20 +11,20 @@ use openehr_base::v1_3::base_types::identification::locatable_ref::LocatableRef;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A message from the target of a dispatch task.
+/// A message from the target of a dispatch task reporting its progress or outcome (PROC TP §6.9.5 names the callback; the 2018 TP-examples note asked for its kinds).
 #[doc(alias = "CALLBACK_NOTIFICATION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CallbackNotification {
-    /// The dispatch identifier.
+    /// The identifier the engine sent with the dispatch.
     pub correlation_id: String,
     /// What the target reports.
     pub outcome: CallbackOutcome,
-    /// When produced.
+    /// When the target produced it.
     pub time: Iso8601DateTime,
-    /// Domain status.
+    /// A domain status.
     pub business_status: Option<Box<DvCodedText>>,
-    /// Entries the target committed.
+    /// EHR entries the target committed; target class `ENTRY`.
     pub entries: Option<Vec<LocatableRef>>,
-    /// Reason for failed, rejected or suspended.
+    /// Reason for a `failed`, `rejected` or `suspended` outcome.
     pub reason: Option<Box<DvCodedText>>,
 }

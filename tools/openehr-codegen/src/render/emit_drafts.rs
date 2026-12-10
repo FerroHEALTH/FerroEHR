@@ -478,8 +478,8 @@ mod tests {
                 );
             }
         }
-        // `TASK_PLAN` inherits RM `LOCATABLE` and `DEFINITION_ID` BASE
-        // `OBJECT_ID`: both name the RM and BASE types where they are defined.
+        // `TASK_PLAN` inherits RM `LOCATABLE` and `TASK_EXECUTION` carries BASE
+        // `OBJECT_REF`: both name the RM and BASE types where they are defined.
         let plan = body(
             &files,
             "crates/openehr-proc/src/draft/proc_2_0/definition/task_plan.rs",

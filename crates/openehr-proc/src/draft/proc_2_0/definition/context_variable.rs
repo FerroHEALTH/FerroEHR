@@ -13,7 +13,7 @@ use crate::draft::proc_2_0::definition::parameter_variable::ParameterVariable;
 
 /// Closed subtype set of `CONTEXT_VARIABLE`, dispatched on each payload's `_type`.
 ///
-/// A named, typed variable of a definition context.
+/// A named, typed variable of a definition's context.
 #[doc(alias = "CONTEXT_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextVariable {

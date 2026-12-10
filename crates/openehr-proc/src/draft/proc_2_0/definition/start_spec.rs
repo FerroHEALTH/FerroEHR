@@ -12,18 +12,18 @@ use crate::draft::proc_2_0::definition::override_policy::OverridePolicy;
 use crate::draft::proc_2_0::definition::plan_event::PlanEvent;
 use crate::draft::proc_2_0::definition::related_timing::RelatedTiming;
 
-/// What must hold or happen before a reached item becomes available.
+/// What must hold or happen before a reached item becomes available (PROC TP §6.2.2 names the same wait state).
 #[doc(alias = "START_SPEC")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct StartSpec {
-    /// Events that must all have occurred.
+    /// Events that must all have occurred since the item was reached.
     pub events: Option<Vec<PlanEvent>>,
     /// Conditions that must all be true.
     pub preconditions: Option<Vec<BooleanContextExpression>>,
-    /// Timing relative to other items.
+    /// Timing relative to other plan items.
     pub related: Option<Vec<RelatedTiming>>,
-    /// Whether start_early is allowed.
+    /// Whether a performer may make the item available early with `start_early`.
     pub r#override: OverridePolicy,
-    /// Whether an enable derived from patient data is proposed.
+    /// Whether an enable derived from patient data takes effect at once or is proposed.
     pub confirmation: ConfirmationPolicy,
 }

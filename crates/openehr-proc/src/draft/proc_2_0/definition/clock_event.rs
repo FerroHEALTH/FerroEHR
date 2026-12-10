@@ -8,7 +8,7 @@
 
 use openehr_rm::v1_2::data_types::time_specification::dv_periodic_time_specification::DvPeriodicTimeSpecification;
 
-/// Occurs at the next instant a calendar schedule gives.
+/// Occurs at the next instant a calendar schedule gives after the item was reached, such as the next 08:00 medication round, read in the execution's zone.
 #[doc(alias = "CLOCK_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClockEvent {

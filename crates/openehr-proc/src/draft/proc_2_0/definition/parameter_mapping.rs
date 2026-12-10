@@ -8,7 +8,7 @@
 
 use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 
-/// Binds one named parameter.
+/// Binds one named parameter of a call, a task definition or a target work plan.
 #[doc(alias = "PARAMETER_MAPPING")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParameterMapping {
@@ -16,6 +16,6 @@ pub struct ParameterMapping {
     pub parameter: String,
     /// For an input: the value.
     pub expression: Option<Box<ContextExpression>>,
-    /// For an output: the receiving variable.
+    /// For an output: the context variable that receives it.
     pub variable: Option<String>,
 }

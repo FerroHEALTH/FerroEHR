@@ -3,15 +3,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The PROC 2.0.0 draft's generated types (`draft::proc_2_0`, the `draft`
-//! feature): a work plan whose decision task calls a CDS 3.0.0 decision
-//! module, the execution that runs it and a callback notification read
-//! through the strict canonical-JSON codec and write back to the same
-//! document, and the reader refuses a member the BMM does not declare.
+//! feature): the draft's worked example, a work plan whose decision task calls
+//! a CDS 3.0.0 decision module, the execution that runs it and a callback
+//! notification read through the strict canonical-JSON codec and write back to
+//! the same document, and the reader refuses a member the BMM does not
+//! declare.
 
 use openehr_proc::draft::proc_2_0::definition::work_plan::WorkPlan;
 use openehr_proc::draft::proc_2_0::execution::callback_notification::CallbackNotification;
 use openehr_proc::draft::proc_2_0::execution::work_plan_execution::WorkPlanExecution;
 use serde_json::{Value, json};
+
+/// The worked example the PROC 2.0.0 draft publishes beside its schema,
+/// vendored with it by `scripts/vendor/ferrotask-drafts.sh`.
+const EXAMPLE: &str = include_str!(
+    "../../../../tools/openehr-codegen/vendor/drafts/proc/examples/sepsis_screening.work_plan.json"
+);
 
 fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
@@ -40,9 +47,8 @@ fn entry(path: &str) -> Value {
 fn work_plan() -> Value {
     json!({
         "_type": "WORK_PLAN",
-        "original_language": { "_type": "CODE_PHRASE",
-            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" },
-            "code_string": "en" },
+        "original_language": { "_type": "Terminology_code",
+            "terminology_id": "ISO_639-1", "code_string": "en" },
         "definition_id": definition_id(),
         "name": text("Atrial fibrillation review"),
         "archetype_node_id": "id1",
@@ -67,7 +73,11 @@ fn work_plan() -> Value {
                         "archetype_node_id": "id4",
                         "id": "score",
                         "required": true,
-                        "call": { "_type": "DECISION_CALL", "module": module_id(),
+                        "call": { "_type": "DECISION_CALL",
+                                  "service": { "_type": "DV_URI",
+                                               "value": "https://cds.example.org/fhir" },
+                                  "operation": "evaluate",
+                                  "module": module_id(),
                                   "result_variable": "risk" }
                     },
                     {
@@ -91,6 +101,16 @@ fn written<T: serde::Serialize + serde::de::DeserializeOwned>(
 }
 
 #[test]
+fn the_worked_example_reads_and_writes_back_unchanged() {
+    let value: Value = serde_json::from_str(EXAMPLE).expect("the vendored example is JSON");
+    assert_eq!(
+        written::<WorkPlan>(&value).expect("the example work plan reads and writes"),
+        value,
+        "the example writes back unchanged"
+    );
+}
+
+#[test]
 fn a_work_plan_that_calls_a_decision_module_round_trips() {
     let value = work_plan();
     assert_eq!(
@@ -109,6 +129,7 @@ fn a_work_plan_execution_round_trips() {
         "modules": [module_id()],
         "subject_kind": "individual",
         "subject": { "_type": "PARTY_SELF" },
+        "time_zone": "Europe/Amsterdam",
         "based_on": [entry("/content[openEHR-EHR-INSTRUCTION.request.v1]")],
         "status": "active",
         "created_time": { "_type": "Iso8601_date_time", "value": "2026-12-10T09:30:00Z" },

@@ -19,18 +19,18 @@ pub struct TaskPlanExecution {
     pub uid: HierObjectId,
     /// The work plan execution.
     pub work_plan_execution: HierObjectId,
-    /// The task plan id.
+    /// The `id` of the task plan.
     pub plan_id: String,
-    /// Number from 1.
+    /// Number of this execution of the plan within the work plan execution, from 1.
     pub execution_number: i32,
-    /// The sub-plan or hand-off task execution that started it.
+    /// The `TASK_EXECUTION` of the sub-plan or hand-off that started it; absent for a top-level plan.
     pub started_by: Option<HierObjectId>,
-    /// The principal performer.
+    /// The principal performer, once allocated.
     pub performer: Option<Box<PartyProxy>>,
-    /// Aggregate status.
+    /// The aggregate status.
     pub status: ExecutionStatus,
-    /// Start time.
+    /// Time it started.
     pub start_time: Option<Box<Iso8601DateTime>>,
-    /// End time.
+    /// Time it ended.
     pub end_time: Option<Box<Iso8601DateTime>>,
 }

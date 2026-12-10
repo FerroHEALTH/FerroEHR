@@ -31,7 +31,7 @@ pub enum ExecutionEvent {
     /// The `EXECUTION_STATUS_EVENT` subtype of `EXECUTION_EVENT`.
     ExecutionStatusEvent(Box<ExecutionStatusEvent>),
     /// The `STRUCTURE_EVENT` subtype of `EXECUTION_EVENT`.
-    StructureEvent(StructureEvent),
+    StructureEvent(Box<StructureEvent>),
     /// The `TASK_TRANSITION_EVENT` subtype of `EXECUTION_EVENT`.
     TaskTransitionEvent(Box<TaskTransitionEvent>),
 }
@@ -68,7 +68,7 @@ impl From<ExecutionStatusEvent> for ExecutionEvent {
 
 impl From<StructureEvent> for ExecutionEvent {
     fn from(value: StructureEvent) -> Self {
-        Self::StructureEvent(value)
+        Self::StructureEvent(Box::new(value))
     }
 }
 

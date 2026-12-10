@@ -1,0 +1,235 @@
+{
+  "_type": "WORK_PLAN",
+  "definition_id": {
+    "_type": "DEFINITION_ID",
+    "value": "org.example.hospital::openEHR-PROC-WORK_PLAN.sepsis_screening.v1.0.0"
+  },
+  "name": {
+    "_type": "DV_TEXT",
+    "value": "Sepsis screening and first antibiotic"
+  },
+  "archetype_node_id": "id1",
+  "original_language": {
+    "_type": "Terminology_code",
+    "terminology_id": "ISO_639-1",
+    "code_string": "en"
+  },
+  "description": {
+    "_type": "RESOURCE_DESCRIPTION",
+    "original_author": {
+      "name": "FerroHEALTH example author"
+    },
+    "lifecycle_state": "published",
+    "details": {
+      "en": {
+        "_type": "RESOURCE_DESCRIPTION_ITEM",
+        "language": {
+          "_type": "Terminology_code",
+          "terminology_id": "ISO_639-1",
+          "code_string": "en"
+        },
+        "purpose": "Example only, not for clinical use: screen an adult inpatient for sepsis with a decision module, then take blood cultures and give the first antibiotic dose 30 to 60 minutes after the cultures."
+      }
+    }
+  },
+  "subject_kind": "individual",
+  "context": [
+    {
+      "_type": "LOCAL_VARIABLE",
+      "name": "sepsis_likely",
+      "type": "Boolean",
+      "patient_derived": true
+    },
+    {
+      "_type": "LOCAL_VARIABLE",
+      "name": "screen_result",
+      "type": "HIER_OBJECT_ID",
+      "patient_derived": false
+    }
+  ],
+  "plans": [
+    {
+      "_type": "TASK_PLAN",
+      "id": "screening",
+      "archetype_node_id": "id2",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "Screening plan"
+      },
+      "performer": {
+        "_type": "PERFORMER_SPEC",
+        "roles": [
+          {
+            "_type": "DV_CODED_TEXT",
+            "value": "Ward nurse",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "local"
+              },
+              "code_string": "at10"
+            }
+          }
+        ]
+      },
+      "body": {
+        "_type": "TASK_GROUP",
+        "id": "screening_steps",
+        "archetype_node_id": "id3",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Screening steps"
+        },
+        "required": true,
+        "ordering": "sequential",
+        "join": "all",
+        "members": [
+          {
+            "_type": "DECISION_TASK",
+            "id": "screen",
+            "archetype_node_id": "id4",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Evaluate the sepsis screen"
+            },
+            "required": true,
+            "call": {
+              "_type": "DECISION_CALL",
+              "service": {
+                "_type": "DV_URI",
+                "value": "urn:example:decision-service"
+              },
+              "operation": "evaluate",
+              "module": {
+                "_type": "MODULE_ID",
+                "value": "org.example::sepsis_screen.v1.2.0"
+              },
+              "output_map": [
+                {
+                  "_type": "PARAMETER_MAPPING",
+                  "parameter": "sepsis_likely",
+                  "variable": "sepsis_likely"
+                }
+              ],
+              "result_variable": "screen_result"
+            }
+          },
+          {
+            "_type": "CHOICE_GROUP",
+            "id": "if_likely",
+            "archetype_node_id": "id5",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "If sepsis is likely"
+            },
+            "required": true,
+            "choice_kind": "condition",
+            "override": "with_reason",
+            "confirmation": "required",
+            "branches": [
+              {
+                "_type": "CHOICE_BRANCH",
+                "id": "likely",
+                "is_default": false,
+                "condition": {
+                  "_type": "BOOLEAN_CONTEXT_EXPRESSION",
+                  "expression": "sepsis_likely",
+                  "type": "Boolean"
+                },
+                "body": {
+                  "_type": "TASK_GROUP",
+                  "id": "bundle",
+                  "archetype_node_id": "id6",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "First-hour bundle"
+                  },
+                  "required": true,
+                  "ordering": "sequential",
+                  "join": "all",
+                  "members": [
+                    {
+                      "_type": "PERFORMABLE_TASK",
+                      "id": "blood_cultures",
+                      "archetype_node_id": "id7",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "Take blood cultures"
+                      },
+                      "required": true,
+                      "priority": {
+                        "_type": "DV_CODED_TEXT",
+                        "value": "urgent",
+                        "defining_code": {
+                          "_type": "CODE_PHRASE",
+                          "terminology_id": {
+                            "_type": "TERMINOLOGY_ID",
+                            "value": "openehr"
+                          },
+                          "code_string": "urgent"
+                        }
+                      },
+                      "action": {
+                        "_type": "ENTRY_ACTION",
+                        "template_id": {
+                          "_type": "TEMPLATE_ID",
+                          "value": "org.example.hospital::openEHR-EHR-COMPOSITION.specimen_collection.v1.0.0"
+                        }
+                      },
+                      "timeout": {
+                        "_type": "TIMEOUT_SPEC",
+                        "after": {
+                          "_type": "Iso8601_duration",
+                          "value": "PT1H"
+                        },
+                        "outcome": "notify"
+                      }
+                    },
+                    {
+                      "_type": "PERFORMABLE_TASK",
+                      "id": "first_antibiotic",
+                      "archetype_node_id": "id8",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "Give the first antibiotic dose"
+                      },
+                      "required": true,
+                      "start": {
+                        "_type": "START_SPEC",
+                        "related": [
+                          {
+                            "_type": "RELATED_TIMING",
+                            "target_id": "blood_cultures",
+                            "relationship": "after_end",
+                            "offset_min": {
+                              "_type": "Iso8601_duration",
+                              "value": "PT30M"
+                            },
+                            "offset_max": {
+                              "_type": "Iso8601_duration",
+                              "value": "PT60M"
+                            }
+                          }
+                        ],
+                        "override": "with_reason",
+                        "confirmation": "none"
+                      },
+                      "action": {
+                        "_type": "ENTRY_ACTION",
+                        "template_id": {
+                          "_type": "TEMPLATE_ID",
+                          "value": "org.example.hospital::openEHR-EHR-COMPOSITION.medication_administration.v1.0.0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

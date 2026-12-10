@@ -8,20 +8,20 @@
 
 use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 
-/// A value supplied at creation, or by the referencing task.
+/// A value supplied when an execution is created, or by the referencing task for a task definition.
 #[doc(alias = "PARAMETER_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParameterVariable {
     // inherited: CONTEXT_VARIABLE
-    /// Name, unique within the definition.
+    /// Name, matching `[a-z][a-z0-9_]*`, unique within the definition.
     pub name: String,
-    /// A BMM type name.
+    /// A BMM type name from BASE or RM, such as `Boolean`, `DV_QUANTITY` or `List<DV_CODED_TEXT>`.
     pub r#type: String,
-    /// Meaning.
+    /// Meaning of the variable.
     pub description: Option<String>,
-    /// True when the value comes from or reveals patient data.
+    /// True when the value comes from or reveals patient data; drives the confirmation rule.
     pub patient_derived: bool,
-    /// True when required.
+    /// True when an execution cannot be created without it.
     pub is_mandatory: bool,
     /// Value used when none is supplied.
     pub default: Option<Box<ContextExpression>>,

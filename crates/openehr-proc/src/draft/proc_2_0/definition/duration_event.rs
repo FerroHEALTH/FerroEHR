@@ -8,7 +8,7 @@
 
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 
-/// Occurs a duration after the waiting item was reached.
+/// Occurs a duration after the item that waits for it was reached.
 #[doc(alias = "DURATION_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DurationEvent {

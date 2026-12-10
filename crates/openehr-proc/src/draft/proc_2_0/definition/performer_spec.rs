@@ -10,18 +10,18 @@ use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// The kind of party that performs work.
+/// The kind of party that performs work, matched against the parties an engine's worklist serves (PROC TP §4.4.8 names the principal performer).
 #[doc(alias = "PERFORMER_SPEC")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct PerformerSpec {
-    /// Qualifying roles.
+    /// Roles any of which qualifies a party.
     pub roles: Option<Vec<DvCodedText>>,
-    /// Function in the work.
+    /// The function in the work, as RM `PARTICIPATION._function_`.
     pub function: Option<Box<DvCodedText>>,
-    /// Care setting or unit.
+    /// The care setting or unit.
     pub location: Option<Box<DvCodedText>>,
-    /// The organisation.
+    /// The organisation; target class `ORGANISATION`.
     pub organisation: Option<Box<PartyRef>>,
-    /// Expression of type PARTY_REF naming one party.
+    /// Expression of type `PARTY_REF` naming one party, decided at run time.
     pub party: Option<Box<ContextExpression>>,
 }

@@ -119,6 +119,36 @@ const RM_1_2_PRELUDE_DEPS: &[DepGeneration] = &[
     },
 ];
 
+/// The dependency generations of a draft whose resource classes are BASE
+/// 1.3.0's: RM 1.2.0 first, so BASE wins the merge of the five classes both
+/// declare.
+///
+/// NOTE: RM 1.2.0 `docs/common/master08-resource_package.adoc` keeps its
+/// resource package "only while needed by AOM 1.4 based archetypes and tools".
+const BASE_RESOURCE_MODEL_DEPS: &[DepGeneration] = &[
+    DepGeneration {
+        key: "rm",
+        generation: "v1_2",
+    },
+    DepGeneration {
+        key: "base",
+        generation: "v1_3",
+    },
+];
+
+/// The prelude of a draft whose resource classes are BASE 1.3.0's: BASE
+/// first, so `AUTHORED_RESOURCE` and its closure name the BASE types.
+const BASE_RESOURCE_PRELUDE_DEPS: &[DepGeneration] = &[
+    DepGeneration {
+        key: "base",
+        generation: "v1_3",
+    },
+    DepGeneration {
+        key: "rm",
+        generation: "v1_2",
+    },
+];
+
 /// The module doc of a draft package that includes `openehr_rm_1.2.0`.
 macro_rules! rm_1_2_draft_doc {
     ($title:literal, $package:literal, $file:literal) => {
@@ -192,6 +222,8 @@ pub(crate) const DRAFTS: &[DraftModule] = &[
         crate_dir: "crates/openehr-cds",
         package: "cds_3_0",
         includes: &["openehr_rm_1.2.0"],
+        // NOTE: CDS 3.0.0-draft master12-serialisation.adoc: of the two
+        // `AUTHORED_RESOURCE` classes "the RM 1.2.0 class applies".
         model_deps: RM_1_2_MODEL_DEPS,
         prelude_deps: RM_1_2_PRELUDE_DEPS,
         draft_deps: &[],
@@ -211,8 +243,10 @@ pub(crate) const DRAFTS: &[DraftModule] = &[
             "openehr_rm_1.2.0",
             "openehr_cds_3.0.0-draft",
         ],
-        model_deps: RM_1_2_MODEL_DEPS,
-        prelude_deps: RM_1_2_PRELUDE_DEPS,
+        // NOTE: PROC 2.0.0-draft openehr_proc.adoc §The computable form: where
+        // BASE and RM both define a name, "the BASE class applies".
+        model_deps: BASE_RESOURCE_MODEL_DEPS,
+        prelude_deps: BASE_RESOURCE_PRELUDE_DEPS,
         draft_deps: &["cds_3_0"],
         doc: ferrotask_draft_doc!(
             "openEHR Task Planning (PROC 2.0.0-draft)",
@@ -231,100 +265,139 @@ const DRAFT_REF_TARGETS: &[RefTarget] = &[
         attr: "organisation",
         target: Some("ORGANISATION"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc PERFORMER_SPEC.organisation: \"The \
-                   organisation.\"",
+                   organisation; target class `ORGANISATION`.\"",
     },
     RefTarget {
         class: "WORK_PLAN_EXECUTION",
         attr: "encounter",
         target: None,
         citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION.encounter: \"The \
-                   encounter during which the work takes place (FHIR Task `encounter`).\" (an \
-                   object of another system)",
+                   encounter during which the work takes place (FHIR Task `encounter`); no target \
+                   class, since the encounter is held outside openEHR.\"",
     },
     RefTarget {
         class: "WORK_PLAN_EXECUTION",
         attr: "based_on",
-        target: None,
+        target: Some("INSTRUCTION"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION.based_on: \"The \
-                   `INSTRUCTION` or `ACTIVITY` entries that authorise the work.\" (two classes)",
+                   `INSTRUCTION` or `ACTIVITY` entries that authorise the work; target class \
+                   `INSTRUCTION`.\"",
     },
     RefTarget {
         class: "WORK_PLAN_EXECUTION",
         attr: "part_of",
         target: Some("TASK_EXECUTION"),
-        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION.part_of: \"The \
-                   `TASK_EXECUTION` of the hand-off that started this execution.\"",
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION.part_of: \"The hand-off \
+                   that started this execution; target class `TASK_EXECUTION`.\"",
     },
     RefTarget {
-        class: "TASK_EXECUTION",
+        class: "ITEM_EXECUTION",
         attr: "focus",
         target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_EXECUTION.focus: \"What the task acts \
-                   on\", and `TASK.focus`: \"a specimen, a device, or one patient of a group \
-                   subject\" (several classes)",
+        citation: "PROC 2.0.0-draft openehr_proc.adoc ITEM_EXECUTION.focus: \"What the item acts \
+                   on: for a task, evaluated from `TASK._focus_` when the execution is created; for \
+                   an instance of a repeat with `instance_is_focus`, its element. No fixed target \
+                   class: a `PARTY` for a patient focus, otherwise any object.\"",
     },
     RefTarget {
         class: "TASK_EXECUTION",
         attr: "entries",
         target: Some("ENTRY"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_EXECUTION.entries: \"The EHR entries the \
-                   task committed.\"",
+                   task's performer committed; target class `ENTRY`.\"",
+    },
+    RefTarget {
+        class: "TASK_EXECUTION",
+        attr: "reported_entries",
+        target: Some("ENTRY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_EXECUTION.reported_entries: \"The EHR \
+                   entries the target of a dispatch task reported in its callbacks; target class \
+                   `ENTRY`.\"",
     },
     RefTarget {
         class: "CONTEXT_VALUE",
         attr: "source",
         target: Some("ENTRY"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc CONTEXT_VALUE.source: \"The EHR entry the \
-                   value was read from, when there is one.\"",
+                   value was read from, when there is one; target class `ENTRY`.\"",
     },
     RefTarget {
         class: "CALLBACK_NOTIFICATION",
         attr: "entries",
         target: Some("ENTRY"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc CALLBACK_NOTIFICATION.entries: \"EHR entries \
-                   the target committed.\"",
-    },
-    RefTarget {
-        class: "WORKLIST_FILTER",
-        attr: "owner",
-        target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_FILTER.owner: \"Tasks owned by this \
-                   party.\" (any party)",
-    },
-    RefTarget {
-        class: "WORKLIST_FILTER",
-        attr: "subjects",
-        target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_FILTER.subjects: \"Tasks of \
-                   executions for these subjects, or with these patients as focus.\" (any party)",
-    },
-    RefTarget {
-        class: "WORKLIST_ENTRY",
-        attr: "focus",
-        target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_ENTRY.focus: \"The task's focus.\" \
-                   (several classes, as `TASK_EXECUTION.focus`)",
-    },
-    RefTarget {
-        class: "SUBSCRIPTION_FILTER",
-        attr: "subjects",
-        target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc SUBSCRIPTION_FILTER.subjects: \"Events of \
-                   executions for these subjects.\" (any party)",
+                   the target committed; target class `ENTRY`.\"",
     },
     RefTarget {
         class: "TASK_TRANSITION_EVENT",
         attr: "entries",
         target: Some("ENTRY"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_TRANSITION_EVENT.entries: \"EHR entries \
-                   committed with the move.\"",
+                   committed with the move; target class `ENTRY`.\"",
     },
     RefTarget {
         class: "CONTEXT_EVENT",
         attr: "source_entry",
         target: Some("ENTRY"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc CONTEXT_EVENT.source_entry: \"The EHR entry \
-                   the value was read from.\"",
+                   the value was read from; target class `ENTRY`.\"",
+    },
+    RefTarget {
+        class: "WORK_PLAN_EXECUTION_CREATED_EVENT",
+        attr: "encounter",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION_CREATED_EVENT.encounter: \
+                   \"As on the record; no target class.\"",
+    },
+    RefTarget {
+        class: "WORK_PLAN_EXECUTION_CREATED_EVENT",
+        attr: "based_on",
+        target: Some("INSTRUCTION"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION_CREATED_EVENT.based_on: \
+                   \"As on the record; target class `INSTRUCTION`.\"",
+    },
+    RefTarget {
+        class: "WORK_PLAN_EXECUTION_CREATED_EVENT",
+        attr: "part_of",
+        target: Some("TASK_EXECUTION"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION_CREATED_EVENT.part_of: \
+                   \"As on the record; target class `TASK_EXECUTION`.\"",
+    },
+    RefTarget {
+        class: "ITEM_EXECUTION_CREATED_EVENT",
+        attr: "focus",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc ITEM_EXECUTION_CREATED_EVENT.focus: \"As on \
+                   the record; no fixed target class.\"",
+    },
+    RefTarget {
+        class: "WORKLIST_FILTER",
+        attr: "owner",
+        target: Some("PARTY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_FILTER.owner: \"Tasks owned by this \
+                   party; target class `PARTY`.\"",
+    },
+    RefTarget {
+        class: "WORKLIST_FILTER",
+        attr: "subjects",
+        target: Some("PARTY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_FILTER.subjects: \"Tasks of \
+                   executions for these subjects, or with these patients as focus; target class \
+                   `PARTY`.\"",
+    },
+    RefTarget {
+        class: "WORKLIST_ENTRY",
+        attr: "focus",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_ENTRY.focus: \"The task's focus; no \
+                   fixed target class.\"",
+    },
+    RefTarget {
+        class: "SUBSCRIPTION_FILTER",
+        attr: "subjects",
+        target: Some("PARTY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc SUBSCRIPTION_FILTER.subjects: \"Events of \
+                   executions for these subjects; target class `PARTY`.\"",
     },
     RefTarget {
         class: "ACCESSOR",

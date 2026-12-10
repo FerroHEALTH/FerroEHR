@@ -12,7 +12,7 @@ use crate::draft::proc_2_0::definition::system_request_task::SystemRequestTask;
 
 /// Closed subtype set of `DISPATCH_TASK`, dispatched on each payload's `_type`.
 ///
-/// A task another party or system performs on dispatch.
+/// A task whose work another party or system performs on dispatch (PROC TP §6.4, §7.2).
 #[doc(alias = "DISPATCH_TASK")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum DispatchTask {

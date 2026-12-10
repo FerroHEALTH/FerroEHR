@@ -27,24 +27,26 @@ pub struct WorklistEntry {
     pub definition: DefinitionId,
     /// The plan item.
     pub item_id: String,
-    /// The task name.
+    /// The task's name, from `LOCATABLE._name_`.
     pub name: DvText,
-    /// The subject.
+    /// The execution's subject.
     pub subject: Box<PartyProxy>,
-    /// The focus.
+    /// The task's focus; no fixed target class.
     pub focus: Option<Box<ObjectRef>>,
-    /// The state.
+    /// Its state.
     pub state: TaskState,
-    /// The owner.
+    /// Its owner.
     pub owner: Option<Box<PartyProxy>>,
-    /// The priority.
+    /// Its priority.
     pub priority: Option<Box<DvCodedText>>,
-    /// The due time.
+    /// Its due time.
     pub due_time: Option<Box<Iso8601DateTime>>,
     /// When it became available.
     pub available_time: Option<Box<Iso8601DateTime>>,
     /// Whether bulk operations admit it.
     pub is_coordination: bool,
-    /// An engine move awaits confirmation.
-    pub pending_proposal: bool,
+    /// The `PROPOSAL` in `pending` whose target is this task, if any.
+    pub pending_proposal: Option<HierObjectId>,
+    /// The `HOLD` in `open` on this task, if any.
+    pub open_hold: Option<HierObjectId>,
 }

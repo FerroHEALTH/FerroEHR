@@ -17,7 +17,7 @@ use openehr_rm::v1_2::common::archetyped::feeder_audit::FeederAudit;
 use openehr_rm::v1_2::common::archetyped::link::Link;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 
-/// A plan of work for one principal performer at a time.
+/// A plan of work for one principal performer at a time, whose body is a task group (PROC TP §4.4.2, §6.3).
 #[doc(alias = "TASK_PLAN")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskPlan {
@@ -42,13 +42,13 @@ pub struct TaskPlan {
     pub feeder_audit: Option<Box<FeederAudit>>,
     /// Identifier, unique within the work plan.
     pub id: String,
-    /// The kind of principal performer.
+    /// The kind of principal performer; tasks without their own `performer` take this one.
     pub performer: Option<PerformerSpec>,
     /// The items of the plan.
     pub body: Box<TaskGroup>,
-    /// Start conditions of a top-level plan.
+    /// For a top-level plan, what must happen before its body starts; absent: it starts at activation.
     pub start: Option<Box<StartSpec>>,
-    /// Exit of the plan.
+    /// Events or a condition that end the plan.
     pub exit: Option<Box<ExitSpec>>,
     /// Bound on the duration of the plan.
     pub timeout: Option<Box<TimeoutSpec>>,

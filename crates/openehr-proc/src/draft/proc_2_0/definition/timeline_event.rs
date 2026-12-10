@@ -9,12 +9,12 @@
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_base::v1_3::foundation_types::time::iso8601_time::Iso8601Time;
 
-/// Occurs at an offset from the timeline origin.
+/// Occurs at an offset from the timeline origin, such as day 3 at 08:00 after surgery.
 #[doc(alias = "TIMELINE_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimelineEvent {
-    /// Offset from the origin.
+    /// The offset from the origin; may be negative for preparation work.
     pub offset: Iso8601Duration,
-    /// Local time on the day the offset reaches.
+    /// When present, the event occurs at this civil time, in the execution's zone, on the calendar day `plus(origin, offset)` falls on; a civil time the zone skips on that day (a daylight saving gap) moves forward by the gap, and one it repeats takes its first occurrence, as the CDS temporal rules give.
     pub time_of_day: Option<Box<Iso8601Time>>,
 }

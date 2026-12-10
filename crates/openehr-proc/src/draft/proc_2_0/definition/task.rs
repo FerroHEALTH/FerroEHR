@@ -15,7 +15,7 @@ use crate::draft::proc_2_0::definition::system_request_task::SystemRequestTask;
 
 /// Closed subtype set of `TASK`, dispatched on each payload's `_type`.
 ///
-/// One unit of work.
+/// One unit of work (PROC TP §6.4).
 #[doc(alias = "TASK")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Task {

@@ -21,7 +21,7 @@ use openehr_rm::v1_2::common::archetyped::feeder_audit::FeederAudit;
 use openehr_rm::v1_2::common::archetyped::link::Link;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 
-/// A choice of exactly one branch.
+/// A choice of exactly one branch, decided by conditions, by a value, by the first event, or by a performer (PROC TP §6.7 names condition, decision and event groups; this class unifies them).
 #[doc(alias = "CHOICE_GROUP")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChoiceGroup {
@@ -48,24 +48,24 @@ pub struct ChoiceGroup {
     // inherited: PLAN_ITEM
     /// Identifier, unique within the work plan.
     pub id: String,
-    /// True when the enclosing group needs this item to succeed.
+    /// True when the enclosing group succeeds only if this item ends in `completed`, or in `cancelled` by an engine structural move (a branch not chosen, an exit with outcome `cancelled`, a join that completed without it); a performer may not `cancel` a required task and uses `abandon` instead.
     pub required: bool,
-    /// Start conditions.
+    /// What must hold or happen before the item becomes available, beyond its place in the plan.
     pub start: Option<Box<StartSpec>>,
-    /// Exit conditions.
+    /// Events or a condition that end the item while it is open.
     pub exit: Option<Box<ExitSpec>>,
     /// Repetition or multi-instance.
     pub repeat: Option<Box<RepeatSpec>>,
-    /// Bound on the time the item stays open.
+    /// Bound on the time the item may stay open.
     pub timeout: Option<Box<TimeoutSpec>>,
     /// How the branch is chosen.
     pub choice_kind: ChoiceKind,
     /// The branches, tested in order.
     pub branches: openehr_base::containers::NonEmptyVec<ChoiceBranch>,
-    /// The value tested for choice_kind = value.
+    /// For `choice_kind = value`: the expression whose value the branches' `value_constraint` test.
     pub selector: Option<Box<ContextExpression>>,
-    /// Whether a performer may choose another branch.
+    /// Whether a performer may choose another branch than the one the rule chose.
     pub r#override: OverridePolicy,
-    /// Whether a choice derived from patient data is proposed.
+    /// Whether the engine's choice takes effect at once or is proposed to a performer.
     pub confirmation: ConfirmationPolicy,
 }

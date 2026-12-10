@@ -10,16 +10,16 @@ use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanConte
 use crate::draft::proc_2_0::definition::plan_item::PlanItem;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// An item a performer may add to a running task group.
+/// An item the definition offers and a performer may add to a running task group (CMMN `PlanningTable` and discretionary items; PROC TP's ad hoc group, §6.7, is a narrower ancestor).
 #[doc(alias = "DISCRETIONARY_ITEM")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiscretionaryItem {
-    /// The item added.
+    /// The item added when a performer chooses it.
     pub item: Box<PlanItem>,
-    /// Condition under which it is offered.
+    /// Condition under which the item is offered; absent: always offered while the group is open.
     pub applicability: Option<Box<BooleanContextExpression>>,
-    /// Roles allowed to add it.
+    /// Roles allowed to add the item; absent: the group's performer.
     pub authorised_roles: Option<Vec<DvCodedText>>,
-    /// Additions allowed per group execution; absent: one.
+    /// How many times the item may be added to one group execution; absent: once.
     pub max_additions: Option<i32>,
 }

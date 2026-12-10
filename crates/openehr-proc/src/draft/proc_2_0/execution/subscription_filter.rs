@@ -14,16 +14,16 @@ use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 #[doc(alias = "SUBSCRIPTION_FILTER")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct SubscriptionFilter {
-    /// Executions.
+    /// Events of these executions.
     pub executions: Option<Vec<HierObjectId>>,
-    /// Definitions.
+    /// Events of executions of these definitions.
     pub definitions: Option<Vec<DefinitionId>>,
-    /// Subjects.
+    /// Events of executions for these subjects; target class `PARTY`.
     pub subjects: Option<Vec<PartyRef>>,
-    /// Plan items.
+    /// Events of these plan items.
     pub item_ids: Option<Vec<String>>,
-    /// EXECUTION_EVENT subclass names.
+    /// Names of `EXECUTION_EVENT` subclasses.
     pub event_types: Option<Vec<String>>,
-    /// Deliver from this sequence number.
+    /// For one execution, deliver from this sequence number.
     pub from_sequence: Option<i64>,
 }

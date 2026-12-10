@@ -6,7 +6,7 @@
 //! The openEHR `SUBJECT_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// Whether a subject is one individual or a group.
+/// Whether an execution's subject is one individual or a group.
 #[doc(alias = "SUBJECT_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SubjectKind {

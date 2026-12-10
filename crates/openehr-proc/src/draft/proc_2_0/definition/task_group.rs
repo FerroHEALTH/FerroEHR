@@ -20,7 +20,7 @@ use openehr_rm::v1_2::common::archetyped::feeder_audit::FeederAudit;
 use openehr_rm::v1_2::common::archetyped::link::Link;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 
-/// A group of plan items performed in order or in parallel.
+/// A group of plan items performed in order or in parallel (PROC TP §6.3).
 #[doc(alias = "TASK_GROUP")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskGroup {
@@ -47,24 +47,24 @@ pub struct TaskGroup {
     // inherited: PLAN_ITEM
     /// Identifier, unique within the work plan.
     pub id: String,
-    /// True when the enclosing group needs this item to succeed.
+    /// True when the enclosing group succeeds only if this item ends in `completed`, or in `cancelled` by an engine structural move (a branch not chosen, an exit with outcome `cancelled`, a join that completed without it); a performer may not `cancel` a required task and uses `abandon` instead.
     pub required: bool,
-    /// Start conditions.
+    /// What must hold or happen before the item becomes available, beyond its place in the plan.
     pub start: Option<Box<StartSpec>>,
-    /// Exit conditions.
+    /// Events or a condition that end the item while it is open.
     pub exit: Option<Box<ExitSpec>>,
     /// Repetition or multi-instance.
     pub repeat: Option<Box<RepeatSpec>>,
-    /// Bound on the time the item stays open.
+    /// Bound on the time the item may stay open.
     pub timeout: Option<Box<TimeoutSpec>>,
     /// The items of the group.
     pub members: openehr_base::containers::NonEmptyVec<PlanItem>,
-    /// Sequential or parallel.
+    /// `sequential`: each member becomes reachable when the previous one has ended; `parallel`: every member is reachable when the group starts.
     pub ordering: GroupOrdering,
-    /// When a parallel group completes.
+    /// When a parallel group completes: `all` (every required member has ended successfully), `any` (one member has completed), `count` (`join_count` members have completed).
     pub join: JoinKind,
-    /// Number of members for join = count.
+    /// The number of members for `join = count`.
     pub join_count: Option<i32>,
-    /// Items a performer may add.
+    /// Items a performer may add to the running group.
     pub discretionary_items: Option<Vec<DiscretionaryItem>>,
 }

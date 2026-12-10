@@ -9,23 +9,23 @@
 use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
 use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
 
-/// An expression over the context, inline in EL or named in a decision library.
+/// An expression over the context, written inline in EL or named in a decision library.
 #[doc(alias = "CONTEXT_EXPRESSION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextExpressionData {
-    /// Inline expression text.
+    /// Inline expression text in the expression profile below.
     pub expression: Option<String>,
-    /// A decision library.
+    /// A decision library of the companion CDS draft.
     pub library_ref: Option<ModuleId>,
-    /// A public definition of that library.
+    /// The name of a public definition of that library.
     pub expression_name: Option<String>,
-    /// The BMM type yielded.
+    /// The BMM type the expression yields.
     pub r#type: String,
 }
 
 /// Polymorphic slot of `CONTEXT_EXPRESSION`, dispatched on each payload's `_type`.
 ///
-/// An expression over the context, inline in EL or named in a decision library.
+/// An expression over the context, written inline in EL or named in a decision library.
 #[doc(alias = "CONTEXT_EXPRESSION")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextExpression {

@@ -6,7 +6,7 @@
 //! The openEHR `EXECUTION_STATUS` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// Status of a work plan or task plan execution.
+/// Status of a work plan or task plan execution; the last five are terminal.
 #[doc(alias = "EXECUTION_STATUS")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExecutionStatus {

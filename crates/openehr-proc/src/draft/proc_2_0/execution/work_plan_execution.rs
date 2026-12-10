@@ -16,41 +16,45 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 
-/// One execution of one work plan definition version for one subject.
+/// One execution of one work plan definition version for one subject (FHIR `RequestOrchestration` and `CarePlan` play this part).
 #[doc(alias = "WORK_PLAN_EXECUTION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkPlanExecution {
-    /// Identifier.
+    /// Identifier of the execution.
     pub uid: HierObjectId,
-    /// The definition version run.
+    /// The `WORK_PLAN` definition version it runs; never changes.
     pub definition: DefinitionId,
-    /// Other definition versions resolved at creation.
+    /// The other definition versions it resolved at creation: every member of the definition's `dependencies`.
     pub manifest: Option<Vec<DefinitionId>>,
-    /// Decision module versions resolved at creation.
+    /// The decision module versions it resolved at creation.
     pub modules: Option<Vec<ModuleId>>,
-    /// Copied from the definition.
+    /// Copied from the definition, for queries.
     pub subject_kind: SubjectKind,
-    /// The subject.
+    /// The subject: a patient, or for `group` a group whose `external_ref` names an RM demographic `GROUP` or a group the deployment defines.
     pub subject: Box<PartyProxy>,
-    /// The encounter.
+    /// For `subject_kind = individual`, the subject's EHR, against which every read and commit of the execution runs.
+    pub ehr_id: Option<HierObjectId>,
+    /// The IANA time zone of the execution, in which time-of-day values, schedules and calendar durations are computed; set at creation from the request or the deployment default.
+    pub time_zone: String,
+    /// The encounter during which the work takes place (FHIR Task `encounter`); no target class, since the encounter is held outside openEHR.
     pub encounter: Option<Box<ObjectRef>>,
-    /// Authorising INSTRUCTION or ACTIVITY entries.
+    /// The `INSTRUCTION` or `ACTIVITY` entries that authorise the work; target class `INSTRUCTION`.
     pub based_on: Option<Vec<LocatableRef>>,
-    /// The hand-off task execution that started it.
+    /// The hand-off that started this execution; target class `TASK_EXECUTION`.
     pub part_of: Option<Box<ObjectRef>>,
-    /// The execution it replaces.
+    /// The execution this one replaces.
     pub replaces: Option<HierObjectId>,
-    /// The execution that replaced it.
+    /// The execution that replaced this one.
     pub replaced_by: Option<HierObjectId>,
-    /// Aggregate status.
+    /// The aggregate status.
     pub status: ExecutionStatus,
-    /// Creation time.
+    /// Time of creation.
     pub created_time: Iso8601DateTime,
-    /// Activation time.
+    /// Time of activation.
     pub activation_time: Option<Box<Iso8601DateTime>>,
-    /// Timeline origin.
+    /// Origin of the timeline, set at activation.
     pub timeline_origin: Option<Box<Iso8601DateTime>>,
-    /// Termination time.
+    /// Time the execution ended.
     pub termination_time: Option<Box<Iso8601DateTime>>,
     /// The open history segment.
     pub history_head: HierObjectId,

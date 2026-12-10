@@ -16,24 +16,24 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 #[doc(alias = "WORKLIST_FILTER")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorklistFilter {
-    /// States.
+    /// States; absent: `available`, `underway`, `suspended`.
     pub states: Option<Vec<TaskState>>,
-    /// Roles.
+    /// Tasks whose `PERFORMER_SPEC` admits any of these roles.
     pub roles: Option<Vec<DvCodedText>>,
-    /// Location.
+    /// Tasks for this location.
     pub location: Option<Box<DvCodedText>>,
-    /// Owner.
+    /// Tasks owned by this party; target class `PARTY`.
     pub owner: Option<Box<PartyRef>>,
-    /// Only unowned tasks.
+    /// True: only tasks without an owner.
     pub unowned: Option<bool>,
-    /// Subjects or focus patients.
+    /// Tasks of executions for these subjects, or with these patients as focus; target class `PARTY`.
     pub subjects: Option<Vec<PartyRef>>,
-    /// Definitions.
+    /// Tasks of executions of these definitions.
     pub definitions: Option<Vec<DefinitionId>>,
-    /// Priorities.
+    /// Tasks with these priorities.
     pub priorities: Option<Vec<DvCodedText>>,
-    /// Due before.
+    /// Tasks due before this instant.
     pub due_before: Option<Box<Iso8601DateTime>>,
-    /// Only coordination tasks.
+    /// True: only coordination tasks.
     pub coordination_only: Option<bool>,
 }

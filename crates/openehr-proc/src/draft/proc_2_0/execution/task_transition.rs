@@ -6,7 +6,7 @@
 //! The openEHR `TASK_TRANSITION` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// Task lifecycle transitions.
+/// .
 #[doc(alias = "TASK_TRANSITION")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TaskTransition {

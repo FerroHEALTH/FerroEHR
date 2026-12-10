@@ -13,63 +13,71 @@ use crate::draft::proc_2_0::definition::data_set_spec::DataSetSpec;
 use crate::draft::proc_2_0::definition::definition_id::DefinitionId;
 use crate::draft::proc_2_0::definition::performer_spec::PerformerSpec;
 use crate::draft::proc_2_0::definition::task_action::TaskAction;
+use openehr_base::v1_3::base_types::identification::uuid::Uuid;
+use openehr_base::v1_3::foundation_types::terminology::terminology_code::TerminologyCode;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
+use openehr_base::v1_3::resource::resource_annotations::ResourceAnnotations;
+use openehr_base::v1_3::resource::resource_description::ResourceDescription;
+use openehr_base::v1_3::resource::translation_details::TranslationDetails;
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
-use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
-use openehr_rm::v1_2::common::resource::translation_details::TranslationDetails;
-use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 
-/// A reusable definition of one task, referenced by DEFINITION_ID and refined by the referencing task.
+/// A reusable definition of one task, which tasks of any work plan reference by `DEFINITION_ID` and refine (FHIR `ActivityDefinition`; CMMN `PlanItemDefinition`; BPMN `GlobalTask`).
 #[doc(alias = "TASK_DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskDefinition {
     // inherited: AUTHORED_RESOURCE
+    /// Unique identifier of the family of archetypes having the same interface identifier (same major version).
+    pub uid: Option<Uuid>,
     /// Language in which this resource was initially authored.
     ///
     /// Although there is no language primacy of resources overall, the language of original authoring is required to ensure natural language translations can preserve quality. Language is relevant in both the description and ontology sections.
-    pub original_language: CodePhrase,
+    pub original_language: TerminologyCode,
+    /// Description and lifecycle information of the resource.
+    pub description: Option<Box<ResourceDescription>>,
     /// True if this resource is under any kind of change control (even file copying), in which case revision history is created.
     pub is_controlled: Option<bool>,
-    /// List of details for each natural-language translation made of this resource, keyed by language.
+    /// Annotations on individual items within the resource, keyed by path. The inner table takes the form of a Hash table of String values keyed by String tags.
+    pub annotations: Option<ResourceAnnotations>,
+    /// List of details for each natural translation made of this resource, keyed by language code.
     ///
     /// For each translation listed here, there must be corresponding sections in all language-dependent parts of the resource. The `_original_language_` does not appear in this list.
     pub translations: Option<std::collections::BTreeMap<String, TranslationDetails>>,
-    /// Instructions to the performer.
-    pub description: Option<Box<DvText>>,
-
-    // inherited: AUTHORED_RESOURCE
-    /// The revision history of the resource. Only required if `_is_controlled_ = True` (avoids large revision histories for informal or private editing situations).
-    pub revision_history: Option<RevisionHistory>,
 
     // inherited: PROC_DEFINITION
     /// Identifier of this definition version.
     pub definition_id: DefinitionId,
-    /// Name of the definition.
+    /// Name of the definition, for people.
     pub name: DvText,
-    /// Root node id of the archetype the definition conforms to.
+    /// The root node id of the archetype the definition conforms to (`id1` under ADL2), as RM `LOCATABLE._archetype_node_id_` gives it for EHR content.
     pub archetype_node_id: String,
-    /// Archetype and template the definition conforms to.
+    /// The archetype and template the definition conforms to.
     pub archetype_details: Option<Box<Archetyped>>,
-    /// Variables the definition reads and writes.
+    /// The variables expressions of this definition read and write.
     pub context: Option<Vec<ContextVariable>>,
-    /// Name of the concrete TASK class.
+    /// Name of the concrete `TASK` class the definition is for, such as `PERFORMABLE_TASK`.
     pub task_kind: String,
+    /// Instructions to the performer; the inherited `description` holds the definition's authoring metadata.
+    pub instructions: Option<Box<DvText>>,
     /// The kind of performer.
     pub performer: Option<PerformerSpec>,
     /// What a performable task records.
     pub action: Option<Box<TaskAction>>,
-    /// Data set captured.
+    /// For a dispatch task kind, its `blocking`.
+    pub blocking: Option<bool>,
+    /// For `EXTERNAL_REQUEST_TASK`, its `request_kind`.
+    pub request_kind: Option<Box<DvCodedText>>,
+    /// The data set the performer captures.
     pub capture: Option<DataSetSpec>,
-    /// Data set shown.
+    /// The data set shown to the performer.
     pub display: Option<DataSetSpec>,
-    /// Conditions before availability.
+    /// Conditions that must hold before the task can become available.
     pub preconditions: Option<Vec<BooleanContextExpression>>,
-    /// Typical duration.
+    /// Typical duration, for planning and worklist display.
     pub expected_duration: Option<Box<Iso8601Duration>>,
     /// Default priority.
     pub priority: Option<Box<DvCodedText>>,
-    /// The call of a system request or decision task.
+    /// The call a system request or decision task makes.
     pub call: Option<Box<Call>>,
 }

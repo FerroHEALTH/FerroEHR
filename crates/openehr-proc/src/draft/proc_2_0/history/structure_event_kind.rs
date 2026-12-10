@@ -6,7 +6,7 @@
 //! The openEHR `STRUCTURE_EVENT_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// A change of shape, or a timer, trigger or notification.
+/// A change of shape or of a non-clinical field, a timer, trigger or notification, or a step of a proposal or hold.
 #[doc(alias = "STRUCTURE_EVENT_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StructureEventKind {
@@ -28,8 +28,32 @@ pub enum StructureEventKind {
     NotificationReceived,
     /// `proposal_made`
     ProposalMade,
+    /// `proposal_confirmed`
+    ProposalConfirmed,
     /// `proposal_rejected`
     ProposalRejected,
+    /// `proposal_withdrawn`
+    ProposalWithdrawn,
+    /// `hold_opened`
+    HoldOpened,
+    /// `hold_acknowledged`
+    HoldAcknowledged,
+    /// `hold_expired`
+    HoldExpired,
+    /// `hold_released`
+    HoldReleased,
+    /// `priority_set`
+    PrioritySet,
+    /// `business_status_set`
+    BusinessStatusSet,
+    /// `earliest_start_set`
+    EarliestStartSet,
+    /// `due_time_set`
+    DueTimeSet,
+    /// `execution_started`
+    ExecutionStarted,
+    /// `slot_skipped`
+    SlotSkipped,
     /// `timing_violated`
     TimingViolated,
     /// A value outside the `STRUCTURE_EVENT_KIND` constant set.
@@ -54,7 +78,19 @@ impl StructureEventKind {
             Self::TriggerFired => "trigger_fired",
             Self::NotificationReceived => "notification_received",
             Self::ProposalMade => "proposal_made",
+            Self::ProposalConfirmed => "proposal_confirmed",
             Self::ProposalRejected => "proposal_rejected",
+            Self::ProposalWithdrawn => "proposal_withdrawn",
+            Self::HoldOpened => "hold_opened",
+            Self::HoldAcknowledged => "hold_acknowledged",
+            Self::HoldExpired => "hold_expired",
+            Self::HoldReleased => "hold_released",
+            Self::PrioritySet => "priority_set",
+            Self::BusinessStatusSet => "business_status_set",
+            Self::EarliestStartSet => "earliest_start_set",
+            Self::DueTimeSet => "due_time_set",
+            Self::ExecutionStarted => "execution_started",
+            Self::SlotSkipped => "slot_skipped",
             Self::TimingViolated => "timing_violated",
             Self::Other(__s) => __s.as_str(),
         }
@@ -74,7 +110,19 @@ impl StructureEventKind {
             "trigger_fired" => Self::TriggerFired,
             "notification_received" => Self::NotificationReceived,
             "proposal_made" => Self::ProposalMade,
+            "proposal_confirmed" => Self::ProposalConfirmed,
             "proposal_rejected" => Self::ProposalRejected,
+            "proposal_withdrawn" => Self::ProposalWithdrawn,
+            "hold_opened" => Self::HoldOpened,
+            "hold_acknowledged" => Self::HoldAcknowledged,
+            "hold_expired" => Self::HoldExpired,
+            "hold_released" => Self::HoldReleased,
+            "priority_set" => Self::PrioritySet,
+            "business_status_set" => Self::BusinessStatusSet,
+            "earliest_start_set" => Self::EarliestStartSet,
+            "due_time_set" => Self::DueTimeSet,
+            "execution_started" => Self::ExecutionStarted,
+            "slot_skipped" => Self::SlotSkipped,
             "timing_violated" => Self::TimingViolated,
             _ => Self::Other(__s.to_owned()),
         }
@@ -98,7 +146,19 @@ impl ::core::convert::TryFrom<&str> for StructureEventKind {
             "trigger_fired" => ::core::result::Result::Ok(Self::TriggerFired),
             "notification_received" => ::core::result::Result::Ok(Self::NotificationReceived),
             "proposal_made" => ::core::result::Result::Ok(Self::ProposalMade),
+            "proposal_confirmed" => ::core::result::Result::Ok(Self::ProposalConfirmed),
             "proposal_rejected" => ::core::result::Result::Ok(Self::ProposalRejected),
+            "proposal_withdrawn" => ::core::result::Result::Ok(Self::ProposalWithdrawn),
+            "hold_opened" => ::core::result::Result::Ok(Self::HoldOpened),
+            "hold_acknowledged" => ::core::result::Result::Ok(Self::HoldAcknowledged),
+            "hold_expired" => ::core::result::Result::Ok(Self::HoldExpired),
+            "hold_released" => ::core::result::Result::Ok(Self::HoldReleased),
+            "priority_set" => ::core::result::Result::Ok(Self::PrioritySet),
+            "business_status_set" => ::core::result::Result::Ok(Self::BusinessStatusSet),
+            "earliest_start_set" => ::core::result::Result::Ok(Self::EarliestStartSet),
+            "due_time_set" => ::core::result::Result::Ok(Self::DueTimeSet),
+            "execution_started" => ::core::result::Result::Ok(Self::ExecutionStarted),
+            "slot_skipped" => ::core::result::Result::Ok(Self::SlotSkipped),
             "timing_violated" => ::core::result::Result::Ok(Self::TimingViolated),
             _ => ::core::result::Result::Err(UnknownStructureEventKind(__s.to_owned())),
         }

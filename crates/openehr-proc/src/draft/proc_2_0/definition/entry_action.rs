@@ -11,16 +11,16 @@ use openehr_base::v1_3::base_types::identification::template_id::TemplateId;
 use openehr_rm::v1_2::composition::content::entry::entry::Entry;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// The task commits EHR entries built from a template.
+/// The task commits one or more EHR entries built from a template (PROC TP §6.5.1.2 names an inline defined action).
 #[doc(alias = "ENTRY_ACTION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntryAction {
-    /// The template.
+    /// The template the committed composition or entries conform to.
     pub template_id: TemplateId,
-    /// Partly filled entries.
+    /// Partly filled entries the application starts from.
     pub prototype: Option<Vec<Entry>>,
-    /// Careflow step of an ACTION.
+    /// For an `ACTION`, the careflow step it records, from the openEHR terminology group `instruction transitions`.
     pub ism_transition: Option<Box<DvCodedText>>,
-    /// Expression of type LOCATABLE_REF naming the ACTIVITY fulfilled.
+    /// Expression of type `LOCATABLE_REF` naming the `ACTIVITY` the action fulfils.
     pub activity: Option<Box<ContextExpression>>,
 }

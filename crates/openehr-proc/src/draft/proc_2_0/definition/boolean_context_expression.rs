@@ -13,12 +13,12 @@ use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
 #[derive(Debug, Clone, PartialEq)]
 pub struct BooleanContextExpression {
     // inherited: CONTEXT_EXPRESSION
-    /// Inline expression text.
+    /// Inline expression text in the expression profile below.
     pub expression: Option<String>,
-    /// A decision library.
+    /// A decision library of the companion CDS draft.
     pub library_ref: Option<ModuleId>,
-    /// A public definition of that library.
+    /// The name of a public definition of that library.
     pub expression_name: Option<String>,
-    /// The BMM type yielded.
+    /// The BMM type the expression yields.
     pub r#type: String,
 }

@@ -6,7 +6,7 @@
 //! The openEHR `CALLBACK_OUTCOME` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// What a callback reports.
+/// What a callback reports; `accepted`, and `in_progress` on an `underway` task, change no state.
 #[doc(alias = "CALLBACK_OUTCOME")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CallbackOutcome {

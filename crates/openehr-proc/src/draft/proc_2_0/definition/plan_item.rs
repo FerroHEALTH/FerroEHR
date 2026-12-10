@@ -17,7 +17,7 @@ use crate::draft::proc_2_0::definition::task_group::TaskGroup;
 
 /// Closed subtype set of `PLAN_ITEM`, dispatched on each payload's `_type`.
 ///
-/// Any node of the plan tree.
+/// Any node of the plan tree: a task group, a choice group or a task (PROC TP §6.2).
 #[doc(alias = "PLAN_ITEM")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanItem {

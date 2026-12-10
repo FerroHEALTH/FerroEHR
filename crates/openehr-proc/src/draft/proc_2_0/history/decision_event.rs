@@ -13,29 +13,29 @@ use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// An evaluation of a decision module.
+/// An evaluation of a decision module through a `DECISION_CALL`.
 #[doc(alias = "DECISION_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionEvent {
     // inherited: EXECUTION_EVENT
-    /// Position in the history.
+    /// Position in the execution's history.
     pub sequence: i64,
-    /// When it took effect.
+    /// When the event took effect in the engine.
     pub time: Iso8601DateTime,
     /// The kind of input that caused it.
     pub source: EventSource,
     /// The person or system that caused it.
     pub actor: Option<Box<PartyProxy>>,
-    /// Coded reason.
+    /// Coded reason, such as the reason for a cancellation, an override or a failure.
     pub reason: Option<Box<DvCodedText>>,
-    /// Short explanation with no clinical value and no name.
+    /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
-    /// The decision task execution.
+    /// The decision task's execution, if the call belongs to one.
     pub task_execution: Option<HierObjectId>,
-    /// The module.
+    /// The module evaluated.
     pub module: ModuleId,
-    /// The EVALUATION_RESULT uid.
+    /// The `uid` of the `EVALUATION_RESULT`; absent when the evaluation failed.
     pub result: Option<HierObjectId>,
-    /// Variables set.
+    /// The names of the context variables the call set.
     pub bound_variables: Option<Vec<String>>,
 }

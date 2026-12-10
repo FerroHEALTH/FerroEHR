@@ -8,6 +8,7 @@
 
 use crate::draft::proc_2_0::execution::task_state::TaskState;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 
 /// The execution of a task group or choice group.
@@ -19,32 +20,36 @@ pub struct GroupExecution {
     pub uid: HierObjectId,
     /// The task plan execution.
     pub plan_execution: HierObjectId,
-    /// The plan item id.
+    /// The `id` of the plan item.
     pub item_id: String,
-    /// Number from 1 per iteration, instance or retry.
+    /// Number of this execution of the item within its plan execution, from 1, one more for each iteration, instance or retry.
     pub execution_number: i32,
-    /// Iteration or instance number.
+    /// For a repeated item, the iteration or instance number, from 1.
     pub iteration: Option<i32>,
-    /// The enclosing group execution.
+    /// The `GROUP_EXECUTION` that holds it; absent for the body of a task plan.
     pub parent: Option<HierObjectId>,
-    /// The item execution retried.
+    /// The item execution this one retries.
     pub retry_of: Option<HierObjectId>,
     /// True when a performer added the item.
     pub discretionary: bool,
-    /// Lifecycle or aggregate state.
+    /// What the item acts on: for a task, evaluated from `TASK._focus_` when the execution is created; for an instance of a repeat with `instance_is_focus`, its element.
+    pub focus: Option<Box<ObjectRef>>,
+    /// When `focus` names a patient, that patient's EHR, resolved when the execution is created.
+    pub ehr_id: Option<HierObjectId>,
+    /// The lifecycle state; for a group, its aggregate state.
     pub state: TaskState,
     /// When it became available.
     pub available_time: Option<Box<Iso8601DateTime>>,
-    /// Earliest start from relative timing.
+    /// Earliest start its relative timing allows.
     pub earliest_start: Option<Box<Iso8601DateTime>>,
-    /// Due time.
+    /// Latest start or end its timing or timeout gives.
     pub due_time: Option<Box<Iso8601DateTime>>,
     /// When it became underway.
     pub start_time: Option<Box<Iso8601DateTime>>,
-    /// When it ended.
+    /// When it reached a terminal state.
     pub end_time: Option<Box<Iso8601DateTime>>,
-    /// The chosen branch id.
+    /// For a choice group, the `id` of the chosen branch.
     pub chosen_branch: Option<String>,
-    /// Discretionary item ids added.
+    /// Ids of the discretionary items added, in order of addition.
     pub added_items: Option<Vec<String>>,
 }

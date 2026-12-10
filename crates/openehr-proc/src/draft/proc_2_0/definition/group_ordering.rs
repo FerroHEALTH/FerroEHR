@@ -6,7 +6,7 @@
 //! The openEHR `GROUP_ORDERING` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// How group members are reached.
+/// How the members of a task group are reached.
 #[doc(alias = "GROUP_ORDERING")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum GroupOrdering {

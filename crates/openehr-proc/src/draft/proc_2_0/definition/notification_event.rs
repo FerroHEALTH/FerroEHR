@@ -9,12 +9,12 @@
 use crate::draft::proc_2_0::definition::performer_spec::PerformerSpec;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// Occurs when a notification of the kind is posted.
+/// Occurs when a person or system posts a notification of the given kind to the execution through the `notify` operation, such as "patient arrived on the ward".
 #[doc(alias = "NOTIFICATION_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotificationEvent {
-    /// The kind.
+    /// The kind of notification.
     pub kind: DvCodedText,
-    /// Who may post it.
+    /// Who may post it; absent: any party with access to the execution.
     pub from: Option<PerformerSpec>,
 }

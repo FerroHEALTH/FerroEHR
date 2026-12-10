@@ -8,17 +8,17 @@
 
 use crate::draft::proc_2_0::definition::parameter_mapping::ParameterMapping;
 
-/// Runs a stored AQL query by qualified name and version.
+/// Runs a stored AQL query against the subject's EHR, by its qualified name and version as the ITS-REST Definition API stores it.
 #[doc(alias = "QUERY_CALL")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueryCall {
     // inherited: CALL
-    /// Input bindings.
+    /// Bindings of the call's inputs, each with an `expression`.
     pub input_map: Option<Vec<ParameterMapping>>,
-    /// Output bindings.
+    /// Bindings of the call's outputs, each with a `variable`.
     pub output_map: Option<Vec<ParameterMapping>>,
-    /// Qualified query name.
+    /// The qualified query name, `namespace::name`.
     pub query_name: String,
-    /// Complete version.
+    /// The complete `major.minor.patch` version.
     pub query_version: String,
 }

@@ -9,12 +9,12 @@
 use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
 use crate::draft::proc_2_0::definition::trigger_edge::TriggerEdge;
 
-/// Occurs when a condition over the context becomes true.
+/// Occurs when a condition over the context becomes true (PROC TP §6.9.2).
 #[doc(alias = "STATE_TRIGGER")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct StateTrigger {
     /// The condition.
     pub condition: BooleanContextExpression,
-    /// When it occurs.
+    /// `becomes_true`: occurs on a change from not `True` (`False`, absent or unknown) to `True` after arming; `is_true`: occurs also when the condition is `True` at arming.
     pub edge: TriggerEdge,
 }

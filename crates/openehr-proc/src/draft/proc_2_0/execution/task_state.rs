@@ -6,7 +6,7 @@
 //! The openEHR `TASK_STATE` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// Task lifecycle states.
+/// .
 #[doc(alias = "TASK_STATE")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TaskState {

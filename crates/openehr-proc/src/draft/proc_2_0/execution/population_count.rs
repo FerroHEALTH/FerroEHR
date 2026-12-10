@@ -17,13 +17,13 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 pub struct PopulationCount {
     /// The definition version.
     pub definition: DefinitionId,
-    /// Execution status counted.
+    /// The execution status counted, for an execution row.
     pub status: Option<ExecutionStatus>,
-    /// Item of a task row.
+    /// The item, for a task row.
     pub item_id: Option<String>,
-    /// Task state counted.
+    /// The task state counted, for a task row.
     pub task_state: Option<TaskState>,
-    /// Location.
+    /// The location, when grouped by it.
     pub location: Option<Box<DvCodedText>>,
     /// The number.
     pub count: i32,

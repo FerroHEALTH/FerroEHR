@@ -8,18 +8,25 @@
 
 use crate::draft::proc_2_0::definition::parameter_mapping::ParameterMapping;
 use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
+use openehr_rm::v1_2::data_types::uri::dv_uri::DvUri;
 
-/// Evaluates one released version of a decision module for the subject.
+/// Evaluates one version of a decision module of the companion Decision Modules draft for the subject.
 #[doc(alias = "DECISION_CALL")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionCall {
     // inherited: CALL
-    /// Input bindings.
+    /// Bindings of the call's inputs, each with an `expression`.
     pub input_map: Option<Vec<ParameterMapping>>,
-    /// Output bindings.
+    /// Bindings of the call's outputs, each with a `variable`.
     pub output_map: Option<Vec<ParameterMapping>>,
-    /// The module, by complete identifier.
+
+    // inherited: SYSTEM_CALL
+    /// The service, as a URI the deployment resolves.
+    pub service: DvUri,
+    /// The operation name.
+    pub operation: String,
+    /// The module, by its complete identifier.
     pub module: ModuleId,
-    /// A LOCAL_VARIABLE of type HIER_OBJECT_ID receiving the EVALUATION_RESULT uid.
+    /// A `LOCAL_VARIABLE` of type `HIER_OBJECT_ID` that receives the `uid` of the module's `EVALUATION_RESULT`.
     pub result_variable: Option<String>,
 }

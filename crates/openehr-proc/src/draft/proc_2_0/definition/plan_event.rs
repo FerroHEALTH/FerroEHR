@@ -15,7 +15,7 @@ use crate::draft::proc_2_0::definition::timeline_event::TimelineEvent;
 
 /// Closed subtype set of `PLAN_EVENT`, dispatched on each payload's `_type`.
 ///
-/// Something that can occur during an execution.
+/// Something that can occur during an execution and that an item waits for (PROC TP §6.9).
 #[doc(alias = "PLAN_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanEvent {

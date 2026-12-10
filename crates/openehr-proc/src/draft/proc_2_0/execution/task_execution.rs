@@ -14,7 +14,7 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// The execution of a task.
+/// The execution of a task (FHIR `Task`).
 #[doc(alias = "TASK_EXECUTION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskExecution {
@@ -23,44 +23,48 @@ pub struct TaskExecution {
     pub uid: HierObjectId,
     /// The task plan execution.
     pub plan_execution: HierObjectId,
-    /// The plan item id.
+    /// The `id` of the plan item.
     pub item_id: String,
-    /// Number from 1 per iteration, instance or retry.
+    /// Number of this execution of the item within its plan execution, from 1, one more for each iteration, instance or retry.
     pub execution_number: i32,
-    /// Iteration or instance number.
+    /// For a repeated item, the iteration or instance number, from 1.
     pub iteration: Option<i32>,
-    /// The enclosing group execution.
+    /// The `GROUP_EXECUTION` that holds it; absent for the body of a task plan.
     pub parent: Option<HierObjectId>,
-    /// The item execution retried.
+    /// The item execution this one retries.
     pub retry_of: Option<HierObjectId>,
     /// True when a performer added the item.
     pub discretionary: bool,
-    /// Lifecycle or aggregate state.
+    /// What the item acts on: for a task, evaluated from `TASK._focus_` when the execution is created; for an instance of a repeat with `instance_is_focus`, its element.
+    pub focus: Option<Box<ObjectRef>>,
+    /// When `focus` names a patient, that patient's EHR, resolved when the execution is created.
+    pub ehr_id: Option<HierObjectId>,
+    /// The lifecycle state; for a group, its aggregate state.
     pub state: TaskState,
     /// When it became available.
     pub available_time: Option<Box<Iso8601DateTime>>,
-    /// Earliest start from relative timing.
+    /// Earliest start its relative timing allows.
     pub earliest_start: Option<Box<Iso8601DateTime>>,
-    /// Due time.
+    /// Latest start or end its timing or timeout gives.
     pub due_time: Option<Box<Iso8601DateTime>>,
     /// When it became underway.
     pub start_time: Option<Box<Iso8601DateTime>>,
-    /// When it ended.
+    /// When it reached a terminal state.
     pub end_time: Option<Box<Iso8601DateTime>>,
-    /// The party that claimed or was assigned it.
+    /// The party that claimed or was assigned the task.
     pub owner: Option<Box<PartyProxy>>,
-    /// Domain status.
+    /// A domain status within the lifecycle state, such as "specimen in transit" (FHIR Task `businessStatus`).
     pub business_status: Option<Box<DvCodedText>>,
-    /// What the task acts on.
-    pub focus: Option<Box<ObjectRef>>,
-    /// Priority.
+    /// Priority, from the task or its definition, or set by an operation.
     pub priority: Option<Box<DvCodedText>>,
-    /// Identifier of the open dispatch.
+    /// For a dispatch task, the identifier of its open dispatch.
     pub correlation_id: Option<String>,
-    /// EHR entries committed.
+    /// The EHR entries the task's performer committed; target class `ENTRY`.
     pub entries: Option<Vec<LocatableRef>>,
-    /// EVALUATION_RESULT uid of a decision task.
+    /// The EHR entries the target of a dispatch task reported in its callbacks; target class `ENTRY`.
+    pub reported_entries: Option<Vec<LocatableRef>>,
+    /// For a decision task, the `uid` of the `EVALUATION_RESULT`.
     pub decision_result: Option<HierObjectId>,
-    /// Plan or work plan execution started.
+    /// For a sub-plan or hand-off task, the plan or work plan execution it started.
     pub started_execution: Option<HierObjectId>,
 }

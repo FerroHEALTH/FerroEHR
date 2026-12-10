@@ -8,19 +8,19 @@
 
 use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 
-/// A value the execution sets.
+/// A value the execution sets, from a call's output or a task's captured data.
 #[doc(alias = "LOCAL_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalVariable {
     // inherited: CONTEXT_VARIABLE
-    /// Name, unique within the definition.
+    /// Name, matching `[a-z][a-z0-9_]*`, unique within the definition.
     pub name: String,
-    /// A BMM type name.
+    /// A BMM type name from BASE or RM, such as `Boolean`, `DV_QUANTITY` or `List<DV_CODED_TEXT>`.
     pub r#type: String,
-    /// Meaning.
+    /// Meaning of the variable.
     pub description: Option<String>,
-    /// True when the value comes from or reveals patient data.
+    /// True when the value comes from or reveals patient data; drives the confirmation rule.
     pub patient_derived: bool,
-    /// Initial value.
+    /// Initial value; absent: unknown until set.
     pub initial: Option<Box<ContextExpression>>,
 }

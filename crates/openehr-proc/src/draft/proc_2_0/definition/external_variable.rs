@@ -8,27 +8,30 @@
 
 use crate::draft::proc_2_0::definition::call::Call;
 use crate::draft::proc_2_0::definition::refresh_policy::RefreshPolicy;
+use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_cds::draft::cds_3_0::data::data_requirement::DataRequirement;
 
-/// A value read from outside the execution and refreshed by its policy.
+/// A value read from outside the execution, usually from the subject's EHR, and refreshed by its policy (PROC TP §5.2 splits this into external and event variables; this class carries both).
 #[doc(alias = "EXTERNAL_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExternalVariable {
     // inherited: CONTEXT_VARIABLE
-    /// Name, unique within the definition.
+    /// Name, matching `[a-z][a-z0-9_]*`, unique within the definition.
     pub name: String,
-    /// A BMM type name.
+    /// A BMM type name from BASE or RM, such as `Boolean`, `DV_QUANTITY` or `List<DV_CODED_TEXT>`.
     pub r#type: String,
-    /// Meaning.
+    /// Meaning of the variable.
     pub description: Option<String>,
-    /// True when the value comes from or reveals patient data.
+    /// True when the value comes from or reveals patient data; drives the confirmation rule.
     pub patient_derived: bool,
-    /// The call that reads the value.
+    /// The call that reads the value: a `QUERY_CALL`, `SYSTEM_CALL` or `DECISION_CALL`.
     pub populating_call: Call,
-    /// The call output that gives the value.
+    /// The output of the call that gives the value.
     pub output: String,
-    /// The subject data the value depends on.
+    /// The subject data the value depends on (`DATA_REQUIREMENT` is defined by the companion CDS draft).
     pub data_requirements: Option<Vec<DataRequirement>>,
     /// When the value is read again.
     pub refresh: RefreshPolicy,
+    /// For `refresh = on_use`, how old a read may be before it is read again; absent: every use reads again.
+    pub max_read_age: Option<Box<Iso8601Duration>>,
 }

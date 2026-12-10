@@ -8,12 +8,12 @@
 
 use openehr_base::v1_3::base_types::identification::template_id::TemplateId;
 
-/// A data set shown or captured, identified by template.
+/// A data set shown or captured, identified by template (PROC TP §6.6).
 #[doc(alias = "DATA_SET_SPEC")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataSetSpec {
     /// The template.
     pub template_id: TemplateId,
-    /// An application form.
+    /// An application form that presents it.
     pub form_id: Option<String>,
 }

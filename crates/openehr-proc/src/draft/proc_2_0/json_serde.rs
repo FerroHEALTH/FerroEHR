@@ -684,9 +684,6 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::call::Call {
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
         match self {
-            crate::draft::proc_2_0::definition::call::Call::DecisionCall(__x) => {
-                ::serde::Serialize::serialize(__x, __serializer)
-            }
             crate::draft::proc_2_0::definition::call::Call::QueryCall(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
@@ -734,7 +731,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::definition::call
                                 __map,
                             );
                             ::core::result::Result::Ok(
-                                crate::draft::proc_2_0::definition::call::Call::DecisionCall(
+                                crate::draft::proc_2_0::definition::call::Call::SystemCall(
                                     ::openehr_base::serde_support::FromTagged::from_tagged(
                                         "DECISION_CALL",
                                         __rest,
@@ -802,7 +799,7 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
     ) -> ::core::result::Result<Self, __A::Error> {
         match __t {
             "DECISION_CALL" => ::core::result::Result::Ok(
-                crate::draft::proc_2_0::definition::call::Call::DecisionCall(
+                crate::draft::proc_2_0::definition::call::Call::SystemCall(
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
                 ),
             ),
@@ -2728,7 +2725,7 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::context_value::Co
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 4usize;
+        let mut __n = 5usize;
         if self.scope.is_some() {
             __n += 1;
         }
@@ -2749,6 +2746,7 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::context_value::Co
         if let Some(__v) = &self.scope {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "scope", __v)?;
         }
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "state", &self.state)?;
         if let Some(__v) = &self.value {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "value", __v)?;
         }
@@ -2765,6 +2763,7 @@ const _: () = {
         "as_of",
         "scope",
         "source",
+        "state",
         "value",
         "variable",
         "work_plan_execution",
@@ -2777,6 +2776,7 @@ const _: () = {
         __F3,
         __F4,
         __F5,
+        __F6,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -2797,9 +2797,10 @@ const _: () = {
                         "work_plan_execution" => ::core::result::Result::Ok(__Field::__F0),
                         "variable" => ::core::result::Result::Ok(__Field::__F1),
                         "scope" => ::core::result::Result::Ok(__Field::__F2),
-                        "value" => ::core::result::Result::Ok(__Field::__F3),
-                        "as_of" => ::core::result::Result::Ok(__Field::__F4),
-                        "source" => ::core::result::Result::Ok(__Field::__F5),
+                        "state" => ::core::result::Result::Ok(__Field::__F3),
+                        "value" => ::core::result::Result::Ok(__Field::__F4),
+                        "as_of" => ::core::result::Result::Ok(__Field::__F5),
+                        "source" => ::core::result::Result::Ok(__Field::__F6),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -2833,6 +2834,7 @@ const _: () = {
             let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -2874,7 +2876,7 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("value"),
+                                ::serde::de::Error::duplicate_field("state"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -2882,7 +2884,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("as_of"),
+                                ::serde::de::Error::duplicate_field("value"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -2890,10 +2892,18 @@ const _: () = {
                     __Field::__F5 => {
                         if __s5.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("source"),
+                                ::serde::de::Error::duplicate_field("as_of"),
                             );
                         }
                         __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("source"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -2906,11 +2916,14 @@ const _: () = {
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("variable"))?,
                     scope: __s2.flatten(),
-                    value: __s3.flatten(),
-                    as_of: __s4
+                    state: __s3
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("state"))?,
+                    value: __s4.flatten(),
+                    as_of: __s5
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("as_of"))?,
-                    source: __s5.flatten(),
+                    source: __s6.flatten(),
                 },
             )
         }
@@ -3221,7 +3234,7 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::decision_call::D
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
+        let mut __n = 4usize;
         if self.input_map.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
@@ -3243,6 +3256,8 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::decision_call::D
         {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "output_map", __v)?;
         }
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "service", &self.service)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "operation", &self.operation)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
         if let Some(__v) = &self.result_variable {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "result_variable", __v)?;
@@ -3252,13 +3267,22 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::decision_call::D
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &["input_map", "module", "output_map", "result_variable"];
+    const __FIELDS: &[&str] = &[
+        "input_map",
+        "module",
+        "operation",
+        "output_map",
+        "result_variable",
+        "service",
+    ];
     enum __Field {
         __Type,
         __F0,
         __F1,
         __F2,
         __F3,
+        __F4,
+        __F5,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -3278,8 +3302,10 @@ const _: () = {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
                         "input_map" => ::core::result::Result::Ok(__Field::__F0),
                         "output_map" => ::core::result::Result::Ok(__Field::__F1),
-                        "module" => ::core::result::Result::Ok(__Field::__F2),
-                        "result_variable" => ::core::result::Result::Ok(__Field::__F3),
+                        "service" => ::core::result::Result::Ok(__Field::__F2),
+                        "operation" => ::core::result::Result::Ok(__Field::__F3),
+                        "module" => ::core::result::Result::Ok(__Field::__F4),
+                        "result_variable" => ::core::result::Result::Ok(__Field::__F5),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -3311,6 +3337,8 @@ const _: () = {
             let mut __s1: ::core::option::Option<_> = None;
             let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -3344,7 +3372,7 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module"),
+                                ::serde::de::Error::duplicate_field("service"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -3352,10 +3380,26 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("result_variable"),
+                                ::serde::de::Error::duplicate_field("operation"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("module"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("result_variable"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -3363,10 +3407,16 @@ const _: () = {
                 crate::draft::proc_2_0::definition::decision_call::DecisionCall {
                     input_map: __s0,
                     output_map: __s1,
-                    module: __s2
+                    service: __s2
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("service"))?,
+                    operation: __s3
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("operation"))?,
+                    module: __s4
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
-                    result_variable: __s3.flatten(),
+                    result_variable: __s5.flatten(),
                 },
             )
         }
@@ -3707,7 +3757,7 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::decision_task::D
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 6usize;
+        let mut __n = 5usize;
         if self.uid.is_some() {
             __n += 1;
         }
@@ -3757,6 +3807,9 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::decision_task::D
             __n += 1;
         }
         if self.expected_duration.is_some() {
+            __n += 1;
+        }
+        if self.call.is_some() {
             __n += 1;
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "DECISION_TASK", __n)?;
@@ -3824,7 +3877,9 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::decision_task::D
         if let Some(__v) = &self.expected_duration {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expected_duration", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "call", &self.call)?;
+        if let Some(__v) = &self.call {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "call", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -4189,9 +4244,7 @@ const _: () = {
                     capture: __s18.flatten(),
                     display: __s19.flatten(),
                     expected_duration: __s20.flatten(),
-                    call: __s21
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("call"))?,
+                    call: __s21.flatten(),
                 },
             )
         }
@@ -5365,6 +5418,9 @@ impl<'de> ::serde::Deserialize<'de>
             __A4,
             __A5,
             __A6,
+            __A7,
+            __A8,
+            __A9,
         }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
@@ -5384,8 +5440,15 @@ impl<'de> ::serde::Deserialize<'de>
                         "DECISION_EVENT" => ::core::option::Option::Some(__Arm::__A2),
                         "DISPATCH_EVENT" => ::core::option::Option::Some(__Arm::__A3),
                         "EXECUTION_STATUS_EVENT" => ::core::option::Option::Some(__Arm::__A4),
-                        "STRUCTURE_EVENT" => ::core::option::Option::Some(__Arm::__A5),
-                        "TASK_TRANSITION_EVENT" => ::core::option::Option::Some(__Arm::__A6),
+                        "ITEM_EXECUTION_CREATED_EVENT" => ::core::option::Option::Some(__Arm::__A5),
+                        "STRUCTURE_EVENT" => ::core::option::Option::Some(__Arm::__A6),
+                        "TASK_PLAN_EXECUTION_CREATED_EVENT" => {
+                            ::core::option::Option::Some(__Arm::__A7)
+                        }
+                        "TASK_TRANSITION_EVENT" => ::core::option::Option::Some(__Arm::__A8),
+                        "WORK_PLAN_EXECUTION_CREATED_EVENT" => {
+                            ::core::option::Option::Some(__Arm::__A9)
+                        }
                         _ => ::core::option::Option::None,
                     },
                 )?;
@@ -5433,13 +5496,29 @@ impl<'de> ::serde::Deserialize<'de>
                         }
                         __Arm::__A5 => {
                             let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_EXECUTION_CREATED_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::TaskTransitionEvent(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_EXECUTION_CREATED_EVENT", __rest)?))
+                        }
+                        __Arm::__A6 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                 Some("STRUCTURE_EVENT"),
                                 __buffered,
                                 __map,
                             );
                             ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::StructureEvent(::openehr_base::serde_support::FromTagged::from_tagged("STRUCTURE_EVENT", __rest)?))
                         }
-                        __Arm::__A6 => {
+                        __Arm::__A7 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("TASK_PLAN_EXECUTION_CREATED_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::ExecutionStatusEvent(::openehr_base::serde_support::FromTagged::from_tagged("TASK_PLAN_EXECUTION_CREATED_EVENT", __rest)?))
+                        }
+                        __Arm::__A8 => {
                             let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                 Some("TASK_TRANSITION_EVENT"),
                                 __buffered,
@@ -5447,18 +5526,26 @@ impl<'de> ::serde::Deserialize<'de>
                             );
                             ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::TaskTransitionEvent(::openehr_base::serde_support::FromTagged::from_tagged("TASK_TRANSITION_EVENT", __rest)?))
                         }
+                        __Arm::__A9 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("WORK_PLAN_EXECUTION_CREATED_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::ExecutionStatusEvent(::openehr_base::serde_support::FromTagged::from_tagged("WORK_PLAN_EXECUTION_CREATED_EVENT", __rest)?))
+                        }
                     },
                     Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "EXECUTION_EVENT",
                             &__other,
-                            "ALLOCATION_EVENT, CONTEXT_EVENT, DECISION_EVENT, DISPATCH_EVENT, EXECUTION_STATUS_EVENT, STRUCTURE_EVENT, TASK_TRANSITION_EVENT",
+                            "ALLOCATION_EVENT, CONTEXT_EVENT, DECISION_EVENT, DISPATCH_EVENT, EXECUTION_STATUS_EVENT, ITEM_EXECUTION_CREATED_EVENT, STRUCTURE_EVENT, TASK_PLAN_EXECUTION_CREATED_EVENT, TASK_TRANSITION_EVENT, WORK_PLAN_EXECUTION_CREATED_EVENT",
                         ))
                     }
                     None => {
                         ::core::result::Result::Err(::openehr_base::serde_support::missing_type(
                             "EXECUTION_EVENT",
-                            "ALLOCATION_EVENT, CONTEXT_EVENT, DECISION_EVENT, DISPATCH_EVENT, EXECUTION_STATUS_EVENT, STRUCTURE_EVENT, TASK_TRANSITION_EVENT",
+                            "ALLOCATION_EVENT, CONTEXT_EVENT, DECISION_EVENT, DISPATCH_EVENT, EXECUTION_STATUS_EVENT, ITEM_EXECUTION_CREATED_EVENT, STRUCTURE_EVENT, TASK_PLAN_EXECUTION_CREATED_EVENT, TASK_TRANSITION_EVENT, WORK_PLAN_EXECUTION_CREATED_EVENT",
                         ))
                     }
                 }
@@ -5481,9 +5568,12 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
 "DECISION_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::DecisionEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
 "DISPATCH_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::DispatchEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
 "EXECUTION_STATUS_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::ExecutionStatusEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"ITEM_EXECUTION_CREATED_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::TaskTransitionEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
 "STRUCTURE_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::StructureEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"TASK_PLAN_EXECUTION_CREATED_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::ExecutionStatusEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
 "TASK_TRANSITION_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::TaskTransitionEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
-__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXECUTION_EVENT", __other, "ALLOCATION_EVENT, CONTEXT_EVENT, DECISION_EVENT, DISPATCH_EVENT, EXECUTION_STATUS_EVENT, STRUCTURE_EVENT, TASK_TRANSITION_EVENT")),
+"WORK_PLAN_EXECUTION_CREATED_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_event::ExecutionEvent::ExecutionStatusEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXECUTION_EVENT", __other, "ALLOCATION_EVENT, CONTEXT_EVENT, DECISION_EVENT, DISPATCH_EVENT, EXECUTION_STATUS_EVENT, ITEM_EXECUTION_CREATED_EVENT, STRUCTURE_EVENT, TASK_PLAN_EXECUTION_CREATED_EVENT, TASK_TRANSITION_EVENT, WORK_PLAN_EXECUTION_CREATED_EVENT")),
 }
     }
 }
@@ -5525,7 +5615,7 @@ impl<'de> ::serde::Deserialize<'de>
 }
 
 impl ::serde::Serialize
-    for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent
+    for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEventData
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -5647,7 +5737,8 @@ const _: () = {
         __tagged: bool,
     }
     impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent;
+        type Value =
+            crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEventData;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `EXECUTION_STATUS_EVENT` object")
         }
@@ -5764,7 +5855,7 @@ const _: () = {
                 }
             }
             ::core::result::Result::Ok(
-                crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent {
+                crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEventData {
                     sequence: __s0
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("sequence"))?,
@@ -5790,7 +5881,7 @@ const _: () = {
         }
     }
     impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent
+        for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEventData
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -5804,7 +5895,7 @@ const _: () = {
         }
     }
     impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent
+        for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEventData
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -5820,6 +5911,118 @@ const _: () = {
         }
     }
 };
+
+impl ::serde::Serialize
+    for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent
+{
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        match self {
+crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::TaskPlanExecutionCreatedEvent(__x) => ::serde::Serialize::serialize(__x, __serializer),
+crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::WorkPlanExecutionCreatedEvent(__x) => ::serde::Serialize::serialize(__x, __serializer),
+crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::ExecutionStatusEvent(__x) => ::serde::Serialize::serialize(__x, __serializer),
+}
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de>
+    for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent
+{
+    fn deserialize<__D: ::serde::Deserializer<'de>>(
+        __deserializer: __D,
+    ) -> ::core::result::Result<Self, __D::Error> {
+        enum __Arm {
+            __A0,
+            __A1,
+            __A2,
+        }
+        struct __Visitor;
+        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+            type Value =
+                crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent;
+            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                __f.write_str("an openEHR `EXECUTION_STATUS_EVENT` object")
+            }
+            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+                self,
+                mut __map: __A,
+            ) -> ::core::result::Result<Self::Value, __A::Error> {
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "EXECUTION_STATUS_EVENT" => ::core::option::Option::Some(__Arm::__A0),
+                        "TASK_PLAN_EXECUTION_CREATED_EVENT" => {
+                            ::core::option::Option::Some(__Arm::__A1)
+                        }
+                        "WORK_PLAN_EXECUTION_CREATED_EVENT" => {
+                            ::core::option::Option::Some(__Arm::__A2)
+                        }
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
+                match __tag {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("EXECUTION_STATUS_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::ExecutionStatusEvent(::openehr_base::serde_support::FromTagged::from_tagged("EXECUTION_STATUS_EVENT", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("TASK_PLAN_EXECUTION_CREATED_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::TaskPlanExecutionCreatedEvent(::openehr_base::serde_support::FromTagged::from_tagged("TASK_PLAN_EXECUTION_CREATED_EVENT", __rest)?))
+                        }
+                        __Arm::__A2 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("WORK_PLAN_EXECUTION_CREATED_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::WorkPlanExecutionCreatedEvent(::openehr_base::serde_support::FromTagged::from_tagged("WORK_PLAN_EXECUTION_CREATED_EVENT", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
+                        ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
+                            "EXECUTION_STATUS_EVENT",
+                            &__other,
+                            "EXECUTION_STATUS_EVENT, TASK_PLAN_EXECUTION_CREATED_EVENT, WORK_PLAN_EXECUTION_CREATED_EVENT",
+                        ))
+                    }
+                    None => {
+                        let __rest =
+                            ::openehr_base::serde_support::TaggedRest::new(None, __buffered, __map);
+                        ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::ExecutionStatusEvent(::serde::Deserialize::deserialize(__rest)?))
+                    }
+                }
+            }
+        }
+        ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"EXECUTION_STATUS_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::ExecutionStatusEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"TASK_PLAN_EXECUTION_CREATED_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::TaskPlanExecutionCreatedEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"WORK_PLAN_EXECUTION_CREATED_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent::WorkPlanExecutionCreatedEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("EXECUTION_STATUS_EVENT", __other, "EXECUTION_STATUS_EVENT, TASK_PLAN_EXECUTION_CREATED_EVENT, WORK_PLAN_EXECUTION_CREATED_EVENT")),
+}
+    }
+}
 
 impl ::serde::Serialize for crate::draft::proc_2_0::definition::exit_outcome::ExitOutcome {
     fn serialize<__S: ::serde::Serializer>(
@@ -6088,7 +6291,7 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 7usize;
+        let mut __n = 5usize;
         if self.uid.is_some() {
             __n += 1;
         }
@@ -6140,7 +6343,13 @@ impl ::serde::Serialize
         if self.expected_duration.is_some() {
             __n += 1;
         }
+        if self.blocking.is_some() {
+            __n += 1;
+        }
         if self.callback_timeout.is_some() {
+            __n += 1;
+        }
+        if self.request_kind.is_some() {
             __n += 1;
         }
         if self.recipient.is_some() {
@@ -6219,15 +6428,15 @@ impl ::serde::Serialize
         if let Some(__v) = &self.expected_duration {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expected_duration", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "blocking", &self.blocking)?;
+        if let Some(__v) = &self.blocking {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "blocking", __v)?;
+        }
         if let Some(__v) = &self.callback_timeout {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "callback_timeout", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "request_kind",
-            &self.request_kind,
-        )?;
+        if let Some(__v) = &self.request_kind {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "request_kind", __v)?;
+        }
         if let Some(__v) = &self.recipient {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "recipient", __v)?;
         }
@@ -6646,13 +6855,9 @@ const _: () = {
                     capture: __s18.flatten(),
                     display: __s19.flatten(),
                     expected_duration: __s20.flatten(),
-                    blocking: __s21
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("blocking"))?,
+                    blocking: __s21.flatten(),
                     callback_timeout: __s22.flatten(),
-                    request_kind: __s23
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("request_kind"))?,
+                    request_kind: __s23.flatten(),
                     recipient: __s24.flatten(),
                     order: __s25.flatten(),
                 },
@@ -6709,6 +6914,9 @@ impl ::serde::Serialize
         {
             __n += 1;
         }
+        if self.max_read_age.is_some() {
+            __n += 1;
+        }
         let mut __st =
             ::serde::Serializer::serialize_struct(__serializer, "EXTERNAL_VARIABLE", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "EXTERNAL_VARIABLE")?;
@@ -6734,6 +6942,9 @@ impl ::serde::Serialize
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "data_requirements", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "refresh", &self.refresh)?;
+        if let Some(__v) = &self.max_read_age {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "max_read_age", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -6742,6 +6953,7 @@ const _: () = {
     const __FIELDS: &[&str] = &[
         "data_requirements",
         "description",
+        "max_read_age",
         "name",
         "output",
         "patient_derived",
@@ -6759,6 +6971,7 @@ const _: () = {
         __F5,
         __F6,
         __F7,
+        __F8,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -6784,6 +6997,7 @@ const _: () = {
                         "output" => ::core::result::Result::Ok(__Field::__F5),
                         "data_requirements" => ::core::result::Result::Ok(__Field::__F6),
                         "refresh" => ::core::result::Result::Ok(__Field::__F7),
+                        "max_read_age" => ::core::result::Result::Ok(__Field::__F8),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -6819,6 +7033,7 @@ const _: () = {
             let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s6: ::core::option::Option<_> = None;
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -6897,6 +7112,14 @@ const _: () = {
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("max_read_age"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
                 }
             }
             ::core::result::Result::Ok(
@@ -6921,6 +7144,7 @@ const _: () = {
                     refresh: __s7
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("refresh"))?,
+                    max_read_age: __s8.flatten(),
                 },
             )
         }
@@ -6972,6 +7196,12 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::group_execution::
         if self.retry_of.is_some() {
             __n += 1;
         }
+        if self.focus.is_some() {
+            __n += 1;
+        }
+        if self.ehr_id.is_some() {
+            __n += 1;
+        }
         if self.available_time.is_some() {
             __n += 1;
         }
@@ -7021,6 +7251,12 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::group_execution::
             "discretionary",
             &self.discretionary,
         )?;
+        if let Some(__v) = &self.focus {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "focus", __v)?;
+        }
+        if let Some(__v) = &self.ehr_id {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "ehr_id", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "state", &self.state)?;
         if let Some(__v) = &self.available_time {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "available_time", __v)?;
@@ -7057,8 +7293,10 @@ const _: () = {
         "discretionary",
         "due_time",
         "earliest_start",
+        "ehr_id",
         "end_time",
         "execution_number",
+        "focus",
         "item_id",
         "iteration",
         "parent",
@@ -7086,6 +7324,8 @@ const _: () = {
         __F13,
         __F14,
         __F15,
+        __F16,
+        __F17,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -7111,14 +7351,16 @@ const _: () = {
                         "parent" => ::core::result::Result::Ok(__Field::__F5),
                         "retry_of" => ::core::result::Result::Ok(__Field::__F6),
                         "discretionary" => ::core::result::Result::Ok(__Field::__F7),
-                        "state" => ::core::result::Result::Ok(__Field::__F8),
-                        "available_time" => ::core::result::Result::Ok(__Field::__F9),
-                        "earliest_start" => ::core::result::Result::Ok(__Field::__F10),
-                        "due_time" => ::core::result::Result::Ok(__Field::__F11),
-                        "start_time" => ::core::result::Result::Ok(__Field::__F12),
-                        "end_time" => ::core::result::Result::Ok(__Field::__F13),
-                        "chosen_branch" => ::core::result::Result::Ok(__Field::__F14),
-                        "added_items" => ::core::result::Result::Ok(__Field::__F15),
+                        "focus" => ::core::result::Result::Ok(__Field::__F8),
+                        "ehr_id" => ::core::result::Result::Ok(__Field::__F9),
+                        "state" => ::core::result::Result::Ok(__Field::__F10),
+                        "available_time" => ::core::result::Result::Ok(__Field::__F11),
+                        "earliest_start" => ::core::result::Result::Ok(__Field::__F12),
+                        "due_time" => ::core::result::Result::Ok(__Field::__F13),
+                        "start_time" => ::core::result::Result::Ok(__Field::__F14),
+                        "end_time" => ::core::result::Result::Ok(__Field::__F15),
+                        "chosen_branch" => ::core::result::Result::Ok(__Field::__F16),
+                        "added_items" => ::core::result::Result::Ok(__Field::__F17),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -7161,7 +7403,9 @@ const _: () = {
             let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s15: ::core::option::Option<_> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s17: ::core::option::Option<_> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -7243,7 +7487,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("state"),
+                                ::serde::de::Error::duplicate_field("focus"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -7251,7 +7495,7 @@ const _: () = {
                     __Field::__F9 => {
                         if __s9.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("available_time"),
+                                ::serde::de::Error::duplicate_field("ehr_id"),
                             );
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -7259,7 +7503,7 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("earliest_start"),
+                                ::serde::de::Error::duplicate_field("state"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -7267,7 +7511,7 @@ const _: () = {
                     __Field::__F11 => {
                         if __s11.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("due_time"),
+                                ::serde::de::Error::duplicate_field("available_time"),
                             );
                         }
                         __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -7275,7 +7519,7 @@ const _: () = {
                     __Field::__F12 => {
                         if __s12.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("start_time"),
+                                ::serde::de::Error::duplicate_field("earliest_start"),
                             );
                         }
                         __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -7283,7 +7527,7 @@ const _: () = {
                     __Field::__F13 => {
                         if __s13.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("end_time"),
+                                ::serde::de::Error::duplicate_field("due_time"),
                             );
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -7291,7 +7535,7 @@ const _: () = {
                     __Field::__F14 => {
                         if __s14.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("chosen_branch"),
+                                ::serde::de::Error::duplicate_field("start_time"),
                             );
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -7299,10 +7543,26 @@ const _: () = {
                     __Field::__F15 => {
                         if __s15.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("added_items"),
+                                ::serde::de::Error::duplicate_field("end_time"),
                             );
                         }
                         __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F16 => {
+                        if __s16.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("chosen_branch"),
+                            );
+                        }
+                        __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F17 => {
+                        if __s17.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("added_items"),
+                            );
+                        }
+                        __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -7326,16 +7586,18 @@ const _: () = {
                     discretionary: __s7
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("discretionary"))?,
-                    state: __s8
+                    focus: __s8.flatten(),
+                    ehr_id: __s9.flatten(),
+                    state: __s10
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("state"))?,
-                    available_time: __s9.flatten(),
-                    earliest_start: __s10.flatten(),
-                    due_time: __s11.flatten(),
-                    start_time: __s12.flatten(),
-                    end_time: __s13.flatten(),
-                    chosen_branch: __s14.flatten(),
-                    added_items: __s15,
+                    available_time: __s11.flatten(),
+                    earliest_start: __s12.flatten(),
+                    due_time: __s13.flatten(),
+                    start_time: __s14.flatten(),
+                    end_time: __s15.flatten(),
+                    chosen_branch: __s16.flatten(),
+                    added_items: __s17,
                 },
             )
         }
@@ -7413,7 +7675,7 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::hand_off_task::H
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 6usize;
+        let mut __n = 5usize;
         if self.uid.is_some() {
             __n += 1;
         }
@@ -7463,6 +7725,9 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::hand_off_task::H
             __n += 1;
         }
         if self.expected_duration.is_some() {
+            __n += 1;
+        }
+        if self.blocking.is_some() {
             __n += 1;
         }
         if self.callback_timeout.is_some() {
@@ -7542,7 +7807,9 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::hand_off_task::H
         if let Some(__v) = &self.expected_duration {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expected_duration", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "blocking", &self.blocking)?;
+        if let Some(__v) = &self.blocking {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "blocking", __v)?;
+        }
         if let Some(__v) = &self.callback_timeout {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "callback_timeout", __v)?;
         }
@@ -7967,9 +8234,7 @@ const _: () = {
                     capture: __s18.flatten(),
                     display: __s19.flatten(),
                     expected_duration: __s20.flatten(),
-                    blocking: __s21
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("blocking"))?,
+                    blocking: __s21.flatten(),
                     callback_timeout: __s22.flatten(),
                     target_plan: __s23.flatten(),
                     target_definition: __s24.flatten(),
@@ -8240,6 +8505,339 @@ const _: () = {
     }
 };
 
+impl ::serde::Serialize for crate::draft::proc_2_0::execution::hold::Hold {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 8usize;
+        if self.hold_until.is_some() {
+            __n += 1;
+        }
+        if self.ended_time.is_some() {
+            __n += 1;
+        }
+        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "HOLD", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "HOLD")?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", &self.uid)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "work_plan_execution",
+            &self.work_plan_execution,
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "task_execution",
+            &self.task_execution,
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "cause", &self.cause)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "outcome", &self.outcome)?;
+        if let Some(__v) = &self.hold_until {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "hold_until", __v)?;
+        }
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "state", &self.state)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "created_time",
+            &self.created_time,
+        )?;
+        if let Some(__v) = &self.ended_time {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "ended_time", __v)?;
+        }
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "cause",
+        "created_time",
+        "ended_time",
+        "hold_until",
+        "outcome",
+        "state",
+        "task_execution",
+        "uid",
+        "work_plan_execution",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "work_plan_execution" => ::core::result::Result::Ok(__Field::__F1),
+                        "task_execution" => ::core::result::Result::Ok(__Field::__F2),
+                        "cause" => ::core::result::Result::Ok(__Field::__F3),
+                        "outcome" => ::core::result::Result::Ok(__Field::__F4),
+                        "hold_until" => ::core::result::Result::Ok(__Field::__F5),
+                        "state" => ::core::result::Result::Ok(__Field::__F6),
+                        "created_time" => ::core::result::Result::Ok(__Field::__F7),
+                        "ended_time" => ::core::result::Result::Ok(__Field::__F8),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(__v, "HOLD", __FIELDS),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::proc_2_0::execution::hold::Hold;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `HOLD` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("HOLD"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("work_plan_execution"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("task_execution"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("cause"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("outcome"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("hold_until"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("state"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("created_time"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("ended_time"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::proc_2_0::execution::hold::Hold {
+                uid: __s0
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
+                work_plan_execution: __s1
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("work_plan_execution"))?,
+                task_execution: __s2
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("task_execution"))?,
+                cause: __s3
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("cause"))?,
+                outcome: __s4
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("outcome"))?,
+                hold_until: __s5.flatten(),
+                state: __s6
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("state"))?,
+                created_time: __s7
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("created_time"))?,
+                ended_time: __s8.flatten(),
+            })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::execution::hold::Hold {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "HOLD",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::proc_2_0::execution::hold::Hold
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("HOLD", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "HOLD",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
+
+impl ::serde::Serialize for crate::draft::proc_2_0::execution::hold_cause::HoldCause {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serializer::serialize_str(__serializer, self.as_str())
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::execution::hold_cause::HoldCause {
+    fn deserialize<__D: ::serde::Deserializer<'de>>(
+        __deserializer: __D,
+    ) -> ::core::result::Result<Self, __D::Error> {
+        struct __V;
+        impl<'de> ::serde::de::Visitor<'de> for __V {
+            type Value = crate::draft::proc_2_0::execution::hold_cause::HoldCause;
+            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                __f.write_str("a `HoldCause` token")
+            }
+            fn visit_str<__E: ::serde::de::Error>(
+                self,
+                __v: &str,
+            ) -> ::core::result::Result<Self::Value, __E> {
+                ::core::result::Result::Ok(
+                    crate::draft::proc_2_0::execution::hold_cause::HoldCause::from_wire(__v),
+                )
+            }
+        }
+        ::serde::Deserializer::deserialize_str(__deserializer, __V)
+    }
+}
+
+impl ::serde::Serialize for crate::draft::proc_2_0::execution::hold_state::HoldState {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serializer::serialize_str(__serializer, self.as_str())
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::execution::hold_state::HoldState {
+    fn deserialize<__D: ::serde::Deserializer<'de>>(
+        __deserializer: __D,
+    ) -> ::core::result::Result<Self, __D::Error> {
+        struct __V;
+        impl<'de> ::serde::de::Visitor<'de> for __V {
+            type Value = crate::draft::proc_2_0::execution::hold_state::HoldState;
+            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                __f.write_str("a `HoldState` token")
+            }
+            fn visit_str<__E: ::serde::de::Error>(
+                self,
+                __v: &str,
+            ) -> ::core::result::Result<Self::Value, __E> {
+                ::core::result::Result::Ok(
+                    crate::draft::proc_2_0::execution::hold_state::HoldState::from_wire(__v),
+                )
+            }
+        }
+        ::serde::Deserializer::deserialize_str(__deserializer, __V)
+    }
+}
+
 impl ::serde::Serialize for crate::draft::proc_2_0::execution::item_execution::ItemExecution {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -8349,6 +8947,577 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
         }
     }
 }
+
+impl ::serde::Serialize
+    for crate::draft::proc_2_0::history::item_execution_created_event::ItemExecutionCreatedEvent
+{
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 11usize;
+        if self.actor.is_some() {
+            __n += 1;
+        }
+        if self.reason.is_some() {
+            __n += 1;
+        }
+        if self.comment.is_some() {
+            __n += 1;
+        }
+        if self.transition.is_some() {
+            __n += 1;
+        }
+        if self.from_state.is_some() {
+            __n += 1;
+        }
+        if self.entries.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self.proposal.is_some() {
+            __n += 1;
+        }
+        if self.iteration.is_some() {
+            __n += 1;
+        }
+        if self.parent.is_some() {
+            __n += 1;
+        }
+        if self.retry_of.is_some() {
+            __n += 1;
+        }
+        if self.focus.is_some() {
+            __n += 1;
+        }
+        if self.ehr_id.is_some() {
+            __n += 1;
+        }
+        if self.priority.is_some() {
+            __n += 1;
+        }
+        if self.earliest_start.is_some() {
+            __n += 1;
+        }
+        if self.due_time.is_some() {
+            __n += 1;
+        }
+        let mut __st = ::serde::Serializer::serialize_struct(
+            __serializer,
+            "ITEM_EXECUTION_CREATED_EVENT",
+            __n,
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "_type",
+            "ITEM_EXECUTION_CREATED_EVENT",
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "sequence", &self.sequence)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "time", &self.time)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "source", &self.source)?;
+        if let Some(__v) = &self.actor {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "actor", __v)?;
+        }
+        if let Some(__v) = &self.reason {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "reason", __v)?;
+        }
+        if let Some(__v) = &self.comment {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "comment", __v)?;
+        }
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "item_execution",
+            &self.item_execution,
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "item_id", &self.item_id)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "execution_number",
+            &self.execution_number,
+        )?;
+        if let Some(__v) = &self.transition {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "transition", __v)?;
+        }
+        if let Some(__v) = &self.from_state {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "from_state", __v)?;
+        }
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "to_state", &self.to_state)?;
+        if let Some(__v) = &self.entries
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "entries", __v)?;
+        }
+        if let Some(__v) = &self.proposal {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "proposal", __v)?;
+        }
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "plan_execution",
+            &self.plan_execution,
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "is_group", &self.is_group)?;
+        if let Some(__v) = &self.iteration {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "iteration", __v)?;
+        }
+        if let Some(__v) = &self.parent {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "parent", __v)?;
+        }
+        if let Some(__v) = &self.retry_of {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "retry_of", __v)?;
+        }
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "discretionary",
+            &self.discretionary,
+        )?;
+        if let Some(__v) = &self.focus {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "focus", __v)?;
+        }
+        if let Some(__v) = &self.ehr_id {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "ehr_id", __v)?;
+        }
+        if let Some(__v) = &self.priority {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "priority", __v)?;
+        }
+        if let Some(__v) = &self.earliest_start {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "earliest_start", __v)?;
+        }
+        if let Some(__v) = &self.due_time {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "due_time", __v)?;
+        }
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "actor",
+        "comment",
+        "discretionary",
+        "due_time",
+        "earliest_start",
+        "ehr_id",
+        "entries",
+        "execution_number",
+        "focus",
+        "from_state",
+        "is_group",
+        "item_execution",
+        "item_id",
+        "iteration",
+        "parent",
+        "plan_execution",
+        "priority",
+        "proposal",
+        "reason",
+        "retry_of",
+        "sequence",
+        "source",
+        "time",
+        "to_state",
+        "transition",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+        __F11,
+        __F12,
+        __F13,
+        __F14,
+        __F15,
+        __F16,
+        __F17,
+        __F18,
+        __F19,
+        __F20,
+        __F21,
+        __F22,
+        __F23,
+        __F24,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "sequence" => ::core::result::Result::Ok(__Field::__F0),
+                        "time" => ::core::result::Result::Ok(__Field::__F1),
+                        "source" => ::core::result::Result::Ok(__Field::__F2),
+                        "actor" => ::core::result::Result::Ok(__Field::__F3),
+                        "reason" => ::core::result::Result::Ok(__Field::__F4),
+                        "comment" => ::core::result::Result::Ok(__Field::__F5),
+                        "item_execution" => ::core::result::Result::Ok(__Field::__F6),
+                        "item_id" => ::core::result::Result::Ok(__Field::__F7),
+                        "execution_number" => ::core::result::Result::Ok(__Field::__F8),
+                        "transition" => ::core::result::Result::Ok(__Field::__F9),
+                        "from_state" => ::core::result::Result::Ok(__Field::__F10),
+                        "to_state" => ::core::result::Result::Ok(__Field::__F11),
+                        "entries" => ::core::result::Result::Ok(__Field::__F12),
+                        "proposal" => ::core::result::Result::Ok(__Field::__F13),
+                        "plan_execution" => ::core::result::Result::Ok(__Field::__F14),
+                        "is_group" => ::core::result::Result::Ok(__Field::__F15),
+                        "iteration" => ::core::result::Result::Ok(__Field::__F16),
+                        "parent" => ::core::result::Result::Ok(__Field::__F17),
+                        "retry_of" => ::core::result::Result::Ok(__Field::__F18),
+                        "discretionary" => ::core::result::Result::Ok(__Field::__F19),
+                        "focus" => ::core::result::Result::Ok(__Field::__F20),
+                        "ehr_id" => ::core::result::Result::Ok(__Field::__F21),
+                        "priority" => ::core::result::Result::Ok(__Field::__F22),
+                        "earliest_start" => ::core::result::Result::Ok(__Field::__F23),
+                        "due_time" => ::core::result::Result::Ok(__Field::__F24),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ITEM_EXECUTION_CREATED_EVENT",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::proc_2_0::history::item_execution_created_event::ItemExecutionCreatedEvent;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ITEM_EXECUTION_CREATED_EVENT` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s12: ::core::option::Option<_> = None;
+            let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s18: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s19: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s21: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s22: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s23: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s24: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType(
+                                "ITEM_EXECUTION_CREATED_EVENT",
+                            ),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("sequence"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("source"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("actor"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("reason"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("comment"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("item_execution"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("item_id"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("execution_number"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("transition"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("from_state"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("to_state"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F12 => {
+                        if __s12.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("entries"),
+                            );
+                        }
+                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F13 => {
+                        if __s13.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("proposal"),
+                            );
+                        }
+                        __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F14 => {
+                        if __s14.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("plan_execution"),
+                            );
+                        }
+                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F15 => {
+                        if __s15.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("is_group"),
+                            );
+                        }
+                        __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F16 => {
+                        if __s16.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("iteration"),
+                            );
+                        }
+                        __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F17 => {
+                        if __s17.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("parent"),
+                            );
+                        }
+                        __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F18 => {
+                        if __s18.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("retry_of"),
+                            );
+                        }
+                        __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F19 => {
+                        if __s19.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("discretionary"),
+                            );
+                        }
+                        __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F20 => {
+                        if __s20.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("focus"),
+                            );
+                        }
+                        __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F21 => {
+                        if __s21.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("ehr_id"),
+                            );
+                        }
+                        __s21 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F22 => {
+                        if __s22.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("priority"),
+                            );
+                        }
+                        __s22 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F23 => {
+                        if __s23.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("earliest_start"),
+                            );
+                        }
+                        __s23 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F24 => {
+                        if __s24.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("due_time"),
+                            );
+                        }
+                        __s24 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::proc_2_0::history::item_execution_created_event::ItemExecutionCreatedEvent {
+sequence: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("sequence"))?,
+time: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("time"))?,
+source: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("source"))?,
+actor: __s3.flatten(),
+reason: __s4.flatten(),
+comment: __s5.flatten(),
+item_execution: __s6.flatten().ok_or_else(|| ::serde::de::Error::missing_field("item_execution"))?,
+item_id: __s7.flatten().ok_or_else(|| ::serde::de::Error::missing_field("item_id"))?,
+execution_number: __s8.flatten().ok_or_else(|| ::serde::de::Error::missing_field("execution_number"))?,
+transition: __s9.flatten(),
+from_state: __s10.flatten(),
+to_state: __s11.flatten().ok_or_else(|| ::serde::de::Error::missing_field("to_state"))?,
+entries: __s12,
+proposal: __s13.flatten(),
+plan_execution: __s14.flatten().ok_or_else(|| ::serde::de::Error::missing_field("plan_execution"))?,
+is_group: __s15.flatten().ok_or_else(|| ::serde::de::Error::missing_field("is_group"))?,
+iteration: __s16.flatten(),
+parent: __s17.flatten(),
+retry_of: __s18.flatten(),
+discretionary: __s19.flatten().ok_or_else(|| ::serde::de::Error::missing_field("discretionary"))?,
+focus: __s20.flatten(),
+ehr_id: __s21.flatten(),
+priority: __s22.flatten(),
+earliest_start: __s23.flatten(),
+due_time: __s24.flatten(),
+})
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::proc_2_0::history::item_execution_created_event::ItemExecutionCreatedEvent
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ITEM_EXECUTION_CREATED_EVENT",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::proc_2_0::history::item_execution_created_event::ItemExecutionCreatedEvent
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>(
+                "ITEM_EXECUTION_CREATED_EVENT",
+                __t,
+            )?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ITEM_EXECUTION_CREATED_EVENT",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize for crate::draft::proc_2_0::definition::item_point::ItemPoint {
     fn serialize<__S: ::serde::Serializer>(
@@ -10897,6 +12066,384 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
     }
 }
 
+impl ::serde::Serialize for crate::draft::proc_2_0::execution::proposal::Proposal {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 7usize;
+        if self.transition.is_some() {
+            __n += 1;
+        }
+        if self.branch_id.is_some() {
+            __n += 1;
+        }
+        if self.basis.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self.decided_time.is_some() {
+            __n += 1;
+        }
+        if self.decided_by.is_some() {
+            __n += 1;
+        }
+        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "PROPOSAL", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "PROPOSAL")?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", &self.uid)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "work_plan_execution",
+            &self.work_plan_execution,
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "target", &self.target)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "kind", &self.kind)?;
+        if let Some(__v) = &self.transition {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "transition", __v)?;
+        }
+        if let Some(__v) = &self.branch_id {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "branch_id", __v)?;
+        }
+        if let Some(__v) = &self.basis
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "basis", __v)?;
+        }
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "state", &self.state)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "created_time",
+            &self.created_time,
+        )?;
+        if let Some(__v) = &self.decided_time {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "decided_time", __v)?;
+        }
+        if let Some(__v) = &self.decided_by {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "decided_by", __v)?;
+        }
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "basis",
+        "branch_id",
+        "created_time",
+        "decided_by",
+        "decided_time",
+        "kind",
+        "state",
+        "target",
+        "transition",
+        "uid",
+        "work_plan_execution",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "work_plan_execution" => ::core::result::Result::Ok(__Field::__F1),
+                        "target" => ::core::result::Result::Ok(__Field::__F2),
+                        "kind" => ::core::result::Result::Ok(__Field::__F3),
+                        "transition" => ::core::result::Result::Ok(__Field::__F4),
+                        "branch_id" => ::core::result::Result::Ok(__Field::__F5),
+                        "basis" => ::core::result::Result::Ok(__Field::__F6),
+                        "state" => ::core::result::Result::Ok(__Field::__F7),
+                        "created_time" => ::core::result::Result::Ok(__Field::__F8),
+                        "decided_time" => ::core::result::Result::Ok(__Field::__F9),
+                        "decided_by" => ::core::result::Result::Ok(__Field::__F10),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(__v, "PROPOSAL", __FIELDS),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::proc_2_0::execution::proposal::Proposal;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `PROPOSAL` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<_> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("PROPOSAL"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("uid"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("work_plan_execution"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("target"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("kind"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("transition"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("branch_id"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("basis"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("state"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("created_time"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("decided_time"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("decided_by"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::proc_2_0::execution::proposal::Proposal {
+                uid: __s0
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
+                work_plan_execution: __s1
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("work_plan_execution"))?,
+                target: __s2
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("target"))?,
+                kind: __s3
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
+                transition: __s4.flatten(),
+                branch_id: __s5.flatten(),
+                basis: __s6,
+                state: __s7
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("state"))?,
+                created_time: __s8
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("created_time"))?,
+                decided_time: __s9.flatten(),
+                decided_by: __s10.flatten(),
+            })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::execution::proposal::Proposal {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "PROPOSAL",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::proc_2_0::execution::proposal::Proposal
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("PROPOSAL", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "PROPOSAL",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
+
+impl ::serde::Serialize for crate::draft::proc_2_0::execution::proposal_kind::ProposalKind {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serializer::serialize_str(__serializer, self.as_str())
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de>
+    for crate::draft::proc_2_0::execution::proposal_kind::ProposalKind
+{
+    fn deserialize<__D: ::serde::Deserializer<'de>>(
+        __deserializer: __D,
+    ) -> ::core::result::Result<Self, __D::Error> {
+        struct __V;
+        impl<'de> ::serde::de::Visitor<'de> for __V {
+            type Value = crate::draft::proc_2_0::execution::proposal_kind::ProposalKind;
+            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                __f.write_str("a `ProposalKind` token")
+            }
+            fn visit_str<__E: ::serde::de::Error>(
+                self,
+                __v: &str,
+            ) -> ::core::result::Result<Self::Value, __E> {
+                ::core::result::Result::Ok(
+                    crate::draft::proc_2_0::execution::proposal_kind::ProposalKind::from_wire(__v),
+                )
+            }
+        }
+        ::serde::Deserializer::deserialize_str(__deserializer, __V)
+    }
+}
+
+impl ::serde::Serialize for crate::draft::proc_2_0::execution::proposal_state::ProposalState {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serializer::serialize_str(__serializer, self.as_str())
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de>
+    for crate::draft::proc_2_0::execution::proposal_state::ProposalState
+{
+    fn deserialize<__D: ::serde::Deserializer<'de>>(
+        __deserializer: __D,
+    ) -> ::core::result::Result<Self, __D::Error> {
+        struct __V;
+        impl<'de> ::serde::de::Visitor<'de> for __V {
+            type Value = crate::draft::proc_2_0::execution::proposal_state::ProposalState;
+            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                __f.write_str("a `ProposalState` token")
+            }
+            fn visit_str<__E: ::serde::de::Error>(
+                self,
+                __v: &str,
+            ) -> ::core::result::Result<Self::Value, __E> {
+                ::core::result::Result::Ok(
+                    crate::draft::proc_2_0::execution::proposal_state::ProposalState::from_wire(
+                        __v,
+                    ),
+                )
+            }
+        }
+        ::serde::Deserializer::deserialize_str(__deserializer, __V)
+    }
+}
+
 impl ::serde::Serialize for crate::draft::proc_2_0::definition::query_call::QueryCall {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -11123,7 +12670,10 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::related_timing::
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
         let mut __n = 3usize;
-        if self.offset.is_some() {
+        if self.offset_min.is_some() {
+            __n += 1;
+        }
+        if self.offset_max.is_some() {
             __n += 1;
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "RELATED_TIMING", __n)?;
@@ -11134,20 +12684,24 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::related_timing::
             "relationship",
             &self.relationship,
         )?;
-        if let Some(__v) = &self.offset {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "offset", __v)?;
+        if let Some(__v) = &self.offset_min {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "offset_min", __v)?;
+        }
+        if let Some(__v) = &self.offset_max {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "offset_max", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &["offset", "relationship", "target_id"];
+    const __FIELDS: &[&str] = &["offset_max", "offset_min", "relationship", "target_id"];
     enum __Field {
         __Type,
         __F0,
         __F1,
         __F2,
+        __F3,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -11167,7 +12721,8 @@ const _: () = {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
                         "target_id" => ::core::result::Result::Ok(__Field::__F0),
                         "relationship" => ::core::result::Result::Ok(__Field::__F1),
-                        "offset" => ::core::result::Result::Ok(__Field::__F2),
+                        "offset_min" => ::core::result::Result::Ok(__Field::__F2),
+                        "offset_max" => ::core::result::Result::Ok(__Field::__F3),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -11198,6 +12753,7 @@ const _: () = {
             let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -11231,10 +12787,18 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("offset"),
+                                ::serde::de::Error::duplicate_field("offset_min"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("offset_max"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -11246,7 +12810,8 @@ const _: () = {
                     relationship: __s1
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("relationship"))?,
-                    offset: __s2.flatten(),
+                    offset_min: __s2.flatten(),
+                    offset_max: __s3.flatten(),
                 },
             )
         }
@@ -11288,8 +12853,11 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::repeat_spec::Rep
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self.count.is_some() {
+        let mut __n = 3usize;
+        if self.min_count.is_some() {
+            __n += 1;
+        }
+        if self.max_count.is_some() {
             __n += 1;
         }
         if self.period.is_some() {
@@ -11312,8 +12880,11 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::repeat_spec::Rep
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "REPEAT_SPEC", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "REPEAT_SPEC")?;
-        if let Some(__v) = &self.count {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "count", __v)?;
+        if let Some(__v) = &self.min_count {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "min_count", __v)?;
+        }
+        if let Some(__v) = &self.max_count {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "max_count", __v)?;
         }
         if let Some(__v) = &self.period {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "period", __v)?;
@@ -11334,15 +12905,22 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::repeat_spec::Rep
         if let Some(__v) = &self.instance_variable {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "instance_variable", __v)?;
         }
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "instance_is_focus",
+            &self.instance_is_focus,
+        )?;
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
 const _: () = {
     const __FIELDS: &[&str] = &[
-        "count",
+        "instance_is_focus",
         "instance_variable",
         "instances",
+        "max_count",
+        "min_count",
         "parallel",
         "period",
         "schedule",
@@ -11359,6 +12937,8 @@ const _: () = {
         __F5,
         __F6,
         __F7,
+        __F8,
+        __F9,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -11376,14 +12956,16 @@ const _: () = {
                 ) -> ::core::result::Result<__Field, __E> {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "count" => ::core::result::Result::Ok(__Field::__F0),
-                        "period" => ::core::result::Result::Ok(__Field::__F1),
-                        "schedule" => ::core::result::Result::Ok(__Field::__F2),
-                        "until" => ::core::result::Result::Ok(__Field::__F3),
-                        "until_condition" => ::core::result::Result::Ok(__Field::__F4),
-                        "parallel" => ::core::result::Result::Ok(__Field::__F5),
-                        "instances" => ::core::result::Result::Ok(__Field::__F6),
-                        "instance_variable" => ::core::result::Result::Ok(__Field::__F7),
+                        "min_count" => ::core::result::Result::Ok(__Field::__F0),
+                        "max_count" => ::core::result::Result::Ok(__Field::__F1),
+                        "period" => ::core::result::Result::Ok(__Field::__F2),
+                        "schedule" => ::core::result::Result::Ok(__Field::__F3),
+                        "until" => ::core::result::Result::Ok(__Field::__F4),
+                        "until_condition" => ::core::result::Result::Ok(__Field::__F5),
+                        "parallel" => ::core::result::Result::Ok(__Field::__F6),
+                        "instances" => ::core::result::Result::Ok(__Field::__F7),
+                        "instance_variable" => ::core::result::Result::Ok(__Field::__F8),
+                        "instance_is_focus" => ::core::result::Result::Ok(__Field::__F9),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -11419,6 +13001,8 @@ const _: () = {
             let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -11436,7 +13020,7 @@ const _: () = {
                     __Field::__F0 => {
                         if __s0.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("count"),
+                                ::serde::de::Error::duplicate_field("min_count"),
                             );
                         }
                         __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11444,7 +13028,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("period"),
+                                ::serde::de::Error::duplicate_field("max_count"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11452,7 +13036,7 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("schedule"),
+                                ::serde::de::Error::duplicate_field("period"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11460,7 +13044,7 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("until"),
+                                ::serde::de::Error::duplicate_field("schedule"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11468,7 +13052,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("until_condition"),
+                                ::serde::de::Error::duplicate_field("until"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11476,7 +13060,7 @@ const _: () = {
                     __Field::__F5 => {
                         if __s5.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("parallel"),
+                                ::serde::de::Error::duplicate_field("until_condition"),
                             );
                         }
                         __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11484,7 +13068,7 @@ const _: () = {
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("instances"),
+                                ::serde::de::Error::duplicate_field("parallel"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11492,25 +13076,45 @@ const _: () = {
                     __Field::__F7 => {
                         if __s7.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("instance_variable"),
+                                ::serde::de::Error::duplicate_field("instances"),
                             );
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("instance_variable"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("instance_is_focus"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
             ::core::result::Result::Ok(
                 crate::draft::proc_2_0::definition::repeat_spec::RepeatSpec {
-                    count: __s0.flatten(),
-                    period: __s1.flatten(),
-                    schedule: __s2.flatten(),
-                    until: __s3.flatten(),
-                    until_condition: __s4.flatten(),
-                    parallel: __s5
+                    min_count: __s0.flatten(),
+                    max_count: __s1.flatten(),
+                    period: __s2.flatten(),
+                    schedule: __s3.flatten(),
+                    until: __s4.flatten(),
+                    until_condition: __s5.flatten(),
+                    parallel: __s6
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("parallel"))?,
-                    instances: __s6.flatten(),
-                    instance_variable: __s7.flatten(),
+                    instances: __s7.flatten(),
+                    instance_variable: __s8.flatten(),
+                    instance_is_focus: __s9
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("instance_is_focus"))?,
                 },
             )
         }
@@ -11926,6 +13530,15 @@ impl ::serde::Serialize for crate::draft::proc_2_0::history::structure_event::St
         if self.item_id.is_some() {
             __n += 1;
         }
+        if self.record.is_some() {
+            __n += 1;
+        }
+        if self.code.is_some() {
+            __n += 1;
+        }
+        if self.instant.is_some() {
+            __n += 1;
+        }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "STRUCTURE_EVENT", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "STRUCTURE_EVENT")?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "sequence", &self.sequence)?;
@@ -11947,6 +13560,15 @@ impl ::serde::Serialize for crate::draft::proc_2_0::history::structure_event::St
         if let Some(__v) = &self.item_id {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "item_id", __v)?;
         }
+        if let Some(__v) = &self.record {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "record", __v)?;
+        }
+        if let Some(__v) = &self.code {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "code", __v)?;
+        }
+        if let Some(__v) = &self.instant {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "instant", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -11954,11 +13576,14 @@ impl ::serde::Serialize for crate::draft::proc_2_0::history::structure_event::St
 const _: () = {
     const __FIELDS: &[&str] = &[
         "actor",
+        "code",
         "comment",
+        "instant",
         "item_execution",
         "item_id",
         "kind",
         "reason",
+        "record",
         "sequence",
         "source",
         "time",
@@ -11974,6 +13599,9 @@ const _: () = {
         __F6,
         __F7,
         __F8,
+        __F9,
+        __F10,
+        __F11,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -12000,6 +13628,9 @@ const _: () = {
                         "kind" => ::core::result::Result::Ok(__Field::__F6),
                         "item_execution" => ::core::result::Result::Ok(__Field::__F7),
                         "item_id" => ::core::result::Result::Ok(__Field::__F8),
+                        "record" => ::core::result::Result::Ok(__Field::__F9),
+                        "code" => ::core::result::Result::Ok(__Field::__F10),
+                        "instant" => ::core::result::Result::Ok(__Field::__F11),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -12036,6 +13667,9 @@ const _: () = {
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -12122,6 +13756,30 @@ const _: () = {
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("record"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("code"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("instant"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
                 }
             }
             ::core::result::Result::Ok(
@@ -12143,6 +13801,9 @@ const _: () = {
                         .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
                     item_execution: __s7.flatten(),
                     item_id: __s8.flatten(),
+                    record: __s9.flatten(),
+                    code: __s10.flatten(),
+                    instant: __s11.flatten(),
                 },
             )
         }
@@ -13019,7 +14680,7 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::proc_2_0::definition::system_call::SystemCall {
+impl ::serde::Serialize for crate::draft::proc_2_0::definition::system_call::SystemCallData {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
@@ -13095,7 +14756,7 @@ const _: () = {
         __tagged: bool,
     }
     impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::proc_2_0::definition::system_call::SystemCall;
+        type Value = crate::draft::proc_2_0::definition::system_call::SystemCallData;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `SYSTEM_CALL` object")
         }
@@ -13158,7 +14819,7 @@ const _: () = {
                 }
             }
             ::core::result::Result::Ok(
-                crate::draft::proc_2_0::definition::system_call::SystemCall {
+                crate::draft::proc_2_0::definition::system_call::SystemCallData {
                     input_map: __s0,
                     output_map: __s1,
                     service: __s2
@@ -13172,7 +14833,7 @@ const _: () = {
         }
     }
     impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::proc_2_0::definition::system_call::SystemCall
+        for crate::draft::proc_2_0::definition::system_call::SystemCallData
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -13186,7 +14847,7 @@ const _: () = {
         }
     }
     impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::proc_2_0::definition::system_call::SystemCall
+        for crate::draft::proc_2_0::definition::system_call::SystemCallData
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -13203,6 +14864,119 @@ const _: () = {
     }
 };
 
+impl ::serde::Serialize for crate::draft::proc_2_0::definition::system_call::SystemCall {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        match self {
+            crate::draft::proc_2_0::definition::system_call::SystemCall::DecisionCall(__x) => {
+                ::serde::Serialize::serialize(__x, __serializer)
+            }
+            crate::draft::proc_2_0::definition::system_call::SystemCall::SystemCall(__x) => {
+                ::serde::Serialize::serialize(__x, __serializer)
+            }
+        }
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de>
+    for crate::draft::proc_2_0::definition::system_call::SystemCall
+{
+    fn deserialize<__D: ::serde::Deserializer<'de>>(
+        __deserializer: __D,
+    ) -> ::core::result::Result<Self, __D::Error> {
+        enum __Arm {
+            __A0,
+            __A1,
+        }
+        struct __Visitor;
+        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+            type Value = crate::draft::proc_2_0::definition::system_call::SystemCall;
+            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                __f.write_str("an openEHR `SYSTEM_CALL` object")
+            }
+            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+                self,
+                mut __map: __A,
+            ) -> ::core::result::Result<Self::Value, __A::Error> {
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "DECISION_CALL" => ::core::option::Option::Some(__Arm::__A0),
+                        "SYSTEM_CALL" => ::core::option::Option::Some(__Arm::__A1),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
+                match __tag {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("DECISION_CALL"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::definition::system_call::SystemCall::DecisionCall(::openehr_base::serde_support::FromTagged::from_tagged("DECISION_CALL", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("SYSTEM_CALL"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::definition::system_call::SystemCall::SystemCall(::openehr_base::serde_support::FromTagged::from_tagged("SYSTEM_CALL", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
+                        ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
+                            "SYSTEM_CALL",
+                            &__other,
+                            "DECISION_CALL, SYSTEM_CALL",
+                        ))
+                    }
+                    None => {
+                        let __rest =
+                            ::openehr_base::serde_support::TaggedRest::new(None, __buffered, __map);
+                        ::core::result::Result::Ok(
+                            crate::draft::proc_2_0::definition::system_call::SystemCall::SystemCall(
+                                ::serde::Deserialize::deserialize(__rest)?,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::proc_2_0::definition::system_call::SystemCall
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+            "DECISION_CALL" => ::core::result::Result::Ok(
+                crate::draft::proc_2_0::definition::system_call::SystemCall::DecisionCall(
+                    ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
+                ),
+            ),
+            "SYSTEM_CALL" => ::core::result::Result::Ok(
+                crate::draft::proc_2_0::definition::system_call::SystemCall::SystemCall(
+                    ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
+                ),
+            ),
+            __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
+                "SYSTEM_CALL",
+                __other,
+                "DECISION_CALL, SYSTEM_CALL",
+            )),
+        }
+    }
+}
+
 impl ::serde::Serialize
     for crate::draft::proc_2_0::definition::system_request_task::SystemRequestTask
 {
@@ -13210,7 +14984,7 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 7usize;
+        let mut __n = 5usize;
         if self.uid.is_some() {
             __n += 1;
         }
@@ -13262,7 +15036,13 @@ impl ::serde::Serialize
         if self.expected_duration.is_some() {
             __n += 1;
         }
+        if self.blocking.is_some() {
+            __n += 1;
+        }
         if self.callback_timeout.is_some() {
+            __n += 1;
+        }
+        if self.call.is_some() {
             __n += 1;
         }
         let mut __st =
@@ -13331,11 +15111,15 @@ impl ::serde::Serialize
         if let Some(__v) = &self.expected_duration {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expected_duration", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "blocking", &self.blocking)?;
+        if let Some(__v) = &self.blocking {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "blocking", __v)?;
+        }
         if let Some(__v) = &self.callback_timeout {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "callback_timeout", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "call", &self.call)?;
+        if let Some(__v) = &self.call {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "call", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -13724,13 +15508,9 @@ const _: () = {
                     capture: __s18.flatten(),
                     display: __s19.flatten(),
                     expected_duration: __s20.flatten(),
-                    blocking: __s21
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("blocking"))?,
+                    blocking: __s21.flatten(),
                     callback_timeout: __s22.flatten(),
-                    call: __s23
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("call"))?,
+                    call: __s23.flatten(),
                 },
             )
         }
@@ -14072,16 +15852,19 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::task_definition:
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
         let mut __n = 6usize;
-        if self.is_controlled.is_some() {
-            __n += 1;
-        }
-        if self.translations.is_some() {
+        if self.uid.is_some() {
             __n += 1;
         }
         if self.description.is_some() {
             __n += 1;
         }
-        if self.revision_history.is_some() {
+        if self.is_controlled.is_some() {
+            __n += 1;
+        }
+        if self.annotations.is_some() {
+            __n += 1;
+        }
+        if self.translations.is_some() {
             __n += 1;
         }
         if self.archetype_details.is_some() {
@@ -14090,10 +15873,19 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::task_definition:
         if self.context.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
+        if self.instructions.is_some() {
+            __n += 1;
+        }
         if self.performer.is_some() {
             __n += 1;
         }
         if self.action.is_some() {
+            __n += 1;
+        }
+        if self.blocking.is_some() {
+            __n += 1;
+        }
+        if self.request_kind.is_some() {
             __n += 1;
         }
         if self.capture.is_some() {
@@ -14120,22 +15912,25 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::task_definition:
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "TASK_DEFINITION", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "TASK_DEFINITION")?;
+        if let Some(__v) = &self.uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
             "original_language",
             &self.original_language,
         )?;
-        if let Some(__v) = &self.is_controlled {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "is_controlled", __v)?;
-        }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
-        }
         if let Some(__v) = &self.description {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "description", __v)?;
         }
-        if let Some(__v) = &self.revision_history {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "revision_history", __v)?;
+        if let Some(__v) = &self.is_controlled {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "is_controlled", __v)?;
+        }
+        if let Some(__v) = &self.annotations {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
+        }
+        if let Some(__v) = &self.translations {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -14157,11 +15952,20 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::task_definition:
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "context", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "task_kind", &self.task_kind)?;
+        if let Some(__v) = &self.instructions {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "instructions", __v)?;
+        }
         if let Some(__v) = &self.performer {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "performer", __v)?;
         }
         if let Some(__v) = &self.action {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "action", __v)?;
+        }
+        if let Some(__v) = &self.blocking {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "blocking", __v)?;
+        }
+        if let Some(__v) = &self.request_kind {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "request_kind", __v)?;
         }
         if let Some(__v) = &self.capture {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "capture", __v)?;
@@ -14190,8 +15994,10 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::task_definition:
 const _: () = {
     const __FIELDS: &[&str] = &[
         "action",
+        "annotations",
         "archetype_details",
         "archetype_node_id",
+        "blocking",
         "call",
         "capture",
         "context",
@@ -14199,15 +16005,17 @@ const _: () = {
         "description",
         "display",
         "expected_duration",
+        "instructions",
         "is_controlled",
         "name",
         "original_language",
         "performer",
         "preconditions",
         "priority",
-        "revision_history",
+        "request_kind",
         "task_kind",
         "translations",
+        "uid",
     ];
     enum __Field {
         __Type,
@@ -14230,6 +16038,10 @@ const _: () = {
         __F16,
         __F17,
         __F18,
+        __F19,
+        __F20,
+        __F21,
+        __F22,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -14247,25 +16059,29 @@ const _: () = {
                 ) -> ::core::result::Result<__Field, __E> {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "original_language" => ::core::result::Result::Ok(__Field::__F0),
-                        "is_controlled" => ::core::result::Result::Ok(__Field::__F1),
-                        "translations" => ::core::result::Result::Ok(__Field::__F2),
-                        "description" => ::core::result::Result::Ok(__Field::__F3),
-                        "revision_history" => ::core::result::Result::Ok(__Field::__F4),
-                        "definition_id" => ::core::result::Result::Ok(__Field::__F5),
-                        "name" => ::core::result::Result::Ok(__Field::__F6),
-                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F7),
-                        "archetype_details" => ::core::result::Result::Ok(__Field::__F8),
-                        "context" => ::core::result::Result::Ok(__Field::__F9),
-                        "task_kind" => ::core::result::Result::Ok(__Field::__F10),
-                        "performer" => ::core::result::Result::Ok(__Field::__F11),
-                        "action" => ::core::result::Result::Ok(__Field::__F12),
-                        "capture" => ::core::result::Result::Ok(__Field::__F13),
-                        "display" => ::core::result::Result::Ok(__Field::__F14),
-                        "preconditions" => ::core::result::Result::Ok(__Field::__F15),
-                        "expected_duration" => ::core::result::Result::Ok(__Field::__F16),
-                        "priority" => ::core::result::Result::Ok(__Field::__F17),
-                        "call" => ::core::result::Result::Ok(__Field::__F18),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "original_language" => ::core::result::Result::Ok(__Field::__F1),
+                        "description" => ::core::result::Result::Ok(__Field::__F2),
+                        "is_controlled" => ::core::result::Result::Ok(__Field::__F3),
+                        "annotations" => ::core::result::Result::Ok(__Field::__F4),
+                        "translations" => ::core::result::Result::Ok(__Field::__F5),
+                        "definition_id" => ::core::result::Result::Ok(__Field::__F6),
+                        "name" => ::core::result::Result::Ok(__Field::__F7),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F8),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F9),
+                        "context" => ::core::result::Result::Ok(__Field::__F10),
+                        "task_kind" => ::core::result::Result::Ok(__Field::__F11),
+                        "instructions" => ::core::result::Result::Ok(__Field::__F12),
+                        "performer" => ::core::result::Result::Ok(__Field::__F13),
+                        "action" => ::core::result::Result::Ok(__Field::__F14),
+                        "blocking" => ::core::result::Result::Ok(__Field::__F15),
+                        "request_kind" => ::core::result::Result::Ok(__Field::__F16),
+                        "capture" => ::core::result::Result::Ok(__Field::__F17),
+                        "display" => ::core::result::Result::Ok(__Field::__F18),
+                        "preconditions" => ::core::result::Result::Ok(__Field::__F19),
+                        "expected_duration" => ::core::result::Result::Ok(__Field::__F20),
+                        "priority" => ::core::result::Result::Ok(__Field::__F21),
+                        "call" => ::core::result::Result::Ok(__Field::__F22),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -14302,16 +16118,20 @@ const _: () = {
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s9: ::core::option::Option<_> = None;
-            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<_> = None;
             let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s15: ::core::option::Option<_> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s18: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s19: ::core::option::Option<_> = None;
+            let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s21: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s22: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -14329,7 +16149,7 @@ const _: () = {
                     __Field::__F0 => {
                         if __s0.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("original_language"),
+                                ::serde::de::Error::duplicate_field("uid"),
                             );
                         }
                         __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14337,7 +16157,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("is_controlled"),
+                                ::serde::de::Error::duplicate_field("original_language"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14345,7 +16165,7 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("translations"),
+                                ::serde::de::Error::duplicate_field("description"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14353,7 +16173,7 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("description"),
+                                ::serde::de::Error::duplicate_field("is_controlled"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14361,7 +16181,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("revision_history"),
+                                ::serde::de::Error::duplicate_field("annotations"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14369,7 +16189,7 @@ const _: () = {
                     __Field::__F5 => {
                         if __s5.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("definition_id"),
+                                ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
                         __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14377,7 +16197,7 @@ const _: () = {
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("name"),
+                                ::serde::de::Error::duplicate_field("definition_id"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14385,7 +16205,7 @@ const _: () = {
                     __Field::__F7 => {
                         if __s7.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                                ::serde::de::Error::duplicate_field("name"),
                             );
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14393,7 +16213,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("archetype_details"),
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14401,7 +16221,7 @@ const _: () = {
                     __Field::__F9 => {
                         if __s9.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("context"),
+                                ::serde::de::Error::duplicate_field("archetype_details"),
                             );
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14409,7 +16229,7 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("task_kind"),
+                                ::serde::de::Error::duplicate_field("context"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14417,7 +16237,7 @@ const _: () = {
                     __Field::__F11 => {
                         if __s11.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("performer"),
+                                ::serde::de::Error::duplicate_field("task_kind"),
                             );
                         }
                         __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14425,7 +16245,7 @@ const _: () = {
                     __Field::__F12 => {
                         if __s12.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("action"),
+                                ::serde::de::Error::duplicate_field("instructions"),
                             );
                         }
                         __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14433,7 +16253,7 @@ const _: () = {
                     __Field::__F13 => {
                         if __s13.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("capture"),
+                                ::serde::de::Error::duplicate_field("performer"),
                             );
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14441,7 +16261,7 @@ const _: () = {
                     __Field::__F14 => {
                         if __s14.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("display"),
+                                ::serde::de::Error::duplicate_field("action"),
                             );
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14449,7 +16269,7 @@ const _: () = {
                     __Field::__F15 => {
                         if __s15.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("preconditions"),
+                                ::serde::de::Error::duplicate_field("blocking"),
                             );
                         }
                         __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14457,7 +16277,7 @@ const _: () = {
                     __Field::__F16 => {
                         if __s16.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("expected_duration"),
+                                ::serde::de::Error::duplicate_field("request_kind"),
                             );
                         }
                         __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14465,7 +16285,7 @@ const _: () = {
                     __Field::__F17 => {
                         if __s17.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("priority"),
+                                ::serde::de::Error::duplicate_field("capture"),
                             );
                         }
                         __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14473,44 +16293,80 @@ const _: () = {
                     __Field::__F18 => {
                         if __s18.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("call"),
+                                ::serde::de::Error::duplicate_field("display"),
                             );
                         }
                         __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F19 => {
+                        if __s19.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("preconditions"),
+                            );
+                        }
+                        __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F20 => {
+                        if __s20.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("expected_duration"),
+                            );
+                        }
+                        __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F21 => {
+                        if __s21.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("priority"),
+                            );
+                        }
+                        __s21 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F22 => {
+                        if __s22.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("call"),
+                            );
+                        }
+                        __s22 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
             ::core::result::Result::Ok(
                 crate::draft::proc_2_0::definition::task_definition::TaskDefinition {
-                    original_language: __s0
+                    uid: __s0.flatten(),
+                    original_language: __s1
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("original_language"))?,
-                    is_controlled: __s1.flatten(),
-                    translations: __s2.flatten(),
-                    description: __s3.flatten(),
-                    revision_history: __s4.flatten(),
-                    definition_id: __s5
+                    description: __s2.flatten(),
+                    is_controlled: __s3.flatten(),
+                    annotations: __s4.flatten(),
+                    translations: __s5.flatten(),
+                    definition_id: __s6
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("definition_id"))?,
-                    name: __s6
+                    name: __s7
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
-                    archetype_node_id: __s7
+                    archetype_node_id: __s8
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
-                    archetype_details: __s8.flatten(),
-                    context: __s9,
-                    task_kind: __s10
+                    archetype_details: __s9.flatten(),
+                    context: __s10,
+                    task_kind: __s11
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("task_kind"))?,
-                    performer: __s11.flatten(),
-                    action: __s12.flatten(),
-                    capture: __s13.flatten(),
-                    display: __s14.flatten(),
-                    preconditions: __s15,
-                    expected_duration: __s16.flatten(),
-                    priority: __s17.flatten(),
-                    call: __s18.flatten(),
+                    instructions: __s12.flatten(),
+                    performer: __s13.flatten(),
+                    action: __s14.flatten(),
+                    blocking: __s15.flatten(),
+                    request_kind: __s16.flatten(),
+                    capture: __s17.flatten(),
+                    display: __s18.flatten(),
+                    preconditions: __s19,
+                    expected_duration: __s20.flatten(),
+                    priority: __s21.flatten(),
+                    call: __s22.flatten(),
                 },
             )
         }
@@ -14562,6 +16418,12 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::task_execution::T
         if self.retry_of.is_some() {
             __n += 1;
         }
+        if self.focus.is_some() {
+            __n += 1;
+        }
+        if self.ehr_id.is_some() {
+            __n += 1;
+        }
         if self.available_time.is_some() {
             __n += 1;
         }
@@ -14583,9 +16445,6 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::task_execution::T
         if self.business_status.is_some() {
             __n += 1;
         }
-        if self.focus.is_some() {
-            __n += 1;
-        }
         if self.priority.is_some() {
             __n += 1;
         }
@@ -14593,6 +16452,13 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::task_execution::T
             __n += 1;
         }
         if self.entries.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self
+            .reported_entries
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.decision_result.is_some() {
@@ -14629,6 +16495,12 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::task_execution::T
             "discretionary",
             &self.discretionary,
         )?;
+        if let Some(__v) = &self.focus {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "focus", __v)?;
+        }
+        if let Some(__v) = &self.ehr_id {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "ehr_id", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "state", &self.state)?;
         if let Some(__v) = &self.available_time {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "available_time", __v)?;
@@ -14651,9 +16523,6 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::task_execution::T
         if let Some(__v) = &self.business_status {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "business_status", __v)?;
         }
-        if let Some(__v) = &self.focus {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "focus", __v)?;
-        }
         if let Some(__v) = &self.priority {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "priority", __v)?;
         }
@@ -14664,6 +16533,11 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::task_execution::T
             && !__v.is_empty()
         {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "entries", __v)?;
+        }
+        if let Some(__v) = &self.reported_entries
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "reported_entries", __v)?;
         }
         if let Some(__v) = &self.decision_result {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "decision_result", __v)?;
@@ -14684,6 +16558,7 @@ const _: () = {
         "discretionary",
         "due_time",
         "earliest_start",
+        "ehr_id",
         "end_time",
         "entries",
         "execution_number",
@@ -14694,6 +16569,7 @@ const _: () = {
         "parent",
         "plan_execution",
         "priority",
+        "reported_entries",
         "retry_of",
         "start_time",
         "started_execution",
@@ -14724,6 +16600,8 @@ const _: () = {
         __F19,
         __F20,
         __F21,
+        __F22,
+        __F23,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -14749,20 +16627,22 @@ const _: () = {
                         "parent" => ::core::result::Result::Ok(__Field::__F5),
                         "retry_of" => ::core::result::Result::Ok(__Field::__F6),
                         "discretionary" => ::core::result::Result::Ok(__Field::__F7),
-                        "state" => ::core::result::Result::Ok(__Field::__F8),
-                        "available_time" => ::core::result::Result::Ok(__Field::__F9),
-                        "earliest_start" => ::core::result::Result::Ok(__Field::__F10),
-                        "due_time" => ::core::result::Result::Ok(__Field::__F11),
-                        "start_time" => ::core::result::Result::Ok(__Field::__F12),
-                        "end_time" => ::core::result::Result::Ok(__Field::__F13),
-                        "owner" => ::core::result::Result::Ok(__Field::__F14),
-                        "business_status" => ::core::result::Result::Ok(__Field::__F15),
-                        "focus" => ::core::result::Result::Ok(__Field::__F16),
-                        "priority" => ::core::result::Result::Ok(__Field::__F17),
-                        "correlation_id" => ::core::result::Result::Ok(__Field::__F18),
-                        "entries" => ::core::result::Result::Ok(__Field::__F19),
-                        "decision_result" => ::core::result::Result::Ok(__Field::__F20),
-                        "started_execution" => ::core::result::Result::Ok(__Field::__F21),
+                        "focus" => ::core::result::Result::Ok(__Field::__F8),
+                        "ehr_id" => ::core::result::Result::Ok(__Field::__F9),
+                        "state" => ::core::result::Result::Ok(__Field::__F10),
+                        "available_time" => ::core::result::Result::Ok(__Field::__F11),
+                        "earliest_start" => ::core::result::Result::Ok(__Field::__F12),
+                        "due_time" => ::core::result::Result::Ok(__Field::__F13),
+                        "start_time" => ::core::result::Result::Ok(__Field::__F14),
+                        "end_time" => ::core::result::Result::Ok(__Field::__F15),
+                        "owner" => ::core::result::Result::Ok(__Field::__F16),
+                        "business_status" => ::core::result::Result::Ok(__Field::__F17),
+                        "priority" => ::core::result::Result::Ok(__Field::__F18),
+                        "correlation_id" => ::core::result::Result::Ok(__Field::__F19),
+                        "entries" => ::core::result::Result::Ok(__Field::__F20),
+                        "reported_entries" => ::core::result::Result::Ok(__Field::__F21),
+                        "decision_result" => ::core::result::Result::Ok(__Field::__F22),
+                        "started_execution" => ::core::result::Result::Ok(__Field::__F23),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -14809,9 +16689,11 @@ const _: () = {
             let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s18: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s19: ::core::option::Option<_> = None;
-            let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s21: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s19: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s20: ::core::option::Option<_> = None;
+            let mut __s21: ::core::option::Option<_> = None;
+            let mut __s22: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s23: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -14893,7 +16775,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("state"),
+                                ::serde::de::Error::duplicate_field("focus"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14901,7 +16783,7 @@ const _: () = {
                     __Field::__F9 => {
                         if __s9.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("available_time"),
+                                ::serde::de::Error::duplicate_field("ehr_id"),
                             );
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14909,7 +16791,7 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("earliest_start"),
+                                ::serde::de::Error::duplicate_field("state"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14917,7 +16799,7 @@ const _: () = {
                     __Field::__F11 => {
                         if __s11.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("due_time"),
+                                ::serde::de::Error::duplicate_field("available_time"),
                             );
                         }
                         __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14925,7 +16807,7 @@ const _: () = {
                     __Field::__F12 => {
                         if __s12.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("start_time"),
+                                ::serde::de::Error::duplicate_field("earliest_start"),
                             );
                         }
                         __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14933,7 +16815,7 @@ const _: () = {
                     __Field::__F13 => {
                         if __s13.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("end_time"),
+                                ::serde::de::Error::duplicate_field("due_time"),
                             );
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14941,7 +16823,7 @@ const _: () = {
                     __Field::__F14 => {
                         if __s14.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("owner"),
+                                ::serde::de::Error::duplicate_field("start_time"),
                             );
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14949,7 +16831,7 @@ const _: () = {
                     __Field::__F15 => {
                         if __s15.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("business_status"),
+                                ::serde::de::Error::duplicate_field("end_time"),
                             );
                         }
                         __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14957,7 +16839,7 @@ const _: () = {
                     __Field::__F16 => {
                         if __s16.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("focus"),
+                                ::serde::de::Error::duplicate_field("owner"),
                             );
                         }
                         __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14965,7 +16847,7 @@ const _: () = {
                     __Field::__F17 => {
                         if __s17.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("priority"),
+                                ::serde::de::Error::duplicate_field("business_status"),
                             );
                         }
                         __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14973,7 +16855,7 @@ const _: () = {
                     __Field::__F18 => {
                         if __s18.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("correlation_id"),
+                                ::serde::de::Error::duplicate_field("priority"),
                             );
                         }
                         __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14981,7 +16863,7 @@ const _: () = {
                     __Field::__F19 => {
                         if __s19.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("entries"),
+                                ::serde::de::Error::duplicate_field("correlation_id"),
                             );
                         }
                         __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14989,7 +16871,7 @@ const _: () = {
                     __Field::__F20 => {
                         if __s20.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("decision_result"),
+                                ::serde::de::Error::duplicate_field("entries"),
                             );
                         }
                         __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -14997,10 +16879,26 @@ const _: () = {
                     __Field::__F21 => {
                         if __s21.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("started_execution"),
+                                ::serde::de::Error::duplicate_field("reported_entries"),
                             );
                         }
                         __s21 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F22 => {
+                        if __s22.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("decision_result"),
+                            );
+                        }
+                        __s22 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F23 => {
+                        if __s23.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("started_execution"),
+                            );
+                        }
+                        __s23 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -15024,22 +16922,24 @@ const _: () = {
                     discretionary: __s7
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("discretionary"))?,
-                    state: __s8
+                    focus: __s8.flatten(),
+                    ehr_id: __s9.flatten(),
+                    state: __s10
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("state"))?,
-                    available_time: __s9.flatten(),
-                    earliest_start: __s10.flatten(),
-                    due_time: __s11.flatten(),
-                    start_time: __s12.flatten(),
-                    end_time: __s13.flatten(),
-                    owner: __s14.flatten(),
-                    business_status: __s15.flatten(),
-                    focus: __s16.flatten(),
-                    priority: __s17.flatten(),
-                    correlation_id: __s18.flatten(),
-                    entries: __s19,
-                    decision_result: __s20.flatten(),
-                    started_execution: __s21.flatten(),
+                    available_time: __s11.flatten(),
+                    earliest_start: __s12.flatten(),
+                    due_time: __s13.flatten(),
+                    start_time: __s14.flatten(),
+                    end_time: __s15.flatten(),
+                    owner: __s16.flatten(),
+                    business_status: __s17.flatten(),
+                    priority: __s18.flatten(),
+                    correlation_id: __s19.flatten(),
+                    entries: __s20,
+                    reported_entries: __s21,
+                    decision_result: __s22.flatten(),
+                    started_execution: __s23.flatten(),
                 },
             )
         }
@@ -16116,6 +18016,287 @@ const _: () = {
     }
 };
 
+impl ::serde::Serialize for crate::draft::proc_2_0::history::task_plan_execution_created_event::TaskPlanExecutionCreatedEvent {
+fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
+let mut __n = 8usize;
+if self.actor.is_some() { __n += 1; }
+if self.reason.is_some() { __n += 1; }
+if self.comment.is_some() { __n += 1; }
+if self.from_status.is_some() { __n += 1; }
+if self.related_execution.is_some() { __n += 1; }
+if self.started_by.is_some() { __n += 1; }
+let mut __st = ::serde::Serializer::serialize_struct(__serializer, "TASK_PLAN_EXECUTION_CREATED_EVENT", __n)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "TASK_PLAN_EXECUTION_CREATED_EVENT")?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "sequence", &self.sequence)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "time", &self.time)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "source", &self.source)?;
+if let Some(__v) = &self.actor { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "actor", __v)?; }
+if let Some(__v) = &self.reason { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "reason", __v)?; }
+if let Some(__v) = &self.comment { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "comment", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "target", &self.target)?;
+if let Some(__v) = &self.from_status { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "from_status", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "to_status", &self.to_status)?;
+if let Some(__v) = &self.related_execution { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "related_execution", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "plan_id", &self.plan_id)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "execution_number", &self.execution_number)?;
+if let Some(__v) = &self.started_by { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "started_by", __v)?; }
+::serde::ser::SerializeStruct::end(__st)
+}
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "actor",
+        "comment",
+        "execution_number",
+        "from_status",
+        "plan_id",
+        "reason",
+        "related_execution",
+        "sequence",
+        "source",
+        "started_by",
+        "target",
+        "time",
+        "to_status",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+        __F11,
+        __F12,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "sequence" => ::core::result::Result::Ok(__Field::__F0),
+                        "time" => ::core::result::Result::Ok(__Field::__F1),
+                        "source" => ::core::result::Result::Ok(__Field::__F2),
+                        "actor" => ::core::result::Result::Ok(__Field::__F3),
+                        "reason" => ::core::result::Result::Ok(__Field::__F4),
+                        "comment" => ::core::result::Result::Ok(__Field::__F5),
+                        "target" => ::core::result::Result::Ok(__Field::__F6),
+                        "from_status" => ::core::result::Result::Ok(__Field::__F7),
+                        "to_status" => ::core::result::Result::Ok(__Field::__F8),
+                        "related_execution" => ::core::result::Result::Ok(__Field::__F9),
+                        "plan_id" => ::core::result::Result::Ok(__Field::__F10),
+                        "execution_number" => ::core::result::Result::Ok(__Field::__F11),
+                        "started_by" => ::core::result::Result::Ok(__Field::__F12),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "TASK_PLAN_EXECUTION_CREATED_EVENT",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::proc_2_0::history::task_plan_execution_created_event::TaskPlanExecutionCreatedEvent;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `TASK_PLAN_EXECUTION_CREATED_EVENT` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType(
+                                "TASK_PLAN_EXECUTION_CREATED_EVENT",
+                            ),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("sequence"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("source"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("actor"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("reason"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("comment"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("target"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("from_status"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("to_status"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("related_execution"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("plan_id"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("execution_number"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F12 => {
+                        if __s12.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("started_by"),
+                            );
+                        }
+                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::proc_2_0::history::task_plan_execution_created_event::TaskPlanExecutionCreatedEvent {
+sequence: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("sequence"))?,
+time: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("time"))?,
+source: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("source"))?,
+actor: __s3.flatten(),
+reason: __s4.flatten(),
+comment: __s5.flatten(),
+target: __s6.flatten().ok_or_else(|| ::serde::de::Error::missing_field("target"))?,
+from_status: __s7.flatten(),
+to_status: __s8.flatten().ok_or_else(|| ::serde::de::Error::missing_field("to_status"))?,
+related_execution: __s9.flatten(),
+plan_id: __s10.flatten().ok_or_else(|| ::serde::de::Error::missing_field("plan_id"))?,
+execution_number: __s11.flatten().ok_or_else(|| ::serde::de::Error::missing_field("execution_number"))?,
+started_by: __s12.flatten(),
+})
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::history::task_plan_execution_created_event::TaskPlanExecutionCreatedEvent {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "TASK_PLAN_EXECUTION_CREATED_EVENT", __FIELDS, __Visitor { __tagged: false, })
+}
+}
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::proc_2_0::history::task_plan_execution_created_event::TaskPlanExecutionCreatedEvent {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("TASK_PLAN_EXECUTION_CREATED_EVENT", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "TASK_PLAN_EXECUTION_CREATED_EVENT", __FIELDS, __Visitor { __tagged: true, })
+}
+}
+};
+
 impl ::serde::Serialize for crate::draft::proc_2_0::execution::task_state::TaskState {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -16185,13 +18366,13 @@ impl<'de> ::serde::Deserialize<'de>
 }
 
 impl ::serde::Serialize
-    for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent
+    for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEventData
 {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 9usize;
+        let mut __n = 8usize;
         if self.actor.is_some() {
             __n += 1;
         }
@@ -16208,6 +18389,9 @@ impl ::serde::Serialize
             __n += 1;
         }
         if self.entries.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self.proposal.is_some() {
             __n += 1;
         }
         let mut __st =
@@ -16252,7 +18436,9 @@ impl ::serde::Serialize
         {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "entries", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "proposal", &self.proposal)?;
+        if let Some(__v) = &self.proposal {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "proposal", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -16338,7 +18524,8 @@ const _: () = {
         __tagged: bool,
     }
     impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent;
+        type Value =
+            crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEventData;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `TASK_TRANSITION_EVENT` object")
         }
@@ -16491,7 +18678,7 @@ const _: () = {
                 }
             }
             ::core::result::Result::Ok(
-                crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent {
+                crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEventData {
                     sequence: __s0
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("sequence"))?,
@@ -16519,15 +18706,13 @@ const _: () = {
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("to_state"))?,
                     entries: __s12,
-                    proposal: __s13
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("proposal"))?,
+                    proposal: __s13.flatten(),
                 },
             )
         }
     }
     impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent
+        for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEventData
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -16541,7 +18726,7 @@ const _: () = {
         }
     }
     impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent
+        for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEventData
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -16557,6 +18742,102 @@ const _: () = {
         }
     }
 };
+
+impl ::serde::Serialize
+    for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent
+{
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        match self {
+crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent::ItemExecutionCreatedEvent(__x) => ::serde::Serialize::serialize(__x, __serializer),
+crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent::TaskTransitionEvent(__x) => ::serde::Serialize::serialize(__x, __serializer),
+}
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de>
+    for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent
+{
+    fn deserialize<__D: ::serde::Deserializer<'de>>(
+        __deserializer: __D,
+    ) -> ::core::result::Result<Self, __D::Error> {
+        enum __Arm {
+            __A0,
+            __A1,
+        }
+        struct __Visitor;
+        impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+            type Value =
+                crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent;
+            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                __f.write_str("an openEHR `TASK_TRANSITION_EVENT` object")
+            }
+            fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+                self,
+                mut __map: __A,
+            ) -> ::core::result::Result<Self::Value, __A::Error> {
+                let (__tag, __buffered) = ::openehr_base::serde_support::read_slot_arm(
+                    &mut __map,
+                    |__v: &str| match __v {
+                        "ITEM_EXECUTION_CREATED_EVENT" => ::core::option::Option::Some(__Arm::__A0),
+                        "TASK_TRANSITION_EVENT" => ::core::option::Option::Some(__Arm::__A1),
+                        _ => ::core::option::Option::None,
+                    },
+                )?;
+                match __tag {
+                    Some(::openehr_base::serde_support::TagArm::Known(__arm)) => match __arm {
+                        __Arm::__A0 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_EXECUTION_CREATED_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent::ItemExecutionCreatedEvent(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_EXECUTION_CREATED_EVENT", __rest)?))
+                        }
+                        __Arm::__A1 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("TASK_TRANSITION_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent::TaskTransitionEvent(::openehr_base::serde_support::FromTagged::from_tagged("TASK_TRANSITION_EVENT", __rest)?))
+                        }
+                    },
+                    Some(::openehr_base::serde_support::TagArm::Unknown(__other)) => {
+                        ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
+                            "TASK_TRANSITION_EVENT",
+                            &__other,
+                            "ITEM_EXECUTION_CREATED_EVENT, TASK_TRANSITION_EVENT",
+                        ))
+                    }
+                    None => {
+                        let __rest =
+                            ::openehr_base::serde_support::TaggedRest::new(None, __buffered, __map);
+                        ::core::result::Result::Ok(crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent::TaskTransitionEvent(::serde::Deserialize::deserialize(__rest)?))
+                    }
+                }
+            }
+        }
+        ::serde::Deserializer::deserialize_map(__deserializer, __Visitor)
+    }
+}
+
+impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+    for crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent
+{
+    fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+        __t: &'static str,
+        __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+    ) -> ::core::result::Result<Self, __A::Error> {
+        match __t {
+"ITEM_EXECUTION_CREATED_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent::ItemExecutionCreatedEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+"TASK_TRANSITION_EVENT" => ::core::result::Result::Ok(crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent::TaskTransitionEvent(::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?)),
+__other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type("TASK_TRANSITION_EVENT", __other, "ITEM_EXECUTION_CREATED_EVENT, TASK_TRANSITION_EVENT")),
+}
+    }
+}
 
 impl ::serde::Serialize
     for crate::draft::proc_2_0::definition::temporal_relationship::TemporalRelationship
@@ -17144,7 +19425,7 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::worklist_entry::W
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 9usize;
         if self.focus.is_some() {
             __n += 1;
         }
@@ -17158,6 +19439,12 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::worklist_entry::W
             __n += 1;
         }
         if self.available_time.is_some() {
+            __n += 1;
+        }
+        if self.pending_proposal.is_some() {
+            __n += 1;
+        }
+        if self.open_hold.is_some() {
             __n += 1;
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "WORKLIST_ENTRY", __n)?;
@@ -17197,11 +19484,12 @@ impl ::serde::Serialize for crate::draft::proc_2_0::execution::worklist_entry::W
             "is_coordination",
             &self.is_coordination,
         )?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "pending_proposal",
-            &self.pending_proposal,
-        )?;
+        if let Some(__v) = &self.pending_proposal {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "pending_proposal", __v)?;
+        }
+        if let Some(__v) = &self.open_hold {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "open_hold", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -17215,6 +19503,7 @@ const _: () = {
         "is_coordination",
         "item_id",
         "name",
+        "open_hold",
         "owner",
         "pending_proposal",
         "priority",
@@ -17239,6 +19528,7 @@ const _: () = {
         __F11,
         __F12,
         __F13,
+        __F14,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -17270,6 +19560,7 @@ const _: () = {
                         "available_time" => ::core::result::Result::Ok(__Field::__F11),
                         "is_coordination" => ::core::result::Result::Ok(__Field::__F12),
                         "pending_proposal" => ::core::result::Result::Ok(__Field::__F13),
+                        "open_hold" => ::core::result::Result::Ok(__Field::__F14),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -17311,6 +19602,7 @@ const _: () = {
             let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -17437,6 +19729,14 @@ const _: () = {
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
+                    __Field::__F14 => {
+                        if __s14.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("open_hold"),
+                            );
+                        }
+                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
                 }
             }
             ::core::result::Result::Ok(
@@ -17470,9 +19770,8 @@ const _: () = {
                     is_coordination: __s12
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("is_coordination"))?,
-                    pending_proposal: __s13
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("pending_proposal"))?,
+                    pending_proposal: __s13.flatten(),
+                    open_hold: __s14.flatten(),
                 },
             )
         }
@@ -17830,16 +20129,19 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::work_plan::WorkP
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
         let mut __n = 7usize;
-        if self.is_controlled.is_some() {
-            __n += 1;
-        }
-        if self.translations.is_some() {
+        if self.uid.is_some() {
             __n += 1;
         }
         if self.description.is_some() {
             __n += 1;
         }
-        if self.revision_history.is_some() {
+        if self.is_controlled.is_some() {
+            __n += 1;
+        }
+        if self.annotations.is_some() {
+            __n += 1;
+        }
+        if self.translations.is_some() {
             __n += 1;
         }
         if self.archetype_details.is_some() {
@@ -17863,22 +20165,25 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::work_plan::WorkP
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "WORK_PLAN", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "WORK_PLAN")?;
+        if let Some(__v) = &self.uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
             "original_language",
             &self.original_language,
         )?;
-        if let Some(__v) = &self.is_controlled {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "is_controlled", __v)?;
-        }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
-        }
         if let Some(__v) = &self.description {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "description", __v)?;
         }
-        if let Some(__v) = &self.revision_history {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "revision_history", __v)?;
+        if let Some(__v) = &self.is_controlled {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "is_controlled", __v)?;
+        }
+        if let Some(__v) = &self.annotations {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
+        }
+        if let Some(__v) = &self.translations {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -17924,6 +20229,7 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::work_plan::WorkP
 
 const _: () = {
     const __FIELDS: &[&str] = &[
+        "annotations",
         "archetype_details",
         "archetype_node_id",
         "context",
@@ -17935,10 +20241,10 @@ const _: () = {
         "name",
         "original_language",
         "plans",
-        "revision_history",
         "subject_kind",
         "timeline_origin",
         "translations",
+        "uid",
     ];
     enum __Field {
         __Type,
@@ -17957,6 +20263,7 @@ const _: () = {
         __F12,
         __F13,
         __F14,
+        __F15,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -17974,21 +20281,22 @@ const _: () = {
                 ) -> ::core::result::Result<__Field, __E> {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "original_language" => ::core::result::Result::Ok(__Field::__F0),
-                        "is_controlled" => ::core::result::Result::Ok(__Field::__F1),
-                        "translations" => ::core::result::Result::Ok(__Field::__F2),
-                        "description" => ::core::result::Result::Ok(__Field::__F3),
-                        "revision_history" => ::core::result::Result::Ok(__Field::__F4),
-                        "definition_id" => ::core::result::Result::Ok(__Field::__F5),
-                        "name" => ::core::result::Result::Ok(__Field::__F6),
-                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F7),
-                        "archetype_details" => ::core::result::Result::Ok(__Field::__F8),
-                        "context" => ::core::result::Result::Ok(__Field::__F9),
-                        "subject_kind" => ::core::result::Result::Ok(__Field::__F10),
-                        "plans" => ::core::result::Result::Ok(__Field::__F11),
-                        "timeline_origin" => ::core::result::Result::Ok(__Field::__F12),
-                        "indications" => ::core::result::Result::Ok(__Field::__F13),
-                        "guideline_references" => ::core::result::Result::Ok(__Field::__F14),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "original_language" => ::core::result::Result::Ok(__Field::__F1),
+                        "description" => ::core::result::Result::Ok(__Field::__F2),
+                        "is_controlled" => ::core::result::Result::Ok(__Field::__F3),
+                        "annotations" => ::core::result::Result::Ok(__Field::__F4),
+                        "translations" => ::core::result::Result::Ok(__Field::__F5),
+                        "definition_id" => ::core::result::Result::Ok(__Field::__F6),
+                        "name" => ::core::result::Result::Ok(__Field::__F7),
+                        "archetype_node_id" => ::core::result::Result::Ok(__Field::__F8),
+                        "archetype_details" => ::core::result::Result::Ok(__Field::__F9),
+                        "context" => ::core::result::Result::Ok(__Field::__F10),
+                        "subject_kind" => ::core::result::Result::Ok(__Field::__F11),
+                        "plans" => ::core::result::Result::Ok(__Field::__F12),
+                        "timeline_origin" => ::core::result::Result::Ok(__Field::__F13),
+                        "indications" => ::core::result::Result::Ok(__Field::__F14),
+                        "guideline_references" => ::core::result::Result::Ok(__Field::__F15),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -18025,12 +20333,13 @@ const _: () = {
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s9: ::core::option::Option<_> = None;
-            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<_> = None;
             let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s13: ::core::option::Option<_> = None;
+            let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s14: ::core::option::Option<_> = None;
+            let mut __s15: ::core::option::Option<_> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -18048,7 +20357,7 @@ const _: () = {
                     __Field::__F0 => {
                         if __s0.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("original_language"),
+                                ::serde::de::Error::duplicate_field("uid"),
                             );
                         }
                         __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18056,7 +20365,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("is_controlled"),
+                                ::serde::de::Error::duplicate_field("original_language"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18064,7 +20373,7 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("translations"),
+                                ::serde::de::Error::duplicate_field("description"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18072,7 +20381,7 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("description"),
+                                ::serde::de::Error::duplicate_field("is_controlled"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18080,7 +20389,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("revision_history"),
+                                ::serde::de::Error::duplicate_field("annotations"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18088,7 +20397,7 @@ const _: () = {
                     __Field::__F5 => {
                         if __s5.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("definition_id"),
+                                ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
                         __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18096,7 +20405,7 @@ const _: () = {
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("name"),
+                                ::serde::de::Error::duplicate_field("definition_id"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18104,7 +20413,7 @@ const _: () = {
                     __Field::__F7 => {
                         if __s7.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("archetype_node_id"),
+                                ::serde::de::Error::duplicate_field("name"),
                             );
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18112,7 +20421,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("archetype_details"),
+                                ::serde::de::Error::duplicate_field("archetype_node_id"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18120,7 +20429,7 @@ const _: () = {
                     __Field::__F9 => {
                         if __s9.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("context"),
+                                ::serde::de::Error::duplicate_field("archetype_details"),
                             );
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18128,7 +20437,7 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("subject_kind"),
+                                ::serde::de::Error::duplicate_field("context"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18136,7 +20445,7 @@ const _: () = {
                     __Field::__F11 => {
                         if __s11.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("plans"),
+                                ::serde::de::Error::duplicate_field("subject_kind"),
                             );
                         }
                         __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18144,7 +20453,7 @@ const _: () = {
                     __Field::__F12 => {
                         if __s12.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("timeline_origin"),
+                                ::serde::de::Error::duplicate_field("plans"),
                             );
                         }
                         __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18152,7 +20461,7 @@ const _: () = {
                     __Field::__F13 => {
                         if __s13.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("indications"),
+                                ::serde::de::Error::duplicate_field("timeline_origin"),
                             );
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18160,41 +20469,50 @@ const _: () = {
                     __Field::__F14 => {
                         if __s14.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("guideline_references"),
+                                ::serde::de::Error::duplicate_field("indications"),
                             );
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
+                    __Field::__F15 => {
+                        if __s15.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("guideline_references"),
+                            );
+                        }
+                        __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
                 }
             }
             ::core::result::Result::Ok(crate::draft::proc_2_0::definition::work_plan::WorkPlan {
-                original_language: __s0
+                uid: __s0.flatten(),
+                original_language: __s1
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("original_language"))?,
-                is_controlled: __s1.flatten(),
-                translations: __s2.flatten(),
-                description: __s3.flatten(),
-                revision_history: __s4.flatten(),
-                definition_id: __s5
+                description: __s2.flatten(),
+                is_controlled: __s3.flatten(),
+                annotations: __s4.flatten(),
+                translations: __s5.flatten(),
+                definition_id: __s6
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("definition_id"))?,
-                name: __s6
+                name: __s7
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
-                archetype_node_id: __s7
+                archetype_node_id: __s8
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("archetype_node_id"))?,
-                archetype_details: __s8.flatten(),
-                context: __s9,
-                subject_kind: __s10
+                archetype_details: __s9.flatten(),
+                context: __s10,
+                subject_kind: __s11
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("subject_kind"))?,
-                plans: __s11
+                plans: __s12
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("plans"))?,
-                timeline_origin: __s12.flatten(),
-                indications: __s13,
-                guideline_references: __s14,
+                timeline_origin: __s13.flatten(),
+                indications: __s14,
+                guideline_references: __s15,
             })
         }
     }
@@ -18235,11 +20553,14 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 8usize;
+        let mut __n = 9usize;
         if self.manifest.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
         if self.modules.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self.ehr_id.is_some() {
             __n += 1;
         }
         if self.encounter.is_some() {
@@ -18287,6 +20608,10 @@ impl ::serde::Serialize
             &self.subject_kind,
         )?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "subject", &self.subject)?;
+        if let Some(__v) = &self.ehr_id {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "ehr_id", __v)?;
+        }
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "time_zone", &self.time_zone)?;
         if let Some(__v) = &self.encounter {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "encounter", __v)?;
         }
@@ -18334,6 +20659,7 @@ const _: () = {
         "based_on",
         "created_time",
         "definition",
+        "ehr_id",
         "encounter",
         "history_head",
         "manifest",
@@ -18345,6 +20671,7 @@ const _: () = {
         "subject",
         "subject_kind",
         "termination_time",
+        "time_zone",
         "timeline_origin",
         "uid",
     ];
@@ -18367,6 +20694,8 @@ const _: () = {
         __F14,
         __F15,
         __F16,
+        __F17,
+        __F18,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -18390,17 +20719,19 @@ const _: () = {
                         "modules" => ::core::result::Result::Ok(__Field::__F3),
                         "subject_kind" => ::core::result::Result::Ok(__Field::__F4),
                         "subject" => ::core::result::Result::Ok(__Field::__F5),
-                        "encounter" => ::core::result::Result::Ok(__Field::__F6),
-                        "based_on" => ::core::result::Result::Ok(__Field::__F7),
-                        "part_of" => ::core::result::Result::Ok(__Field::__F8),
-                        "replaces" => ::core::result::Result::Ok(__Field::__F9),
-                        "replaced_by" => ::core::result::Result::Ok(__Field::__F10),
-                        "status" => ::core::result::Result::Ok(__Field::__F11),
-                        "created_time" => ::core::result::Result::Ok(__Field::__F12),
-                        "activation_time" => ::core::result::Result::Ok(__Field::__F13),
-                        "timeline_origin" => ::core::result::Result::Ok(__Field::__F14),
-                        "termination_time" => ::core::result::Result::Ok(__Field::__F15),
-                        "history_head" => ::core::result::Result::Ok(__Field::__F16),
+                        "ehr_id" => ::core::result::Result::Ok(__Field::__F6),
+                        "time_zone" => ::core::result::Result::Ok(__Field::__F7),
+                        "encounter" => ::core::result::Result::Ok(__Field::__F8),
+                        "based_on" => ::core::result::Result::Ok(__Field::__F9),
+                        "part_of" => ::core::result::Result::Ok(__Field::__F10),
+                        "replaces" => ::core::result::Result::Ok(__Field::__F11),
+                        "replaced_by" => ::core::result::Result::Ok(__Field::__F12),
+                        "status" => ::core::result::Result::Ok(__Field::__F13),
+                        "created_time" => ::core::result::Result::Ok(__Field::__F14),
+                        "activation_time" => ::core::result::Result::Ok(__Field::__F15),
+                        "timeline_origin" => ::core::result::Result::Ok(__Field::__F16),
+                        "termination_time" => ::core::result::Result::Ok(__Field::__F17),
+                        "history_head" => ::core::result::Result::Ok(__Field::__F18),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -18435,9 +20766,9 @@ const _: () = {
             let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s7: ::core::option::Option<_> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<_> = None;
             let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
@@ -18445,6 +20776,8 @@ const _: () = {
             let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s18: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -18510,7 +20843,7 @@ const _: () = {
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("encounter"),
+                                ::serde::de::Error::duplicate_field("ehr_id"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18518,7 +20851,7 @@ const _: () = {
                     __Field::__F7 => {
                         if __s7.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("based_on"),
+                                ::serde::de::Error::duplicate_field("time_zone"),
                             );
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18526,7 +20859,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("part_of"),
+                                ::serde::de::Error::duplicate_field("encounter"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18534,7 +20867,7 @@ const _: () = {
                     __Field::__F9 => {
                         if __s9.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("replaces"),
+                                ::serde::de::Error::duplicate_field("based_on"),
                             );
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18542,7 +20875,7 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("replaced_by"),
+                                ::serde::de::Error::duplicate_field("part_of"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18550,7 +20883,7 @@ const _: () = {
                     __Field::__F11 => {
                         if __s11.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("status"),
+                                ::serde::de::Error::duplicate_field("replaces"),
                             );
                         }
                         __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18558,7 +20891,7 @@ const _: () = {
                     __Field::__F12 => {
                         if __s12.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("created_time"),
+                                ::serde::de::Error::duplicate_field("replaced_by"),
                             );
                         }
                         __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18566,7 +20899,7 @@ const _: () = {
                     __Field::__F13 => {
                         if __s13.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("activation_time"),
+                                ::serde::de::Error::duplicate_field("status"),
                             );
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18574,7 +20907,7 @@ const _: () = {
                     __Field::__F14 => {
                         if __s14.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("timeline_origin"),
+                                ::serde::de::Error::duplicate_field("created_time"),
                             );
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18582,7 +20915,7 @@ const _: () = {
                     __Field::__F15 => {
                         if __s15.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("termination_time"),
+                                ::serde::de::Error::duplicate_field("activation_time"),
                             );
                         }
                         __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -18590,10 +20923,26 @@ const _: () = {
                     __Field::__F16 => {
                         if __s16.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("history_head"),
+                                ::serde::de::Error::duplicate_field("timeline_origin"),
                             );
                         }
                         __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F17 => {
+                        if __s17.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("termination_time"),
+                            );
+                        }
+                        __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F18 => {
+                        if __s18.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("history_head"),
+                            );
+                        }
+                        __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -18613,21 +20962,25 @@ const _: () = {
                     subject: __s5
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("subject"))?,
-                    encounter: __s6.flatten(),
-                    based_on: __s7,
-                    part_of: __s8.flatten(),
-                    replaces: __s9.flatten(),
-                    replaced_by: __s10.flatten(),
-                    status: __s11
+                    ehr_id: __s6.flatten(),
+                    time_zone: __s7
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("time_zone"))?,
+                    encounter: __s8.flatten(),
+                    based_on: __s9,
+                    part_of: __s10.flatten(),
+                    replaces: __s11.flatten(),
+                    replaced_by: __s12.flatten(),
+                    status: __s13
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("status"))?,
-                    created_time: __s12
+                    created_time: __s14
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("created_time"))?,
-                    activation_time: __s13.flatten(),
-                    timeline_origin: __s14.flatten(),
-                    termination_time: __s15.flatten(),
-                    history_head: __s16
+                    activation_time: __s15.flatten(),
+                    timeline_origin: __s16.flatten(),
+                    termination_time: __s17.flatten(),
+                    history_head: __s18
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("history_head"))?,
                 },
@@ -18664,4 +21017,403 @@ const _: () = {
             )
         }
     }
+};
+
+impl ::serde::Serialize for crate::draft::proc_2_0::history::work_plan_execution_created_event::WorkPlanExecutionCreatedEvent {
+fn serialize<__S: ::serde::Serializer>(&self, __serializer: __S) -> ::core::result::Result<__S::Ok, __S::Error> {
+let mut __n = 10usize;
+if self.actor.is_some() { __n += 1; }
+if self.reason.is_some() { __n += 1; }
+if self.comment.is_some() { __n += 1; }
+if self.from_status.is_some() { __n += 1; }
+if self.related_execution.is_some() { __n += 1; }
+if self.manifest.as_ref().is_some_and(|__v| !__v.is_empty()) { __n += 1; }
+if self.modules.as_ref().is_some_and(|__v| !__v.is_empty()) { __n += 1; }
+if self.ehr_id.is_some() { __n += 1; }
+if self.encounter.is_some() { __n += 1; }
+if self.based_on.as_ref().is_some_and(|__v| !__v.is_empty()) { __n += 1; }
+if self.part_of.is_some() { __n += 1; }
+if self.replaces.is_some() { __n += 1; }
+let mut __st = ::serde::Serializer::serialize_struct(__serializer, "WORK_PLAN_EXECUTION_CREATED_EVENT", __n)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "WORK_PLAN_EXECUTION_CREATED_EVENT")?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "sequence", &self.sequence)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "time", &self.time)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "source", &self.source)?;
+if let Some(__v) = &self.actor { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "actor", __v)?; }
+if let Some(__v) = &self.reason { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "reason", __v)?; }
+if let Some(__v) = &self.comment { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "comment", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "target", &self.target)?;
+if let Some(__v) = &self.from_status { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "from_status", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "to_status", &self.to_status)?;
+if let Some(__v) = &self.related_execution { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "related_execution", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "definition", &self.definition)?;
+if let Some(__v) = &self.manifest && !__v.is_empty() { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "manifest", __v)?; }
+if let Some(__v) = &self.modules && !__v.is_empty() { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "modules", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "subject_kind", &self.subject_kind)?;
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "subject", &self.subject)?;
+if let Some(__v) = &self.ehr_id { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "ehr_id", __v)?; }
+::serde::ser::SerializeStruct::serialize_field(&mut __st, "time_zone", &self.time_zone)?;
+if let Some(__v) = &self.encounter { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "encounter", __v)?; }
+if let Some(__v) = &self.based_on && !__v.is_empty() { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "based_on", __v)?; }
+if let Some(__v) = &self.part_of { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "part_of", __v)?; }
+if let Some(__v) = &self.replaces { ::serde::ser::SerializeStruct::serialize_field(&mut __st, "replaces", __v)?; }
+::serde::ser::SerializeStruct::end(__st)
+}
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &[
+        "actor",
+        "based_on",
+        "comment",
+        "definition",
+        "ehr_id",
+        "encounter",
+        "from_status",
+        "manifest",
+        "modules",
+        "part_of",
+        "reason",
+        "related_execution",
+        "replaces",
+        "sequence",
+        "source",
+        "subject",
+        "subject_kind",
+        "target",
+        "time",
+        "time_zone",
+        "to_status",
+    ];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+        __F3,
+        __F4,
+        __F5,
+        __F6,
+        __F7,
+        __F8,
+        __F9,
+        __F10,
+        __F11,
+        __F12,
+        __F13,
+        __F14,
+        __F15,
+        __F16,
+        __F17,
+        __F18,
+        __F19,
+        __F20,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "sequence" => ::core::result::Result::Ok(__Field::__F0),
+                        "time" => ::core::result::Result::Ok(__Field::__F1),
+                        "source" => ::core::result::Result::Ok(__Field::__F2),
+                        "actor" => ::core::result::Result::Ok(__Field::__F3),
+                        "reason" => ::core::result::Result::Ok(__Field::__F4),
+                        "comment" => ::core::result::Result::Ok(__Field::__F5),
+                        "target" => ::core::result::Result::Ok(__Field::__F6),
+                        "from_status" => ::core::result::Result::Ok(__Field::__F7),
+                        "to_status" => ::core::result::Result::Ok(__Field::__F8),
+                        "related_execution" => ::core::result::Result::Ok(__Field::__F9),
+                        "definition" => ::core::result::Result::Ok(__Field::__F10),
+                        "manifest" => ::core::result::Result::Ok(__Field::__F11),
+                        "modules" => ::core::result::Result::Ok(__Field::__F12),
+                        "subject_kind" => ::core::result::Result::Ok(__Field::__F13),
+                        "subject" => ::core::result::Result::Ok(__Field::__F14),
+                        "ehr_id" => ::core::result::Result::Ok(__Field::__F15),
+                        "time_zone" => ::core::result::Result::Ok(__Field::__F16),
+                        "encounter" => ::core::result::Result::Ok(__Field::__F17),
+                        "based_on" => ::core::result::Result::Ok(__Field::__F18),
+                        "part_of" => ::core::result::Result::Ok(__Field::__F19),
+                        "replaces" => ::core::result::Result::Ok(__Field::__F20),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "WORK_PLAN_EXECUTION_CREATED_EVENT",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::proc_2_0::history::work_plan_execution_created_event::WorkPlanExecutionCreatedEvent;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `WORK_PLAN_EXECUTION_CREATED_EVENT` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<_> = None;
+            let mut __s12: ::core::option::Option<_> = None;
+            let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s16: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s17: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s18: ::core::option::Option<_> = None;
+            let mut __s19: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s20: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType(
+                                "WORK_PLAN_EXECUTION_CREATED_EVENT",
+                            ),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("sequence"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("source"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F3 => {
+                        if __s3.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("actor"),
+                            );
+                        }
+                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("reason"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("comment"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F6 => {
+                        if __s6.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("target"),
+                            );
+                        }
+                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("from_status"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F8 => {
+                        if __s8.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("to_status"),
+                            );
+                        }
+                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("related_execution"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("definition"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("manifest"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F12 => {
+                        if __s12.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("modules"),
+                            );
+                        }
+                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F13 => {
+                        if __s13.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("subject_kind"),
+                            );
+                        }
+                        __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F14 => {
+                        if __s14.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("subject"),
+                            );
+                        }
+                        __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F15 => {
+                        if __s15.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("ehr_id"),
+                            );
+                        }
+                        __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F16 => {
+                        if __s16.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_zone"),
+                            );
+                        }
+                        __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F17 => {
+                        if __s17.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("encounter"),
+                            );
+                        }
+                        __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F18 => {
+                        if __s18.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("based_on"),
+                            );
+                        }
+                        __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F19 => {
+                        if __s19.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("part_of"),
+                            );
+                        }
+                        __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F20 => {
+                        if __s20.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("replaces"),
+                            );
+                        }
+                        __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::proc_2_0::history::work_plan_execution_created_event::WorkPlanExecutionCreatedEvent {
+sequence: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("sequence"))?,
+time: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("time"))?,
+source: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("source"))?,
+actor: __s3.flatten(),
+reason: __s4.flatten(),
+comment: __s5.flatten(),
+target: __s6.flatten().ok_or_else(|| ::serde::de::Error::missing_field("target"))?,
+from_status: __s7.flatten(),
+to_status: __s8.flatten().ok_or_else(|| ::serde::de::Error::missing_field("to_status"))?,
+related_execution: __s9.flatten(),
+definition: __s10.flatten().ok_or_else(|| ::serde::de::Error::missing_field("definition"))?,
+manifest: __s11,
+modules: __s12,
+subject_kind: __s13.flatten().ok_or_else(|| ::serde::de::Error::missing_field("subject_kind"))?,
+subject: __s14.flatten().ok_or_else(|| ::serde::de::Error::missing_field("subject"))?,
+ehr_id: __s15.flatten(),
+time_zone: __s16.flatten().ok_or_else(|| ::serde::de::Error::missing_field("time_zone"))?,
+encounter: __s17.flatten(),
+based_on: __s18,
+part_of: __s19.flatten(),
+replaces: __s20.flatten(),
+})
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::history::work_plan_execution_created_event::WorkPlanExecutionCreatedEvent {
+fn deserialize<__D: ::serde::Deserializer<'de>>(__deserializer: __D) -> ::core::result::Result<Self, __D::Error> {
+::serde::Deserializer::deserialize_struct(__deserializer, "WORK_PLAN_EXECUTION_CREATED_EVENT", __FIELDS, __Visitor { __tagged: false, })
+}
+}
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de> for crate::draft::proc_2_0::history::work_plan_execution_created_event::WorkPlanExecutionCreatedEvent {
+fn from_tagged<__A: ::serde::de::MapAccess<'de>>(__t: &'static str, __rest: ::openehr_base::serde_support::TaggedRest<__A>) -> ::core::result::Result<Self, __A::Error> {
+::openehr_base::serde_support::check_type::<__A::Error>("WORK_PLAN_EXECUTION_CREATED_EVENT", __t)?;
+::serde::Deserializer::deserialize_struct(__rest.without_tag(), "WORK_PLAN_EXECUTION_CREATED_EVENT", __FIELDS, __Visitor { __tagged: true, })
+}
+}
 };

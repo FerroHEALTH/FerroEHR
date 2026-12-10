@@ -16,14 +16,14 @@ use crate::draft::proc_2_0::execution::task_execution::TaskExecution;
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemExecution {
     /// The `GROUP_EXECUTION` subtype of `ITEM_EXECUTION`.
-    GroupExecution(GroupExecution),
+    GroupExecution(Box<GroupExecution>),
     /// The `TASK_EXECUTION` subtype of `ITEM_EXECUTION`.
     TaskExecution(Box<TaskExecution>),
 }
 
 impl From<GroupExecution> for ItemExecution {
     fn from(value: GroupExecution) -> Self {
-        Self::GroupExecution(value)
+        Self::GroupExecution(Box::new(value))
     }
 }
 

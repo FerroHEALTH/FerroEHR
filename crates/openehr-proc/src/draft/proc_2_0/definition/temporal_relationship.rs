@@ -6,26 +6,20 @@
 //! The openEHR `TEMPORAL_RELATIONSHIP` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// Relation of an item start to another item.
+/// The six FHIR `action-relationship-type` codes that name a point of the target.
 #[doc(alias = "TEMPORAL_RELATIONSHIP")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TemporalRelationship {
     /// `before_start`
     BeforeStart,
-    /// `before`
-    Before,
     /// `before_end`
     BeforeEnd,
     /// `concurrent_with_start`
     ConcurrentWithStart,
-    /// `concurrent`
-    Concurrent,
     /// `concurrent_with_end`
     ConcurrentWithEnd,
     /// `after_start`
     AfterStart,
-    /// `after`
-    After,
     /// `after_end`
     AfterEnd,
     /// A value outside the `TEMPORAL_RELATIONSHIP` constant set.
@@ -42,13 +36,10 @@ impl TemporalRelationship {
     pub fn as_str(&self) -> &str {
         match self {
             Self::BeforeStart => "before_start",
-            Self::Before => "before",
             Self::BeforeEnd => "before_end",
             Self::ConcurrentWithStart => "concurrent_with_start",
-            Self::Concurrent => "concurrent",
             Self::ConcurrentWithEnd => "concurrent_with_end",
             Self::AfterStart => "after_start",
-            Self::After => "after",
             Self::AfterEnd => "after_end",
             Self::Other(__s) => __s.as_str(),
         }
@@ -60,13 +51,10 @@ impl TemporalRelationship {
     pub fn from_wire(__s: &str) -> Self {
         match __s {
             "before_start" => Self::BeforeStart,
-            "before" => Self::Before,
             "before_end" => Self::BeforeEnd,
             "concurrent_with_start" => Self::ConcurrentWithStart,
-            "concurrent" => Self::Concurrent,
             "concurrent_with_end" => Self::ConcurrentWithEnd,
             "after_start" => Self::AfterStart,
-            "after" => Self::After,
             "after_end" => Self::AfterEnd,
             _ => Self::Other(__s.to_owned()),
         }
@@ -82,13 +70,10 @@ impl ::core::convert::TryFrom<&str> for TemporalRelationship {
     fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
         match __s {
             "before_start" => ::core::result::Result::Ok(Self::BeforeStart),
-            "before" => ::core::result::Result::Ok(Self::Before),
             "before_end" => ::core::result::Result::Ok(Self::BeforeEnd),
             "concurrent_with_start" => ::core::result::Result::Ok(Self::ConcurrentWithStart),
-            "concurrent" => ::core::result::Result::Ok(Self::Concurrent),
             "concurrent_with_end" => ::core::result::Result::Ok(Self::ConcurrentWithEnd),
             "after_start" => ::core::result::Result::Ok(Self::AfterStart),
-            "after" => ::core::result::Result::Ok(Self::After),
             "after_end" => ::core::result::Result::Ok(Self::AfterEnd),
             _ => ::core::result::Result::Err(UnknownTemporalRelationship(__s.to_owned())),
         }

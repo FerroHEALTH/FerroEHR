@@ -6,7 +6,7 @@
 //! The openEHR `CONFIRMATION_POLICY` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// Whether an engine move derived from patient data needs confirmation.
+/// Whether an engine move derived from patient data needs a performer's confirmation.
 #[doc(alias = "CONFIRMATION_POLICY")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConfirmationPolicy {

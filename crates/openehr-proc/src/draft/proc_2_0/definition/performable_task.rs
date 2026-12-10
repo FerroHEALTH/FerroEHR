@@ -24,7 +24,7 @@ use openehr_rm::v1_2::common::archetyped::link::Link;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 
-/// A task a performer carries out.
+/// A task a performer carries out (PROC TP §6.4.1).
 #[doc(alias = "PERFORMABLE_TASK")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct PerformableTask {
@@ -51,36 +51,36 @@ pub struct PerformableTask {
     // inherited: PLAN_ITEM
     /// Identifier, unique within the work plan.
     pub id: String,
-    /// True when the enclosing group needs this item to succeed.
+    /// True when the enclosing group succeeds only if this item ends in `completed`, or in `cancelled` by an engine structural move (a branch not chosen, an exit with outcome `cancelled`, a join that completed without it); a performer may not `cancel` a required task and uses `abandon` instead.
     pub required: bool,
-    /// Start conditions.
+    /// What must hold or happen before the item becomes available, beyond its place in the plan.
     pub start: Option<Box<StartSpec>>,
-    /// Exit conditions.
+    /// Events or a condition that end the item while it is open.
     pub exit: Option<Box<ExitSpec>>,
     /// Repetition or multi-instance.
     pub repeat: Option<Box<RepeatSpec>>,
-    /// Bound on the time the item stays open.
+    /// Bound on the time the item may stay open.
     pub timeout: Option<Box<TimeoutSpec>>,
 
     // inherited: TASK
-    /// The task definition refined.
+    /// The task definition this task refines.
     pub definition_ref: Option<DefinitionId>,
-    /// Bindings of the task definition parameters.
+    /// Bindings of the parameters of the task definition, or of the target work plan of a hand-off.
     pub input_map: Option<Vec<ParameterMapping>>,
     /// Instructions to the performer.
     pub description: Option<Box<DvText>>,
-    /// The kind of performer.
+    /// The kind of performer; absent: the task plan's.
     pub performer: Option<PerformerSpec>,
-    /// Expression of type OBJECT_REF naming what the task acts on.
+    /// Expression of type `OBJECT_REF` naming what the task acts on when it is not the subject: a specimen, a device, or one patient of a group subject (FHIR Task `focus`).
     pub focus: Option<Box<ContextExpression>>,
-    /// Urgency relative to other tasks.
+    /// Urgency relative to other tasks, used to order worklists (FHIR Task `priority`; the openEHR terminology group `task priority` with the codes `routine`, `urgent`, `asap` and `stat` is this draft's proposal).
     pub priority: Option<Box<DvCodedText>>,
-    /// Data set captured.
+    /// The data set the performer captures.
     pub capture: Option<DataSetSpec>,
-    /// Data set shown.
+    /// The data set shown to the performer (PROC TP §6.6).
     pub display: Option<DataSetSpec>,
     /// Typical duration.
     pub expected_duration: Option<Box<Iso8601Duration>>,
-    /// What the task records.
+    /// What the task records; absent: a coordination step that records only its own completion.
     pub action: Option<Box<TaskAction>>,
 }

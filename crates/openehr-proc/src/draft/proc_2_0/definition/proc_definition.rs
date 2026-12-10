@@ -11,7 +11,7 @@ use crate::draft::proc_2_0::definition::work_plan::WorkPlan;
 
 /// Closed subtype set of `PROC_DEFINITION`, dispatched on each payload's `_type`.
 ///
-/// Common ancestor of the two definition roots.
+/// Common ancestor of the two definition roots: authorship, language and lifecycle from `AUTHORED_RESOURCE`, and the archetyping attributes the root of an archetyped structure carries.
 #[doc(alias = "PROC_DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProcDefinition {

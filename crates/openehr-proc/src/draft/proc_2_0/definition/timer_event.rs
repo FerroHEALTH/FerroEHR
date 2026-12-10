@@ -13,7 +13,7 @@ use crate::draft::proc_2_0::definition::timeline_event::TimelineEvent;
 
 /// Closed subtype set of `TIMER_EVENT`, dispatched on each payload's `_type`.
 ///
-/// An event at an instant the engine computes.
+/// An event that occurs at an instant the engine computes.
 #[doc(alias = "TIMER_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum TimerEvent {

@@ -13,27 +13,27 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A change of who owns a task or task plan execution.
+/// A change of who owns a task execution or a task plan execution.
 #[doc(alias = "ALLOCATION_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AllocationEvent {
     // inherited: EXECUTION_EVENT
-    /// Position in the history.
+    /// Position in the execution's history.
     pub sequence: i64,
-    /// When it took effect.
+    /// When the event took effect in the engine.
     pub time: Iso8601DateTime,
     /// The kind of input that caused it.
     pub source: EventSource,
     /// The person or system that caused it.
     pub actor: Option<Box<PartyProxy>>,
-    /// Coded reason.
+    /// Coded reason, such as the reason for a cancellation, an override or a failure.
     pub reason: Option<Box<DvCodedText>>,
-    /// Short explanation with no clinical value and no name.
+    /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
     /// The execution record.
     pub target: HierObjectId,
     /// What happened.
     pub kind: AllocationKind,
-    /// The new owner.
+    /// The new owner; absent when released.
     pub owner: Option<Box<PartyProxy>>,
 }

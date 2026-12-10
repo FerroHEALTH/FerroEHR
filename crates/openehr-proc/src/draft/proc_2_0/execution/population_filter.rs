@@ -15,16 +15,16 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 #[doc(alias = "POPULATION_FILTER")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct PopulationFilter {
-    /// Definition versions.
+    /// Executions of these definition versions.
     pub definitions: Option<Vec<DefinitionId>>,
-    /// namespace::concept_id of any version.
+    /// Executions of any version of definitions with this `namespace::concept_id`.
     pub concept: Option<String>,
     /// Statuses.
     pub statuses: Option<Vec<ExecutionStatus>>,
-    /// Location.
+    /// Executions with open tasks at this location.
     pub location: Option<Box<DvCodedText>>,
-    /// Created after.
+    /// Executions created after this instant.
     pub created_after: Option<Box<Iso8601DateTime>>,
-    /// Count per location as well.
+    /// True: counts per location as well.
     pub group_by_location: Option<bool>,
 }

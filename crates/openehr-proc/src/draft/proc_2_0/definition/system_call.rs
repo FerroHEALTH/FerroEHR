@@ -6,20 +6,45 @@
 //! The openEHR `SYSTEM_CALL` spec class, generated from the vendored BMM
 //! meta-model.
 
+use crate::draft::proc_2_0::definition::decision_call::DecisionCall;
 use crate::draft::proc_2_0::definition::parameter_mapping::ParameterMapping;
 use openehr_rm::v1_2::data_types::uri::dv_uri::DvUri;
 
 /// Calls an operation of an application or service.
 #[doc(alias = "SYSTEM_CALL")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct SystemCall {
+pub struct SystemCallData {
     // inherited: CALL
-    /// Input bindings.
+    /// Bindings of the call's inputs, each with an `expression`.
     pub input_map: Option<Vec<ParameterMapping>>,
-    /// Output bindings.
+    /// Bindings of the call's outputs, each with a `variable`.
     pub output_map: Option<Vec<ParameterMapping>>,
-    /// The service.
+    /// The service, as a URI the deployment resolves.
     pub service: DvUri,
     /// The operation name.
     pub operation: String,
+}
+
+/// Polymorphic slot of `SYSTEM_CALL`, dispatched on each payload's `_type`.
+///
+/// Calls an operation of an application or service.
+#[doc(alias = "SYSTEM_CALL")]
+#[derive(Debug, Clone, PartialEq)]
+pub enum SystemCall {
+    /// The `DECISION_CALL` subtype of `SYSTEM_CALL`.
+    DecisionCall(DecisionCall),
+    /// An instance of `SYSTEM_CALL` itself (its own, least-rich form).
+    SystemCall(SystemCallData),
+}
+
+impl From<DecisionCall> for SystemCall {
+    fn from(value: DecisionCall) -> Self {
+        Self::DecisionCall(value)
+    }
+}
+
+impl From<SystemCallData> for SystemCall {
+    fn from(value: SystemCallData) -> Self {
+        Self::SystemCall(value)
+    }
 }

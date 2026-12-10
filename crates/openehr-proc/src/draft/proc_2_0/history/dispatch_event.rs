@@ -14,29 +14,29 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A dispatch, or a callback, timeout or failure of one.
+/// A dispatch of a dispatch task, or a callback, timeout or failure of one.
 #[doc(alias = "DISPATCH_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DispatchEvent {
     // inherited: EXECUTION_EVENT
-    /// Position in the history.
+    /// Position in the execution's history.
     pub sequence: i64,
-    /// When it took effect.
+    /// When the event took effect in the engine.
     pub time: Iso8601DateTime,
     /// The kind of input that caused it.
     pub source: EventSource,
     /// The person or system that caused it.
     pub actor: Option<Box<PartyProxy>>,
-    /// Coded reason.
+    /// Coded reason, such as the reason for a cancellation, an override or a failure.
     pub reason: Option<Box<DvCodedText>>,
-    /// Short explanation with no clinical value and no name.
+    /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
     /// The task execution.
     pub task_execution: HierObjectId,
-    /// The dispatch identifier.
+    /// The dispatch's correlation identifier.
     pub correlation_id: String,
     /// What happened.
     pub kind: DispatchKind,
-    /// Outcome of a callback.
+    /// For a callback, the outcome it reported.
     pub outcome: Option<CallbackOutcome>,
 }

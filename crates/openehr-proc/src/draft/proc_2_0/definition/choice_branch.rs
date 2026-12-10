@@ -16,13 +16,13 @@ use crate::draft::proc_2_0::definition::plan_item::PlanItem;
 pub struct ChoiceBranch {
     /// Identifier, unique within the work plan.
     pub id: String,
-    /// Guard for choice_kind = condition.
+    /// Guard for `choice_kind = condition`.
     pub condition: Option<Box<BooleanContextExpression>>,
-    /// Guard for choice_kind = value, with selected bound.
+    /// Guard for `choice_kind = value`, evaluated with the variable `selected` bound to the selector's value.
     pub value_constraint: Option<Box<BooleanContextExpression>>,
-    /// Guard for choice_kind = event.
+    /// Guard for `choice_kind = event`.
     pub event: Option<Box<PlanEvent>>,
-    /// True for the else branch.
+    /// True for the branch taken when no guard of another branch holds (an else branch).
     pub is_default: bool,
     /// The work of the branch.
     pub body: Box<PlanItem>,

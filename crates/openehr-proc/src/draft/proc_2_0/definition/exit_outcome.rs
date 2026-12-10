@@ -6,7 +6,7 @@
 //! The openEHR `EXIT_OUTCOME` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// State an exited item takes.
+/// The state an exited item takes.
 #[doc(alias = "EXIT_OUTCOME")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExitOutcome {

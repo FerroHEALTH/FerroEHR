@@ -9,28 +9,29 @@
 use crate::draft::proc_2_0::execution::task_state::TaskState;
 use crate::draft::proc_2_0::execution::task_transition::TaskTransition;
 use crate::draft::proc_2_0::history::event_source::EventSource;
+use crate::draft::proc_2_0::history::item_execution_created_event::ItemExecutionCreatedEvent;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::locatable_ref::LocatableRef;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A lifecycle move of a task execution or an aggregate change of a group execution.
+/// A lifecycle move of a task execution, or an aggregate state change of a group execution, its creation included.
 #[doc(alias = "TASK_TRANSITION_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct TaskTransitionEvent {
+pub struct TaskTransitionEventData {
     // inherited: EXECUTION_EVENT
-    /// Position in the history.
+    /// Position in the execution's history.
     pub sequence: i64,
-    /// When it took effect.
+    /// When the event took effect in the engine.
     pub time: Iso8601DateTime,
     /// The kind of input that caused it.
     pub source: EventSource,
     /// The person or system that caused it.
     pub actor: Option<Box<PartyProxy>>,
-    /// Coded reason.
+    /// Coded reason, such as the reason for a cancellation, an override or a failure.
     pub reason: Option<Box<DvCodedText>>,
-    /// Short explanation with no clinical value and no name.
+    /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
     /// The item execution.
     pub item_execution: HierObjectId,
@@ -38,14 +39,38 @@ pub struct TaskTransitionEvent {
     pub item_id: String,
     /// Its execution number.
     pub execution_number: i32,
-    /// The verb.
+    /// The verb; absent at creation and for an aggregate change of a group.
     pub transition: Option<TaskTransition>,
-    /// State before.
+    /// The state before; absent at creation.
     pub from_state: Option<TaskState>,
-    /// State after.
+    /// The state after.
     pub to_state: TaskState,
-    /// Entries committed with the move.
+    /// EHR entries committed with the move; target class `ENTRY`.
     pub entries: Option<Vec<LocatableRef>>,
-    /// True for a confirmed engine proposal.
-    pub proposal: bool,
+    /// The `PROPOSAL` whose confirmation this move is; the confirming person is the `actor`.
+    pub proposal: Option<HierObjectId>,
+}
+
+/// Polymorphic slot of `TASK_TRANSITION_EVENT`, dispatched on each payload's `_type`.
+///
+/// A lifecycle move of a task execution, or an aggregate state change of a group execution, its creation included.
+#[doc(alias = "TASK_TRANSITION_EVENT")]
+#[derive(Debug, Clone, PartialEq)]
+pub enum TaskTransitionEvent {
+    /// The `ITEM_EXECUTION_CREATED_EVENT` subtype of `TASK_TRANSITION_EVENT`.
+    ItemExecutionCreatedEvent(Box<ItemExecutionCreatedEvent>),
+    /// An instance of `TASK_TRANSITION_EVENT` itself (its own, least-rich form).
+    TaskTransitionEvent(TaskTransitionEventData),
+}
+
+impl From<ItemExecutionCreatedEvent> for TaskTransitionEvent {
+    fn from(value: ItemExecutionCreatedEvent) -> Self {
+        Self::ItemExecutionCreatedEvent(Box::new(value))
+    }
+}
+
+impl From<TaskTransitionEventData> for TaskTransitionEvent {
+    fn from(value: TaskTransitionEventData) -> Self {
+        Self::TaskTransitionEvent(value)
+    }
 }

@@ -13,6 +13,7 @@
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::locatable_ref::LocatableRef;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
+use openehr_cds::draft::cds_3_0::result::value_state::ValueState;
 
 /// The current value of one context variable in one execution.
 #[doc(alias = "CONTEXT_VALUE")]
@@ -20,14 +21,16 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 pub struct ContextValue {
     /// The execution.
     pub work_plan_execution: HierObjectId,
-    /// The variable name.
+    /// The variable's `name`.
     pub variable: String,
-    /// The item execution of a per-iteration value.
+    /// The item execution the value belongs to: for a value bound per instance (`REPEAT_SPEC._instance_variable_`), the instance; in a group-subject execution, for a patient-derived value, the item execution whose `ehr_id` it was read against.
     pub scope: Option<HierObjectId>,
-    /// The value; absent means unknown.
+    /// `present`, `absent` (the data is not recorded) or `unknown` (the value could not be determined), the value states of the CDS draft.
+    pub state: ValueState,
+    /// The value, when `state = present`.
     pub value: Option<Box<serde_json::Value>>,
-    /// When it was read or set.
+    /// When the value was read or set.
     pub as_of: Iso8601DateTime,
-    /// The EHR entry read.
+    /// The EHR entry the value was read from, when there is one; target class `ENTRY`.
     pub source: Option<Box<LocatableRef>>,
 }
