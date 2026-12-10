@@ -1768,3 +1768,34 @@ facts added since, checked in every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-10, for 6.0.0-rc8
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc8,
+after `main` at `610d19ead`. The facts added since 6.0.0-rc7, checked in
+every text in scope:
+
+- **PostgreSQL 18** is supported beside PostgreSQL 19, with 19's one-statement store path unchanged (#7435).
+- **A client-credentials caller** is bound by every restriction a person scopes to a named professional or a role, declared by the `ferroehr-restriction-binds-system` capability (#7365).
+- **A SMART `composition-` read scope** bounds the rows of an AQL query inside its one statement (#7406).
+- **A strong system client** listed under `[[authz.strong_clients]]` passes the person-assurance minimum, and its access record names the exemption (#7366).
+- **The access record** names the actor chain of every token that carries `act` (#7364).
+- **The administrator's existence check** tells a deleted EHR from a restricted one (#7367), and the outbox feed replays from a position (#7368).
+- **A client built over the rustls defaults** falls back to X25519 again with a peer that lacks X25519MLKEM768 (#7434).
+- **The family pins:** FerroPIX 0.0.62 with its chart 0.5.26 and FerroSMART 0.12.1 (#7436); the logging component runs on FerroAUDIT 0.45.0 (#7335).
+- **Chart 44.1.7-rc8** carries `appVersion` 6.0.0-rc8.
+
+### Changed on 2026-12-10, for 6.0.0-rc8
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 44.1.7-rc8 and image 6.0.0-rc8.
+- **The landing page's structured data** named PostgreSQL 19 alone as the runtime platform; it now names PostgreSQL 18 and 19, as its text already did.
+
+### Read and kept on 2026-12-10, for 6.0.0-rc8
+
+- The [intended purpose](intended-purpose.md), the [architecture](../concepts/architecture.md), [storage](../concepts/storage.md), [database operations](../database-operations.md) and the installation pages name PostgreSQL 18 or 19 since #7435; the pages that name PostgreSQL 19 alone describe the shipped `ferroehr-postgres` image, a measurement taken on it, or a 19 feature, and stay true.
+- [Access control](../access-control.md), the [SMART scopes](../explanation/smart-scopes.md) explanation and [the authorization configuration](../installation/config-authz.md) carry the restriction binding, the scope bound on AQL rows and the strong clients as their pull requests wrote them; every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-10, for 6.0.0-rc8
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.
