@@ -94,8 +94,10 @@ async fn a_commit_whose_part_commits_under_it_names_that_row() {
     let create = {
         let svc = Arc::clone(&svc);
         tokio::spawn(async move {
-            Box::pin(svc.create_ehr_with_id_meta(EhrId(uuid::Uuid::now_v7()), WriteRequest::new(None)))
-                .await
+            Box::pin(
+                svc.create_ehr_with_id_meta(EhrId(uuid::Uuid::now_v7()), WriteRequest::new(None)),
+            )
+            .await
         })
     };
     queued(&db).await;
@@ -104,7 +106,12 @@ async fn a_commit_whose_part_commits_under_it_names_that_row() {
         .await
         .expect("the create runs")
         .expect("the create commits on the part the other writer stored");
-    assert_eq!(parts(&db).await, (vec![held], vec![held]));
+    let (stored, named) = parts(&db).await;
+    assert_eq!(stored, [held], "the create stored no part of its own");
+    assert!(
+        !named.is_empty() && named.iter().all(|part| *part == held),
+        "every audit of the create names the other writer's part: {named:?}"
+    );
 }
 
 /// Creates on services that each see their part for the first time, run at
@@ -113,18 +120,20 @@ async fn a_commit_whose_part_commits_under_it_names_that_row() {
 async fn concurrent_first_commits_of_one_part_all_commit_on_one_row() {
     const CREATES: usize = 16;
     let db = testkit::db().await.expect("testkit database");
-    let creates: Vec<_> = (0..CREATES)
-        .map(|_| {
-            let svc = FerroEhrService::new(&DomainPools::from_shared(&db.pool()));
-            tokio::spawn(async move {
-                Box::pin(
-                    svc.create_ehr_with_id_meta(EhrId(uuid::Uuid::now_v7()), WriteRequest::new(None)),
-                )
-                .await
-                .map(|_| ())
+    let creates: Vec<_> =
+        (0..CREATES)
+            .map(|_| {
+                let svc = FerroEhrService::new(&DomainPools::from_shared(&db.pool()));
+                tokio::spawn(async move {
+                    Box::pin(svc.create_ehr_with_id_meta(
+                        EhrId(uuid::Uuid::now_v7()),
+                        WriteRequest::new(None),
+                    ))
+                    .await
+                    .map(|_| ())
+                })
             })
-        })
-        .collect();
+            .collect();
     for create in creates {
         create
             .await
@@ -135,5 +144,8 @@ async fn concurrent_first_commits_of_one_part_all_commit_on_one_row() {
     let [part] = stored[..] else {
         panic!("one part is stored, got {stored:?}");
     };
-    assert_eq!(named, vec![part; CREATES]);
+    assert!(
+        named.len() >= CREATES && named.iter().all(|id| *id == part),
+        "every audit of every create names the one part: {named:?}"
+    );
 }

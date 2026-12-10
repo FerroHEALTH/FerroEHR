@@ -81,7 +81,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     assert_eq!(applied("ext").await, 5);
     assert_eq!(applied("clinical").await, 15);
     assert_eq!(applied("party").await, 22);
-    assert_eq!(applied("audit").await, 11);
+    assert_eq!(applied("audit").await, 12);
 
     let tables = |schema: &'static str| {
         let pool = pool.clone();

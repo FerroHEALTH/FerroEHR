@@ -495,6 +495,9 @@ mod tests {
         assert!(!text.contains("INSERT"), "{text}");
         assert!(!text.contains("DO SELECT"), "{text}");
         let do_select = SharedPlan::of(&known, [&first].into_iter(), FindOrStore::DoSelect);
-        assert!(do_select.contents.is_empty(), "PostgreSQL 19 stores the part in the statement");
+        assert!(
+            do_select.contents.is_empty(),
+            "PostgreSQL 19 stores the part in the statement"
+        );
     }
 }

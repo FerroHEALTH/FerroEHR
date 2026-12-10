@@ -83,8 +83,8 @@ check --rust-version`, the book's named tool), not just by
 PostgreSQL is the only component in the stack with a meaningful version delta
 (upstream EHRbase targets PG 15/16; we target PG 19 and support PG 18:
 the one statement form 18 lacks, `INSERT ... ON CONFLICT DO SELECT`, has an
-18 form chosen at connect, and the statement budgets gate on 19 alone, the 18
-lane reporting them). PG 19 adds `wal_compression = on` choosing the best method,
+18 form chosen at connect, and the budgets gate on 19 alone, the 18 lane
+reporting them to its job summary, FerroHEALTH's own design). PG 19 adds `wal_compression = on` choosing the best method,
 full-page-image bytes in `pg_stat_wal` and `EXPLAIN (WAL)`, lz4 as the default
 TOAST compression, all-visible marking by table scans, parallel autovacuum of
 indexes, faster foreign-key checks, `NOT IN` to anti-join planning and JIT off

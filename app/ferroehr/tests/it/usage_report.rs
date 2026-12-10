@@ -373,7 +373,10 @@ async fn start_and_daily_payloads_carry_exactly_the_v2_fields() {
         .fetch_one(&db.pool())
         .await
         .expect("server_version_num");
-    assert_eq!(start["status"]["postgres_major"], version_num.div_euclid(10_000));
+    assert_eq!(
+        start["status"]["postgres_major"],
+        version_num.div_euclid(10_000)
+    );
     assert_eq!(start["instance_id"], daily["instance_id"]);
 
     let window = &daily["metrics"]["window_24h"];

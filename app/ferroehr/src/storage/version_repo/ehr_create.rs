@@ -20,9 +20,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use super::audit_shared::SharedPlan;
-use crate::db::server_version::FindOrStore;
 use super::guarded::{GuardFlags, SetMember, StatusSync};
 use super::head_upsert::Placement;
+use crate::db::server_version::FindOrStore;
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
 

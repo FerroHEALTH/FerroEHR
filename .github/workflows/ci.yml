@@ -1845,8 +1845,9 @@ jobs:
   # The same suite on PostgreSQL 18, the oldest release FerroEHR supports
   # (#7435). The upstream image runs as a plain container, so it takes the CI
   # image's settings on its command line; the digest is the index digest
-  # docs/VERSIONS.md pins. The statement budgets gate on PostgreSQL 19 alone:
-  # here they run after the suite and report their figures without gating.
+  # docs/VERSIONS.md pins. Budgets gate on PostgreSQL 19 alone (FerroHEALTH's
+  # own design): here they run after the functional suite, which gates fully,
+  # and write their figures to the job summary without failing the job.
   test-pg18:
     name: test (pg18) ${{ matrix.shard }}/${{ needs.changes.outputs.test_shard_count }}
     needs: [changes, build-tests]
@@ -1861,7 +1862,9 @@ jobs:
       contents: read
     env:
       POSTGRES_18: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
-      BUDGETS: __BUDGETS__
+      # The budgets: every test named for one, and the two buffer ceilings
+      # measured on PostgreSQL 19.
+      BUDGETS: test(/budget/) | test(=access_eval_aql::a_bulk_caseload_write_leaves_statistics_the_query_plans_on) | test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded)
       DATABASE_URL: postgres://openehr:openehr@localhost:5432/openehr_test
       FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5432/postgres
       FERROEHR_TEST_PG_ISOLATED_URL: postgres://openehr:openehr@localhost:5433/postgres
@@ -1902,9 +1905,20 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.test_shard_count }}
-      - name: The statement budgets on PostgreSQL 18, reported without gating
+      - name: The budgets on PostgreSQL 18, reported to the job summary without gating
         continue-on-error: true
-        run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}" --success-output final -E "$BUDGETS"
+        run: |
+          set -uo pipefail
+          cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}" --success-output final --failure-output final -E "$BUDGETS" 2>&1 | tee "$RUNNER_TEMP/budgets.log"
+          verdict=${PIPESTATUS[0]}
+          {
+            echo "### Budgets on PostgreSQL 18, shard ${SHARD}: reported, not gating"
+            echo
+            echo '```'
+            grep -E '^ +(PASS|FAIL) |per request|buffers|round trips|nested|ceiling' "$RUNNER_TEMP/budgets.log" | cut -c1-300 | head -n 300
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$verdict"
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.test_shard_count }}

@@ -22,8 +22,8 @@ use uuid::Uuid;
 use super::audit_shared::{
     AuditShares, SharedPart, SharedPlan, SharedRef, SinglePart, shared_value, store_parts,
 };
-use crate::db::server_version::FindOrStore;
 use super::head_upsert::Placement;
+use crate::db::server_version::FindOrStore;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};

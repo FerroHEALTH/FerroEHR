@@ -164,6 +164,10 @@ never ships.
 The `test (pg18)` shards run the same archive on PostgreSQL 18, the oldest
 release FerroEHR supports (#7435). They start the upstream
 `postgres:18.7` image by its index digest as plain containers, with the CI
-image's settings on the command line, so no image is built for them. The
-statement budgets gate on PostgreSQL 19 alone: on 18 they run after the suite
-in a step that reports their figures and never fails the job.
+image's settings on the command line, so no image is built for them. Budgets
+gate on PostgreSQL 19 alone, a rule of the FerroHEALTH family and its own
+design, as no specification governs it: on 18 the functional suite gates
+fully, and the budget cases (the statement, round-trip and WAL budgets, every
+count read from `pg_stat_statements`, and the buffer ceilings measured on 19)
+run after it in a step that writes their figures to the job summary and never
+fails the job.
