@@ -471,7 +471,7 @@ services:
   # below names the client `ferroehr`). Pinned by tag and by the digest of its
   # image index.
   ferropix:
-    image: ghcr.io/ferrohealth/ferropix:0.0.61@sha256:d5bddff4e7a50b56a94d80910b8c188f52b33d6bba089ce6541f6589dffb96c4
+    image: ghcr.io/ferrohealth/ferropix:0.0.62@sha256:32fdd4329693a462f28c1c8ab6c77de5507af5b5c9b5708c54a0870dfc1b6716
     network_mode: service:identity-issuer
     depends_on:
       identity-issuer:

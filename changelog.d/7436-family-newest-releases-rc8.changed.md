@@ -1,0 +1,1 @@
+- The compose quickstart, the hosted sandbox, the hospital deployment probe and the Helm chart run FerroPIX 0.0.62, pinned by tag and image-index digest, with its chart 0.5.26, and the FerroSMART overlays run FerroSMART 0.12.1, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650; neither renames a key FerroEHR sets. The chart takes 44.1.5-rc8.
