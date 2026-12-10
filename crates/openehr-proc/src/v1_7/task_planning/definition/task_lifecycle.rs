@@ -73,7 +73,7 @@ impl ::core::convert::TryFrom<i64> for TaskLifecycle {
     /// # Errors
     /// Returns [`UnknownTaskLifecycle`] when `__v` is not a `TASK_LIFECYCLE` value
     /// (unlike [`Self::from_value`], which is total).
-    fn try_from(__v: i64) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__v: i64) -> ::core::result::Result<Self, UnknownTaskLifecycle> {
         match __v {
             0 => ::core::result::Result::Ok(Self::Planned),
             1 => ::core::result::Result::Ok(Self::Available),

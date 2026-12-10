@@ -20,8 +20,8 @@
       "name": "FerroHEALTH example author"
     },
     "lifecycle_state": "published",
-    "details": {
-      "en": {
+    "details": [
+      {
         "_type": "RESOURCE_DESCRIPTION_ITEM",
         "language": {
           "_type": "Terminology_code",
@@ -30,7 +30,7 @@
         },
         "purpose": "Example only, not for clinical use: screen an adult inpatient for sepsis with a decision module, then take blood cultures and give the first antibiotic dose 30 to 60 minutes after the cultures."
       }
-    }
+    ]
   },
   "subject_kind": "individual",
   "context": [

@@ -75,7 +75,7 @@ impl ::core::convert::TryFrom<&str> for ExecutionStatus {
     /// # Errors
     /// Returns [`UnknownExecutionStatus`] when `__s` is not a `EXECUTION_STATUS` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownExecutionStatus> {
         match __s {
             "planned" => ::core::result::Result::Ok(Self::Planned),
             "active" => ::core::result::Result::Ok(Self::Active),

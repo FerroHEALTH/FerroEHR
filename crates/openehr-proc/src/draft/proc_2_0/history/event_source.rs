@@ -67,7 +67,7 @@ impl ::core::convert::TryFrom<&str> for EventSource {
     /// # Errors
     /// Returns [`UnknownEventSource`] when `__s` is not a `EVENT_SOURCE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownEventSource> {
         match __s {
             "performer" => ::core::result::Result::Ok(Self::Performer),
             "callback" => ::core::result::Result::Ok(Self::Callback),

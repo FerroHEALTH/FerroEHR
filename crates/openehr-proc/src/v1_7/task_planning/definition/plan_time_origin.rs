@@ -61,7 +61,7 @@ impl ::core::convert::TryFrom<i64> for PlanTimeOrigin {
     /// # Errors
     /// Returns [`UnknownPlanTimeOrigin`] when `__v` is not a `PLAN_TIME_ORIGIN` value
     /// (unlike [`Self::from_value`], which is total).
-    fn try_from(__v: i64) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__v: i64) -> ::core::result::Result<Self, UnknownPlanTimeOrigin> {
         match __v {
             0 => ::core::result::Result::Ok(Self::CurrentWorkPlan),
             1 => ::core::result::Result::Ok(Self::CurrentTaskPlan),

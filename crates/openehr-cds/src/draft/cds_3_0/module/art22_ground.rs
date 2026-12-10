@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for Art22Ground {
     /// # Errors
     /// Returns [`UnknownArt22Ground`] when `__s` is not a `ART22_GROUND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownArt22Ground> {
         match __s {
             "contract" => ::core::result::Result::Ok(Self::Contract),
             "law" => ::core::result::Result::Ok(Self::Law),

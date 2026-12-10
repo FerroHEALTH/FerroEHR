@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for TimeoutOutcome {
     /// # Errors
     /// Returns [`UnknownTimeoutOutcome`] when `__s` is not a `TIMEOUT_OUTCOME` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownTimeoutOutcome> {
         match __s {
             "abandon" => ::core::result::Result::Ok(Self::Abandon),
             "fail" => ::core::result::Result::Ok(Self::Fail),

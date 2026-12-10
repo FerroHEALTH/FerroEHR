@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for GroupOrdering {
     /// # Errors
     /// Returns [`UnknownGroupOrdering`] when `__s` is not a `GROUP_ORDERING` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownGroupOrdering> {
         match __s {
             "sequential" => ::core::result::Result::Ok(Self::Sequential),
             "parallel" => ::core::result::Result::Ok(Self::Parallel),

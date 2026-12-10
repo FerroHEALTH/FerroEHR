@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for UnknownReason {
     /// # Errors
     /// Returns [`UnknownUnknownReason`] when `__s` is not a `UNKNOWN_REASON` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownUnknownReason> {
         match __s {
             "ambiguous" => ::core::result::Result::Ok(Self::Ambiguous),
             "uncertain_window" => ::core::result::Result::Ok(Self::UncertainWindow),

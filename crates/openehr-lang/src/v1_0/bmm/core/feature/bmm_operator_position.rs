@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for BmmOperatorPosition {
     /// # Errors
     /// Returns [`UnknownBmmOperatorPosition`] when `__s` is not a `BMM_OPERATOR_POSITION` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownBmmOperatorPosition> {
         match __s {
             "prefix" => ::core::result::Result::Ok(Self::Prefix),
             "infix" => ::core::result::Result::Ok(Self::Infix),

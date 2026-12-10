@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for RuleSetPolicy {
     /// # Errors
     /// Returns [`UnknownRuleSetPolicy`] when `__s` is not a `RULE_SET_POLICY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownRuleSetPolicy> {
         match __s {
             "all" => ::core::result::Result::Ok(Self::All),
             "first" => ::core::result::Result::Ok(Self::First),

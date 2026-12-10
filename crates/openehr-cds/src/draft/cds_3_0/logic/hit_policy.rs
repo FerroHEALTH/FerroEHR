@@ -63,7 +63,7 @@ impl ::core::convert::TryFrom<&str> for HitPolicy {
     /// # Errors
     /// Returns [`UnknownHitPolicy`] when `__s` is not a `HIT_POLICY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownHitPolicy> {
         match __s {
             "unique" => ::core::result::Result::Ok(Self::Unique),
             "any" => ::core::result::Result::Ok(Self::Any),

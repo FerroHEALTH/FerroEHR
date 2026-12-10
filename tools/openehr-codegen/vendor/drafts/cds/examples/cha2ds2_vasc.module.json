@@ -22,8 +22,8 @@
       "name": "Example Clinical Content Team"
     },
     "lifecycle_state": "release_candidate",
-    "details": {
-      "en": {
+    "details": [
+      {
         "_type": "RESOURCE_DESCRIPTION_ITEM",
         "language": {
           "_type": "CODE_PHRASE",
@@ -36,7 +36,7 @@
         "purpose": "Compute the CHA2DS2-VASc stroke risk score for an adult with atrial fibrillation and suggest considering anticoagulation from a score of 2.",
         "misuse": "Not for patients without atrial fibrillation, and not a substitute for the clinician's judgement of bleeding risk."
       }
-    }
+    ]
   },
   "lifecycle": {
     "_type": "LIFECYCLE_RECORD",

@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for CardIndicator {
     /// # Errors
     /// Returns [`UnknownCardIndicator`] when `__s` is not a `CARD_INDICATOR` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownCardIndicator> {
         match __s {
             "info" => ::core::result::Result::Ok(Self::Info),
             "warning" => ::core::result::Result::Ok(Self::Warning),

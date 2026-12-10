@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for ReductionKind {
     /// # Errors
     /// Returns [`UnknownReductionKind`] when `__s` is not a `REDUCTION_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownReductionKind> {
         match __s {
             "latest" => ::core::result::Result::Ok(Self::Latest),
             "earliest" => ::core::result::Result::Ok(Self::Earliest),

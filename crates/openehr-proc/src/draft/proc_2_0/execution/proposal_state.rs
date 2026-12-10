@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for ProposalState {
     /// # Errors
     /// Returns [`UnknownProposalState`] when `__s` is not a `PROPOSAL_STATE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownProposalState> {
         match __s {
             "pending" => ::core::result::Result::Ok(Self::Pending),
             "confirmed" => ::core::result::Result::Ok(Self::Confirmed),

@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for SubjectKind {
     /// # Errors
     /// Returns [`UnknownSubjectKind`] when `__s` is not a `SUBJECT_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownSubjectKind> {
         match __s {
             "individual" => ::core::result::Result::Ok(Self::Individual),
             "group" => ::core::result::Result::Ok(Self::Group),

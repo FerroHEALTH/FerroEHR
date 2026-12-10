@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for MessageSeverity {
     /// # Errors
     /// Returns [`UnknownMessageSeverity`] when `__s` is not a `MESSAGE_SEVERITY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownMessageSeverity> {
         match __s {
             "information" => ::core::result::Result::Ok(Self::Information),
             "warning" => ::core::result::Result::Ok(Self::Warning),

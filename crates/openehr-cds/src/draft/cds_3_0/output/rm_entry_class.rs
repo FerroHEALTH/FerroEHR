@@ -63,7 +63,7 @@ impl ::core::convert::TryFrom<&str> for RmEntryClass {
     /// # Errors
     /// Returns [`UnknownRmEntryClass`] when `__s` is not a `RM_ENTRY_CLASS` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownRmEntryClass> {
         match __s {
             "OBSERVATION" => ::core::result::Result::Ok(Self::Observation),
             "EVALUATION" => ::core::result::Result::Ok(Self::Evaluation),

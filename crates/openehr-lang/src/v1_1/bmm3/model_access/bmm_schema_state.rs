@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for BmmSchemaState {
     /// # Errors
     /// Returns [`UnknownBmmSchemaState`] when `__s` is not a `BMM_SCHEMA_STATE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownBmmSchemaState> {
         match __s {
             "State_created" => ::core::result::Result::Ok(Self::StateCreated),
             "State_validated_created" => ::core::result::Result::Ok(Self::StateValidatedCreated),

@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for LinkKind {
     /// # Errors
     /// Returns [`UnknownLinkKind`] when `__s` is not a `LINK_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownLinkKind> {
         match __s {
             "absolute" => ::core::result::Result::Ok(Self::Absolute),
             "smart" => ::core::result::Result::Ok(Self::Smart),

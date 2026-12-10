@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for AggregationKind {
     /// # Errors
     /// Returns [`UnknownAggregationKind`] when `__s` is not a `AGGREGATION_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownAggregationKind> {
         match __s {
             "sum" => ::core::result::Result::Ok(Self::Sum),
             "min" => ::core::result::Result::Ok(Self::Min),

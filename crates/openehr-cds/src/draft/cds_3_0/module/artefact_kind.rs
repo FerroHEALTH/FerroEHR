@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for ArtefactKind {
     /// # Errors
     /// Returns [`UnknownArtefactKind`] when `__s` is not a `ARTEFACT_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownArtefactKind> {
         match __s {
             "archetype" => ::core::result::Result::Ok(Self::Archetype),
             "operational_template" => ::core::result::Result::Ok(Self::OperationalTemplate),

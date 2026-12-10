@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<i64> for ConstraintStatus {
     /// # Errors
     /// Returns [`UnknownConstraintStatus`] when `__v` is not a `CONSTRAINT_STATUS` value
     /// (unlike [`Self::from_value`], which is total).
-    fn try_from(__v: i64) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__v: i64) -> ::core::result::Result<Self, UnknownConstraintStatus> {
         match __v {
             0 => ::core::result::Result::Ok(Self::Required),
             1 => ::core::result::Result::Ok(Self::Extensible),

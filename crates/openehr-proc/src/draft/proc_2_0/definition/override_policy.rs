@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for OverridePolicy {
     /// # Errors
     /// Returns [`UnknownOverridePolicy`] when `__s` is not a `OVERRIDE_POLICY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownOverridePolicy> {
         match __s {
             "prohibited" => ::core::result::Result::Ok(Self::Prohibited),
             "with_reason" => ::core::result::Result::Ok(Self::WithReason),

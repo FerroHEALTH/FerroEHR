@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for TriggerEdge {
     /// # Errors
     /// Returns [`UnknownTriggerEdge`] when `__s` is not a `TRIGGER_EDGE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownTriggerEdge> {
         match __s {
             "becomes_true" => ::core::result::Result::Ok(Self::BecomesTrue),
             "is_true" => ::core::result::Result::Ok(Self::IsTrue),

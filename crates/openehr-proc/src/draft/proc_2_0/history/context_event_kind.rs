@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for ContextEventKind {
     /// # Errors
     /// Returns [`UnknownContextEventKind`] when `__s` is not a `CONTEXT_EVENT_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownContextEventKind> {
         match __s {
             "populated" => ::core::result::Result::Ok(Self::Populated),
             "refreshed" => ::core::result::Result::Ok(Self::Refreshed),

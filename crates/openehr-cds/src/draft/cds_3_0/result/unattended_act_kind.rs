@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for UnattendedActKind {
     /// # Errors
     /// Returns [`UnknownUnattendedActKind`] when `__s` is not a `UNATTENDED_ACT_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownUnattendedActKind> {
         match __s {
             "commit" => ::core::result::Result::Ok(Self::Commit),
             "apply" => ::core::result::Result::Ok(Self::Apply),

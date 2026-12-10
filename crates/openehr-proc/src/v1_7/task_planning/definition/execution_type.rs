@@ -53,7 +53,7 @@ impl ::core::convert::TryFrom<&str> for ExecutionType {
     /// # Errors
     /// Returns [`UnknownExecutionType`] when `__s` is not a `EXECUTION_TYPE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownExecutionType> {
         match __s {
             "sequential" => ::core::result::Result::Ok(Self::Sequential),
             "parallel" => ::core::result::Result::Ok(Self::Parallel),

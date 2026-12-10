@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for RecommendationStrength {
     /// # Errors
     /// Returns [`UnknownRecommendationStrength`] when `__s` is not a `RECOMMENDATION_STRENGTH` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownRecommendationStrength> {
         match __s {
             "strong" => ::core::result::Result::Ok(Self::Strong),
             "weak" => ::core::result::Result::Ok(Self::Weak),

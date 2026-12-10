@@ -75,7 +75,7 @@ impl ::core::convert::TryFrom<&str> for BmmSchemaMetadataKey {
     /// # Errors
     /// Returns [`UnknownBmmSchemaMetadataKey`] when `__s` is not a `BMM_SCHEMA_METADATA_KEY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownBmmSchemaMetadataKey> {
         match __s {
             "bmm_version" => ::core::result::Result::Ok(Self::BmmVersion),
             "model_publisher" => ::core::result::Result::Ok(Self::ModelPublisher),

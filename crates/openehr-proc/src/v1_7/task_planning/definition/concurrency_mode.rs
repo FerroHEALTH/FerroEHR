@@ -61,7 +61,7 @@ impl ::core::convert::TryFrom<&str> for ConcurrencyMode {
     /// # Errors
     /// Returns [`UnknownConcurrencyMode`] when `__s` is not a `CONCURRENCY_MODE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownConcurrencyMode> {
         match __s {
             "xor_one_path" => ::core::result::Result::Ok(Self::XorOnePath),
             "and_all_paths" => ::core::result::Result::Ok(Self::AndAllPaths),

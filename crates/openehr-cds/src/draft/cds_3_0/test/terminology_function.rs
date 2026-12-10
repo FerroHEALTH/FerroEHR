@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for TerminologyFunction {
     /// # Errors
     /// Returns [`UnknownTerminologyFunction`] when `__s` is not a `TERMINOLOGY_FUNCTION` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownTerminologyFunction> {
         match __s {
             "in_value_set" => ::core::result::Result::Ok(Self::InValueSet),
             "subsumes" => ::core::result::Result::Ok(Self::Subsumes),

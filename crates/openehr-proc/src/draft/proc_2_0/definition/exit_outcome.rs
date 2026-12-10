@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for ExitOutcome {
     /// # Errors
     /// Returns [`UnknownExitOutcome`] when `__s` is not a `EXIT_OUTCOME` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownExitOutcome> {
         match __s {
             "completed" => ::core::result::Result::Ok(Self::Completed),
             "cancelled" => ::core::result::Result::Ok(Self::Cancelled),

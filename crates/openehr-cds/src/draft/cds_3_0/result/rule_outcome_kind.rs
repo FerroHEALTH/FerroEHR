@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for RuleOutcomeKind {
     /// # Errors
     /// Returns [`UnknownRuleOutcomeKind`] when `__s` is not a `RULE_OUTCOME_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownRuleOutcomeKind> {
         match __s {
             "fired" => ::core::result::Result::Ok(Self::Fired),
             "not_fired" => ::core::result::Result::Ok(Self::NotFired),

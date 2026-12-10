@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for VisibilityType {
     /// # Errors
     /// Returns [`UnknownVisibilityType`] when `__s` is not a `VISIBILITY_TYPE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownVisibilityType> {
         match __s {
             "hide" => ::core::result::Result::Ok(Self::Hide),
             "show" => ::core::result::Result::Ok(Self::Show),

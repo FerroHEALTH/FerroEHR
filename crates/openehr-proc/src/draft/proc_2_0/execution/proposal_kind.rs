@@ -67,7 +67,7 @@ impl ::core::convert::TryFrom<&str> for ProposalKind {
     /// # Errors
     /// Returns [`UnknownProposalKind`] when `__s` is not a `PROPOSAL_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownProposalKind> {
         match __s {
             "enable" => ::core::result::Result::Ok(Self::Enable),
             "choice" => ::core::result::Result::Ok(Self::Choice),

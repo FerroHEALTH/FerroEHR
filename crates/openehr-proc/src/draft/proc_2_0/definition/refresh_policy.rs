@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for RefreshPolicy {
     /// # Errors
     /// Returns [`UnknownRefreshPolicy`] when `__s` is not a `REFRESH_POLICY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownRefreshPolicy> {
         match __s {
             "on_activation" => ::core::result::Result::Ok(Self::OnActivation),
             "on_use" => ::core::result::Result::Ok(Self::OnUse),

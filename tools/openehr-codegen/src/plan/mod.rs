@@ -10,6 +10,7 @@ pub(crate) mod authored;
 pub(crate) mod authored_refs;
 pub(crate) mod composition;
 pub(crate) mod construction;
+pub(crate) mod draft_refs;
 pub(crate) mod drafts;
 pub(crate) mod elided_arguments;
 pub(crate) mod its_json_bounds;

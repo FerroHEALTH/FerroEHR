@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for ActionKind {
     /// # Errors
     /// Returns [`UnknownActionKind`] when `__s` is not a `ACTION_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownActionKind> {
         match __s {
             "draft_entry" => ::core::result::Result::Ok(Self::DraftEntry),
             "plan_activation" => ::core::result::Result::Ok(Self::PlanActivation),

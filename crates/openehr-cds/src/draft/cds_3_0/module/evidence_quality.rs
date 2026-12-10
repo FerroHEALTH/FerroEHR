@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for EvidenceQuality {
     /// # Errors
     /// Returns [`UnknownEvidenceQuality`] when `__s` is not a `EVIDENCE_QUALITY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownEvidenceQuality> {
         match __s {
             "high" => ::core::result::Result::Ok(Self::High),
             "moderate" => ::core::result::Result::Ok(Self::Moderate),

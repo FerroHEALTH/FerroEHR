@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for EvaluationStatus {
     /// # Errors
     /// Returns [`UnknownEvaluationStatus`] when `__s` is not a `EVALUATION_STATUS` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownEvaluationStatus> {
         match __s {
             "completed" => ::core::result::Result::Ok(Self::Completed),
             "not_applicable" => ::core::result::Result::Ok(Self::NotApplicable),

@@ -63,7 +63,7 @@ impl ::core::convert::TryFrom<&str> for DispatchKind {
     /// # Errors
     /// Returns [`UnknownDispatchKind`] when `__s` is not a `DISPATCH_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownDispatchKind> {
         match __s {
             "sent" => ::core::result::Result::Ok(Self::Sent),
             "callback" => ::core::result::Result::Ok(Self::Callback),

@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for CardinalityKind {
     /// # Errors
     /// Returns [`UnknownCardinalityKind`] when `__s` is not a `CARDINALITY_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownCardinalityKind> {
         match __s {
             "one" => ::core::result::Result::Ok(Self::One),
             "many" => ::core::result::Result::Ok(Self::Many),

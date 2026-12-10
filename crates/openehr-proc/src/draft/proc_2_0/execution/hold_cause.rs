@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for HoldCause {
     /// # Errors
     /// Returns [`UnknownHoldCause`] when `__s` is not a `HOLD_CAUSE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownHoldCause> {
         match __s {
             "exit" => ::core::result::Result::Ok(Self::Exit),
             "join" => ::core::result::Result::Ok(Self::Join),

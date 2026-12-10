@@ -67,7 +67,7 @@ impl ::core::convert::TryFrom<&str> for CallbackOutcome {
     /// # Errors
     /// Returns [`UnknownCallbackOutcome`] when `__s` is not a `CALLBACK_OUTCOME` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownCallbackOutcome> {
         match __s {
             "accepted" => ::core::result::Result::Ok(Self::Accepted),
             "in_progress" => ::core::result::Result::Ok(Self::InProgress),

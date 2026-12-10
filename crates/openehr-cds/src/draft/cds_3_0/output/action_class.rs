@@ -83,7 +83,7 @@ impl ::core::convert::TryFrom<&str> for ActionClass {
     /// # Errors
     /// Returns [`UnknownActionClass`] when `__s` is not a `ACTION_CLASS` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownActionClass> {
         match __s {
             "order" => ::core::result::Result::Ok(Self::Order),
             "order_cancel" => ::core::result::Result::Ok(Self::OrderCancel),

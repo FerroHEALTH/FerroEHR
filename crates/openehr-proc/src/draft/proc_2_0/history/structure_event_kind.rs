@@ -135,7 +135,7 @@ impl ::core::convert::TryFrom<&str> for StructureEventKind {
     /// # Errors
     /// Returns [`UnknownStructureEventKind`] when `__s` is not a `STRUCTURE_EVENT_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownStructureEventKind> {
         match __s {
             "branch_chosen" => ::core::result::Result::Ok(Self::BranchChosen),
             "branch_overridden" => ::core::result::Result::Ok(Self::BranchOverridden),

@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for ItemPoint {
     /// # Errors
     /// Returns [`UnknownItemPoint`] when `__s` is not a `ITEM_POINT` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownItemPoint> {
         match __s {
             "start" => ::core::result::Result::Ok(Self::Start),
             "end" => ::core::result::Result::Ok(Self::End),

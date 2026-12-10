@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for OrderDirection {
     /// # Errors
     /// Returns [`UnknownOrderDirection`] when `__s` is not a `ORDER_DIRECTION` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownOrderDirection> {
         match __s {
             "ascending" => ::core::result::Result::Ok(Self::Ascending),
             "descending" => ::core::result::Result::Ok(Self::Descending),

@@ -91,7 +91,7 @@ impl ::core::convert::TryFrom<&str> for TaskTransition {
     /// # Errors
     /// Returns [`UnknownTaskTransition`] when `__s` is not a `TASK_TRANSITION` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownTaskTransition> {
         match __s {
             "enable" => ::core::result::Result::Ok(Self::Enable),
             "start_early" => ::core::result::Result::Ok(Self::StartEarly),

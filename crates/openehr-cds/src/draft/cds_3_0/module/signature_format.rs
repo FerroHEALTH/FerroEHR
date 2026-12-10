@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for SignatureFormat {
     /// # Errors
     /// Returns [`UnknownSignatureFormat`] when `__s` is not a `SIGNATURE_FORMAT` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownSignatureFormat> {
         match __s {
             "openpgp" => ::core::result::Result::Ok(Self::Openpgp),
             "jws" => ::core::result::Result::Ok(Self::Jws),

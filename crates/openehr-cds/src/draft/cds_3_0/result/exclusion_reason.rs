@@ -63,7 +63,7 @@ impl ::core::convert::TryFrom<&str> for ExclusionReason {
     /// # Errors
     /// Returns [`UnknownExclusionReason`] when `__s` is not a `EXCLUSION_REASON` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownExclusionReason> {
         match __s {
             "anchor_absent" => ::core::result::Result::Ok(Self::AnchorAbsent),
             "outside_window" => ::core::result::Result::Ok(Self::OutsideWindow),

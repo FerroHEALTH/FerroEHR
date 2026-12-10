@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for JoinKind {
     /// # Errors
     /// Returns [`UnknownJoinKind`] when `__s` is not a `JOIN_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownJoinKind> {
         match __s {
             "all" => ::core::result::Result::Ok(Self::All),
             "any" => ::core::result::Result::Ok(Self::Any),

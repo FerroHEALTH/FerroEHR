@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for ChoiceKind {
     /// # Errors
     /// Returns [`UnknownChoiceKind`] when `__s` is not a `CHOICE_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownChoiceKind> {
         match __s {
             "condition" => ::core::result::Result::Ok(Self::Condition),
             "value" => ::core::result::Result::Ok(Self::Value),

@@ -59,7 +59,7 @@ impl ::core::convert::TryFrom<&str> for AllocationKind {
     /// # Errors
     /// Returns [`UnknownAllocationKind`] when `__s` is not a `ALLOCATION_KIND` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownAllocationKind> {
         match __s {
             "claimed" => ::core::result::Result::Ok(Self::Claimed),
             "assigned" => ::core::result::Result::Ok(Self::Assigned),

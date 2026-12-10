@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for AutomationCeiling {
     /// # Errors
     /// Returns [`UnknownAutomationCeiling`] when `__s` is not a `AUTOMATION_CEILING` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownAutomationCeiling> {
         match __s {
             "proposal" => ::core::result::Result::Ok(Self::Proposal),
             "unattended_derived" => ::core::result::Result::Ok(Self::UnattendedDerived),

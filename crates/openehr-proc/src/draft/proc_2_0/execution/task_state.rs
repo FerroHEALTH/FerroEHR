@@ -79,7 +79,7 @@ impl ::core::convert::TryFrom<&str> for TaskState {
     /// # Errors
     /// Returns [`UnknownTaskState`] when `__s` is not a `TASK_STATE` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownTaskState> {
         match __s {
             "planned" => ::core::result::Result::Ok(Self::Planned),
             "available" => ::core::result::Result::Ok(Self::Available),

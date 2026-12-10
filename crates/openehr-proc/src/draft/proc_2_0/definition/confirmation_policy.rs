@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for ConfirmationPolicy {
     /// # Errors
     /// Returns [`UnknownConfirmationPolicy`] when `__s` is not a `CONFIRMATION_POLICY` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownConfirmationPolicy> {
         match __s {
             "required" => ::core::result::Result::Ok(Self::Required),
             "none" => ::core::result::Result::Ok(Self::None),

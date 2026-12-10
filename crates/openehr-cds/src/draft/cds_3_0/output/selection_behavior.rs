@@ -51,7 +51,7 @@ impl ::core::convert::TryFrom<&str> for SelectionBehavior {
     /// # Errors
     /// Returns [`UnknownSelectionBehavior`] when `__s` is not a `SELECTION_BEHAVIOR` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownSelectionBehavior> {
         match __s {
             "at_most_one" => ::core::result::Result::Ok(Self::AtMostOne),
             "any" => ::core::result::Result::Ok(Self::Any),

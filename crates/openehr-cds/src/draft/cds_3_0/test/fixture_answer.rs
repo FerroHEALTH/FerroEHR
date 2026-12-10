@@ -55,7 +55,7 @@ impl ::core::convert::TryFrom<&str> for FixtureAnswer {
     /// # Errors
     /// Returns [`UnknownFixtureAnswer`] when `__s` is not a `FIXTURE_ANSWER` value
     /// (unlike [`Self::from_wire`], which is total).
-    fn try_from(__s: &str) -> ::core::result::Result<Self, Self::Error> {
+    fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownFixtureAnswer> {
         match __s {
             "true" => ::core::result::Result::Ok(Self::True),
             "false" => ::core::result::Result::Ok(Self::False),
