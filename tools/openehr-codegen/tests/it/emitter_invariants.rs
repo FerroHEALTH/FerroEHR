@@ -371,6 +371,18 @@ fn its_json_keyed_arrays_name_an_array_of_keyed_items() {
     );
 }
 
+/// Every ITS-JSON form that drops a hash key still drops it, on a `Hash` the
+/// owner declares, so an upstream fix of #7427, #7428 or #7429 fails here.
+#[test]
+fn its_json_keyless_hashes_still_drop_the_key() {
+    let stale = testsupport::decision_checks::stale_its_json_keyless_hashes().unwrap();
+    assert!(
+        stale.is_empty(),
+        "stale ITS-JSON keyless-hash entries:\n{}",
+        stale.join("\n")
+    );
+}
+
 /// Every ordered-hash entry still names a `Hash` its owner declares, so a
 /// retyped attribute fails here instead of leaving a dead entry.
 #[test]

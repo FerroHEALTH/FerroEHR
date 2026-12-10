@@ -4,14 +4,14 @@
 //! The decision-map checks that read the loaded schemas.
 //!
 //! The ordered-hash table, the existence contradictions, the ITS-JSON
-//! `minItems` refusals and the ITS-JSON keyed arrays, each still grounded in
-//! its vendored input.
+//! `minItems` refusals, the ITS-JSON keyed arrays and the ITS-JSON forms that
+//! drop a hash key, each still grounded in its vendored input.
 
 use super::{DeclEntry, DeclMap, Error, compose, crate_keys};
 use crate::load::bmm::{BmmPropKind, BmmProperty, BmmType};
 use crate::plan::elided_arguments::ELIDED_ARGUMENTS;
 use crate::plan::its_json_bounds::ITS_JSON_MIN_ITEMS;
-use crate::plan::its_json_keyed::ITS_JSON_KEYED_ARRAYS;
+use crate::plan::its_json_keyed::{ITS_JSON_KEYED_ARRAYS, ITS_JSON_KEYLESS_HASHES};
 use crate::plan::ordered_hashes::ORDERED_HASHES;
 use crate::plan::overrides;
 
@@ -44,6 +44,27 @@ pub(super) fn keyed_array_map() -> DeclMap {
                 decision: format!("array of {} keyed by {}", e.item, e.key_path.join(".")),
                 citation: e.citation.to_string(),
                 reason: format!("ITS-JSON writes an array: {}", e.its_json.join(", ")),
+            })
+            .collect(),
+    }
+}
+
+/// The ITS-JSON forms that drop a hash key as a declarative decision map.
+pub(super) fn keyless_hash_map() -> DeclMap {
+    DeclMap {
+        map: "its_json_keyless_hash",
+        check_existence: true,
+        entries: ITS_JSON_KEYLESS_HASHES
+            .iter()
+            .map(|e| DeclEntry {
+                key: format!("{}.{}", e.owner, e.field),
+                decision: "JSON object keyed by the hash key".to_string(),
+                citation: e.citation.to_string(),
+                reason: format!(
+                    "ITS-JSON drops the key ({}): {}",
+                    e.report,
+                    e.its_json.join(", ")
+                ),
             })
             .collect(),
     }
@@ -257,6 +278,57 @@ pub fn stale_its_json_keyed_arrays() -> Result<Vec<String>, Error> {
                 "{at}: {} declares no mandatory `{first}`",
                 entry.item
             ));
+        }
+    }
+    Ok(stale)
+}
+
+/// Every ITS-JSON keyless-hash entry whose ground is gone, one message each.
+///
+/// Gone means the schema writes the property as a keyed object now (a
+/// `"type": "object"` or a `Hash_of_String_…` definition), the owner no longer
+/// declares a `Hash`, or the attribute is a keyed array as well. An upstream fix
+/// fails here, so the codec and the report are revisited together.
+///
+/// # Errors
+/// Returns an error if an ITS-JSON schema or any composition's BMM files
+/// cannot be loaded.
+pub fn stale_its_json_keyless_hashes() -> Result<Vec<String>, Error> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/openehr-its/schemas/json");
+    let mut stale = Vec::new();
+    for entry in ITS_JSON_KEYLESS_HASHES {
+        let at = format!("{}.{} ({})", entry.owner, entry.field, entry.report);
+        for statement in entry.its_json {
+            let (file, pointer) = statement.split_once('#').unwrap_or((statement, ""));
+            let schema: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(root.join(file))?)?;
+            let Some(prop) = schema.pointer(pointer) else {
+                stale.push(format!("{at}: {statement} names no property"));
+                continue;
+            };
+            let object = prop.get("type").and_then(serde_json::Value::as_str) == Some("object");
+            let hash_ref = prop
+                .get("$ref")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|r| r.contains("/Hash_of_String_"));
+            if object || hash_ref {
+                stale.push(format!(
+                    "{at}: {statement} writes a keyed object now; adopt it and close the report"
+                ));
+            }
+        }
+        let hash = props(entry.owner, entry.field)?.iter().any(|(_, p)| {
+            matches!(&p.kind, BmmPropKind::Single(BmmType::Generic { root, .. }) if root == "Hash")
+        });
+        if !hash {
+            stale.push(format!("{at}: no loaded schema declares it a Hash"));
+        }
+        if ITS_JSON_KEYED_ARRAYS
+            .iter()
+            .any(|k| k.owner == entry.owner && k.field == entry.field)
+        {
+            stale.push(format!("{at}: it is a keyed array as well"));
         }
     }
     Ok(stale)
