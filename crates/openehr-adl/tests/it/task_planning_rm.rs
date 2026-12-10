@@ -196,8 +196,7 @@ fn the_vendored_task_planning_artefacts_conform() {
         let src = std::fs::read_to_string(Path::new(&path)).expect("a readable artefact");
         let archetype = parse_artefact(&src, Dialect::Adl2).expect("the artefact parses");
         assert!(!production_model_governs(&archetype), "{name}");
-        // TODO(#7424): judge the enumeration constraints once the PROC enumerations'
-        // underlying type is decided.
+        // NOTE: #7424 (not planned): the new FerroHEALTH PROC draft supersedes 1.7.0's enumeration typing.
         let errors: Vec<ValidationCode> = rm_errors(&archetype, &TASK_PLANNING_RM)
             .into_iter()
             .filter(|code| *code != ValidationCode::Vcormen)

@@ -40,31 +40,31 @@ pub struct TaskPlan {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
     /// `TASK_PLAN.description`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
     pub description: DvText,
     /// `TASK_PLAN.subject`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
-    pub subject: Option<PartyProxy>,
+    pub subject: Option<Box<PartyProxy>>,
     /// `TASK_PLAN.guideline`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
     pub guideline: Option<ItemStructure>,
     /// `TASK_PLAN.definition`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
-    pub definition: TaskGroup,
+    pub definition: Box<TaskGroup>,
     /// `TASK_PLAN.execution_history`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
     pub execution_history: Option<TaskPlanExecutionHistory>,
     /// `TASK_PLAN.best_practice_ref`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
     pub best_practice_ref: Option<DvUri>,
     /// `TASK_PLAN.expiry_time`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
-    pub expiry_time: Option<Iso8601Duration>,
+    pub expiry_time: Option<Box<Iso8601Duration>>,
     /// `TASK_PLAN.due_time`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
-    pub due_time: Option<Iso8601Duration>,
+    pub due_time: Option<Box<Iso8601Duration>>,
     /// `TASK_PLAN.order_set_type`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
-    pub order_set_type: Option<DvIdentifier>,
+    pub order_set_type: Option<Box<DvIdentifier>>,
     /// `TASK_PLAN.order_set_id`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
-    pub order_set_id: Option<DvIdentifier>,
+    pub order_set_id: Option<Box<DvIdentifier>>,
     /// `TASK_PLAN.indications`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
     pub indications: Option<Vec<DvText>>,
     /// `TASK_PLAN.principal_performer`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_plan.adoc`.
-    pub principal_performer: Option<TaskParticipation>,
+    pub principal_performer: Option<Box<TaskParticipation>>,
 }

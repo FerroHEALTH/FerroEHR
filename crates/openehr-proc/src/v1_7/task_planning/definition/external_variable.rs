@@ -19,3 +19,9 @@ pub enum ExternalVariable<TT> {
     /// The `EVENT_VARIABLE` subtype of `EXTERNAL_VARIABLE`.
     EventVariable(EventVariable<TT>),
 }
+
+impl<TT> From<EventVariable<TT>> for ExternalVariable<TT> {
+    fn from(value: EventVariable<TT>) -> Self {
+        Self::EventVariable(value)
+    }
+}

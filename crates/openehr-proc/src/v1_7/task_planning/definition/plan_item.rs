@@ -19,9 +19,27 @@ use crate::v1_7::task_planning::definition::task_group::TaskGroup;
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanItem {
     /// The `DISPATCHABLE_TASK` subtype of `PLAN_ITEM`.
-    DispatchableTask(DispatchableTask<DispatchableAction>),
+    DispatchableTask(Box<DispatchableTask<DispatchableAction>>),
     /// The `PERFORMABLE_TASK` subtype of `PLAN_ITEM`.
-    PerformableTask(PerformableTask<PerformableAction>),
+    PerformableTask(Box<PerformableTask<PerformableAction>>),
     /// The `TASK_GROUP` subtype of `PLAN_ITEM`.
-    TaskGroup(TaskGroup),
+    TaskGroup(Box<TaskGroup>),
+}
+
+impl From<DispatchableTask<DispatchableAction>> for PlanItem {
+    fn from(value: DispatchableTask<DispatchableAction>) -> Self {
+        Self::DispatchableTask(Box::new(value))
+    }
+}
+
+impl From<PerformableTask<PerformableAction>> for PlanItem {
+    fn from(value: PerformableTask<PerformableAction>) -> Self {
+        Self::PerformableTask(Box::new(value))
+    }
+}
+
+impl From<TaskGroup> for PlanItem {
+    fn from(value: TaskGroup) -> Self {
+        Self::TaskGroup(Box::new(value))
+    }
 }

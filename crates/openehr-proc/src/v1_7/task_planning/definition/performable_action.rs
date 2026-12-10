@@ -18,7 +18,19 @@ use crate::v1_7::task_planning::definition::sub_plan::SubPlan;
 #[derive(Debug, Clone, PartialEq)]
 pub enum PerformableAction {
     /// The `DEFINED_ACTION` subtype of `PERFORMABLE_ACTION`.
-    DefinedAction(DefinedAction),
+    DefinedAction(Box<DefinedAction>),
     /// The `SUB_PLAN` subtype of `PERFORMABLE_ACTION`.
-    SubPlan(SubPlan),
+    SubPlan(Box<SubPlan>),
+}
+
+impl From<DefinedAction> for PerformableAction {
+    fn from(value: DefinedAction) -> Self {
+        Self::DefinedAction(Box::new(value))
+    }
+}
+
+impl From<SubPlan> for PerformableAction {
+    fn from(value: SubPlan) -> Self {
+        Self::SubPlan(Box::new(value))
+    }
 }

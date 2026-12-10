@@ -10,5 +10,11 @@
     reason = "test fixtures and wire assertions are raw JSON by the testing rule \
               (.claude/rules/testing.md §Test-fixture construction)"
 )]
+#![expect(
+    clippy::expect_used,
+    reason = "the test helpers fail the test on a refused spawn or join, outside the \
+              #[test] fns the clippy.toml scoping reaches"
+)]
 
 mod canonical_json;
+mod nested_hand_off;

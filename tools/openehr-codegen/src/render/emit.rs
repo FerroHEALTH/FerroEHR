@@ -1031,12 +1031,18 @@ fn single_field_type(
         None => model.render_type(t, generics, subst, local, external),
     };
     let already_indirect = inner.starts_with("Vec<") || inner.starts_with("std::collections::");
+    // A governed class also boxes a field that reaches it through a container,
+    // so a nested plan costs a pointer (#7425).
+    let governed = crate::plan::layout::governs_class(model, &class.name);
     let cyclic = overridden.is_none() && !already_indirect && {
         let mut roots = BTreeSet::new();
         model.effective_roots(t, &mut roots);
         roots.iter().any(|r| {
             !Model::is_mapped(r)
-                && (r == &class.name || model.reaches(r, &class.name, &mut BTreeSet::new()))
+                && (r == &class.name
+                    || model.reaches(r, &class.name, &mut BTreeSet::new())
+                    || (governed
+                        && model.reaches_through_any(r, &class.name, &mut BTreeSet::new())))
         })
     };
     if cyclic {
@@ -1221,13 +1227,13 @@ fn emit_enum(
         b.push_str(&format!("    {variant}({payload}),\n"));
     }
     b.push_str("}\n");
-    if model.in_schema(&class.name, crate::plan::layout::RM_SCHEMA) {
+    if crate::plan::layout::governs_class(model, &class.name) {
         b.push_str(&render_variant_froms(&ty, &gen_decl, &payloads));
     }
     b
 }
 
-/// One `From<payload> for Enum` per variant of an RM enum; a payload type two
+/// One `From<payload> for Enum` per variant of an RM, PROC or CDS enum; a payload type two
 /// variants share gets none.
 fn render_variant_froms(ty: &str, gen_decl: &str, payloads: &[(String, String, String)]) -> String {
     let inner = |payload: &str| -> String {

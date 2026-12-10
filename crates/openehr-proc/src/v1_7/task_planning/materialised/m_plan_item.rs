@@ -22,3 +22,15 @@ pub enum MPlanItem {
     /// The `M_TASK_GROUP` subtype of `M_PLAN_ITEM`.
     MTaskGroup(MTaskGroup),
 }
+
+impl From<MTask> for MPlanItem {
+    fn from(value: MTask) -> Self {
+        Self::MTask(value)
+    }
+}
+
+impl From<MTaskGroup> for MPlanItem {
+    fn from(value: MTaskGroup) -> Self {
+        Self::MTaskGroup(value)
+    }
+}

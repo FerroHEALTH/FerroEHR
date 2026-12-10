@@ -19,9 +19,27 @@ use crate::v1_7::task_planning::definition::system_request::SystemRequest;
 #[derive(Debug, Clone, PartialEq)]
 pub enum DispatchableAction {
     /// The `EXTERNAL_REQUEST` subtype of `DISPATCHABLE_ACTION`.
-    ExternalRequest(ExternalRequest),
+    ExternalRequest(Box<ExternalRequest>),
     /// The `HAND_OFF` subtype of `DISPATCHABLE_ACTION`.
-    HandOff(HandOff),
+    HandOff(Box<HandOff>),
     /// The `SYSTEM_REQUEST` subtype of `DISPATCHABLE_ACTION`.
-    SystemRequest(SystemRequest),
+    SystemRequest(Box<SystemRequest>),
+}
+
+impl From<ExternalRequest> for DispatchableAction {
+    fn from(value: ExternalRequest) -> Self {
+        Self::ExternalRequest(Box::new(value))
+    }
+}
+
+impl From<HandOff> for DispatchableAction {
+    fn from(value: HandOff) -> Self {
+        Self::HandOff(Box::new(value))
+    }
+}
+
+impl From<SystemRequest> for DispatchableAction {
+    fn from(value: SystemRequest) -> Self {
+        Self::SystemRequest(Box::new(value))
+    }
 }

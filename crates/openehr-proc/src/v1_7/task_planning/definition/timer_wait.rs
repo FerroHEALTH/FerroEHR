@@ -16,11 +16,11 @@ use crate::v1_7::task_planning::definition::timer_event::TimerEvent;
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimerWait {
     /// `TIMER_WAIT.event`, PROC Release-1.7.0 TP class table `docs/UML/classes/timer_wait.adoc`.
-    pub event: TimerEvent,
+    pub event: Box<TimerEvent>,
 
     // inherited: EVENT_WAIT
     /// `EVENT_WAIT.success_action`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
-    pub success_action: Option<EventAction>,
+    pub success_action: Option<Box<EventAction>>,
     /// `EVENT_WAIT.timeout`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
     pub timeout: Option<Box<TimerWait>>,
 }

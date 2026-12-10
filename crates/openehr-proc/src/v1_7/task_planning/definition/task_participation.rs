@@ -18,13 +18,13 @@ use openehr_rm::v1_1::data_types::text::dv_text::DvText;
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskParticipation {
     /// `TASK_PARTICIPATION.function`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_participation.adoc`.
-    pub function: Option<DvText>,
+    pub function: Option<Box<DvText>>,
     /// `TASK_PARTICIPATION.role`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_participation.adoc`.
     pub role: Option<Vec<DvText>>,
     /// `TASK_PARTICIPATION.mode`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_participation.adoc`.
-    pub mode: Option<DvCodedText>,
+    pub mode: Option<Box<DvCodedText>>,
     /// `TASK_PARTICIPATION.performer`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_participation.adoc`.
-    pub performer: Option<PartyProxy>,
+    pub performer: Option<Box<PartyProxy>>,
     /// `TASK_PARTICIPATION.optionality`, PROC Release-1.7.0 TP class table `docs/UML/classes/task_participation.adoc`.
     pub optionality: ValidityKind,
 }

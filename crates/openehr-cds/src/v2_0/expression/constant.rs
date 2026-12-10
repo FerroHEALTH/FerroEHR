@@ -36,11 +36,71 @@ pub enum Constant {
     /// The `INTEGER_CONSTANT` subtype of `CONSTANT`.
     IntegerConstant(IntegerConstant),
     /// The `ORDINAL_CONSTANT` subtype of `CONSTANT`.
-    OrdinalConstant(OrdinalConstant),
+    OrdinalConstant(Box<OrdinalConstant>),
     /// The `QUANTITY_CONSTANT` subtype of `CONSTANT`.
     QuantityConstant(QuantityConstant),
     /// The `REAL_CONSTANT` subtype of `CONSTANT`.
     RealConstant(RealConstant),
     /// The `STRING_CONSTANT` subtype of `CONSTANT`.
     StringConstant(StringConstant),
+}
+
+impl From<BooleanConstant> for Constant {
+    fn from(value: BooleanConstant) -> Self {
+        Self::BooleanConstant(value)
+    }
+}
+
+impl From<CodedTextConstant> for Constant {
+    fn from(value: CodedTextConstant) -> Self {
+        Self::CodedTextConstant(value)
+    }
+}
+
+impl From<CodePhraseConstant> for Constant {
+    fn from(value: CodePhraseConstant) -> Self {
+        Self::CodePhraseConstant(value)
+    }
+}
+
+impl From<DateConstant> for Constant {
+    fn from(value: DateConstant) -> Self {
+        Self::DateConstant(value)
+    }
+}
+
+impl From<DateTimeConstant> for Constant {
+    fn from(value: DateTimeConstant) -> Self {
+        Self::DateTimeConstant(value)
+    }
+}
+
+impl From<IntegerConstant> for Constant {
+    fn from(value: IntegerConstant) -> Self {
+        Self::IntegerConstant(value)
+    }
+}
+
+impl From<OrdinalConstant> for Constant {
+    fn from(value: OrdinalConstant) -> Self {
+        Self::OrdinalConstant(Box::new(value))
+    }
+}
+
+impl From<QuantityConstant> for Constant {
+    fn from(value: QuantityConstant) -> Self {
+        Self::QuantityConstant(value)
+    }
+}
+
+impl From<RealConstant> for Constant {
+    fn from(value: RealConstant) -> Self {
+        Self::RealConstant(value)
+    }
+}
+
+impl From<StringConstant> for Constant {
+    fn from(value: StringConstant) -> Self {
+        Self::StringConstant(value)
+    }
 }
