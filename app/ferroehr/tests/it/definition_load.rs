@@ -199,7 +199,10 @@ async fn the_lanes_boot_on_the_seeded_default_definitions() {
             .lines()
             .map(|line| {
                 if line.starts_with("password_hash_file = ") {
-                    format!("password_hash_file = {:?}", hash.path().display().to_string())
+                    format!(
+                        "password_hash_file = {:?}",
+                        hash.path().display().to_string()
+                    )
                 } else {
                     line.to_owned()
                 }
