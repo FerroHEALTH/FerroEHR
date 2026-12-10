@@ -61,7 +61,7 @@ fn assert_items(written: &serde_json::Value, file: &str, pointer: &str, key: &st
         .collect()
 }
 
-fn base_description(details: serde_json::Value) -> serde_json::Value {
+fn base_description(details: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({
         "original_author": { "name": "A. Author" },
         "lifecycle_state": "published",
@@ -82,7 +82,7 @@ const ITEM_PROPS: &str = "/definitions/RESOURCE_DESCRIPTION_ITEM/properties";
 #[test]
 fn base_resource_description_details_round_trip_as_an_array() {
     use openehr_base::v1_3::resource::resource_description::ResourceDescription;
-    let json = base_description(serde_json::json!([
+    let json = base_description(&serde_json::json!([
         base_item("nl", "Doel"),
         base_item("en", "Purpose")
     ]));
@@ -110,12 +110,12 @@ fn base_resource_description_details_round_trip_as_an_array() {
 #[test]
 fn base_resource_description_refuses_the_keyed_object_a_repeat_and_empty() {
     use openehr_base::v1_3::resource::resource_description::ResourceDescription;
-    let keyed = base_description(serde_json::json!({ "en": base_item("en", "Purpose") }));
-    let repeated = base_description(serde_json::json!([
+    let keyed = base_description(&serde_json::json!({ "en": base_item("en", "Purpose") }));
+    let repeated = base_description(&serde_json::json!([
         base_item("en", "One"),
         base_item("en", "Two")
     ]));
-    let empty = base_description(serde_json::json!([]));
+    let empty = base_description(&serde_json::json!([]));
     for (case, json) in [
         ("keyed object", keyed),
         ("repeated key", repeated),
@@ -140,7 +140,7 @@ fn rm_resource_description_details_round_trip_as_an_array() {
             "purpose": "Purpose"
         })
     };
-    let json = base_description(serde_json::json!([item("de"), item("en")]));
+    let json = base_description(&serde_json::json!([item("de"), item("en")]));
     let read: ResourceDescription =
         from_canonical_value(&json).expect("the ITS-JSON array form reads");
     let written = to_canonical_value(&read);
@@ -151,7 +151,7 @@ fn rm_resource_description_details_round_trip_as_an_array() {
         "/language/code_string",
     );
     assert_eq!(keys, ["de", "en"]);
-    let repeated = base_description(serde_json::json!([item("en"), item("en")]));
+    let repeated = base_description(&serde_json::json!([item("en"), item("en")]));
     assert!(from_canonical_value::<ResourceDescription>(&repeated).is_err());
 }
 
