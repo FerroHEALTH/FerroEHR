@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-FileCopyrightText: openEHR Foundation
+// SPDX-License-Identifier: Apache-2.0
+
+//! The PROC 2.0.0 draft's generated types (`draft::proc_2_0`, the `draft`
+//! feature): a work plan whose decision task calls a CDS 3.0.0 decision
+//! module, the execution that runs it and a callback notification read
+//! through the strict canonical-JSON codec and write back to the same
+//! document, and the reader refuses a member the BMM does not declare.
+
+use openehr_proc::draft::proc_2_0::definition::work_plan::WorkPlan;
+use openehr_proc::draft::proc_2_0::execution::callback_notification::CallbackNotification;
+use openehr_proc::draft::proc_2_0::execution::work_plan_execution::WorkPlanExecution;
+use serde_json::{Value, json};
+
+fn text(value: &str) -> Value {
+    json!({ "_type": "DV_TEXT", "value": value })
+}
+
+fn module_id() -> Value {
+    json!({ "_type": "MODULE_ID", "value": "org.example::cha2ds2_vasc.v1.0.0" })
+}
+
+fn definition_id() -> Value {
+    json!({ "_type": "DEFINITION_ID", "value": "org.example::openEHR-PROC-WORK_PLAN.af_review.v1.0.0" })
+}
+
+fn hier(value: &str) -> Value {
+    json!({ "_type": "HIER_OBJECT_ID", "value": value })
+}
+
+/// A `LOCATABLE_REF` to an entry of a composition in the EHR.
+fn entry(path: &str) -> Value {
+    json!({ "_type": "LOCATABLE_REF", "namespace": "local", "type": "OBSERVATION",
+            "id": { "_type": "OBJECT_VERSION_ID",
+                    "value": "8849182c-82ad-4088-a07f-48ead4180515::example.org::1" },
+            "path": path })
+}
+
+fn work_plan() -> Value {
+    json!({
+        "_type": "WORK_PLAN",
+        "original_language": { "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" },
+            "code_string": "en" },
+        "definition_id": definition_id(),
+        "name": text("Atrial fibrillation review"),
+        "archetype_node_id": "id1",
+        "subject_kind": "individual",
+        "plans": [{
+            "_type": "TASK_PLAN",
+            "name": text("Review"),
+            "archetype_node_id": "id2",
+            "id": "review",
+            "body": {
+                "_type": "TASK_GROUP",
+                "name": text("Steps"),
+                "archetype_node_id": "id3",
+                "id": "steps",
+                "required": true,
+                "ordering": "sequential",
+                "join": "all",
+                "members": [
+                    {
+                        "_type": "DECISION_TASK",
+                        "name": text("Score stroke risk"),
+                        "archetype_node_id": "id4",
+                        "id": "score",
+                        "required": true,
+                        "call": { "_type": "DECISION_CALL", "module": module_id(),
+                                  "result_variable": "risk" }
+                    },
+                    {
+                        "_type": "PERFORMABLE_TASK",
+                        "name": text("Discuss anticoagulation"),
+                        "archetype_node_id": "id5",
+                        "id": "discuss",
+                        "required": false
+                    }
+                ]
+            }
+        }]
+    })
+}
+
+/// `value` read as a `T` and written again.
+fn written<T: serde::Serialize + serde::de::DeserializeOwned>(
+    value: &Value,
+) -> Result<Value, serde_json::Error> {
+    serde_json::to_value(serde_json::from_value::<T>(value.clone())?)
+}
+
+#[test]
+fn a_work_plan_that_calls_a_decision_module_round_trips() {
+    let value = work_plan();
+    assert_eq!(
+        written::<WorkPlan>(&value).expect("the work plan reads and writes"),
+        value,
+        "the work plan writes back unchanged"
+    );
+}
+
+#[test]
+fn a_work_plan_execution_round_trips() {
+    let value = json!({
+        "_type": "WORK_PLAN_EXECUTION",
+        "uid": hier("0c4b7c3a-5a8e-4a87-9a0e-0b1d5f0f3c11"),
+        "definition": definition_id(),
+        "modules": [module_id()],
+        "subject_kind": "individual",
+        "subject": { "_type": "PARTY_SELF" },
+        "based_on": [entry("/content[openEHR-EHR-INSTRUCTION.request.v1]")],
+        "status": "active",
+        "created_time": { "_type": "Iso8601_date_time", "value": "2026-12-10T09:30:00Z" },
+        "history_head": hier("5f7d1e2a-3c4b-4d5e-8f90-a1b2c3d4e5f6")
+    });
+    assert_eq!(
+        written::<WorkPlanExecution>(&value).expect("the execution reads and writes"),
+        value,
+        "the execution writes back unchanged"
+    );
+}
+
+#[test]
+fn a_callback_notification_round_trips() {
+    let value = json!({
+        "_type": "CALLBACK_NOTIFICATION",
+        "correlation_id": "lab-1",
+        "outcome": "completed",
+        "time": { "_type": "Iso8601_date_time", "value": "2026-12-10T10:00:00Z" },
+        "entries": [entry("/content[openEHR-EHR-OBSERVATION.lab_test_result.v1]")]
+    });
+    assert_eq!(
+        written::<CallbackNotification>(&value).expect("the notification reads and writes"),
+        value,
+        "the notification writes back unchanged"
+    );
+}
+
+#[test]
+fn the_reader_refuses_an_undeclared_member() {
+    let mut value = work_plan();
+    value["plans"][0]["body"]["members"][0]["call"]["modul"] = module_id();
+    assert!(
+        serde_json::from_value::<WorkPlan>(value).is_err(),
+        "a misspelt call member is refused"
+    );
+    let mut value = work_plan();
+    value["subject_knd"] = json!("group");
+    assert!(
+        serde_json::from_value::<WorkPlan>(value).is_err(),
+        "an undeclared member is refused"
+    );
+}

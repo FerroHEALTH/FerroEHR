@@ -37,6 +37,17 @@ tables, and lists each modelling choice the schema adds:
   `VALUE_SNAPSHOT` come from the UML export's tables of the same release,
   which the document names but does not include.
 
+## The PROC 2.0.0 draft (`draft` feature)
+
+The `draft` feature, off by default, adds `openehr_proc::draft::proc_2_0`: the
+FerroHEALTH Task Planning 2.0.0 draft, generated from the BMM FerroTASK
+publishes. It has no openEHR status and can change in any version. It
+resolves against RM 1.2.0 and BASE 1.3.0, and against the CDS 3.0.0 draft of
+`openehr-cds` for `MODULE_ID` and `DATA_REQUIREMENT`, so the feature turns on
+`openehr-cds/draft`. Every class of another crate keeps its published type:
+`TASK_PLAN` carries the `openehr_rm::v1_2` `LOCATABLE` attributes, and the
+RM is not copied here.
+
 ## Generated code: do not edit
 
 Every source file carries a `// @generated` header. Changes belong in the

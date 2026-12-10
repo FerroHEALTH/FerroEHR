@@ -7,7 +7,7 @@
 //! and [`open_seam_file`].
 
 use crate::analyze::Model;
-use crate::analyze::reemit::{augment_with_reemit, cross_schema_reemit};
+use crate::analyze::reemit::{augment_with_reemit, cross_schema_reemit_except};
 use crate::cli::EmittedFile;
 use crate::load::bmm::BmmSchema;
 use crate::load::impls::SiblingImpls;
@@ -44,7 +44,7 @@ pub(crate) fn render_draft_files() -> Result<Vec<EmittedFile>, Box<dyn std::erro
         let module = draft.module_path();
         let dir = draft.module_dir();
         let dep_refs: Vec<&BmmSchema> = c.dep_schemas.iter().collect();
-        let reemit = cross_schema_reemit(&c.model, &c.schema);
+        let reemit = cross_schema_reemit_except(&c.model, &c.schema, &c.bound);
         let schema = augment_with_reemit(&c.schema, &c.model, &reemit, &dep_refs);
         let impls = SiblingImpls::scan(&workspace_root().join(draft.crate_dir).join("src"));
         let version = emit::emit_version(&c.model, &schema, &module, &c.external, &impls);
@@ -418,15 +418,124 @@ mod tests {
         paths.sort_unstable();
         paths.dedup();
         assert_eq!(paths.len(), all, "a file is rendered twice");
+        let crates: [(&str, &[&str]); 3] = [
+            ("openehr-rm", &["access_control", "access_log"]),
+            ("openehr-cds", &["cds_3_0"]),
+            ("openehr-proc", &["proc_2_0"]),
+        ];
         assert!(
-            paths
+            paths.iter().all(|p| crates
                 .iter()
-                .all(|p| p.starts_with("crates/openehr-rm/src/draft/"))
+                .any(|(c, _)| p.starts_with(&format!("crates/{c}/src/draft/")))),
+            "a file lands outside the draft roots"
         );
-        let root = body(&files, "crates/openehr-rm/src/draft/mod.rs");
-        for package in ["pub mod access_control;", "pub mod access_log;"] {
-            assert!(root.contains(package), "{package} missing from {root}");
+        for (krate, packages) in crates {
+            let root = body(&files, &format!("crates/{krate}/src/draft/mod.rs"));
+            let declared: Vec<&str> = root
+                .lines()
+                .filter_map(|l| l.strip_prefix("pub mod "))
+                .collect();
+            let expected: Vec<String> = packages.iter().map(|p| format!("{p};")).collect();
+            assert_eq!(declared, expected, "{krate}: {root}");
         }
+    }
+
+    #[test]
+    fn a_draft_outside_openehr_rm_reemits_no_class_of_another_crate() {
+        let files = render_draft_files().expect("the drafts render");
+        for (root, own) in [
+            (
+                "crates/openehr-proc/src/draft/proc_2_0",
+                &["definition", "execution", "history"][..],
+            ),
+            (
+                "crates/openehr-cds/src/draft/cds_3_0",
+                &[
+                    "context",
+                    "data",
+                    "logic",
+                    "module",
+                    "output",
+                    "result",
+                    "terminology",
+                    "test",
+                ][..],
+            ),
+        ] {
+            for f in files
+                .iter()
+                .filter(|f| f.path.starts_with(&format!("{root}/")))
+            {
+                let rest = f
+                    .path
+                    .strip_prefix(&format!("{root}/"))
+                    .expect("filtered on the prefix");
+                let top = rest.split('/').next().unwrap_or_default();
+                assert!(
+                    !rest.contains('/') || own.contains(&top),
+                    "{} re-emits a package of another schema",
+                    f.path
+                );
+            }
+        }
+        // `TASK_PLAN` inherits RM `LOCATABLE` and `DEFINITION_ID` BASE
+        // `OBJECT_ID`: both name the RM and BASE types where they are defined.
+        let plan = body(
+            &files,
+            "crates/openehr-proc/src/draft/proc_2_0/definition/task_plan.rs",
+        );
+        for import in [
+            "use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;",
+            "use openehr_rm::v1_2::common::archetyped::link::Link;",
+        ] {
+            assert!(plan.contains(import), "{import} missing from {plan}");
+        }
+        let execution = body(
+            &files,
+            "crates/openehr-proc/src/draft/proc_2_0/execution/task_execution.rs",
+        );
+        assert!(
+            execution.contains(
+                "use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;"
+            ),
+            "{execution}"
+        );
+    }
+
+    #[test]
+    fn the_proc_draft_names_the_cds_draft_classes_where_openehr_cds_defines_them() {
+        let files = render_draft_files().expect("the drafts render");
+        let call = body(
+            &files,
+            "crates/openehr-proc/src/draft/proc_2_0/definition/decision_call.rs",
+        );
+        assert!(
+            call.contains("use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;"),
+            "{call}"
+        );
+        let variable = body(
+            &files,
+            "crates/openehr-proc/src/draft/proc_2_0/definition/external_variable.rs",
+        );
+        assert!(
+            variable.contains(
+                "use openehr_cds::draft::cds_3_0::data::data_requirement::DataRequirement;"
+            ),
+            "{variable}"
+        );
+        // The PROC class table holds the PROC classes only, never the CDS
+        // classes its model merges.
+        let model = body(&files, "crates/openehr-proc/src/draft/proc_2_0/model.rs");
+        assert!(model.contains("name: \"TASK_PLAN\""));
+        assert!(model.contains("ref_target: Some(\"TASK_EXECUTION\")"));
+        assert!(!model.contains("name: \"MODULE_ID\""));
+        assert!(model.contains("use openehr_rm::v1_2::model::{"));
+        assert!(
+            !files.iter().any(|f| f
+                .path
+                .starts_with("crates/openehr-proc/src/draft/proc_2_0/module/")),
+            "the CDS module package is re-emitted into openehr-proc"
+        );
     }
 
     #[test]

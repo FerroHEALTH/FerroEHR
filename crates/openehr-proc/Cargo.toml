@@ -16,12 +16,22 @@ include = ["src/**", "README.md", "LICENSE-APACHE-2.0"]
 openehr-base = { path = "../openehr-base", version = "0.10.0" }
 openehr-lang = { path = "../openehr-lang", version = "0.10.0" }
 openehr-rm = { path = "../openehr-rm", version = "0.10.0" }
+# The CDS 3.0.0 draft classes the PROC 2.0.0 draft names (`MODULE_ID`,
+# `DATA_REQUIREMENT`), with the `draft` feature only.
+openehr-cds = { path = "../openehr-cds", version = "0.10.0", optional = true }
 # Canonical-JSON (de)serialization is EMITTED manual `serde` impls on the spec
 # types (`openehr-codegen -- emit-json`, into `src/json_serde.rs`), never a
 # derive. `serde_json` carries the untyped `Value` the generator emits for the
 # `Any` slots (`CONTEXT_CONSTANT.value`, `PARAMETER_DEF.value`).
 serde.workspace = true
 serde_json.workspace = true
+
+[features]
+# The FerroHEALTH PROC 2.0.0 draft under `draft::proc_2_0` (Task Planning):
+# generated from the BMM FerroTASK publishes, no openEHR release. It names the
+# CDS 3.0.0 draft's classes, so it turns on `openehr-cds/draft`. Off by
+# default, so a consumer meets no draft type unless it asks for one.
+draft = ["dep:openehr-cds", "openehr-cds/draft"]
 
 [lints]
 workspace = true

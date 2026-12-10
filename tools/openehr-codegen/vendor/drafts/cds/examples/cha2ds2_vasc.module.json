@@ -1,0 +1,1463 @@
+{
+  "_type": "DECISION_MODULE",
+  "id": {
+    "_type": "MODULE_ID",
+    "value": "org.example::cha2ds2_vasc.v1.0.0-rc.1"
+  },
+  "kind": "decision",
+  "lifecycle_state": "release_candidate",
+  "language_version": "3.0.0-draft",
+  "rm_release": "1.2.0",
+  "original_language": {
+    "_type": "CODE_PHRASE",
+    "terminology_id": {
+      "_type": "TERMINOLOGY_ID",
+      "value": "ISO_639-1"
+    },
+    "code_string": "en"
+  },
+  "description": {
+    "_type": "RESOURCE_DESCRIPTION",
+    "original_author": {
+      "name": "Example Clinical Content Team"
+    },
+    "lifecycle_state": "release_candidate",
+    "details": {
+      "en": {
+        "_type": "RESOURCE_DESCRIPTION_ITEM",
+        "language": {
+          "_type": "CODE_PHRASE",
+          "terminology_id": {
+            "_type": "TERMINOLOGY_ID",
+            "value": "ISO_639-1"
+          },
+          "code_string": "en"
+        },
+        "purpose": "Compute the CHA2DS2-VASc stroke risk score for an adult with atrial fibrillation and suggest considering anticoagulation from a score of 2.",
+        "misuse": "Not for patients without atrial fibrillation, and not a substitute for the clinician's judgement of bleeding risk."
+      }
+    }
+  },
+  "lifecycle": {
+    "_type": "LIFECYCLE_RECORD",
+    "experimental": true,
+    "next_review_date": {
+      "_type": "Iso8601_date",
+      "value": "2027-12-01"
+    }
+  },
+  "intended_use": {
+    "_type": "INTENDED_USE",
+    "population": "population_text",
+    "intended_users": [
+      "users_gp",
+      "users_cardiology"
+    ],
+    "automation_ceiling": "proposal"
+  },
+  "inputs": [
+    {
+      "_type": "INPUT_DEFINITION",
+      "name": "birth_date",
+      "type": "Iso8601_date",
+      "min": 1
+    },
+    {
+      "_type": "INPUT_DEFINITION",
+      "name": "sex",
+      "type": "Terminology_code",
+      "min": 1
+    }
+  ],
+  "data_requirements": [
+    {
+      "_type": "DATA_REQUIREMENT",
+      "name": "diagnoses",
+      "archetype_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
+      "elements": [
+        {
+          "_type": "ELEMENT_BINDING",
+          "name": "diagnosis",
+          "path": "/data[at0001]/items[at0002]/value",
+          "rm_type": "DV_CODED_TEXT"
+        }
+      ],
+      "cardinality": "many"
+    }
+  ],
+  "applicability": [
+    "has_af"
+  ],
+  "definitions": [
+    {
+      "_type": "DEFINITION",
+      "name": "age",
+      "type": "Integer",
+      "expression": "age_in_years(birth_date)",
+      "visibility": "private"
+    },
+    {
+      "_type": "DEFINITION",
+      "name": "has_af",
+      "type": "Boolean",
+      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"af\")",
+      "visibility": "private"
+    },
+    {
+      "_type": "DEFINITION",
+      "name": "has_chf",
+      "type": "Boolean",
+      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"chf\")",
+      "visibility": "private"
+    },
+    {
+      "_type": "DEFINITION",
+      "name": "has_hypertension",
+      "type": "Boolean",
+      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"hypertension\")",
+      "visibility": "private"
+    },
+    {
+      "_type": "DEFINITION",
+      "name": "has_diabetes",
+      "type": "Boolean",
+      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"diabetes\")",
+      "visibility": "private"
+    },
+    {
+      "_type": "DEFINITION",
+      "name": "has_stroke",
+      "type": "Boolean",
+      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"stroke_tia_te\")",
+      "visibility": "private"
+    },
+    {
+      "_type": "DEFINITION",
+      "name": "has_vascular",
+      "type": "Boolean",
+      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"vascular\")",
+      "visibility": "private"
+    },
+    {
+      "_type": "DEFINITION",
+      "name": "is_female",
+      "type": "Boolean",
+      "expression": "sex = #female",
+      "visibility": "private"
+    }
+  ],
+  "decision_tables": [
+    {
+      "_type": "DECISION_TABLE",
+      "name": "points",
+      "inputs": [
+        {
+          "_type": "TABLE_INPUT",
+          "name": "chf",
+          "expression": "has_chf"
+        },
+        {
+          "_type": "TABLE_INPUT",
+          "name": "hypertension",
+          "expression": "has_hypertension"
+        },
+        {
+          "_type": "TABLE_INPUT",
+          "name": "age",
+          "expression": "age"
+        },
+        {
+          "_type": "TABLE_INPUT",
+          "name": "diabetes",
+          "expression": "has_diabetes"
+        },
+        {
+          "_type": "TABLE_INPUT",
+          "name": "stroke",
+          "expression": "has_stroke"
+        },
+        {
+          "_type": "TABLE_INPUT",
+          "name": "vascular",
+          "expression": "has_vascular"
+        },
+        {
+          "_type": "TABLE_INPUT",
+          "name": "female",
+          "expression": "is_female"
+        }
+      ],
+      "outputs": [
+        {
+          "_type": "TABLE_OUTPUT",
+          "name": "score",
+          "type": "Integer"
+        }
+      ],
+      "hit_policy": "collect",
+      "aggregation": "sum",
+      "complete": false,
+      "rows": [
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_chf",
+          "input_entries": [
+            "True",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "output_entries": [
+            "1"
+          ]
+        },
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_hypertension",
+          "input_entries": [
+            "-",
+            "True",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "output_entries": [
+            "1"
+          ]
+        },
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_age_75",
+          "input_entries": [
+            "-",
+            "-",
+            ">= 75",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "output_entries": [
+            "2"
+          ]
+        },
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_age_65",
+          "input_entries": [
+            "-",
+            "-",
+            "|65..74|",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "output_entries": [
+            "1"
+          ]
+        },
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_diabetes",
+          "input_entries": [
+            "-",
+            "-",
+            "-",
+            "True",
+            "-",
+            "-",
+            "-"
+          ],
+          "output_entries": [
+            "1"
+          ]
+        },
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_stroke",
+          "input_entries": [
+            "-",
+            "-",
+            "-",
+            "-",
+            "True",
+            "-",
+            "-"
+          ],
+          "output_entries": [
+            "2"
+          ],
+          "evidence": [
+            "lip_2010"
+          ]
+        },
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_vascular",
+          "input_entries": [
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "True",
+            "-"
+          ],
+          "output_entries": [
+            "1"
+          ]
+        },
+        {
+          "_type": "TABLE_ROW",
+          "name": "row_female",
+          "input_entries": [
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "True"
+          ],
+          "output_entries": [
+            "1"
+          ]
+        }
+      ]
+    }
+  ],
+  "rule_sets": [
+    {
+      "_type": "RULE_SET",
+      "name": "anticoagulation",
+      "policy": "first",
+      "rules": [
+        {
+          "_type": "RULE",
+          "name": "consider_anticoagulation",
+          "priority": 1,
+          "condition": "cha2ds2_vasc >= 2",
+          "emits": [
+            "anticoagulation_card"
+          ],
+          "evidence": [
+            "lip_2010"
+          ]
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "_type": "OUTPUT_DEFINITION",
+      "name": "cha2ds2_vasc",
+      "type": "Integer",
+      "expression": "points.score",
+      "action_class": "score",
+      "rm_class": "OBSERVATION"
+    }
+  ],
+  "cards": [
+    {
+      "_type": "CARD_DEFINITION",
+      "name": "anticoagulation_card",
+      "summary": "card_summary",
+      "detail": "card_detail",
+      "indicator": "warning",
+      "source": {
+        "_type": "CARD_SOURCE",
+        "label": "source_label"
+      },
+      "override_reasons": [
+        "bleeding_risk",
+        "patient_declined"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "_type": "EVIDENCE_REFERENCE",
+      "name": "lip_2010",
+      "citation": "lip_2010_citation",
+      "uri": "https://doi.org/10.1378/chest.09-1584"
+    }
+  ],
+  "terminology": {
+    "_type": "MODULE_TERMINOLOGY",
+    "term_definitions": [
+      {
+        "_type": "TERM_SET",
+        "language": "en",
+        "terms": [
+          {
+            "_type": "TERM",
+            "code": "birth_date",
+            "text": "Date of birth"
+          },
+          {
+            "_type": "TERM",
+            "code": "sex",
+            "text": "Administrative sex"
+          },
+          {
+            "_type": "TERM",
+            "code": "diagnoses",
+            "text": "Recorded diagnoses"
+          },
+          {
+            "_type": "TERM",
+            "code": "age",
+            "text": "Age in years"
+          },
+          {
+            "_type": "TERM",
+            "code": "has_af",
+            "text": "Atrial fibrillation recorded"
+          },
+          {
+            "_type": "TERM",
+            "code": "has_chf",
+            "text": "Heart failure recorded"
+          },
+          {
+            "_type": "TERM",
+            "code": "has_hypertension",
+            "text": "Hypertension recorded"
+          },
+          {
+            "_type": "TERM",
+            "code": "has_diabetes",
+            "text": "Diabetes recorded"
+          },
+          {
+            "_type": "TERM",
+            "code": "has_stroke",
+            "text": "Stroke, TIA or thromboembolism recorded"
+          },
+          {
+            "_type": "TERM",
+            "code": "has_vascular",
+            "text": "Vascular disease recorded"
+          },
+          {
+            "_type": "TERM",
+            "code": "is_female",
+            "text": "Female"
+          },
+          {
+            "_type": "TERM",
+            "code": "points",
+            "text": "CHA2DS2-VASc points"
+          },
+          {
+            "_type": "TERM",
+            "code": "cha2ds2_vasc",
+            "text": "CHA2DS2-VASc score"
+          },
+          {
+            "_type": "TERM",
+            "code": "anticoagulation",
+            "text": "Anticoagulation advice"
+          },
+          {
+            "_type": "TERM",
+            "code": "consider_anticoagulation",
+            "text": "Score of 2 or more"
+          },
+          {
+            "_type": "TERM",
+            "code": "anticoagulation_card",
+            "text": "Anticoagulation card"
+          },
+          {
+            "_type": "TERM",
+            "code": "card_summary",
+            "text": "Stroke risk is raised: consider oral anticoagulation"
+          },
+          {
+            "_type": "TERM",
+            "code": "card_detail",
+            "text": "The CHA2DS2-VASc score is {cha2ds2_vasc}. Weigh the bleeding risk before starting anticoagulation."
+          },
+          {
+            "_type": "TERM",
+            "code": "source_label",
+            "text": "Example Clinical Content Team"
+          },
+          {
+            "_type": "TERM",
+            "code": "not_available",
+            "text": "not available"
+          },
+          {
+            "_type": "TERM",
+            "code": "population_text",
+            "text": "Adults with atrial fibrillation"
+          },
+          {
+            "_type": "TERM",
+            "code": "users_gp",
+            "text": "General practitioners"
+          },
+          {
+            "_type": "TERM",
+            "code": "users_cardiology",
+            "text": "Cardiologists"
+          },
+          {
+            "_type": "TERM",
+            "code": "lip_2010_citation",
+            "text": "Lip GYH et al. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation. Chest 2010;137:263-272."
+          },
+          {
+            "_type": "TERM",
+            "code": "score",
+            "text": "Points"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_chf",
+            "text": "Heart failure"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_hypertension",
+            "text": "Hypertension"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_age_75",
+            "text": "Age 75 or more"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_age_65",
+            "text": "Age 65 to 74"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_diabetes",
+            "text": "Diabetes"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_stroke",
+            "text": "Stroke, TIA or thromboembolism"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_vascular",
+            "text": "Vascular disease"
+          },
+          {
+            "_type": "TERM",
+            "code": "row_female",
+            "text": "Female sex"
+          },
+          {
+            "_type": "TERM",
+            "code": "chf",
+            "text": "Heart failure"
+          },
+          {
+            "_type": "TERM",
+            "code": "hypertension",
+            "text": "Hypertension"
+          },
+          {
+            "_type": "TERM",
+            "code": "diabetes",
+            "text": "Diabetes"
+          },
+          {
+            "_type": "TERM",
+            "code": "stroke",
+            "text": "Stroke, TIA or thromboembolism"
+          },
+          {
+            "_type": "TERM",
+            "code": "vascular",
+            "text": "Vascular disease"
+          },
+          {
+            "_type": "TERM",
+            "code": "female",
+            "text": "Female"
+          },
+          {
+            "_type": "TERM",
+            "code": "bleeding_risk",
+            "text": "Bleeding risk too high"
+          },
+          {
+            "_type": "TERM",
+            "code": "patient_declined",
+            "text": "Patient declined"
+          },
+          {
+            "_type": "TERM",
+            "code": "diagnosis",
+            "text": "Diagnosis"
+          },
+          {
+            "_type": "TERM",
+            "code": "af",
+            "text": "Atrial fibrillation"
+          },
+          {
+            "_type": "TERM",
+            "code": "stroke_tia_te",
+            "text": "Stroke, TIA or thromboembolism"
+          },
+          {
+            "_type": "TERM",
+            "code": "snomed",
+            "text": "SNOMED CT"
+          },
+          {
+            "_type": "TERM",
+            "code": "gender",
+            "text": "Administrative gender"
+          },
+          {
+            "_type": "TERM",
+            "code": "male",
+            "text": "Male"
+          }
+        ]
+      }
+    ],
+    "code_systems": [
+      {
+        "_type": "CODE_SYSTEM_REF",
+        "name": "snomed",
+        "system": "http://snomed.info/sct",
+        "version": "http://snomed.info/sct/900000000000207008/version/20260101",
+        "openehr_ids": [
+          "SNOMED-CT"
+        ]
+      },
+      {
+        "_type": "CODE_SYSTEM_REF",
+        "name": "gender",
+        "system": "http://hl7.org/fhir/administrative-gender",
+        "version": "4.0.1"
+      }
+    ],
+    "value_sets": [
+      {
+        "_type": "VALUE_SET_REF",
+        "name": "af",
+        "url": "http://snomed.info/sct?fhir_vs=ecl/%3C%3C49436004",
+        "version": "http://snomed.info/sct/900000000000207008/version/20260101"
+      },
+      {
+        "_type": "VALUE_SET_REF",
+        "name": "chf",
+        "url": "http://snomed.info/sct?fhir_vs=ecl/%3C%3C84114007",
+        "version": "http://snomed.info/sct/900000000000207008/version/20260101"
+      },
+      {
+        "_type": "VALUE_SET_REF",
+        "name": "hypertension",
+        "url": "http://snomed.info/sct?fhir_vs=ecl/%3C%3C38341003",
+        "version": "http://snomed.info/sct/900000000000207008/version/20260101"
+      },
+      {
+        "_type": "VALUE_SET_REF",
+        "name": "diabetes",
+        "url": "http://snomed.info/sct?fhir_vs=ecl/%3C%3C73211009",
+        "version": "http://snomed.info/sct/900000000000207008/version/20260101"
+      },
+      {
+        "_type": "VALUE_SET_REF",
+        "name": "stroke_tia_te",
+        "url": "http://snomed.info/sct?fhir_vs=ecl/%3C%3C230690007%20OR%20%3C%3C266257000%20OR%20%3C%3C414086009",
+        "version": "http://snomed.info/sct/900000000000207008/version/20260101"
+      },
+      {
+        "_type": "VALUE_SET_REF",
+        "name": "vascular",
+        "url": "http://snomed.info/sct?fhir_vs=ecl/%3C%3C22298006%20OR%20%3C%3C400047006",
+        "version": "http://snomed.info/sct/900000000000207008/version/20260101"
+      }
+    ],
+    "codes": [
+      {
+        "_type": "CODE_REF",
+        "name": "female",
+        "system": "gender",
+        "code": "female",
+        "display": "Female"
+      },
+      {
+        "_type": "CODE_REF",
+        "name": "male",
+        "system": "gender",
+        "code": "male",
+        "display": "Male"
+      },
+      {
+        "_type": "CODE_REF",
+        "name": "bleeding_risk",
+        "system": "snomed",
+        "code": "282186006",
+        "display": "Bleeding risk"
+      },
+      {
+        "_type": "CODE_REF",
+        "name": "patient_declined",
+        "system": "snomed",
+        "code": "105480006",
+        "display": "Refusal of treatment by patient"
+      }
+    ]
+  },
+  "dependencies": {
+    "_type": "DEPENDENCY_MANIFEST",
+    "rm_release": "1.2.0",
+    "artefacts": [
+      {
+        "_type": "ARTEFACT_PIN",
+        "kind": "archetype",
+        "id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1"
+      }
+    ]
+  },
+  "test_suites": [
+    {
+      "_type": "TEST_SUITE",
+      "name": "score",
+      "cases": [
+        {
+          "_type": "TEST_CASE",
+          "name": "female_76_af_hypertension",
+          "instant": {
+            "_type": "Iso8601_date_time",
+            "value": "2026-03-31T10:00:00+02:00"
+          },
+          "time_zone": "Europe/Amsterdam",
+          "inputs": [
+            {
+              "_type": "NAMED_VALUE",
+              "name": "birth_date",
+              "value": "1950-01-20"
+            },
+            {
+              "_type": "NAMED_VALUE",
+              "name": "sex",
+              "value": "#female"
+            }
+          ],
+          "compositions": [
+            {
+              "_type": "TEST_COMPOSITION",
+              "version_uid": {
+                "_type": "OBJECT_VERSION_ID",
+                "value": "5a1b4c3e-9d2f-4e61-8a7b-0c1d2e3f4a5b::example.org::1"
+              },
+              "content": {
+                "_type": "COMPOSITION",
+                "name": {
+                  "_type": "DV_TEXT",
+                  "value": "Problem list"
+                },
+                "archetype_node_id": "openEHR-EHR-COMPOSITION.problem_list.v2",
+                "archetype_details": {
+                  "_type": "ARCHETYPED",
+                  "archetype_id": {
+                    "_type": "ARCHETYPE_ID",
+                    "value": "openEHR-EHR-COMPOSITION.problem_list.v2"
+                  },
+                  "rm_version": "1.2.0"
+                },
+                "language": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "ISO_639-1"
+                  },
+                  "code_string": "en"
+                },
+                "territory": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "ISO_3166-1"
+                  },
+                  "code_string": "NL"
+                },
+                "category": {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "persistent",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "openehr"
+                    },
+                    "code_string": "431"
+                  }
+                },
+                "composer": {
+                  "_type": "PARTY_SELF"
+                },
+                "content": [
+                  {
+                    "_type": "EVALUATION",
+                    "name": {
+                      "_type": "DV_TEXT",
+                      "value": "Problem/Diagnosis"
+                    },
+                    "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
+                    "language": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "ISO_639-1"
+                      },
+                      "code_string": "en"
+                    },
+                    "encoding": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "IANA_character-sets"
+                      },
+                      "code_string": "UTF-8"
+                    },
+                    "subject": {
+                      "_type": "PARTY_SELF"
+                    },
+                    "data": {
+                      "_type": "ITEM_TREE",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "structure"
+                      },
+                      "archetype_node_id": "at0001",
+                      "items": [
+                        {
+                          "_type": "ELEMENT",
+                          "name": {
+                            "_type": "DV_TEXT",
+                            "value": "Problem/Diagnosis name"
+                          },
+                          "archetype_node_id": "at0002",
+                          "value": {
+                            "_type": "DV_CODED_TEXT",
+                            "value": "Atrial fibrillation",
+                            "defining_code": {
+                              "_type": "CODE_PHRASE",
+                              "terminology_id": {
+                                "_type": "TERMINOLOGY_ID",
+                                "value": "SNOMED-CT"
+                              },
+                              "code_string": "49436004"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "_type": "EVALUATION",
+                    "name": {
+                      "_type": "DV_TEXT",
+                      "value": "Problem/Diagnosis"
+                    },
+                    "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
+                    "language": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "ISO_639-1"
+                      },
+                      "code_string": "en"
+                    },
+                    "encoding": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "IANA_character-sets"
+                      },
+                      "code_string": "UTF-8"
+                    },
+                    "subject": {
+                      "_type": "PARTY_SELF"
+                    },
+                    "data": {
+                      "_type": "ITEM_TREE",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "structure"
+                      },
+                      "archetype_node_id": "at0001",
+                      "items": [
+                        {
+                          "_type": "ELEMENT",
+                          "name": {
+                            "_type": "DV_TEXT",
+                            "value": "Problem/Diagnosis name"
+                          },
+                          "archetype_node_id": "at0002",
+                          "value": {
+                            "_type": "DV_CODED_TEXT",
+                            "value": "Essential hypertension",
+                            "defining_code": {
+                              "_type": "CODE_PHRASE",
+                              "terminology_id": {
+                                "_type": "TERMINOLOGY_ID",
+                                "value": "SNOMED-CT"
+                              },
+                              "code_string": "59621000"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "terminology": [
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "af",
+              "answer": "true"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "chf",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "hypertension",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "diabetes",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "stroke_tia_te",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "vascular",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|59621000",
+              "value_set": "af",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|59621000",
+              "value_set": "chf",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|59621000",
+              "value_set": "hypertension",
+              "answer": "true"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|59621000",
+              "value_set": "diabetes",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|59621000",
+              "value_set": "stroke_tia_te",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|59621000",
+              "value_set": "vascular",
+              "answer": "false"
+            }
+          ],
+          "expected_status": "completed",
+          "expected_outputs": [
+            {
+              "_type": "OUTPUT_VALUE",
+              "name": "cha2ds2_vasc",
+              "state": "present",
+              "value": "4"
+            }
+          ],
+          "expected_table_outcomes": [
+            {
+              "_type": "TABLE_OUTCOME",
+              "table": "points",
+              "rows": [
+                "row_hypertension",
+                "row_age_75",
+                "row_female"
+              ],
+              "state": "present"
+            }
+          ],
+          "expected_rule_outcomes": [
+            {
+              "_type": "RULE_OUTCOME",
+              "rule_set": "anticoagulation",
+              "rule": "consider_anticoagulation",
+              "outcome": "fired"
+            }
+          ],
+          "expected_cards": [
+            "anticoagulation_card"
+          ]
+        },
+        {
+          "_type": "TEST_CASE",
+          "name": "male_day_before_65th_birthday",
+          "instant": {
+            "_type": "Iso8601_date_time",
+            "value": "2025-06-14T09:00:00+02:00"
+          },
+          "time_zone": "Europe/Amsterdam",
+          "inputs": [
+            {
+              "_type": "NAMED_VALUE",
+              "name": "birth_date",
+              "value": "1960-06-15"
+            },
+            {
+              "_type": "NAMED_VALUE",
+              "name": "sex",
+              "value": "#male"
+            }
+          ],
+          "compositions": [
+            {
+              "_type": "TEST_COMPOSITION",
+              "version_uid": {
+                "_type": "OBJECT_VERSION_ID",
+                "value": "7c2d5e4f-0a3b-4c72-9b8c-1d2e3f4a5b6c::example.org::1"
+              },
+              "content": {
+                "_type": "COMPOSITION",
+                "name": {
+                  "_type": "DV_TEXT",
+                  "value": "Problem list"
+                },
+                "archetype_node_id": "openEHR-EHR-COMPOSITION.problem_list.v2",
+                "archetype_details": {
+                  "_type": "ARCHETYPED",
+                  "archetype_id": {
+                    "_type": "ARCHETYPE_ID",
+                    "value": "openEHR-EHR-COMPOSITION.problem_list.v2"
+                  },
+                  "rm_version": "1.2.0"
+                },
+                "language": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "ISO_639-1"
+                  },
+                  "code_string": "en"
+                },
+                "territory": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "ISO_3166-1"
+                  },
+                  "code_string": "NL"
+                },
+                "category": {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "persistent",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "openehr"
+                    },
+                    "code_string": "431"
+                  }
+                },
+                "composer": {
+                  "_type": "PARTY_SELF"
+                },
+                "content": [
+                  {
+                    "_type": "EVALUATION",
+                    "name": {
+                      "_type": "DV_TEXT",
+                      "value": "Problem/Diagnosis"
+                    },
+                    "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
+                    "language": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "ISO_639-1"
+                      },
+                      "code_string": "en"
+                    },
+                    "encoding": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "IANA_character-sets"
+                      },
+                      "code_string": "UTF-8"
+                    },
+                    "subject": {
+                      "_type": "PARTY_SELF"
+                    },
+                    "data": {
+                      "_type": "ITEM_TREE",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "structure"
+                      },
+                      "archetype_node_id": "at0001",
+                      "items": [
+                        {
+                          "_type": "ELEMENT",
+                          "name": {
+                            "_type": "DV_TEXT",
+                            "value": "Problem/Diagnosis name"
+                          },
+                          "archetype_node_id": "at0002",
+                          "value": {
+                            "_type": "DV_CODED_TEXT",
+                            "value": "Atrial fibrillation",
+                            "defining_code": {
+                              "_type": "CODE_PHRASE",
+                              "terminology_id": {
+                                "_type": "TERMINOLOGY_ID",
+                                "value": "SNOMED-CT"
+                              },
+                              "code_string": "49436004"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "terminology": [
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "af",
+              "answer": "true"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "chf",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "hypertension",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "diabetes",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "stroke_tia_te",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "vascular",
+              "answer": "false"
+            }
+          ],
+          "expected_status": "completed",
+          "expected_outputs": [
+            {
+              "_type": "OUTPUT_VALUE",
+              "name": "cha2ds2_vasc",
+              "state": "present",
+              "value": "0"
+            }
+          ],
+          "expected_table_outcomes": [
+            {
+              "_type": "TABLE_OUTCOME",
+              "table": "points",
+              "state": "present"
+            }
+          ],
+          "expected_rule_outcomes": [
+            {
+              "_type": "RULE_OUTCOME",
+              "rule_set": "anticoagulation",
+              "rule": "consider_anticoagulation",
+              "outcome": "not_fired"
+            }
+          ]
+        },
+        {
+          "_type": "TEST_CASE",
+          "name": "male_on_65th_birthday",
+          "instant": {
+            "_type": "Iso8601_date_time",
+            "value": "2025-06-15T09:00:00+02:00"
+          },
+          "time_zone": "Europe/Amsterdam",
+          "inputs": [
+            {
+              "_type": "NAMED_VALUE",
+              "name": "birth_date",
+              "value": "1960-06-15"
+            },
+            {
+              "_type": "NAMED_VALUE",
+              "name": "sex",
+              "value": "#male"
+            }
+          ],
+          "compositions": [
+            {
+              "_type": "TEST_COMPOSITION",
+              "version_uid": {
+                "_type": "OBJECT_VERSION_ID",
+                "value": "7c2d5e4f-0a3b-4c72-9b8c-1d2e3f4a5b6c::example.org::1"
+              },
+              "content": {
+                "_type": "COMPOSITION",
+                "name": {
+                  "_type": "DV_TEXT",
+                  "value": "Problem list"
+                },
+                "archetype_node_id": "openEHR-EHR-COMPOSITION.problem_list.v2",
+                "archetype_details": {
+                  "_type": "ARCHETYPED",
+                  "archetype_id": {
+                    "_type": "ARCHETYPE_ID",
+                    "value": "openEHR-EHR-COMPOSITION.problem_list.v2"
+                  },
+                  "rm_version": "1.2.0"
+                },
+                "language": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "ISO_639-1"
+                  },
+                  "code_string": "en"
+                },
+                "territory": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "ISO_3166-1"
+                  },
+                  "code_string": "NL"
+                },
+                "category": {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "persistent",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "openehr"
+                    },
+                    "code_string": "431"
+                  }
+                },
+                "composer": {
+                  "_type": "PARTY_SELF"
+                },
+                "content": [
+                  {
+                    "_type": "EVALUATION",
+                    "name": {
+                      "_type": "DV_TEXT",
+                      "value": "Problem/Diagnosis"
+                    },
+                    "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
+                    "language": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "ISO_639-1"
+                      },
+                      "code_string": "en"
+                    },
+                    "encoding": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "IANA_character-sets"
+                      },
+                      "code_string": "UTF-8"
+                    },
+                    "subject": {
+                      "_type": "PARTY_SELF"
+                    },
+                    "data": {
+                      "_type": "ITEM_TREE",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "structure"
+                      },
+                      "archetype_node_id": "at0001",
+                      "items": [
+                        {
+                          "_type": "ELEMENT",
+                          "name": {
+                            "_type": "DV_TEXT",
+                            "value": "Problem/Diagnosis name"
+                          },
+                          "archetype_node_id": "at0002",
+                          "value": {
+                            "_type": "DV_CODED_TEXT",
+                            "value": "Atrial fibrillation",
+                            "defining_code": {
+                              "_type": "CODE_PHRASE",
+                              "terminology_id": {
+                                "_type": "TERMINOLOGY_ID",
+                                "value": "SNOMED-CT"
+                              },
+                              "code_string": "49436004"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "terminology": [
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "af",
+              "answer": "true"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "chf",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "hypertension",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "diabetes",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "stroke_tia_te",
+              "answer": "false"
+            },
+            {
+              "_type": "TERMINOLOGY_FIXTURE",
+              "function": "in_value_set",
+              "code_a": "http://snomed.info/sct|49436004",
+              "value_set": "vascular",
+              "answer": "false"
+            }
+          ],
+          "expected_status": "completed",
+          "expected_outputs": [
+            {
+              "_type": "OUTPUT_VALUE",
+              "name": "cha2ds2_vasc",
+              "state": "present",
+              "value": "1"
+            }
+          ],
+          "expected_table_outcomes": [
+            {
+              "_type": "TABLE_OUTCOME",
+              "table": "points",
+              "rows": [
+                "row_age_65"
+              ],
+              "state": "present"
+            }
+          ],
+          "expected_rule_outcomes": [
+            {
+              "_type": "RULE_OUTCOME",
+              "rule_set": "anticoagulation",
+              "rule": "consider_anticoagulation",
+              "outcome": "not_fired"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

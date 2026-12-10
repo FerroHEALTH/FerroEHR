@@ -29,8 +29,16 @@ The single deterministic generator behind the whole spec layer. Lives under
   (`draft/bmm/`, no openEHR release) into the `draft` module of the openEHR
   crate they extend, compiled only with that crate's `draft` feature: the
   access log draft into `crates/openehr-rm/src/draft/access_log` and the access
-  control draft into `crates/openehr-rm/src/draft/access_control`, with one
-  generated `draft/mod.rs` per crate declaring the packages. Generated openEHR
+  control draft into `crates/openehr-rm/src/draft/access_control`, the
+  FerroTASK CDS 3.0.0 and PROC 2.0.0 drafts (`vendor/drafts/`, vendored by
+  `scripts/vendor/ferrotask-drafts.sh`) into `openehr-cds` `draft::cds_3_0`
+  and `openehr-proc` `draft::proc_2_0`, with one
+  generated `draft/mod.rs` per crate declaring the packages. A row's
+  `draft_deps` names the drafts it includes: their schemas join its model and
+  their classes resolve to the crate that emits them. A draft never re-emits
+  a class another crate defines (`ComposedDraft::bound`); it names the
+  published type, and a draft field typed by such a class that the draft
+  widens is refused. Generated openEHR
   types never land in an application crate: `check_target` refuses a row whose
   crate is not an `openehr-*` crate under `crates/` (owner decision
   2026-11-13, #5540). `emit` leaves a crate's `draft` subtree to

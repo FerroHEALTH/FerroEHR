@@ -1,0 +1,3444 @@
+{
+  "bmm_version": "2.4",
+  "rm_publisher": "openehr",
+  "schema_name": "proc",
+  "rm_release": "2.0.0-draft",
+  "schema_revision": "2.0.0-draft.1",
+  "schema_lifecycle_state": "draft",
+  "schema_description": "openEHR Task Planning 2.0.0, a FerroHEALTH-authored draft (Cadasto B.V.); unofficial, no openEHR publication. Structure only; the specification text is docs/drafts/proc/openehr_proc.adoc.",
+  "schema_author": "FerroHEALTH (Cadasto B.V.)",
+  "includes": {
+    "openehr_base_1.3.0": {
+      "id": "openehr_base_1.3.0"
+    },
+    "openehr_rm_1.2.0": {
+      "id": "openehr_rm_1.2.0"
+    },
+    "openehr_cds_3.0.0-draft": {
+      "id": "openehr_cds_3.0.0-draft"
+    }
+  },
+  "packages": {
+    "org.openehr.proc.definition": {
+      "name": "org.openehr.proc.definition",
+      "classes": [
+        "DEFINITION_ID",
+        "PROC_DEFINITION",
+        "WORK_PLAN",
+        "TASK_DEFINITION",
+        "TASK_PLAN",
+        "PLAN_ITEM",
+        "TASK_GROUP",
+        "DISCRETIONARY_ITEM",
+        "CHOICE_GROUP",
+        "CHOICE_BRANCH",
+        "TASK",
+        "PERFORMABLE_TASK",
+        "TASK_ACTION",
+        "ENTRY_ACTION",
+        "SUB_PLAN_TASK",
+        "DISPATCH_TASK",
+        "HAND_OFF_TASK",
+        "EXTERNAL_REQUEST_TASK",
+        "SYSTEM_REQUEST_TASK",
+        "DECISION_TASK",
+        "PERFORMER_SPEC",
+        "DATA_SET_SPEC",
+        "CONTEXT_VARIABLE",
+        "CONSTANT_VARIABLE",
+        "PARAMETER_VARIABLE",
+        "LOCAL_VARIABLE",
+        "EXTERNAL_VARIABLE",
+        "CALL",
+        "PARAMETER_MAPPING",
+        "QUERY_CALL",
+        "SYSTEM_CALL",
+        "DECISION_CALL",
+        "CONTEXT_EXPRESSION",
+        "BOOLEAN_CONTEXT_EXPRESSION",
+        "START_SPEC",
+        "EXIT_SPEC",
+        "TIMEOUT_SPEC",
+        "REPEAT_SPEC",
+        "RELATED_TIMING",
+        "PLAN_EVENT",
+        "TIMER_EVENT",
+        "TIMELINE_EVENT",
+        "CLOCK_EVENT",
+        "DURATION_EVENT",
+        "APPOINTMENT_EVENT",
+        "STATE_TRIGGER",
+        "NOTIFICATION_EVENT",
+        "SUBJECT_KIND",
+        "GROUP_ORDERING",
+        "JOIN_KIND",
+        "CHOICE_KIND",
+        "OVERRIDE_POLICY",
+        "CONFIRMATION_POLICY",
+        "EXIT_OUTCOME",
+        "TIMEOUT_OUTCOME",
+        "TEMPORAL_RELATIONSHIP",
+        "ITEM_POINT",
+        "TRIGGER_EDGE",
+        "REFRESH_POLICY"
+      ]
+    },
+    "org.openehr.proc.execution": {
+      "name": "org.openehr.proc.execution",
+      "classes": [
+        "WORK_PLAN_EXECUTION",
+        "TASK_PLAN_EXECUTION",
+        "ITEM_EXECUTION",
+        "GROUP_EXECUTION",
+        "TASK_EXECUTION",
+        "CONTEXT_VALUE",
+        "CALLBACK_NOTIFICATION",
+        "WORKLIST_FILTER",
+        "WORKLIST_ENTRY",
+        "POPULATION_FILTER",
+        "POPULATION_COUNT",
+        "SUBSCRIPTION_FILTER",
+        "TASK_STATE",
+        "TASK_TRANSITION",
+        "EXECUTION_STATUS",
+        "CALLBACK_OUTCOME"
+      ]
+    },
+    "org.openehr.proc.history": {
+      "name": "org.openehr.proc.history",
+      "classes": [
+        "HISTORY_SEGMENT",
+        "EXECUTION_EVENT",
+        "EXECUTION_STATUS_EVENT",
+        "TASK_TRANSITION_EVENT",
+        "ALLOCATION_EVENT",
+        "DISPATCH_EVENT",
+        "DECISION_EVENT",
+        "CONTEXT_EVENT",
+        "STRUCTURE_EVENT",
+        "EVENT_SOURCE",
+        "ALLOCATION_KIND",
+        "DISPATCH_KIND",
+        "CONTEXT_EVENT_KIND",
+        "STRUCTURE_EVENT_KIND"
+      ]
+    }
+  },
+  "class_definitions": {
+    "DEFINITION_ID": {
+      "name": "DEFINITION_ID",
+      "documentation": "Identifier of a definition artefact, in the BASE Artefact Identification HRID form with the class part openEHR-PROC-WORK_PLAN or openEHR-PROC-TASK_DEFINITION.",
+      "ancestors": [
+        "OBJECT_ID"
+      ],
+      "functions": {
+        "namespace": {
+          "name": "namespace",
+          "documentation": "The namespace part.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "String"
+          }
+        },
+        "definition_class": {
+          "name": "definition_class",
+          "documentation": "WORK_PLAN or TASK_DEFINITION.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "String"
+          }
+        },
+        "concept_id": {
+          "name": "concept_id",
+          "documentation": "The concept part.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "String"
+          }
+        },
+        "release_version": {
+          "name": "release_version",
+          "documentation": "The major.minor.patch part.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "String"
+          }
+        },
+        "version_modifier": {
+          "name": "version_modifier",
+          "documentation": "The version modifier, if any.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "String"
+          },
+          "is_nullable": true
+        },
+        "major_version": {
+          "name": "major_version",
+          "documentation": "The major version number.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Integer"
+          }
+        },
+        "is_release": {
+          "name": "is_release",
+          "documentation": "True when there is no version modifier.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Boolean"
+          }
+        }
+      },
+      "invariants": {
+        "Inv_value_valid": "value matches the definition_id grammar"
+      }
+    },
+    "PROC_DEFINITION": {
+      "name": "PROC_DEFINITION",
+      "documentation": "Common ancestor of the two definition roots.",
+      "ancestors": [
+        "AUTHORED_RESOURCE"
+      ],
+      "is_abstract": true,
+      "properties": {
+        "definition_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "definition_id",
+          "documentation": "Identifier of this definition version.",
+          "type": "DEFINITION_ID",
+          "is_mandatory": true
+        },
+        "name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "name",
+          "documentation": "Name of the definition.",
+          "type": "DV_TEXT",
+          "is_mandatory": true
+        },
+        "archetype_node_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "archetype_node_id",
+          "documentation": "Root node id of the archetype the definition conforms to.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "archetype_details": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "archetype_details",
+          "documentation": "Archetype and template the definition conforms to.",
+          "type": "ARCHETYPED"
+        },
+        "context": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "context",
+          "documentation": "Variables the definition reads and writes.",
+          "type_def": {
+            "container_type": "List",
+            "type": "CONTEXT_VARIABLE"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      },
+      "functions": {
+        "dependencies": {
+          "name": "dependencies",
+          "documentation": "Every definition this one references.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "DEFINITION_ID"
+          }
+        },
+        "modules": {
+          "name": "modules",
+          "documentation": "Every decision module this one references.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "MODULE_ID"
+          }
+        }
+      },
+      "invariants": {
+        "Inv_variable_names_unique": "no two members of context share a name",
+        "Inv_released_dependencies": "description.lifecycle_state = published implies no member of dependencies () or modules () has a version modifier",
+        "Inv_no_self_dependency": "not dependencies ().has (definition_id)"
+      }
+    },
+    "WORK_PLAN": {
+      "name": "WORK_PLAN",
+      "documentation": "Definition of a body of work for one subject, made of one or more task plans.",
+      "ancestors": [
+        "PROC_DEFINITION"
+      ],
+      "properties": {
+        "subject_kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "subject_kind",
+          "documentation": "Whether the subject is one individual or a group.",
+          "type": "SUBJECT_KIND",
+          "is_mandatory": true
+        },
+        "plans": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "plans",
+          "documentation": "Every task plan, each held once.",
+          "type_def": {
+            "container_type": "List",
+            "type": "TASK_PLAN"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          },
+          "is_mandatory": true
+        },
+        "timeline_origin": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "timeline_origin",
+          "documentation": "Expression giving the timeline origin; absent: the activation time.",
+          "type": "CONTEXT_EXPRESSION"
+        },
+        "indications": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "indications",
+          "documentation": "Clinical indications.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DV_TEXT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "guideline_references": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "guideline_references",
+          "documentation": "Guidelines, pathways or order sets implemented.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DV_URI"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      },
+      "functions": {
+        "top_level_plans": {
+          "name": "top_level_plans",
+          "documentation": "Plans no sub-plan or hand-off task targets.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "TASK_PLAN"
+          }
+        },
+        "item": {
+          "name": "item",
+          "documentation": "The plan item with this id.",
+          "parameters": {
+            "an_id": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "an_id",
+              "type": "String"
+            }
+          },
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "PLAN_ITEM"
+          },
+          "is_nullable": true
+        },
+        "task_plan": {
+          "name": "task_plan",
+          "documentation": "The task plan with this id.",
+          "parameters": {
+            "an_id": {
+              "_type": "P_BMM_SINGLE_FUNCTION_PARAMETER",
+              "name": "an_id",
+              "type": "String"
+            }
+          },
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "TASK_PLAN"
+          },
+          "is_nullable": true
+        },
+        "timer_events": {
+          "name": "timer_events",
+          "documentation": "Every timer event of every plan item.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "TIMER_EVENT"
+          }
+        },
+        "state_triggers": {
+          "name": "state_triggers",
+          "documentation": "Every state trigger of every plan item.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "STATE_TRIGGER"
+          }
+        },
+        "entry_tasks": {
+          "name": "entry_tasks",
+          "documentation": "Every task that commits to an EHR.",
+          "result": {
+            "_type": "P_BMM_CONTAINER_TYPE",
+            "container_type": "List",
+            "type": "TASK"
+          }
+        }
+      },
+      "invariants": {
+        "Inv_ids_unique": "task plan, plan item and choice branch ids are pairwise distinct",
+        "Inv_targets_resolve": "every target_plan names a member of plans",
+        "Inv_no_link_cycle": "no task plan reaches itself through target_plan",
+        "Inv_top_level_exists": "not top_level_plans ().is_empty",
+        "Inv_relations_resolve": "every RELATED_TIMING.target_id names a plan item",
+        "Inv_group_commits_per_patient": "subject_kind = group implies every member of entry_tasks () has a focus"
+      }
+    },
+    "TASK_DEFINITION": {
+      "name": "TASK_DEFINITION",
+      "documentation": "A reusable definition of one task, referenced by DEFINITION_ID and refined by the referencing task.",
+      "ancestors": [
+        "PROC_DEFINITION"
+      ],
+      "properties": {
+        "task_kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "task_kind",
+          "documentation": "Name of the concrete TASK class.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "description": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "description",
+          "documentation": "Instructions to the performer.",
+          "type": "DV_TEXT"
+        },
+        "performer": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "performer",
+          "documentation": "The kind of performer.",
+          "type": "PERFORMER_SPEC"
+        },
+        "action": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "action",
+          "documentation": "What a performable task records.",
+          "type": "TASK_ACTION"
+        },
+        "capture": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "capture",
+          "documentation": "Data set captured.",
+          "type": "DATA_SET_SPEC"
+        },
+        "display": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "display",
+          "documentation": "Data set shown.",
+          "type": "DATA_SET_SPEC"
+        },
+        "preconditions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "preconditions",
+          "documentation": "Conditions before availability.",
+          "type_def": {
+            "container_type": "List",
+            "type": "BOOLEAN_CONTEXT_EXPRESSION"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "expected_duration": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "expected_duration",
+          "documentation": "Typical duration.",
+          "type": "Iso8601_duration"
+        },
+        "priority": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "priority",
+          "documentation": "Default priority.",
+          "type": "DV_CODED_TEXT"
+        },
+        "call": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "call",
+          "documentation": "The call of a system request or decision task.",
+          "type": "CALL"
+        }
+      },
+      "invariants": {
+        "Inv_task_kind_valid": "task_kind names a concrete TASK descendant other than SUB_PLAN_TASK and HAND_OFF_TASK",
+        "Inv_call_kind": "call present exactly for SYSTEM_REQUEST_TASK and DECISION_TASK, a DECISION_CALL for the latter"
+      }
+    },
+    "TASK_PLAN": {
+      "name": "TASK_PLAN",
+      "documentation": "A plan of work for one principal performer at a time.",
+      "ancestors": [
+        "LOCATABLE"
+      ],
+      "properties": {
+        "id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "id",
+          "documentation": "Identifier, unique within the work plan.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "performer": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "performer",
+          "documentation": "The kind of principal performer.",
+          "type": "PERFORMER_SPEC"
+        },
+        "body": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "body",
+          "documentation": "The items of the plan.",
+          "type": "TASK_GROUP",
+          "is_mandatory": true
+        },
+        "start": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "start",
+          "documentation": "Start conditions of a top-level plan.",
+          "type": "START_SPEC"
+        },
+        "exit": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "exit",
+          "documentation": "Exit of the plan.",
+          "type": "EXIT_SPEC"
+        },
+        "timeout": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "timeout",
+          "documentation": "Bound on the duration of the plan.",
+          "type": "TIMEOUT_SPEC"
+        }
+      },
+      "invariants": {
+        "Inv_id_valid": "id matches [A-Za-z][A-Za-z0-9_-]*"
+      }
+    },
+    "PLAN_ITEM": {
+      "name": "PLAN_ITEM",
+      "documentation": "Any node of the plan tree.",
+      "ancestors": [
+        "LOCATABLE"
+      ],
+      "is_abstract": true,
+      "properties": {
+        "id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "id",
+          "documentation": "Identifier, unique within the work plan.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "required": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "required",
+          "documentation": "True when the enclosing group needs this item to succeed.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "start": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "start",
+          "documentation": "Start conditions.",
+          "type": "START_SPEC"
+        },
+        "exit": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "exit",
+          "documentation": "Exit conditions.",
+          "type": "EXIT_SPEC"
+        },
+        "repeat": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "repeat",
+          "documentation": "Repetition or multi-instance.",
+          "type": "REPEAT_SPEC"
+        },
+        "timeout": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "timeout",
+          "documentation": "Bound on the time the item stays open.",
+          "type": "TIMEOUT_SPEC"
+        }
+      },
+      "invariants": {
+        "Inv_id_valid": "id matches [A-Za-z][A-Za-z0-9_-]*"
+      }
+    },
+    "TASK_GROUP": {
+      "name": "TASK_GROUP",
+      "documentation": "A group of plan items performed in order or in parallel.",
+      "ancestors": [
+        "PLAN_ITEM"
+      ],
+      "properties": {
+        "members": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "members",
+          "documentation": "The items of the group.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PLAN_ITEM"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          },
+          "is_mandatory": true
+        },
+        "ordering": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "ordering",
+          "documentation": "Sequential or parallel.",
+          "type": "GROUP_ORDERING",
+          "is_mandatory": true
+        },
+        "join": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "join",
+          "documentation": "When a parallel group completes.",
+          "type": "JOIN_KIND",
+          "is_mandatory": true
+        },
+        "join_count": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "join_count",
+          "documentation": "Number of members for join = count.",
+          "type": "Integer"
+        },
+        "discretionary_items": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "discretionary_items",
+          "documentation": "Items a performer may add.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DISCRETIONARY_ITEM"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      },
+      "invariants": {
+        "Inv_sequential_join": "ordering = sequential implies join = all",
+        "Inv_join_count": "join = count iff join_count present, then 1 <= join_count <= members.count"
+      }
+    },
+    "DISCRETIONARY_ITEM": {
+      "name": "DISCRETIONARY_ITEM",
+      "documentation": "An item a performer may add to a running task group.",
+      "properties": {
+        "item": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item",
+          "documentation": "The item added.",
+          "type": "PLAN_ITEM",
+          "is_mandatory": true
+        },
+        "applicability": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "applicability",
+          "documentation": "Condition under which it is offered.",
+          "type": "BOOLEAN_CONTEXT_EXPRESSION"
+        },
+        "authorised_roles": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "authorised_roles",
+          "documentation": "Roles allowed to add it.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DV_CODED_TEXT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "max_additions": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "max_additions",
+          "documentation": "Additions allowed per group execution; absent: one.",
+          "type": "Integer"
+        }
+      },
+      "invariants": {
+        "Inv_max_additions": "max_additions = Void or max_additions >= 1",
+        "Inv_not_required": "not item.required"
+      }
+    },
+    "CHOICE_GROUP": {
+      "name": "CHOICE_GROUP",
+      "documentation": "A choice of exactly one branch.",
+      "ancestors": [
+        "PLAN_ITEM"
+      ],
+      "properties": {
+        "choice_kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "choice_kind",
+          "documentation": "How the branch is chosen.",
+          "type": "CHOICE_KIND",
+          "is_mandatory": true
+        },
+        "branches": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "branches",
+          "documentation": "The branches, tested in order.",
+          "type_def": {
+            "container_type": "List",
+            "type": "CHOICE_BRANCH"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          },
+          "is_mandatory": true
+        },
+        "selector": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "selector",
+          "documentation": "The value tested for choice_kind = value.",
+          "type": "CONTEXT_EXPRESSION"
+        },
+        "override": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "override",
+          "documentation": "Whether a performer may choose another branch.",
+          "type": "OVERRIDE_POLICY",
+          "is_mandatory": true
+        },
+        "confirmation": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "confirmation",
+          "documentation": "Whether a choice derived from patient data is proposed.",
+          "type": "CONFIRMATION_POLICY",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_branch_count": "branches.count >= 2, or one non-default branch",
+        "Inv_condition_kind": "choice_kind = condition implies every non-default branch has only a condition",
+        "Inv_value_kind": "choice_kind = value iff selector present, and every non-default branch has only a value_constraint",
+        "Inv_event_kind": "choice_kind = event implies every branch has only an event and none is a default",
+        "Inv_performer_kind": "choice_kind = performer implies no branch has a guard",
+        "Inv_one_default": "at most one default branch, and it is the last"
+      }
+    },
+    "CHOICE_BRANCH": {
+      "name": "CHOICE_BRANCH",
+      "documentation": "One branch of a choice group.",
+      "properties": {
+        "id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "id",
+          "documentation": "Identifier, unique within the work plan.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "condition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "condition",
+          "documentation": "Guard for choice_kind = condition.",
+          "type": "BOOLEAN_CONTEXT_EXPRESSION"
+        },
+        "value_constraint": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value_constraint",
+          "documentation": "Guard for choice_kind = value, with selected bound.",
+          "type": "BOOLEAN_CONTEXT_EXPRESSION"
+        },
+        "event": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "event",
+          "documentation": "Guard for choice_kind = event.",
+          "type": "PLAN_EVENT"
+        },
+        "is_default": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "is_default",
+          "documentation": "True for the else branch.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "body": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "body",
+          "documentation": "The work of the branch.",
+          "type": "PLAN_ITEM",
+          "is_mandatory": true
+        }
+      }
+    },
+    "TASK": {
+      "name": "TASK",
+      "documentation": "One unit of work.",
+      "ancestors": [
+        "PLAN_ITEM"
+      ],
+      "is_abstract": true,
+      "properties": {
+        "definition_ref": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "definition_ref",
+          "documentation": "The task definition refined.",
+          "type": "DEFINITION_ID"
+        },
+        "input_map": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "input_map",
+          "documentation": "Bindings of the task definition parameters.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PARAMETER_MAPPING"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "description": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "description",
+          "documentation": "Instructions to the performer.",
+          "type": "DV_TEXT"
+        },
+        "performer": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "performer",
+          "documentation": "The kind of performer.",
+          "type": "PERFORMER_SPEC"
+        },
+        "focus": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "focus",
+          "documentation": "Expression of type OBJECT_REF naming what the task acts on.",
+          "type": "CONTEXT_EXPRESSION"
+        },
+        "priority": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "priority",
+          "documentation": "Urgency relative to other tasks.",
+          "type": "DV_CODED_TEXT"
+        },
+        "capture": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "capture",
+          "documentation": "Data set captured.",
+          "type": "DATA_SET_SPEC"
+        },
+        "display": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "display",
+          "documentation": "Data set shown.",
+          "type": "DATA_SET_SPEC"
+        },
+        "expected_duration": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "expected_duration",
+          "documentation": "Typical duration.",
+          "type": "Iso8601_duration"
+        }
+      },
+      "functions": {
+        "commits_to_ehr": {
+          "name": "commits_to_ehr",
+          "documentation": "True when the task has an ENTRY_ACTION or a capture data set.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Boolean"
+          }
+        },
+        "is_coordination": {
+          "name": "is_coordination",
+          "documentation": "not commits_to_ehr ().",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Boolean"
+          }
+        }
+      },
+      "invariants": {
+        "Inv_input_map_needs_target": "input_map /= Void implies definition_ref /= Void, or the task is a HAND_OFF_TASK with a target_definition"
+      }
+    },
+    "PERFORMABLE_TASK": {
+      "name": "PERFORMABLE_TASK",
+      "documentation": "A task a performer carries out.",
+      "ancestors": [
+        "TASK"
+      ],
+      "properties": {
+        "action": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "action",
+          "documentation": "What the task records.",
+          "type": "TASK_ACTION"
+        }
+      }
+    },
+    "TASK_ACTION": {
+      "name": "TASK_ACTION",
+      "documentation": "What a performable task records.",
+      "is_abstract": true
+    },
+    "ENTRY_ACTION": {
+      "name": "ENTRY_ACTION",
+      "documentation": "The task commits EHR entries built from a template.",
+      "ancestors": [
+        "TASK_ACTION"
+      ],
+      "properties": {
+        "template_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "template_id",
+          "documentation": "The template.",
+          "type": "TEMPLATE_ID",
+          "is_mandatory": true
+        },
+        "prototype": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "prototype",
+          "documentation": "Partly filled entries.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ENTRY"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "ism_transition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "ism_transition",
+          "documentation": "Careflow step of an ACTION.",
+          "type": "DV_CODED_TEXT"
+        },
+        "activity": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "activity",
+          "documentation": "Expression of type LOCATABLE_REF naming the ACTIVITY fulfilled.",
+          "type": "CONTEXT_EXPRESSION"
+        }
+      }
+    },
+    "SUB_PLAN_TASK": {
+      "name": "SUB_PLAN_TASK",
+      "documentation": "The current performer carries out another task plan, then continues.",
+      "ancestors": [
+        "TASK"
+      ],
+      "properties": {
+        "target_plan": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target_plan",
+          "documentation": "The id of the task plan.",
+          "type": "String",
+          "is_mandatory": true
+        }
+      }
+    },
+    "DISPATCH_TASK": {
+      "name": "DISPATCH_TASK",
+      "documentation": "A task another party or system performs on dispatch.",
+      "ancestors": [
+        "TASK"
+      ],
+      "is_abstract": true,
+      "properties": {
+        "blocking": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "blocking",
+          "documentation": "True: wait for the outcome; False: complete on dispatch.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "callback_timeout": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "callback_timeout",
+          "documentation": "Bound on the wait for the outcome.",
+          "type": "TIMEOUT_SPEC"
+        }
+      },
+      "invariants": {
+        "Inv_timeout_blocking": "callback_timeout /= Void implies blocking"
+      }
+    },
+    "HAND_OFF_TASK": {
+      "name": "HAND_OFF_TASK",
+      "documentation": "Work passes to another performer, on a task plan of this work plan or another work plan definition.",
+      "ancestors": [
+        "DISPATCH_TASK"
+      ],
+      "properties": {
+        "target_plan": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target_plan",
+          "documentation": "The id of a task plan of this work plan.",
+          "type": "String"
+        },
+        "target_definition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target_definition",
+          "documentation": "A WORK_PLAN definition, run as its own execution.",
+          "type": "DEFINITION_ID"
+        },
+        "to": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "to",
+          "documentation": "The receiving performer.",
+          "type": "PERFORMER_SPEC"
+        }
+      },
+      "invariants": {
+        "Inv_one_target": "exactly one of target_plan and target_definition",
+        "Inv_definition_target_class": "target_definition /= Void implies target_definition.definition_class () = WORK_PLAN"
+      }
+    },
+    "EXTERNAL_REQUEST_TASK": {
+      "name": "EXTERNAL_REQUEST_TASK",
+      "documentation": "A request to another organisation or department.",
+      "ancestors": [
+        "DISPATCH_TASK"
+      ],
+      "properties": {
+        "request_kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "request_kind",
+          "documentation": "The kind of request.",
+          "type": "DV_CODED_TEXT",
+          "is_mandatory": true
+        },
+        "recipient": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "recipient",
+          "documentation": "The receiving organisation or service.",
+          "type": "PERFORMER_SPEC"
+        },
+        "order": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "order",
+          "documentation": "Expression of type LOCATABLE_REF naming the INSTRUCTION carried out.",
+          "type": "CONTEXT_EXPRESSION"
+        }
+      }
+    },
+    "SYSTEM_REQUEST_TASK": {
+      "name": "SYSTEM_REQUEST_TASK",
+      "documentation": "A request to an application or service, made by the engine.",
+      "ancestors": [
+        "DISPATCH_TASK"
+      ],
+      "properties": {
+        "call": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "call",
+          "documentation": "The call.",
+          "type": "SYSTEM_CALL",
+          "is_mandatory": true
+        }
+      }
+    },
+    "DECISION_TASK": {
+      "name": "DECISION_TASK",
+      "documentation": "The engine evaluates a decision module and binds its outputs.",
+      "ancestors": [
+        "TASK"
+      ],
+      "properties": {
+        "call": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "call",
+          "documentation": "The call.",
+          "type": "DECISION_CALL",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_no_ehr_commit": "not commits_to_ehr ()"
+      }
+    },
+    "PERFORMER_SPEC": {
+      "name": "PERFORMER_SPEC",
+      "documentation": "The kind of party that performs work.",
+      "properties": {
+        "roles": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "roles",
+          "documentation": "Qualifying roles.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DV_CODED_TEXT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "function": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "function",
+          "documentation": "Function in the work.",
+          "type": "DV_CODED_TEXT"
+        },
+        "location": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "location",
+          "documentation": "Care setting or unit.",
+          "type": "DV_CODED_TEXT"
+        },
+        "organisation": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "organisation",
+          "documentation": "The organisation.",
+          "type": "PARTY_REF"
+        },
+        "party": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "party",
+          "documentation": "Expression of type PARTY_REF naming one party.",
+          "type": "CONTEXT_EXPRESSION"
+        }
+      },
+      "invariants": {
+        "Inv_not_empty": "at least one attribute present"
+      }
+    },
+    "DATA_SET_SPEC": {
+      "name": "DATA_SET_SPEC",
+      "documentation": "A data set shown or captured, identified by template.",
+      "properties": {
+        "template_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "template_id",
+          "documentation": "The template.",
+          "type": "TEMPLATE_ID",
+          "is_mandatory": true
+        },
+        "form_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "form_id",
+          "documentation": "An application form.",
+          "type": "String"
+        }
+      }
+    },
+    "CONTEXT_VARIABLE": {
+      "name": "CONTEXT_VARIABLE",
+      "documentation": "A named, typed variable of a definition context.",
+      "is_abstract": true,
+      "properties": {
+        "name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "name",
+          "documentation": "Name, unique within the definition.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "type": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "type",
+          "documentation": "A BMM type name.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "description": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "description",
+          "documentation": "Meaning.",
+          "type": "String"
+        },
+        "patient_derived": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "patient_derived",
+          "documentation": "True when the value comes from or reveals patient data.",
+          "type": "Boolean",
+          "is_mandatory": true
+        }
+      }
+    },
+    "CONSTANT_VARIABLE": {
+      "name": "CONSTANT_VARIABLE",
+      "documentation": "A value fixed by the definition.",
+      "ancestors": [
+        "CONTEXT_VARIABLE"
+      ],
+      "properties": {
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "A literal expression.",
+          "type": "CONTEXT_EXPRESSION",
+          "is_mandatory": true
+        }
+      }
+    },
+    "PARAMETER_VARIABLE": {
+      "name": "PARAMETER_VARIABLE",
+      "documentation": "A value supplied at creation, or by the referencing task.",
+      "ancestors": [
+        "CONTEXT_VARIABLE"
+      ],
+      "properties": {
+        "is_mandatory": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "is_mandatory",
+          "documentation": "True when required.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "default": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "default",
+          "documentation": "Value used when none is supplied.",
+          "type": "CONTEXT_EXPRESSION"
+        }
+      },
+      "invariants": {
+        "Inv_default_optional": "default /= Void implies not is_mandatory"
+      }
+    },
+    "LOCAL_VARIABLE": {
+      "name": "LOCAL_VARIABLE",
+      "documentation": "A value the execution sets.",
+      "ancestors": [
+        "CONTEXT_VARIABLE"
+      ],
+      "properties": {
+        "initial": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "initial",
+          "documentation": "Initial value.",
+          "type": "CONTEXT_EXPRESSION"
+        }
+      }
+    },
+    "EXTERNAL_VARIABLE": {
+      "name": "EXTERNAL_VARIABLE",
+      "documentation": "A value read from outside the execution and refreshed by its policy.",
+      "ancestors": [
+        "CONTEXT_VARIABLE"
+      ],
+      "properties": {
+        "populating_call": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "populating_call",
+          "documentation": "The call that reads the value.",
+          "type": "CALL",
+          "is_mandatory": true
+        },
+        "output": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "output",
+          "documentation": "The call output that gives the value.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "data_requirements": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "data_requirements",
+          "documentation": "The subject data the value depends on.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DATA_REQUIREMENT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "refresh": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "refresh",
+          "documentation": "When the value is read again.",
+          "type": "REFRESH_POLICY",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_change_needs_requirements": "refresh = on_change implies data_requirements /= Void",
+        "Inv_trigger_needs_requirements": "a variable a STATE_TRIGGER reads has refresh = on_change",
+        "Inv_patient_derived": "data_requirements /= Void implies patient_derived"
+      }
+    },
+    "CALL": {
+      "name": "CALL",
+      "documentation": "A call the engine makes.",
+      "is_abstract": true,
+      "properties": {
+        "input_map": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "input_map",
+          "documentation": "Input bindings.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PARAMETER_MAPPING"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "output_map": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "output_map",
+          "documentation": "Output bindings.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PARAMETER_MAPPING"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      },
+      "invariants": {
+        "Inv_inputs_are_expressions": "every input_map member has an expression",
+        "Inv_outputs_are_variables": "every output_map member has a variable naming a LOCAL_VARIABLE or EXTERNAL_VARIABLE"
+      }
+    },
+    "PARAMETER_MAPPING": {
+      "name": "PARAMETER_MAPPING",
+      "documentation": "Binds one named parameter.",
+      "properties": {
+        "parameter": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "parameter",
+          "documentation": "Name of the parameter.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "expression": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "expression",
+          "documentation": "For an input: the value.",
+          "type": "CONTEXT_EXPRESSION"
+        },
+        "variable": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "variable",
+          "documentation": "For an output: the receiving variable.",
+          "type": "String"
+        }
+      },
+      "invariants": {
+        "Inv_one_side": "exactly one of expression and variable"
+      }
+    },
+    "QUERY_CALL": {
+      "name": "QUERY_CALL",
+      "documentation": "Runs a stored AQL query by qualified name and version.",
+      "ancestors": [
+        "CALL"
+      ],
+      "properties": {
+        "query_name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "query_name",
+          "documentation": "Qualified query name.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "query_version": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "query_version",
+          "documentation": "Complete version.",
+          "type": "String",
+          "is_mandatory": true
+        }
+      }
+    },
+    "SYSTEM_CALL": {
+      "name": "SYSTEM_CALL",
+      "documentation": "Calls an operation of an application or service.",
+      "ancestors": [
+        "CALL"
+      ],
+      "properties": {
+        "service": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "service",
+          "documentation": "The service.",
+          "type": "DV_URI",
+          "is_mandatory": true
+        },
+        "operation": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "operation",
+          "documentation": "The operation name.",
+          "type": "String",
+          "is_mandatory": true
+        }
+      }
+    },
+    "DECISION_CALL": {
+      "name": "DECISION_CALL",
+      "documentation": "Evaluates one released version of a decision module for the subject.",
+      "ancestors": [
+        "CALL"
+      ],
+      "properties": {
+        "module": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "module",
+          "documentation": "The module, by complete identifier.",
+          "type": "MODULE_ID",
+          "is_mandatory": true
+        },
+        "result_variable": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "result_variable",
+          "documentation": "A LOCAL_VARIABLE of type HIER_OBJECT_ID receiving the EVALUATION_RESULT uid.",
+          "type": "String"
+        }
+      }
+    },
+    "CONTEXT_EXPRESSION": {
+      "name": "CONTEXT_EXPRESSION",
+      "documentation": "An expression over the context, inline in EL or named in a decision library.",
+      "properties": {
+        "expression": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "expression",
+          "documentation": "Inline expression text.",
+          "type": "String"
+        },
+        "library_ref": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "library_ref",
+          "documentation": "A decision library.",
+          "type": "MODULE_ID"
+        },
+        "expression_name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "expression_name",
+          "documentation": "A public definition of that library.",
+          "type": "String"
+        },
+        "type": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "type",
+          "documentation": "The BMM type yielded.",
+          "type": "String",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_one_form": "expression xor (library_ref and expression_name)"
+      }
+    },
+    "BOOLEAN_CONTEXT_EXPRESSION": {
+      "name": "BOOLEAN_CONTEXT_EXPRESSION",
+      "documentation": "An expression of type Boolean.",
+      "ancestors": [
+        "CONTEXT_EXPRESSION"
+      ],
+      "invariants": {
+        "Inv_boolean": "type.is_equal (\"Boolean\")"
+      }
+    },
+    "START_SPEC": {
+      "name": "START_SPEC",
+      "documentation": "What must hold or happen before a reached item becomes available.",
+      "properties": {
+        "events": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "events",
+          "documentation": "Events that must all have occurred.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PLAN_EVENT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "preconditions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "preconditions",
+          "documentation": "Conditions that must all be true.",
+          "type_def": {
+            "container_type": "List",
+            "type": "BOOLEAN_CONTEXT_EXPRESSION"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "related": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "related",
+          "documentation": "Timing relative to other items.",
+          "type_def": {
+            "container_type": "List",
+            "type": "RELATED_TIMING"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "override": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "override",
+          "documentation": "Whether start_early is allowed.",
+          "type": "OVERRIDE_POLICY",
+          "is_mandatory": true
+        },
+        "confirmation": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "confirmation",
+          "documentation": "Whether an enable derived from patient data is proposed.",
+          "type": "CONFIRMATION_POLICY",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_not_empty": "events, preconditions or related present"
+      }
+    },
+    "EXIT_SPEC": {
+      "name": "EXIT_SPEC",
+      "documentation": "Events or a condition that end an open item scope.",
+      "properties": {
+        "events": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "events",
+          "documentation": "Events any one of which triggers the exit.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PLAN_EVENT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "condition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "condition",
+          "documentation": "Condition whose becoming true triggers the exit.",
+          "type": "BOOLEAN_CONTEXT_EXPRESSION"
+        },
+        "interrupting": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "interrupting",
+          "documentation": "Whether underway work is ended too.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "outcome": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "outcome",
+          "documentation": "The terminal state of the exited item.",
+          "type": "EXIT_OUTCOME",
+          "is_mandatory": true
+        },
+        "hold": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "hold",
+          "documentation": "Acknowledgement hold for underway work of a person.",
+          "type": "Iso8601_duration"
+        },
+        "confirmation": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "confirmation",
+          "documentation": "Whether an exit derived from patient data is proposed.",
+          "type": "CONFIRMATION_POLICY",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_not_empty": "events or condition present",
+        "Inv_hold_interrupting": "hold /= Void implies interrupting"
+      }
+    },
+    "TIMEOUT_SPEC": {
+      "name": "TIMEOUT_SPEC",
+      "documentation": "A bound on how long an item may stay open.",
+      "properties": {
+        "after": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "after",
+          "documentation": "Duration from availability, or from dispatch.",
+          "type": "Iso8601_duration"
+        },
+        "at": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "at",
+          "documentation": "An instant.",
+          "type": "TIMER_EVENT"
+        },
+        "outcome": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "outcome",
+          "documentation": "What happens.",
+          "type": "TIMEOUT_OUTCOME",
+          "is_mandatory": true
+        },
+        "notify": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "notify",
+          "documentation": "Who is notified.",
+          "type": "PERFORMER_SPEC"
+        }
+      },
+      "invariants": {
+        "Inv_one_bound": "exactly one of after and at"
+      }
+    },
+    "REPEAT_SPEC": {
+      "name": "REPEAT_SPEC",
+      "documentation": "Repetition of an item in iterations, or multi-instance execution.",
+      "properties": {
+        "count": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "count",
+          "documentation": "Bounds on the number of iterations.",
+          "type_def": {
+            "root_type": "Interval",
+            "generic_parameters": [
+              "Integer"
+            ]
+          }
+        },
+        "period": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "period",
+          "documentation": "Time between iteration starts.",
+          "type": "Iso8601_duration"
+        },
+        "schedule": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "schedule",
+          "documentation": "Calendar schedule of iteration starts.",
+          "type": "DV_PERIODIC_TIME_SPECIFICATION"
+        },
+        "until": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "until",
+          "documentation": "Event after which no iteration starts.",
+          "type": "PLAN_EVENT"
+        },
+        "until_condition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "until_condition",
+          "documentation": "Tested before each further iteration.",
+          "type": "BOOLEAN_CONTEXT_EXPRESSION"
+        },
+        "parallel": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "parallel",
+          "documentation": "True: iterations run at once.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "instances": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "instances",
+          "documentation": "Number of instances, or a list giving one per element.",
+          "type": "CONTEXT_EXPRESSION"
+        },
+        "instance_variable": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "instance_variable",
+          "documentation": "Variable bound to each list element.",
+          "type": "String"
+        }
+      },
+      "invariants": {
+        "Inv_period_or_schedule": "not (period /= Void and schedule /= Void)",
+        "Inv_instances_parallel": "instances /= Void implies parallel",
+        "Inv_instance_variable": "instance_variable /= Void implies instances of a List type",
+        "Inv_parallel_bounded": "parallel implies instances /= Void or count has an upper bound"
+      }
+    },
+    "RELATED_TIMING": {
+      "name": "RELATED_TIMING",
+      "documentation": "Timing of an item relative to another item.",
+      "properties": {
+        "target_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target_id",
+          "documentation": "The id of the other item.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "relationship": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "relationship",
+          "documentation": "The relation.",
+          "type": "TEMPORAL_RELATIONSHIP",
+          "is_mandatory": true
+        },
+        "offset": {
+          "_type": "P_BMM_GENERIC_PROPERTY",
+          "name": "offset",
+          "documentation": "The window after or before the related point.",
+          "type_def": {
+            "root_type": "Interval",
+            "generic_parameters": [
+              "Iso8601_duration"
+            ]
+          }
+        }
+      },
+      "invariants": {
+        "Inv_not_self": "target_id is not the holder id",
+        "Inv_offset_ordered": "offset lower <= upper when both present"
+      }
+    },
+    "PLAN_EVENT": {
+      "name": "PLAN_EVENT",
+      "documentation": "Something that can occur during an execution.",
+      "is_abstract": true
+    },
+    "TIMER_EVENT": {
+      "name": "TIMER_EVENT",
+      "documentation": "An event at an instant the engine computes.",
+      "ancestors": [
+        "PLAN_EVENT"
+      ],
+      "is_abstract": true
+    },
+    "TIMELINE_EVENT": {
+      "name": "TIMELINE_EVENT",
+      "documentation": "Occurs at an offset from the timeline origin.",
+      "ancestors": [
+        "TIMER_EVENT"
+      ],
+      "properties": {
+        "offset": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "offset",
+          "documentation": "Offset from the origin.",
+          "type": "Iso8601_duration",
+          "is_mandatory": true
+        },
+        "time_of_day": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "time_of_day",
+          "documentation": "Local time on the day the offset reaches.",
+          "type": "Iso8601_time"
+        }
+      }
+    },
+    "CLOCK_EVENT": {
+      "name": "CLOCK_EVENT",
+      "documentation": "Occurs at the next instant a calendar schedule gives.",
+      "ancestors": [
+        "TIMER_EVENT"
+      ],
+      "properties": {
+        "schedule": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "schedule",
+          "documentation": "The schedule.",
+          "type": "DV_PERIODIC_TIME_SPECIFICATION",
+          "is_mandatory": true
+        }
+      }
+    },
+    "DURATION_EVENT": {
+      "name": "DURATION_EVENT",
+      "documentation": "Occurs a duration after the waiting item was reached.",
+      "ancestors": [
+        "TIMER_EVENT"
+      ],
+      "properties": {
+        "duration": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "duration",
+          "documentation": "The duration.",
+          "type": "Iso8601_duration",
+          "is_mandatory": true
+        }
+      }
+    },
+    "APPOINTMENT_EVENT": {
+      "name": "APPOINTMENT_EVENT",
+      "documentation": "Occurs at a point of an external appointment.",
+      "ancestors": [
+        "TIMER_EVENT"
+      ],
+      "properties": {
+        "appointment": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "appointment",
+          "documentation": "Expression of type OBJECT_REF naming the appointment.",
+          "type": "CONTEXT_EXPRESSION",
+          "is_mandatory": true
+        },
+        "point": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "point",
+          "documentation": "Start or end.",
+          "type": "ITEM_POINT",
+          "is_mandatory": true
+        },
+        "offset": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "offset",
+          "documentation": "Offset from the point.",
+          "type": "Iso8601_duration"
+        }
+      }
+    },
+    "STATE_TRIGGER": {
+      "name": "STATE_TRIGGER",
+      "documentation": "Occurs when a condition over the context becomes true.",
+      "ancestors": [
+        "PLAN_EVENT"
+      ],
+      "properties": {
+        "condition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "condition",
+          "documentation": "The condition.",
+          "type": "BOOLEAN_CONTEXT_EXPRESSION",
+          "is_mandatory": true
+        },
+        "edge": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "edge",
+          "documentation": "When it occurs.",
+          "type": "TRIGGER_EDGE",
+          "is_mandatory": true
+        }
+      }
+    },
+    "NOTIFICATION_EVENT": {
+      "name": "NOTIFICATION_EVENT",
+      "documentation": "Occurs when a notification of the kind is posted.",
+      "ancestors": [
+        "PLAN_EVENT"
+      ],
+      "properties": {
+        "kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "kind",
+          "documentation": "The kind.",
+          "type": "DV_CODED_TEXT",
+          "is_mandatory": true
+        },
+        "from": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "from",
+          "documentation": "Who may post it.",
+          "type": "PERFORMER_SPEC"
+        }
+      }
+    },
+    "WORK_PLAN_EXECUTION": {
+      "name": "WORK_PLAN_EXECUTION",
+      "documentation": "One execution of one work plan definition version for one subject.",
+      "properties": {
+        "uid": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "uid",
+          "documentation": "Identifier.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "definition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "definition",
+          "documentation": "The definition version run.",
+          "type": "DEFINITION_ID",
+          "is_mandatory": true
+        },
+        "manifest": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "manifest",
+          "documentation": "Other definition versions resolved at creation.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DEFINITION_ID"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "modules": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "modules",
+          "documentation": "Decision module versions resolved at creation.",
+          "type_def": {
+            "container_type": "List",
+            "type": "MODULE_ID"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "subject_kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "subject_kind",
+          "documentation": "Copied from the definition.",
+          "type": "SUBJECT_KIND",
+          "is_mandatory": true
+        },
+        "subject": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "subject",
+          "documentation": "The subject.",
+          "type": "PARTY_PROXY",
+          "is_mandatory": true
+        },
+        "encounter": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "encounter",
+          "documentation": "The encounter.",
+          "type": "OBJECT_REF"
+        },
+        "based_on": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "based_on",
+          "documentation": "Authorising INSTRUCTION or ACTIVITY entries.",
+          "type_def": {
+            "container_type": "List",
+            "type": "LOCATABLE_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "part_of": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "part_of",
+          "documentation": "The hand-off task execution that started it.",
+          "type": "OBJECT_REF"
+        },
+        "replaces": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "replaces",
+          "documentation": "The execution it replaces.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "replaced_by": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "replaced_by",
+          "documentation": "The execution that replaced it.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "status",
+          "documentation": "Aggregate status.",
+          "type": "EXECUTION_STATUS",
+          "is_mandatory": true
+        },
+        "created_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "created_time",
+          "documentation": "Creation time.",
+          "type": "Iso8601_date_time",
+          "is_mandatory": true
+        },
+        "activation_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "activation_time",
+          "documentation": "Activation time.",
+          "type": "Iso8601_date_time"
+        },
+        "timeline_origin": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "timeline_origin",
+          "documentation": "Timeline origin.",
+          "type": "Iso8601_date_time"
+        },
+        "termination_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "termination_time",
+          "documentation": "Termination time.",
+          "type": "Iso8601_date_time"
+        },
+        "history_head": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "history_head",
+          "documentation": "The open history segment.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_definition_is_work_plan": "definition.definition_class () = WORK_PLAN",
+        "Inv_activation_after_creation": "activation_time /= Void implies activation_time >= created_time",
+        "Inv_terminated": "termination_time /= Void iff status is terminal",
+        "Inv_replacement_link": "replaced_by /= Void implies status = abandoned"
+      }
+    },
+    "TASK_PLAN_EXECUTION": {
+      "name": "TASK_PLAN_EXECUTION",
+      "documentation": "One execution of one task plan.",
+      "properties": {
+        "uid": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "uid",
+          "documentation": "Identifier.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "work_plan_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "work_plan_execution",
+          "documentation": "The work plan execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "plan_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "plan_id",
+          "documentation": "The task plan id.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "execution_number": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "execution_number",
+          "documentation": "Number from 1.",
+          "type": "Integer",
+          "is_mandatory": true
+        },
+        "started_by": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "started_by",
+          "documentation": "The sub-plan or hand-off task execution that started it.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "performer": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "performer",
+          "documentation": "The principal performer.",
+          "type": "PARTY_PROXY"
+        },
+        "status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "status",
+          "documentation": "Aggregate status.",
+          "type": "EXECUTION_STATUS",
+          "is_mandatory": true
+        },
+        "start_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "start_time",
+          "documentation": "Start time.",
+          "type": "Iso8601_date_time"
+        },
+        "end_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "end_time",
+          "documentation": "End time.",
+          "type": "Iso8601_date_time"
+        }
+      }
+    },
+    "ITEM_EXECUTION": {
+      "name": "ITEM_EXECUTION",
+      "documentation": "One execution of one plan item.",
+      "is_abstract": true,
+      "properties": {
+        "uid": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "uid",
+          "documentation": "Identifier.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "plan_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "plan_execution",
+          "documentation": "The task plan execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "item_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_id",
+          "documentation": "The plan item id.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "execution_number": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "execution_number",
+          "documentation": "Number from 1 per iteration, instance or retry.",
+          "type": "Integer",
+          "is_mandatory": true
+        },
+        "iteration": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "iteration",
+          "documentation": "Iteration or instance number.",
+          "type": "Integer"
+        },
+        "parent": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "parent",
+          "documentation": "The enclosing group execution.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "retry_of": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "retry_of",
+          "documentation": "The item execution retried.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "discretionary": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "discretionary",
+          "documentation": "True when a performer added the item.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "state": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "state",
+          "documentation": "Lifecycle or aggregate state.",
+          "type": "TASK_STATE",
+          "is_mandatory": true
+        },
+        "available_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "available_time",
+          "documentation": "When it became available.",
+          "type": "Iso8601_date_time"
+        },
+        "earliest_start": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "earliest_start",
+          "documentation": "Earliest start from relative timing.",
+          "type": "Iso8601_date_time"
+        },
+        "due_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "due_time",
+          "documentation": "Due time.",
+          "type": "Iso8601_date_time"
+        },
+        "start_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "start_time",
+          "documentation": "When it became underway.",
+          "type": "Iso8601_date_time"
+        },
+        "end_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "end_time",
+          "documentation": "When it ended.",
+          "type": "Iso8601_date_time"
+        }
+      },
+      "invariants": {
+        "Inv_end_time": "end_time /= Void iff state is terminal"
+      }
+    },
+    "GROUP_EXECUTION": {
+      "name": "GROUP_EXECUTION",
+      "documentation": "The execution of a task group or choice group.",
+      "ancestors": [
+        "ITEM_EXECUTION"
+      ],
+      "properties": {
+        "chosen_branch": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "chosen_branch",
+          "documentation": "The chosen branch id.",
+          "type": "String"
+        },
+        "added_items": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "added_items",
+          "documentation": "Discretionary item ids added.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      }
+    },
+    "TASK_EXECUTION": {
+      "name": "TASK_EXECUTION",
+      "documentation": "The execution of a task.",
+      "ancestors": [
+        "ITEM_EXECUTION"
+      ],
+      "properties": {
+        "owner": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "owner",
+          "documentation": "The party that claimed or was assigned it.",
+          "type": "PARTY_PROXY"
+        },
+        "business_status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "business_status",
+          "documentation": "Domain status.",
+          "type": "DV_CODED_TEXT"
+        },
+        "focus": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "focus",
+          "documentation": "What the task acts on.",
+          "type": "OBJECT_REF"
+        },
+        "priority": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "priority",
+          "documentation": "Priority.",
+          "type": "DV_CODED_TEXT"
+        },
+        "correlation_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "correlation_id",
+          "documentation": "Identifier of the open dispatch.",
+          "type": "String"
+        },
+        "entries": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "entries",
+          "documentation": "EHR entries committed.",
+          "type_def": {
+            "container_type": "List",
+            "type": "LOCATABLE_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "decision_result": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "decision_result",
+          "documentation": "EVALUATION_RESULT uid of a decision task.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "started_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "started_execution",
+          "documentation": "Plan or work plan execution started.",
+          "type": "HIER_OBJECT_ID"
+        }
+      },
+      "invariants": {
+        "Inv_entries_need_commit": "entries /= Void implies the task commits_to_ehr ()",
+        "Inv_entries_per_patient": "every member of entries belongs to the EHR of one patient: the subject, or the focus patient for a group subject"
+      }
+    },
+    "CONTEXT_VALUE": {
+      "name": "CONTEXT_VALUE",
+      "documentation": "The current value of one context variable in one execution.",
+      "properties": {
+        "work_plan_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "work_plan_execution",
+          "documentation": "The execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "variable": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "variable",
+          "documentation": "The variable name.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "scope": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "scope",
+          "documentation": "The item execution of a per-iteration value.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "The value; absent means unknown.",
+          "type": "Any"
+        },
+        "as_of": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "as_of",
+          "documentation": "When it was read or set.",
+          "type": "Iso8601_date_time",
+          "is_mandatory": true
+        },
+        "source": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "source",
+          "documentation": "The EHR entry read.",
+          "type": "LOCATABLE_REF"
+        }
+      }
+    },
+    "CALLBACK_NOTIFICATION": {
+      "name": "CALLBACK_NOTIFICATION",
+      "documentation": "A message from the target of a dispatch task.",
+      "properties": {
+        "correlation_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "correlation_id",
+          "documentation": "The dispatch identifier.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "outcome": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "outcome",
+          "documentation": "What the target reports.",
+          "type": "CALLBACK_OUTCOME",
+          "is_mandatory": true
+        },
+        "time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "time",
+          "documentation": "When produced.",
+          "type": "Iso8601_date_time",
+          "is_mandatory": true
+        },
+        "business_status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "business_status",
+          "documentation": "Domain status.",
+          "type": "DV_CODED_TEXT"
+        },
+        "entries": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "entries",
+          "documentation": "Entries the target committed.",
+          "type_def": {
+            "container_type": "List",
+            "type": "LOCATABLE_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "reason": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "reason",
+          "documentation": "Reason for failed, rejected or suspended.",
+          "type": "DV_CODED_TEXT"
+        }
+      }
+    },
+    "WORKLIST_FILTER": {
+      "name": "WORKLIST_FILTER",
+      "documentation": "Selection of open task executions for a worklist.",
+      "properties": {
+        "states": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "states",
+          "documentation": "States.",
+          "type_def": {
+            "container_type": "List",
+            "type": "TASK_STATE"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "roles": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "roles",
+          "documentation": "Roles.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DV_CODED_TEXT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "location": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "location",
+          "documentation": "Location.",
+          "type": "DV_CODED_TEXT"
+        },
+        "owner": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "owner",
+          "documentation": "Owner.",
+          "type": "PARTY_REF"
+        },
+        "unowned": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "unowned",
+          "documentation": "Only unowned tasks.",
+          "type": "Boolean"
+        },
+        "subjects": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "subjects",
+          "documentation": "Subjects or focus patients.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PARTY_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "definitions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "definitions",
+          "documentation": "Definitions.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DEFINITION_ID"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "priorities": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "priorities",
+          "documentation": "Priorities.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DV_CODED_TEXT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "due_before": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "due_before",
+          "documentation": "Due before.",
+          "type": "Iso8601_date_time"
+        },
+        "coordination_only": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "coordination_only",
+          "documentation": "Only coordination tasks.",
+          "type": "Boolean"
+        }
+      }
+    },
+    "WORKLIST_ENTRY": {
+      "name": "WORKLIST_ENTRY",
+      "documentation": "One task execution in a worklist result.",
+      "properties": {
+        "task_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "task_execution",
+          "documentation": "The task execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "work_plan_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "work_plan_execution",
+          "documentation": "Its work plan execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "definition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "definition",
+          "documentation": "The work plan definition.",
+          "type": "DEFINITION_ID",
+          "is_mandatory": true
+        },
+        "item_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_id",
+          "documentation": "The plan item.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "name",
+          "documentation": "The task name.",
+          "type": "DV_TEXT",
+          "is_mandatory": true
+        },
+        "subject": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "subject",
+          "documentation": "The subject.",
+          "type": "PARTY_PROXY",
+          "is_mandatory": true
+        },
+        "focus": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "focus",
+          "documentation": "The focus.",
+          "type": "OBJECT_REF"
+        },
+        "state": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "state",
+          "documentation": "The state.",
+          "type": "TASK_STATE",
+          "is_mandatory": true
+        },
+        "owner": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "owner",
+          "documentation": "The owner.",
+          "type": "PARTY_PROXY"
+        },
+        "priority": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "priority",
+          "documentation": "The priority.",
+          "type": "DV_CODED_TEXT"
+        },
+        "due_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "due_time",
+          "documentation": "The due time.",
+          "type": "Iso8601_date_time"
+        },
+        "available_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "available_time",
+          "documentation": "When it became available.",
+          "type": "Iso8601_date_time"
+        },
+        "is_coordination": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "is_coordination",
+          "documentation": "Whether bulk operations admit it.",
+          "type": "Boolean",
+          "is_mandatory": true
+        },
+        "pending_proposal": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "pending_proposal",
+          "documentation": "An engine move awaits confirmation.",
+          "type": "Boolean",
+          "is_mandatory": true
+        }
+      }
+    },
+    "POPULATION_FILTER": {
+      "name": "POPULATION_FILTER",
+      "documentation": "Selection of work plan executions for a population view.",
+      "properties": {
+        "definitions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "definitions",
+          "documentation": "Definition versions.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DEFINITION_ID"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "concept": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "concept",
+          "documentation": "namespace::concept_id of any version.",
+          "type": "String"
+        },
+        "statuses": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "statuses",
+          "documentation": "Statuses.",
+          "type_def": {
+            "container_type": "List",
+            "type": "EXECUTION_STATUS"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "location": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "location",
+          "documentation": "Location.",
+          "type": "DV_CODED_TEXT"
+        },
+        "created_after": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "created_after",
+          "documentation": "Created after.",
+          "type": "Iso8601_date_time"
+        },
+        "group_by_location": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "group_by_location",
+          "documentation": "Count per location as well.",
+          "type": "Boolean"
+        }
+      }
+    },
+    "POPULATION_COUNT": {
+      "name": "POPULATION_COUNT",
+      "documentation": "One row of a population view.",
+      "properties": {
+        "definition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "definition",
+          "documentation": "The definition version.",
+          "type": "DEFINITION_ID",
+          "is_mandatory": true
+        },
+        "status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "status",
+          "documentation": "Execution status counted.",
+          "type": "EXECUTION_STATUS"
+        },
+        "item_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_id",
+          "documentation": "Item of a task row.",
+          "type": "String"
+        },
+        "task_state": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "task_state",
+          "documentation": "Task state counted.",
+          "type": "TASK_STATE"
+        },
+        "location": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "location",
+          "documentation": "Location.",
+          "type": "DV_CODED_TEXT"
+        },
+        "count": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "count",
+          "documentation": "The number.",
+          "type": "Integer",
+          "is_mandatory": true
+        }
+      },
+      "invariants": {
+        "Inv_row_kind": "status xor (item_id and task_state)"
+      }
+    },
+    "SUBSCRIPTION_FILTER": {
+      "name": "SUBSCRIPTION_FILTER",
+      "documentation": "Selection of history events to deliver.",
+      "properties": {
+        "executions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "executions",
+          "documentation": "Executions.",
+          "type_def": {
+            "container_type": "List",
+            "type": "HIER_OBJECT_ID"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "definitions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "definitions",
+          "documentation": "Definitions.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DEFINITION_ID"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "subjects": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "subjects",
+          "documentation": "Subjects.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PARTY_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "item_ids": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "item_ids",
+          "documentation": "Plan items.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "event_types": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "event_types",
+          "documentation": "EXECUTION_EVENT subclass names.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "from_sequence": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "from_sequence",
+          "documentation": "Deliver from this sequence number.",
+          "type": "Integer64"
+        }
+      },
+      "invariants": {
+        "Inv_from_sequence_single": "from_sequence /= Void implies executions.count = 1"
+      }
+    },
+    "HISTORY_SEGMENT": {
+      "name": "HISTORY_SEGMENT",
+      "documentation": "A contiguous part of the history of one work plan execution.",
+      "properties": {
+        "uid": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "uid",
+          "documentation": "Identifier.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "work_plan_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "work_plan_execution",
+          "documentation": "The execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "first_sequence": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "first_sequence",
+          "documentation": "Sequence of the first event.",
+          "type": "Integer64",
+          "is_mandatory": true
+        },
+        "last_sequence": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "last_sequence",
+          "documentation": "Sequence of the last event, set on closing.",
+          "type": "Integer64"
+        },
+        "previous_segment": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "previous_segment",
+          "documentation": "The preceding segment.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "events": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "events",
+          "documentation": "Events in sequence order.",
+          "type_def": {
+            "container_type": "List",
+            "type": "EXECUTION_EVENT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      },
+      "functions": {
+        "is_closed": {
+          "name": "is_closed",
+          "documentation": "last_sequence /= Void.",
+          "result": {
+            "_type": "P_BMM_SIMPLE_TYPE",
+            "type": "Boolean"
+          }
+        }
+      },
+      "invariants": {
+        "Inv_contiguous": "event sequences run from first_sequence without gaps",
+        "Inv_first_segment": "previous_segment = Void iff first_sequence = 1",
+        "Inv_size": "events.count <= 10000"
+      }
+    },
+    "EXECUTION_EVENT": {
+      "name": "EXECUTION_EVENT",
+      "documentation": "One event of an execution.",
+      "is_abstract": true,
+      "properties": {
+        "sequence": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "sequence",
+          "documentation": "Position in the history.",
+          "type": "Integer64",
+          "is_mandatory": true
+        },
+        "time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "time",
+          "documentation": "When it took effect.",
+          "type": "Iso8601_date_time",
+          "is_mandatory": true
+        },
+        "source": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "source",
+          "documentation": "The kind of input that caused it.",
+          "type": "EVENT_SOURCE",
+          "is_mandatory": true
+        },
+        "actor": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "actor",
+          "documentation": "The person or system that caused it.",
+          "type": "PARTY_PROXY"
+        },
+        "reason": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "reason",
+          "documentation": "Coded reason.",
+          "type": "DV_CODED_TEXT"
+        },
+        "comment": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "comment",
+          "documentation": "Short explanation with no clinical value and no name.",
+          "type": "String"
+        }
+      },
+      "invariants": {
+        "Inv_actor_for_people": "source = performer implies actor /= Void",
+        "Inv_actor_for_callbacks": "source = callback implies actor /= Void",
+        "Inv_no_actor_for_engine": "source in {system, timer, state_trigger} implies actor = Void"
+      }
+    },
+    "EXECUTION_STATUS_EVENT": {
+      "name": "EXECUTION_STATUS_EVENT",
+      "documentation": "A status change of a work plan or task plan execution.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "target": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target",
+          "documentation": "The execution record.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "from_status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "from_status",
+          "documentation": "Status before.",
+          "type": "EXECUTION_STATUS"
+        },
+        "to_status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "to_status",
+          "documentation": "Status after.",
+          "type": "EXECUTION_STATUS",
+          "is_mandatory": true
+        },
+        "related_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "related_execution",
+          "documentation": "The other execution of a replacement.",
+          "type": "HIER_OBJECT_ID"
+        }
+      }
+    },
+    "TASK_TRANSITION_EVENT": {
+      "name": "TASK_TRANSITION_EVENT",
+      "documentation": "A lifecycle move of a task execution or an aggregate change of a group execution.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "item_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_execution",
+          "documentation": "The item execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "item_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_id",
+          "documentation": "Its plan item id.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "execution_number": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "execution_number",
+          "documentation": "Its execution number.",
+          "type": "Integer",
+          "is_mandatory": true
+        },
+        "transition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "transition",
+          "documentation": "The verb.",
+          "type": "TASK_TRANSITION"
+        },
+        "from_state": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "from_state",
+          "documentation": "State before.",
+          "type": "TASK_STATE"
+        },
+        "to_state": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "to_state",
+          "documentation": "State after.",
+          "type": "TASK_STATE",
+          "is_mandatory": true
+        },
+        "entries": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "entries",
+          "documentation": "Entries committed with the move.",
+          "type_def": {
+            "container_type": "List",
+            "type": "LOCATABLE_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "proposal": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "proposal",
+          "documentation": "True for a confirmed engine proposal.",
+          "type": "Boolean",
+          "is_mandatory": true
+        }
+      }
+    },
+    "ALLOCATION_EVENT": {
+      "name": "ALLOCATION_EVENT",
+      "documentation": "A change of who owns a task or task plan execution.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "target": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target",
+          "documentation": "The execution record.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "kind",
+          "documentation": "What happened.",
+          "type": "ALLOCATION_KIND",
+          "is_mandatory": true
+        },
+        "owner": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "owner",
+          "documentation": "The new owner.",
+          "type": "PARTY_PROXY"
+        }
+      }
+    },
+    "DISPATCH_EVENT": {
+      "name": "DISPATCH_EVENT",
+      "documentation": "A dispatch, or a callback, timeout or failure of one.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "task_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "task_execution",
+          "documentation": "The task execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "correlation_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "correlation_id",
+          "documentation": "The dispatch identifier.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "kind",
+          "documentation": "What happened.",
+          "type": "DISPATCH_KIND",
+          "is_mandatory": true
+        },
+        "outcome": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "outcome",
+          "documentation": "Outcome of a callback.",
+          "type": "CALLBACK_OUTCOME"
+        }
+      }
+    },
+    "DECISION_EVENT": {
+      "name": "DECISION_EVENT",
+      "documentation": "An evaluation of a decision module.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "task_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "task_execution",
+          "documentation": "The decision task execution.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "module": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "module",
+          "documentation": "The module.",
+          "type": "MODULE_ID",
+          "is_mandatory": true
+        },
+        "result": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "result",
+          "documentation": "The EVALUATION_RESULT uid.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "bound_variables": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "bound_variables",
+          "documentation": "Variables set.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      }
+    },
+    "CONTEXT_EVENT": {
+      "name": "CONTEXT_EVENT",
+      "documentation": "A change of a context value; the value is never recorded.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "variable": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "variable",
+          "documentation": "The variable.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "kind",
+          "documentation": "What happened.",
+          "type": "CONTEXT_EVENT_KIND",
+          "is_mandatory": true
+        },
+        "source_entry": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "source_entry",
+          "documentation": "The EHR entry read.",
+          "type": "LOCATABLE_REF"
+        }
+      }
+    },
+    "STRUCTURE_EVENT": {
+      "name": "STRUCTURE_EVENT",
+      "documentation": "A change of shape, or a timer, trigger or notification that fired.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "kind",
+          "documentation": "What happened.",
+          "type": "STRUCTURE_EVENT_KIND",
+          "is_mandatory": true
+        },
+        "item_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_execution",
+          "documentation": "The item execution.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "item_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "item_id",
+          "documentation": "The item, branch or discretionary item id.",
+          "type": "String"
+        }
+      }
+    },
+    "SUBJECT_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "SUBJECT_KIND",
+      "documentation": "Whether a subject is one individual or a group.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "individual",
+        "group"
+      ]
+    },
+    "GROUP_ORDERING": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "GROUP_ORDERING",
+      "documentation": "How group members are reached.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "sequential",
+        "parallel"
+      ]
+    },
+    "JOIN_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "JOIN_KIND",
+      "documentation": "When a parallel group completes.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "all",
+        "any",
+        "count"
+      ]
+    },
+    "CHOICE_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "CHOICE_KIND",
+      "documentation": "How a choice group chooses.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "condition",
+        "value",
+        "event",
+        "performer"
+      ]
+    },
+    "OVERRIDE_POLICY": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "OVERRIDE_POLICY",
+      "documentation": "Whether a performer may override the engine.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "prohibited",
+        "with_reason",
+        "allowed"
+      ]
+    },
+    "CONFIRMATION_POLICY": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "CONFIRMATION_POLICY",
+      "documentation": "Whether an engine move derived from patient data needs confirmation.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "required",
+        "none"
+      ]
+    },
+    "EXIT_OUTCOME": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "EXIT_OUTCOME",
+      "documentation": "State an exited item takes.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "completed",
+        "cancelled",
+        "abandoned"
+      ]
+    },
+    "TIMEOUT_OUTCOME": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "TIMEOUT_OUTCOME",
+      "documentation": "What a timeout does.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "abandon",
+        "fail",
+        "notify"
+      ]
+    },
+    "TEMPORAL_RELATIONSHIP": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "TEMPORAL_RELATIONSHIP",
+      "documentation": "Relation of an item start to another item.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "before_start",
+        "before",
+        "before_end",
+        "concurrent_with_start",
+        "concurrent",
+        "concurrent_with_end",
+        "after_start",
+        "after",
+        "after_end"
+      ]
+    },
+    "ITEM_POINT": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "ITEM_POINT",
+      "documentation": "A point of an item or appointment.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "start",
+        "end"
+      ]
+    },
+    "TRIGGER_EDGE": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "TRIGGER_EDGE",
+      "documentation": "When a state trigger occurs.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "becomes_true",
+        "is_true"
+      ]
+    },
+    "REFRESH_POLICY": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "REFRESH_POLICY",
+      "documentation": "When an external variable is read again.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "on_activation",
+        "on_use",
+        "on_change"
+      ]
+    },
+    "TASK_STATE": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "TASK_STATE",
+      "documentation": "Task lifecycle states.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "planned",
+        "available",
+        "underway",
+        "suspended",
+        "completed",
+        "cancelled",
+        "abandoned",
+        "failed",
+        "entered_in_error"
+      ]
+    },
+    "TASK_TRANSITION": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "TASK_TRANSITION",
+      "documentation": "Task lifecycle transitions.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "enable",
+        "start_early",
+        "commence",
+        "complete",
+        "finish",
+        "suspend",
+        "resume",
+        "release",
+        "cancel",
+        "abandon",
+        "fail",
+        "mark_in_error"
+      ]
+    },
+    "EXECUTION_STATUS": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "EXECUTION_STATUS",
+      "documentation": "Status of a work plan or task plan execution.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "planned",
+        "active",
+        "suspended",
+        "completed",
+        "cancelled",
+        "abandoned",
+        "failed",
+        "entered_in_error"
+      ]
+    },
+    "CALLBACK_OUTCOME": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "CALLBACK_OUTCOME",
+      "documentation": "What a callback reports.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "accepted",
+        "in_progress",
+        "suspended",
+        "completed",
+        "failed",
+        "rejected"
+      ]
+    },
+    "EVENT_SOURCE": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "EVENT_SOURCE",
+      "documentation": "The kind of input that caused an event.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "performer",
+        "callback",
+        "notification",
+        "timer",
+        "state_trigger",
+        "system"
+      ]
+    },
+    "ALLOCATION_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "ALLOCATION_KIND",
+      "documentation": "An allocation change.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "claimed",
+        "assigned",
+        "reassigned",
+        "released"
+      ]
+    },
+    "DISPATCH_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "DISPATCH_KIND",
+      "documentation": "A dispatch event.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "sent",
+        "callback",
+        "cancel_sent",
+        "timed_out",
+        "failed"
+      ]
+    },
+    "CONTEXT_EVENT_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "CONTEXT_EVENT_KIND",
+      "documentation": "A context value change.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "populated",
+        "refreshed",
+        "set",
+        "became_unknown"
+      ]
+    },
+    "STRUCTURE_EVENT_KIND": {
+      "_type": "P_BMM_ENUMERATION_STRING",
+      "name": "STRUCTURE_EVENT_KIND",
+      "documentation": "A change of shape, or a timer, trigger or notification.",
+      "ancestors": [
+        "String"
+      ],
+      "item_names": [
+        "branch_chosen",
+        "branch_overridden",
+        "discretionary_added",
+        "iteration_created",
+        "exited",
+        "timer_fired",
+        "trigger_fired",
+        "notification_received",
+        "proposal_made",
+        "proposal_rejected",
+        "timing_violated"
+      ]
+    }
+  }
+}

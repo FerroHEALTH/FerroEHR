@@ -9,16 +9,19 @@
 //! No openEHR spec governs where a draft package is generated: our own design
 //! (#5124, #5540).
 
+use crate::analyze::reemit::widened_bound_fields;
 use crate::analyze::{External, Model, emittable_specs};
 use crate::load::bmm::BmmSchema;
-use crate::plan::composition::{DepGeneration, external_index, generation_dep_schemas};
+use crate::plan::composition::{DepGeneration, external_index, generation_dep_schemas, lookup};
 use crate::plan::overrides::RefTarget;
-use std::collections::BTreeSet;
+use crate::render::emit::type_module_path;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// The FerroEHR-local draft BMM root. Nothing under it is vendored: each file
-/// is FerroEHR's own text under BUSL-1.1.
-const DRAFT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/draft/bmm");
+/// The root a row's `file` is relative to: this tool's directory. FerroEHR's
+/// own drafts live under `draft/bmm/`, the drafts other FerroHEALTH
+/// repositories publish are vendored under `vendor/drafts/`.
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The module every draft package of a crate is emitted under, inside the
 /// crate's `src/`, and the cargo feature that compiles it.
@@ -26,7 +29,7 @@ pub(crate) const MODULE: &str = "draft";
 
 /// One draft BMM schema and the crate module it is emitted into.
 pub(crate) struct DraftModule {
-    /// The draft BMM file, relative to the draft root.
+    /// The draft BMM file, relative to [`ROOT`].
     pub file: &'static str,
     /// The receiving openEHR crate's name, which decides the SPDX header.
     pub crate_name: &'static str,
@@ -42,6 +45,9 @@ pub(crate) struct DraftModule {
     /// Dependency generations whose exported names resolve the draft's
     /// references, first match wins.
     pub prelude_deps: &'static [DepGeneration],
+    /// The packages of the other rows whose drafts this one includes, merged
+    /// after the dependency generations and resolved after them, in order.
+    pub draft_deps: &'static [&'static str],
     /// The module's doc comment, emitted into its `mod.rs`.
     pub doc: &'static str,
 }
@@ -121,7 +127,7 @@ macro_rules! rm_1_2_draft_doc {
             $title,
             " (`",
             $package,
-            "` 0.1.0), generated from its FerroEHR-local BMM `tools/openehr-codegen/draft/bmm/",
+            "` 0.1.0), generated from its FerroEHR-local BMM `tools/openehr-codegen/",
             $file,
             "`.\n\nA draft change proposal, no openEHR release. Its classes resolve against RM \
              1.2.0 and BASE 1.3.0."
@@ -129,42 +135,197 @@ macro_rules! rm_1_2_draft_doc {
     };
 }
 
+/// The module doc of a FerroHEALTH draft vendored from `FerroTASK`.
+macro_rules! ferrotask_draft_doc {
+    ($title:literal, $file:literal, $resolves:literal) => {
+        concat!(
+            "The FerroHEALTH ",
+            $title,
+            " draft, no openEHR release.\n\nGenerated from its BMM `tools/openehr-codegen/",
+            $file,
+            "`, vendored from FerroTASK by `scripts/vendor/ferrotask-drafts.sh`. Its classes \
+             resolve against ",
+            $resolves,
+            " and name every class of another crate by its published path."
+        )
+    };
+}
+
 /// The draft access log (`docs/specifications/access-log`) and draft access
-/// control (#5487), emitted into `openehr-rm`.
+/// control (#5487), emitted into `openehr-rm`, then the FerroHEALTH CDS 3.0.0
+/// and PROC 2.0.0 drafts `FerroTASK` publishes, emitted into `openehr-cds` and
+/// `openehr-proc`.
 pub(crate) const DRAFTS: &[DraftModule] = &[
     DraftModule {
-        file: "openehr_access_log_0.1.0.bmm.json",
+        file: "draft/bmm/openehr_access_log_0.1.0.bmm.json",
         crate_name: "openehr-rm",
         crate_dir: "crates/openehr-rm",
         package: "access_log",
         includes: &["openehr_rm_1.2.0"],
         model_deps: RM_1_2_MODEL_DEPS,
         prelude_deps: RM_1_2_PRELUDE_DEPS,
+        draft_deps: &[],
         doc: rm_1_2_draft_doc!(
             "access log",
             "org.openehr.rm.access_log",
-            "openehr_access_log_0.1.0.bmm.json"
+            "draft/bmm/openehr_access_log_0.1.0.bmm.json"
         ),
     },
     DraftModule {
-        file: "openehr_access_control_0.1.0.bmm.json",
+        file: "draft/bmm/openehr_access_control_0.1.0.bmm.json",
         crate_name: "openehr-rm",
         crate_dir: "crates/openehr-rm",
         package: "access_control",
         includes: &["openehr_rm_1.2.0"],
         model_deps: RM_1_2_MODEL_DEPS,
         prelude_deps: RM_1_2_PRELUDE_DEPS,
+        draft_deps: &[],
         doc: rm_1_2_draft_doc!(
             "access control",
             "org.openehr.rm.access_control",
-            "openehr_access_control_0.1.0.bmm.json"
+            "draft/bmm/openehr_access_control_0.1.0.bmm.json"
+        ),
+    },
+    DraftModule {
+        file: "vendor/drafts/cds/openehr_cds_3.0.0-draft.bmm.json",
+        crate_name: "openehr-cds",
+        crate_dir: "crates/openehr-cds",
+        package: "cds_3_0",
+        includes: &["openehr_rm_1.2.0"],
+        model_deps: RM_1_2_MODEL_DEPS,
+        prelude_deps: RM_1_2_PRELUDE_DEPS,
+        draft_deps: &[],
+        doc: ferrotask_draft_doc!(
+            "openEHR Decision Modules (CDS 3.0.0-draft)",
+            "vendor/drafts/cds/openehr_cds_3.0.0-draft.bmm.json",
+            "RM 1.2.0 and BASE 1.3.0"
+        ),
+    },
+    DraftModule {
+        file: "vendor/drafts/proc/openehr_proc_2.0.0-draft.bmm.json",
+        crate_name: "openehr-proc",
+        crate_dir: "crates/openehr-proc",
+        package: "proc_2_0",
+        includes: &[
+            "openehr_base_1.3.0",
+            "openehr_rm_1.2.0",
+            "openehr_cds_3.0.0-draft",
+        ],
+        model_deps: RM_1_2_MODEL_DEPS,
+        prelude_deps: RM_1_2_PRELUDE_DEPS,
+        draft_deps: &["cds_3_0"],
+        doc: ferrotask_draft_doc!(
+            "openEHR Task Planning (PROC 2.0.0-draft)",
+            "vendor/drafts/proc/openehr_proc_2.0.0-draft.bmm.json",
+            "RM 1.2.0, BASE 1.3.0 and the CDS 3.0.0 draft"
         ),
     },
 ];
 
 /// Every reference-typed attribute of the draft packages with its target, read
-/// from the draft BMM's documentation.
+/// from the draft BMM's documentation or, for a vendored draft, from the class
+/// tables of its specification text.
 const DRAFT_REF_TARGETS: &[RefTarget] = &[
+    RefTarget {
+        class: "PERFORMER_SPEC",
+        attr: "organisation",
+        target: Some("ORGANISATION"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc PERFORMER_SPEC.organisation: \"The \
+                   organisation.\"",
+    },
+    RefTarget {
+        class: "WORK_PLAN_EXECUTION",
+        attr: "encounter",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION.encounter: \"The \
+                   encounter during which the work takes place (FHIR Task `encounter`).\" (an \
+                   object of another system)",
+    },
+    RefTarget {
+        class: "WORK_PLAN_EXECUTION",
+        attr: "based_on",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION.based_on: \"The \
+                   `INSTRUCTION` or `ACTIVITY` entries that authorise the work.\" (two classes)",
+    },
+    RefTarget {
+        class: "WORK_PLAN_EXECUTION",
+        attr: "part_of",
+        target: Some("TASK_EXECUTION"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION.part_of: \"The \
+                   `TASK_EXECUTION` of the hand-off that started this execution.\"",
+    },
+    RefTarget {
+        class: "TASK_EXECUTION",
+        attr: "focus",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_EXECUTION.focus: \"What the task acts \
+                   on\", and `TASK.focus`: \"a specimen, a device, or one patient of a group \
+                   subject\" (several classes)",
+    },
+    RefTarget {
+        class: "TASK_EXECUTION",
+        attr: "entries",
+        target: Some("ENTRY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_EXECUTION.entries: \"The EHR entries the \
+                   task committed.\"",
+    },
+    RefTarget {
+        class: "CONTEXT_VALUE",
+        attr: "source",
+        target: Some("ENTRY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc CONTEXT_VALUE.source: \"The EHR entry the \
+                   value was read from, when there is one.\"",
+    },
+    RefTarget {
+        class: "CALLBACK_NOTIFICATION",
+        attr: "entries",
+        target: Some("ENTRY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc CALLBACK_NOTIFICATION.entries: \"EHR entries \
+                   the target committed.\"",
+    },
+    RefTarget {
+        class: "WORKLIST_FILTER",
+        attr: "owner",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_FILTER.owner: \"Tasks owned by this \
+                   party.\" (any party)",
+    },
+    RefTarget {
+        class: "WORKLIST_FILTER",
+        attr: "subjects",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_FILTER.subjects: \"Tasks of \
+                   executions for these subjects, or with these patients as focus.\" (any party)",
+    },
+    RefTarget {
+        class: "WORKLIST_ENTRY",
+        attr: "focus",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc WORKLIST_ENTRY.focus: \"The task's focus.\" \
+                   (several classes, as `TASK_EXECUTION.focus`)",
+    },
+    RefTarget {
+        class: "SUBSCRIPTION_FILTER",
+        attr: "subjects",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc SUBSCRIPTION_FILTER.subjects: \"Events of \
+                   executions for these subjects.\" (any party)",
+    },
+    RefTarget {
+        class: "TASK_TRANSITION_EVENT",
+        attr: "entries",
+        target: Some("ENTRY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_TRANSITION_EVENT.entries: \"EHR entries \
+                   committed with the move.\"",
+    },
+    RefTarget {
+        class: "CONTEXT_EVENT",
+        attr: "source_entry",
+        target: Some("ENTRY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc CONTEXT_EVENT.source_entry: \"The EHR entry \
+                   the value was read from.\"",
+    },
     RefTarget {
         class: "ACCESSOR",
         attr: "groups",
@@ -258,21 +419,31 @@ pub(crate) fn boxes_draft_field(class: &str, attr: &str) -> bool {
 pub(crate) struct ComposedDraft {
     /// The draft's own schema.
     pub schema: BmmSchema,
-    /// The merged resolution model: the dependency generations, then the draft.
+    /// The merged resolution model: the dependency generations, the drafts it
+    /// includes, then the draft.
     pub model: Model,
-    /// The dependency generations' schemas (`model_deps`, in order).
+    /// The schemas merged before the draft: the dependency generations'
+    /// (`model_deps`, in order), then each included draft's own.
     pub dep_schemas: Vec<BmmSchema>,
     /// The full-path index resolving the draft's references to the published
-    /// generations.
+    /// generations and the included drafts.
     pub external: External,
+    /// The upstream classes another crate defines, which the draft names by
+    /// their published path and never re-emits.
+    pub bound: BTreeSet<String>,
 }
 
-/// Loads one draft BMM file by its path under the draft root.
+/// The row whose `package` is `package`.
+fn row(package: &str) -> Option<&'static DraftModule> {
+    DRAFTS.iter().find(|d| d.package == package)
+}
+
+/// Loads one draft BMM file by its path under [`ROOT`].
 ///
 /// # Errors
 /// Returns an error if the file cannot be read or parsed.
 fn load_draft(file: &str) -> Result<BmmSchema, Box<dyn std::error::Error>> {
-    let path = Path::new(DRAFT).join(file);
+    let path = Path::new(ROOT).join(file);
     let src =
         std::fs::read_to_string(&path).map_err(|e| format!("draft BMM {}: {e}", path.display()))?;
     Ok(BmmSchema::parse_json(&src)?)
@@ -284,13 +455,89 @@ fn schema_id(schema: &BmmSchema) -> String {
     format!("openehr_{}_{}", schema.schema_name, schema.rm_release)
 }
 
+/// The included drafts of `draft` in [`DraftModule::draft_deps`] order, each
+/// checked to share the draft's dependency generations so one model holds
+/// both, and none of them reaching `draft` again.
+///
+/// # Errors
+/// Returns an error if a package names no row, an included draft merges a
+/// dependency generation `draft` does not, or the inclusions form a cycle.
+fn included_drafts(
+    draft: &'static DraftModule,
+) -> Result<Vec<&'static DraftModule>, Box<dyn std::error::Error>> {
+    let mut out = Vec::with_capacity(draft.draft_deps.len());
+    for package in draft.draft_deps {
+        let dep = row(package).ok_or_else(|| {
+            format!(
+                "draft {}: includes the draft package {package}, which no row emits",
+                draft.file
+            )
+        })?;
+        if let Some(extra) = dep.model_deps.iter().find(|g| {
+            !draft
+                .model_deps
+                .iter()
+                .any(|own| own.key == g.key && own.generation == g.generation)
+        }) {
+            return Err(format!(
+                "draft {}: the included draft {} merges {} {}, which this draft does not",
+                draft.file, dep.file, extra.key, extra.generation
+            )
+            .into());
+        }
+        let mut stack = vec![dep];
+        let mut seen = BTreeSet::new();
+        while let Some(next) = stack.pop() {
+            if next.package == draft.package {
+                return Err(
+                    format!("draft {}: includes itself through {}", draft.file, dep.file).into(),
+                );
+            }
+            if seen.insert(next.package) {
+                stack.extend(next.draft_deps.iter().filter_map(|p| row(p)));
+            }
+        }
+        out.push(dep);
+    }
+    Ok(out)
+}
+
+/// The full module path of every class an included draft emits, named from
+/// the crate `crate_name` (`openehr_cds::draft::cds_3_0::module::module_id`).
+///
+/// # Errors
+/// Returns an error if the included draft does not compose.
+fn included_exports(
+    dep: &'static DraftModule,
+    crate_name: &str,
+) -> Result<BTreeMap<String, String>, Box<dyn std::error::Error>> {
+    let composed = compose_draft(dep)?;
+    let krate = if dep.crate_name == crate_name {
+        "crate".to_owned()
+    } else {
+        dep.crate_name.replace('-', "_")
+    };
+    Ok(emittable_specs(&composed.model, &composed.schema)
+        .into_iter()
+        .map(|s| {
+            let path = format!(
+                "{krate}::{}::{}",
+                dep.module_path(),
+                type_module_path(&composed.schema, &s)
+            );
+            (s, path)
+        })
+        .collect())
+}
+
 /// Resolves a draft row into its schema, model and reference index.
 ///
 /// # Errors
 /// Returns an error if the row targets no openEHR crate, a BMM file cannot be
 /// loaded, the draft's `includes` differ from the declared ones or name a
-/// schema the dependencies do not load, or a class refers to a type that
-/// resolves nowhere.
+/// schema neither the dependencies nor the included drafts load, an included
+/// draft does not compose, a class refers to a type that resolves nowhere, or
+/// a field is typed by a class of another crate that the draft widens.
 pub(crate) fn compose_draft(
     draft: &'static DraftModule,
 ) -> Result<ComposedDraft, Box<dyn std::error::Error>> {
@@ -305,11 +552,28 @@ pub(crate) fn compose_draft(
         )
         .into());
     }
-    let dep_schemas = generation_dep_schemas(draft.model_deps)?;
+    let included = included_drafts(draft)?;
+    let mut dep_schemas = generation_dep_schemas(draft.model_deps)?;
+    // The classes of each schema merged before the draft, by the crate that emits them.
+    let mut bound = BTreeSet::new();
+    for dep in draft.model_deps {
+        let schemas = generation_dep_schemas(std::slice::from_ref(dep))?;
+        if lookup(dep.key)?.crate_name != draft.crate_name {
+            bound.extend(schemas.iter().flat_map(|s| s.classes.keys().cloned()));
+        }
+    }
+    for dep in &included {
+        let own = load_draft(dep.file)?;
+        if dep.crate_name != draft.crate_name {
+            bound.extend(own.classes.keys().cloned());
+        }
+        dep_schemas.push(own);
+    }
     let loaded: BTreeSet<String> = dep_schemas.iter().map(schema_id).collect();
     if let Some(missing) = declared.iter().find(|id| !loaded.contains(**id)) {
         return Err(format!(
-            "draft {}: includes {missing}, which no dependency generation loads",
+            "draft {}: includes {missing}, which neither a dependency generation nor an \
+             included draft loads",
             draft.file
         )
         .into());
@@ -317,7 +581,10 @@ pub(crate) fn compose_draft(
     let mut refs: Vec<&BmmSchema> = dep_schemas.iter().collect();
     refs.push(&schema);
     let model = Model::merged(&refs);
-    let external = external_index(draft.prelude_deps, draft.crate_name)?;
+    let mut external = external_index(draft.prelude_deps, draft.crate_name)?;
+    for dep in &included {
+        external = external.with(included_exports(dep, draft.crate_name)?);
+    }
     let unresolved = unresolved_types(&model, &schema, &external);
     if !unresolved.is_empty() {
         return Err(format!(
@@ -328,11 +595,22 @@ pub(crate) fn compose_draft(
         )
         .into());
     }
+    let widened = widened_bound_fields(&model, &schema, &bound);
+    if !widened.is_empty() {
+        return Err(format!(
+            "draft {}: fields typed by a class of another crate that the draft widens, whose \
+             published type cannot hold the draft's subclasses: {}",
+            draft.file,
+            widened.into_iter().collect::<Vec<_>>().join(", ")
+        )
+        .into());
+    }
     Ok(ComposedDraft {
         schema,
         model,
         dep_schemas,
         external,
+        bound,
     })
 }
 
@@ -342,7 +620,7 @@ fn unresolved_types(model: &Model, schema: &BmmSchema, external: &External) -> B
     let local = emittable_specs(model, schema);
     let mut out = BTreeSet::new();
     for (name, class) in &schema.classes {
-        for spec in model.referenced_specs(class, &[], &std::collections::BTreeMap::default()) {
+        for spec in model.referenced_specs(class, &[], &BTreeMap::default()) {
             if !local.contains(&spec) && !external.contains(&spec) {
                 out.insert(format!("{name} -> {spec}"));
             }
@@ -353,8 +631,12 @@ fn unresolved_types(model: &Model, schema: &BmmSchema, external: &External) -> B
 
 #[cfg(test)]
 mod tests {
-    use super::{DRAFTS, DraftModule, MODULE, check_target, compose_draft, unresolved_types};
-    use crate::load::bmm::BmmSchema;
+    use super::{
+        DRAFT_REF_TARGETS, DRAFTS, DraftModule, MODULE, check_target, compose_draft,
+        unresolved_types,
+    };
+    use crate::analyze::reemit::widened_bound_fields;
+    use crate::load::bmm::{BmmPropKind, BmmSchema, BmmType};
 
     #[test]
     fn every_draft_composes_against_its_declared_includes() {
@@ -427,7 +709,7 @@ mod tests {
     fn a_type_no_schema_defines_is_refused() {
         let d = &DRAFTS[0];
         let composed = compose_draft(d).expect("the access log draft composes");
-        let src = std::fs::read_to_string(std::path::Path::new(super::DRAFT).join(d.file))
+        let src = std::fs::read_to_string(std::path::Path::new(super::ROOT).join(d.file))
             .expect("the draft BMM reads");
         // ACCESS_CHANNEL.interface, the one property after its name typed DV_CODED_TEXT.
         let name = "\"name\": \"interface\"";
@@ -445,5 +727,105 @@ mod tests {
             unresolved.into_iter().collect::<Vec<_>>(),
             vec!["ACCESS_CHANNEL -> NO_SUCH_CLASS".to_owned()]
         );
+    }
+
+    /// The row whose package is `package`.
+    fn row(package: &str) -> &'static DraftModule {
+        DRAFTS
+            .iter()
+            .find(|d| d.package == package)
+            .unwrap_or_else(|| panic!("no {package} row"))
+    }
+
+    #[test]
+    fn an_included_draft_resolves_from_the_crate_that_emits_it() {
+        let proc = compose_draft(row("proc_2_0")).expect("the PROC draft composes");
+        assert_eq!(
+            proc.external.module_of("MODULE_ID"),
+            Some("openehr_cds::draft::cds_3_0::module::module_id")
+        );
+        assert_eq!(
+            proc.external.module_of("DATA_REQUIREMENT"),
+            Some("openehr_cds::draft::cds_3_0::data::data_requirement")
+        );
+        // The included draft's classes are another crate's, so PROC binds them.
+        for bound in ["MODULE_ID", "LOCATABLE", "OBJECT_ID", "AUTHORED_RESOURCE"] {
+            assert!(proc.bound.contains(bound), "{bound}");
+        }
+        assert!(!proc.bound.contains("TASK_PLAN"));
+        // Inside openehr-rm the RM is the crate's own, and only BASE is bound.
+        let control =
+            compose_draft(row("access_control")).expect("the access control draft composes");
+        assert!(control.bound.contains("OBJECT_ID"));
+        assert!(!control.bound.contains("LOCATABLE"));
+    }
+
+    #[test]
+    fn an_included_draft_no_row_emits_or_that_includes_its_includer_is_refused() {
+        let missing = DraftModule {
+            draft_deps: &["no_such_package"],
+            ..*row("proc_2_0")
+        };
+        let err = compose_draft_owned(missing).expect_err("an unknown package is refused");
+        assert!(err.contains("no_such_package"), "{err}");
+        // A CDS row that includes the PROC row, which includes the CDS row.
+        let cycle = DraftModule {
+            package: "cds_3_0",
+            draft_deps: &["proc_2_0"],
+            ..*row("cds_3_0")
+        };
+        let cycle: &'static DraftModule = Box::leak(Box::new(cycle));
+        let err = super::included_drafts(cycle)
+            .map(|_| ())
+            .expect_err("a cycle is refused");
+        assert!(err.to_string().contains("includes itself"), "{err}");
+    }
+
+    #[test]
+    fn a_field_typed_by_a_class_of_another_crate_the_draft_widens_is_refused() {
+        let composed = compose_draft(row("proc_2_0")).expect("the PROC draft composes");
+        let mut broken = composed.schema.clone();
+        let focus = broken
+            .classes
+            .get_mut("WORKLIST_ENTRY")
+            .and_then(|c| c.properties.iter_mut().find(|p| p.name == "focus"))
+            .expect("WORKLIST_ENTRY.focus");
+        // `TASK_PLAN` and `PLAN_ITEM` widen RM `LOCATABLE`, which openehr-rm defines.
+        focus.kind = BmmPropKind::Single(BmmType::Simple("LOCATABLE".to_owned()));
+        let mut all: Vec<&BmmSchema> = composed.dep_schemas.iter().collect();
+        all.push(&broken);
+        let model = crate::analyze::Model::merged(&all);
+        assert_eq!(
+            widened_bound_fields(&model, &broken, &composed.bound)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            vec!["WORKLIST_ENTRY -> LOCATABLE".to_owned()]
+        );
+        assert!(
+            widened_bound_fields(&composed.model, &composed.schema, &composed.bound).is_empty()
+        );
+    }
+
+    #[test]
+    fn no_draft_ref_target_shadows_another_table() {
+        for r in DRAFT_REF_TARGETS {
+            assert!(
+                crate::plan::overrides::ref_target(r.class, r.attr).is_none()
+                    && crate::plan::authored_refs::authored_ref_target(r.class, r.attr).is_none(),
+                "{}.{} is in the RM or authored table too",
+                r.class,
+                r.attr
+            );
+            assert_eq!(
+                DRAFT_REF_TARGETS
+                    .iter()
+                    .filter(|o| o.class == r.class && o.attr == r.attr)
+                    .count(),
+                1,
+                "{}.{} twice",
+                r.class,
+                r.attr
+            );
+        }
     }
 }

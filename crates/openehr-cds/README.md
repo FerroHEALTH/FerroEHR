@@ -33,6 +33,14 @@ This crate is the object model. The GDL2 JSON documents the release ships
 carry no `_type` and write expressions as text, so a GDL2 reader maps them
 onto these types.
 
+## The CDS 3.0.0 draft (`draft` feature)
+
+The `draft` feature, off by default, adds `openehr_cds::draft::cds_3_0`: the
+FerroHEALTH Decision Modules draft (CDS 3.0.0), generated from the BMM
+FerroTASK publishes. It has no openEHR status and can change in any version.
+It resolves against RM 1.2.0 and BASE 1.3.0 and names their classes by their
+published paths.
+
 ## Generated code: do not edit
 
 Every source file carries a `// @generated` header. Changes belong in the

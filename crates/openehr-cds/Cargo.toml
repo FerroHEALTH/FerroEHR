@@ -23,6 +23,12 @@ serde.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 
+[features]
+# The FerroHEALTH CDS 3.0.0 draft under `draft::cds_3_0` (openEHR Decision
+# Modules): generated from the BMM FerroTASK publishes, no openEHR release.
+# Off by default, so a consumer meets no draft type unless it asks for one.
+draft = []
+
 [lints]
 workspace = true
 

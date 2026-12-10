@@ -76,8 +76,8 @@ readonly CRATES=(
   openehr-term
   openehr-rm
   openehr-am
-  openehr-proc
   openehr-cds
+  openehr-proc
   openehr-query
   openehr-its
   openehr-sdt
