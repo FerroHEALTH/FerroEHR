@@ -1,6 +1,6 @@
 [package]
 name = "openehr-proc"
-version = "0.9.0"
+version = "0.10.0"
 description = "openEHR PROC Task Planning, generated from a FerroHEALTH-authored BMM of PROC Release-1.7.0: generation v1_7"
 edition.workspace = true
 rust-version.workspace = true
@@ -13,9 +13,9 @@ categories = ["data-structures", "science"]
 include = ["src/**", "README.md", "LICENSE-APACHE-2.0"]
 
 [dependencies]
-openehr-base = { path = "../openehr-base", version = "0.9.0" }
-openehr-lang = { path = "../openehr-lang", version = "0.9.0" }
-openehr-rm = { path = "../openehr-rm", version = "0.9.0" }
+openehr-base = { path = "../openehr-base", version = "0.10.0" }
+openehr-lang = { path = "../openehr-lang", version = "0.10.0" }
+openehr-rm = { path = "../openehr-rm", version = "0.10.0" }
 # Canonical-JSON (de)serialization is EMITTED manual `serde` impls on the spec
 # types (`openehr-codegen -- emit-json`, into `src/json_serde.rs`), never a
 # derive. `serde_json` carries the untyped `Value` the generator emits for the
