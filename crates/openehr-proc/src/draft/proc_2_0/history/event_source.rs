@@ -6,12 +6,16 @@
 //! The openEHR `EVENT_SOURCE` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// The kind of input that caused an event.
+/// The openEHR `EVENT_SOURCE` class.
+///
+/// The kind of input that caused an event: a person's operation, an operation an authenticated system called, a dispatch target's callback, a notification, a timer, a state trigger, or the engine's own rule.
 #[doc(alias = "EVENT_SOURCE")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EventSource {
     /// `performer`
     Performer,
+    /// `service`
+    Service,
     /// `callback`
     Callback,
     /// `notification`
@@ -36,6 +40,7 @@ impl EventSource {
     pub fn as_str(&self) -> &str {
         match self {
             Self::Performer => "performer",
+            Self::Service => "service",
             Self::Callback => "callback",
             Self::Notification => "notification",
             Self::Timer => "timer",
@@ -51,6 +56,7 @@ impl EventSource {
     pub fn from_wire(__s: &str) -> Self {
         match __s {
             "performer" => Self::Performer,
+            "service" => Self::Service,
             "callback" => Self::Callback,
             "notification" => Self::Notification,
             "timer" => Self::Timer,
@@ -70,6 +76,7 @@ impl ::core::convert::TryFrom<&str> for EventSource {
     fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownEventSource> {
         match __s {
             "performer" => ::core::result::Result::Ok(Self::Performer),
+            "service" => ::core::result::Result::Ok(Self::Service),
             "callback" => ::core::result::Result::Ok(Self::Callback),
             "notification" => ::core::result::Result::Ok(Self::Notification),
             "timer" => ::core::result::Result::Ok(Self::Timer),

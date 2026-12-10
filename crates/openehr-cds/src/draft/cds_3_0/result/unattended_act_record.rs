@@ -32,7 +32,7 @@ pub struct UnattendedActRecord {
     pub value: String,
     /// `UNATTENDED_ACT_RECORD.committed_version`: For a commit, the composition version created.
     pub committed_version: Option<ObjectVersionId>,
-    /// `UNATTENDED_ACT_RECORD.worklist_items`: For an apply, the keys of the worklist items it set.
+    /// `UNATTENDED_ACT_RECORD.worklist_items`: For an apply, the `uid` values of the Task Planning task executions whose priority it set.
     pub worklist_items: Option<Vec<String>>,
     /// `UNATTENDED_ACT_RECORD.time`: When the act happened.
     pub time: Iso8601DateTime,

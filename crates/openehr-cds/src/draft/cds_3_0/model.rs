@@ -7504,6 +7504,10 @@ pub static TABLE: ClassTable = ClassTable {
                     name: "uncertain_selection",
                     value: EnumValue::Str("uncertain_selection"),
                 },
+                RmEnumLiteral {
+                    name: "uncertain_currency",
+                    value: EnumValue::Str("uncertain_currency"),
+                },
             ],
         },
         RmEnumeration {

@@ -8838,6 +8838,146 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::execution::hold_
     }
 }
 
+impl ::serde::Serialize for crate::draft::proc_2_0::definition::item_event::ItemEvent {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 3usize;
+        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "ITEM_EVENT", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "ITEM_EVENT")?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "item_id", &self.item_id)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "states", &self.states)?;
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &["item_id", "states"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "item_id" => ::core::result::Result::Ok(__Field::__F0),
+                        "states" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ITEM_EVENT",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::proc_2_0::definition::item_event::ItemEvent;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ITEM_EVENT` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ITEM_EVENT"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("item_id"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("states"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::proc_2_0::definition::item_event::ItemEvent {
+                item_id: __s0
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("item_id"))?,
+                states: __s1
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("states"))?,
+            })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::definition::item_event::ItemEvent {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ITEM_EVENT",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::proc_2_0::definition::item_event::ItemEvent
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ITEM_EVENT", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ITEM_EVENT",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
+
 impl ::serde::Serialize for crate::draft::proc_2_0::execution::item_execution::ItemExecution {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -11115,6 +11255,9 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::plan_event::Plan
             crate::draft::proc_2_0::definition::plan_event::PlanEvent::DurationEvent(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
+            crate::draft::proc_2_0::definition::plan_event::PlanEvent::ItemEvent(__x) => {
+                ::serde::Serialize::serialize(__x, __serializer)
+            }
             crate::draft::proc_2_0::definition::plan_event::PlanEvent::NotificationEvent(__x) => {
                 ::serde::Serialize::serialize(__x, __serializer)
             }
@@ -11139,6 +11282,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::definition::plan
             __A3,
             __A4,
             __A5,
+            __A6,
         }
         struct __Visitor;
         impl<'de> ::serde::de::Visitor<'de> for __Visitor {
@@ -11156,9 +11300,10 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::definition::plan
                         "APPOINTMENT_EVENT" => ::core::option::Option::Some(__Arm::__A0),
                         "CLOCK_EVENT" => ::core::option::Option::Some(__Arm::__A1),
                         "DURATION_EVENT" => ::core::option::Option::Some(__Arm::__A2),
-                        "NOTIFICATION_EVENT" => ::core::option::Option::Some(__Arm::__A3),
-                        "STATE_TRIGGER" => ::core::option::Option::Some(__Arm::__A4),
-                        "TIMELINE_EVENT" => ::core::option::Option::Some(__Arm::__A5),
+                        "ITEM_EVENT" => ::core::option::Option::Some(__Arm::__A3),
+                        "NOTIFICATION_EVENT" => ::core::option::Option::Some(__Arm::__A4),
+                        "STATE_TRIGGER" => ::core::option::Option::Some(__Arm::__A5),
+                        "TIMELINE_EVENT" => ::core::option::Option::Some(__Arm::__A6),
                         _ => ::core::option::Option::None,
                     },
                 )?;
@@ -11190,13 +11335,21 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::definition::plan
                         }
                         __Arm::__A3 => {
                             let __rest = ::openehr_base::serde_support::TaggedRest::new(
+                                Some("ITEM_EVENT"),
+                                __buffered,
+                                __map,
+                            );
+                            ::core::result::Result::Ok(crate::draft::proc_2_0::definition::plan_event::PlanEvent::ItemEvent(::openehr_base::serde_support::FromTagged::from_tagged("ITEM_EVENT", __rest)?))
+                        }
+                        __Arm::__A4 => {
+                            let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                 Some("NOTIFICATION_EVENT"),
                                 __buffered,
                                 __map,
                             );
                             ::core::result::Result::Ok(crate::draft::proc_2_0::definition::plan_event::PlanEvent::NotificationEvent(::openehr_base::serde_support::FromTagged::from_tagged("NOTIFICATION_EVENT", __rest)?))
                         }
-                        __Arm::__A4 => {
+                        __Arm::__A5 => {
                             let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                 Some("STATE_TRIGGER"),
                                 __buffered,
@@ -11204,7 +11357,7 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::definition::plan
                             );
                             ::core::result::Result::Ok(crate::draft::proc_2_0::definition::plan_event::PlanEvent::StateTrigger(::openehr_base::serde_support::FromTagged::from_tagged("STATE_TRIGGER", __rest)?))
                         }
-                        __Arm::__A5 => {
+                        __Arm::__A6 => {
                             let __rest = ::openehr_base::serde_support::TaggedRest::new(
                                 Some("TIMELINE_EVENT"),
                                 __buffered,
@@ -11217,13 +11370,13 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::proc_2_0::definition::plan
                         ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                             "PLAN_EVENT",
                             &__other,
-                            "APPOINTMENT_EVENT, CLOCK_EVENT, DURATION_EVENT, NOTIFICATION_EVENT, STATE_TRIGGER, TIMELINE_EVENT",
+                            "APPOINTMENT_EVENT, CLOCK_EVENT, DURATION_EVENT, ITEM_EVENT, NOTIFICATION_EVENT, STATE_TRIGGER, TIMELINE_EVENT",
                         ))
                     }
                     None => {
                         ::core::result::Result::Err(::openehr_base::serde_support::missing_type(
                             "PLAN_EVENT",
-                            "APPOINTMENT_EVENT, CLOCK_EVENT, DURATION_EVENT, NOTIFICATION_EVENT, STATE_TRIGGER, TIMELINE_EVENT",
+                            "APPOINTMENT_EVENT, CLOCK_EVENT, DURATION_EVENT, ITEM_EVENT, NOTIFICATION_EVENT, STATE_TRIGGER, TIMELINE_EVENT",
                         ))
                     }
                 }
@@ -11256,6 +11409,11 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
                 ),
             ),
+            "ITEM_EVENT" => ::core::result::Result::Ok(
+                crate::draft::proc_2_0::definition::plan_event::PlanEvent::ItemEvent(
+                    ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
+                ),
+            ),
             "NOTIFICATION_EVENT" => ::core::result::Result::Ok(
                 crate::draft::proc_2_0::definition::plan_event::PlanEvent::NotificationEvent(
                     ::openehr_base::serde_support::FromTagged::from_tagged(__t, __rest)?,
@@ -11274,7 +11432,7 @@ impl<'de> ::openehr_base::serde_support::FromTagged<'de>
             __other => ::core::result::Result::Err(::openehr_base::serde_support::unexpected_type(
                 "PLAN_EVENT",
                 __other,
-                "APPOINTMENT_EVENT, CLOCK_EVENT, DURATION_EVENT, NOTIFICATION_EVENT, STATE_TRIGGER, TIMELINE_EVENT",
+                "APPOINTMENT_EVENT, CLOCK_EVENT, DURATION_EVENT, ITEM_EVENT, NOTIFICATION_EVENT, STATE_TRIGGER, TIMELINE_EVENT",
             )),
         }
     }
@@ -12878,6 +13036,9 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::repeat_spec::Rep
         if self.instance_variable.is_some() {
             __n += 1;
         }
+        if self.join_count.is_some() {
+            __n += 1;
+        }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "REPEAT_SPEC", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "REPEAT_SPEC")?;
         if let Some(__v) = &self.min_count {
@@ -12910,6 +13071,9 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::repeat_spec::Rep
             "instance_is_focus",
             &self.instance_is_focus,
         )?;
+        if let Some(__v) = &self.join_count {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "join_count", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -12919,6 +13083,7 @@ const _: () = {
         "instance_is_focus",
         "instance_variable",
         "instances",
+        "join_count",
         "max_count",
         "min_count",
         "parallel",
@@ -12939,6 +13104,7 @@ const _: () = {
         __F7,
         __F8,
         __F9,
+        __F10,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -12966,6 +13132,7 @@ const _: () = {
                         "instances" => ::core::result::Result::Ok(__Field::__F7),
                         "instance_variable" => ::core::result::Result::Ok(__Field::__F8),
                         "instance_is_focus" => ::core::result::Result::Ok(__Field::__F9),
+                        "join_count" => ::core::result::Result::Ok(__Field::__F10),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -13003,6 +13170,7 @@ const _: () = {
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -13097,6 +13265,14 @@ const _: () = {
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
+                    __Field::__F10 => {
+                        if __s10.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("join_count"),
+                            );
+                        }
+                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
                 }
             }
             ::core::result::Result::Ok(
@@ -13115,6 +13291,7 @@ const _: () = {
                     instance_is_focus: __s9
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("instance_is_focus"))?,
+                    join_count: __s10.flatten(),
                 },
             )
         }

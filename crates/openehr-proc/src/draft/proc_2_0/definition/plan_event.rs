@@ -9,6 +9,7 @@
 use crate::draft::proc_2_0::definition::appointment_event::AppointmentEvent;
 use crate::draft::proc_2_0::definition::clock_event::ClockEvent;
 use crate::draft::proc_2_0::definition::duration_event::DurationEvent;
+use crate::draft::proc_2_0::definition::item_event::ItemEvent;
 use crate::draft::proc_2_0::definition::notification_event::NotificationEvent;
 use crate::draft::proc_2_0::definition::state_trigger::StateTrigger;
 use crate::draft::proc_2_0::definition::timeline_event::TimelineEvent;
@@ -25,6 +26,8 @@ pub enum PlanEvent {
     ClockEvent(ClockEvent),
     /// The `DURATION_EVENT` subtype of `PLAN_EVENT`.
     DurationEvent(DurationEvent),
+    /// The `ITEM_EVENT` subtype of `PLAN_EVENT`.
+    ItemEvent(ItemEvent),
     /// The `NOTIFICATION_EVENT` subtype of `PLAN_EVENT`.
     NotificationEvent(NotificationEvent),
     /// The `STATE_TRIGGER` subtype of `PLAN_EVENT`.
@@ -48,6 +51,12 @@ impl From<ClockEvent> for PlanEvent {
 impl From<DurationEvent> for PlanEvent {
     fn from(value: DurationEvent) -> Self {
         Self::DurationEvent(value)
+    }
+}
+
+impl From<ItemEvent> for PlanEvent {
+    fn from(value: ItemEvent) -> Self {
+        Self::ItemEvent(value)
     }
 }
 
