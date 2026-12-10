@@ -50,16 +50,24 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# component|repo|ref|sha rows: every spec-docs.sh pin, then each codegen-only
-# repo pinned by codegen-inputs.sh (one row per repo not already listed; ITS-BMM
-# today), its ref naming the codegen pin since that script records no version.
+# component|repo|ref|sha rows: every pin of the spec-docs.sh `COMPONENTS=(`
+# array (other arrays there, such as KNOWN_DANGLING, are not pins), then each
+# codegen-only repo pinned by codegen-inputs.sh (one row per repo not already
+# listed; ITS-BMM today), its ref naming the codegen pin since that script
+# records no version. A malformed or missing pin row fails.
 pin_rows() {
-  local spec_docs=$1 codegen_inputs=$2 seen=" " comp repo ref sha
-  while IFS='|' read -r comp repo ref sha; do
-    [[ -n "$comp" ]] || continue
+  local spec_docs=$1 codegen_inputs=$2 seen=" " pins line comp repo ref sha
+  pins=$(awk '/^COMPONENTS=\(/ { inside = 1; next } inside && /^\)/ { exit } inside' "$spec_docs")
+  [[ -n "$pins" ]] || { echo "spec-release-watcher: no COMPONENTS=( pins in $spec_docs" >&2; return 1; }
+  while IFS= read -r line; do
+    if [[ ! "$line" =~ ^\ \ \"([A-Z-]+)\|([^|]+)\|([^|]+)\|([0-9a-f]{40})\"$ ]]; then
+      echo "spec-release-watcher: malformed pin row in $spec_docs: $line" >&2
+      return 1
+    fi
+    comp=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]} ref=${BASH_REMATCH[3]} sha=${BASH_REMATCH[4]}
     seen="$seen$repo "
     printf '%s|%s|%s|%s\n' "$comp" "$repo" "$ref" "$sha"
-  done < <(grep -E '^  "[A-Z-]+\|' "$spec_docs" | tr -d '"' | sed 's/^  //')
+  done <<<"$pins"
   while IFS='|' read -r _name repo sha _rest; do
     [[ "$seen" == *" $repo "* ]] && continue
     seen="$seen$repo "
@@ -72,8 +80,16 @@ self_test() {
   local dir="$tmp/self-test" got want
   mkdir -p "$dir"
   cat > "$dir/spec-docs.sh" <<'FIXTURE'
-PINS=(
+COMPONENTS=(
   "ITS-REST|specifications-ITS-REST|Release-1.1.0 (released)|2222222222222222222222222222222222222222"
+)
+KNOWN_DANGLING=(
+  "ITS-REST|UML/diagrams/not-a-pin.svg"
+)
+FIXTURE
+  cat > "$dir/spec-docs-bad.sh" <<'FIXTURE'
+COMPONENTS=(
+  "ITS-REST|specifications-ITS-REST|Release-1.1.0 (released)"
 )
 FIXTURE
   cat > "$dir/codegen-inputs.sh" <<'FIXTURE'
@@ -93,7 +109,15 @@ ITS-BMM|specifications-ITS-BMM|codegen pin (scripts/vendor/codegen-inputs.sh)|33
     printf 'spec-release-watcher: self-test FAILED\ngot:\n%s\nwant:\n%s\n' "$got" "$want" >&2
     exit 1
   fi
-  echo "spec-release-watcher: self-test OK (spec-docs pins, then each codegen-only repo once)."
+  if pin_rows "$dir/spec-docs-bad.sh" "$dir/codegen-inputs.sh" >/dev/null 2>&1; then
+    echo "spec-release-watcher: self-test FAILED: a pin row without a pinned commit was accepted" >&2
+    exit 1
+  fi
+  if pin_rows "$dir/codegen-inputs.sh" "$dir/codegen-inputs.sh" >/dev/null 2>&1; then
+    echo "spec-release-watcher: self-test FAILED: a pin file without a COMPONENTS array was accepted" >&2
+    exit 1
+  fi
+  echo "spec-release-watcher: self-test OK (spec-docs COMPONENTS pins only, malformed and missing pins refused, then each codegen-only repo once)."
 }
 
 case "${1:-}" in
@@ -122,6 +146,7 @@ label_for_component() {
 }
 
 filed=0 skipped=0
+pin_rows scripts/vendor/spec-docs.sh scripts/vendor/codegen-inputs.sh > "$tmp/pins" || exit 1
 while IFS='|' read -r comp repo ref sha; do
   [[ -n "$comp" ]] || continue
   # Highest Release-X.Y.Z tag (vN re-cut suffixes collapse to their base).
@@ -207,6 +232,6 @@ EOF
     *"file-issue: skipped"*) skipped=$((skipped + 1)) ;;
     *) filed=$((filed + 1)) ;;
   esac
-done < <(pin_rows scripts/vendor/spec-docs.sh scripts/vendor/codegen-inputs.sh)
+done < "$tmp/pins"
 
 echo "spec-release-watcher: done — $filed new release(s) filed, $skipped already covered/current."
