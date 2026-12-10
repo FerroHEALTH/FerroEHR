@@ -221,8 +221,6 @@ pub(crate) const DRAFTS: &[DraftModule] = &[
         crate_dir: "crates/openehr-cds",
         package: "cds_3_0",
         includes: &["openehr_rm_1.2.0"],
-        // NOTE: CDS 3.0.0-draft master12-serialisation.adoc: of the two
-        // `AUTHORED_RESOURCE` classes "the RM 1.2.0 class applies".
         model_deps: RM_1_2_MODEL_DEPS,
         prelude_deps: RM_1_2_PRELUDE_DEPS,
         draft_deps: &[],
@@ -242,8 +240,6 @@ pub(crate) const DRAFTS: &[DraftModule] = &[
             "openehr_rm_1.2.0",
             "openehr_cds_3.0.0-draft",
         ],
-        // NOTE: PROC 2.0.0-draft openehr_proc.adoc §The computable form: where
-        // BASE and RM both define a name, "the BASE class applies".
         model_deps: BASE_RESOURCE_MODEL_DEPS,
         prelude_deps: BASE_RESOURCE_PRELUDE_DEPS,
         draft_deps: &["cds_3_0"],
