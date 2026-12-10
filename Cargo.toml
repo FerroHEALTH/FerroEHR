@@ -270,20 +270,20 @@ ferrohealth-health = { version = "=0.1.1", default-features = false }
 # that TLS, TLS 1.3 alone unless `min_version` is lowered, and gives the
 # healthcheck its listener's versions; 0.16.4 publishes the key exchange test
 # peer the tests take (`test-peer`). Verified on crates.io 2026-12-09.
-ferrohealth-server = { version = "=0.16.4", default-features = false }
+ferrohealth-server = { version = "=0.16.5", default-features = false }
 # The family's telemetry (FerroSYS): the `[telemetry]` section, the console,
 # the one OpenTelemetry provider read by Prometheus and pushed over OTLP, the
 # request log with its `http.server.request.duration` histogram, and the panic
 # line; 0.5.1 renders no span fields in the JSON console, which no line writes
 # (FerroHEALTH/FerroSYS#416); 0.6.3 joins the queued console lines into one
 # write. Verified on crates.io 2026-12-07.
-ferrohealth-telemetry = { version = "=0.6.3", features = ["axum", "otlp", "prometheus"] }
+ferrohealth-telemetry = { version = "=0.6.4", features = ["axum", "otlp", "prometheus"] }
 # The family's installation report to FerroPULSE (FerroSYS): envelope v2, the
 # latency window the request log fills (`telemetry`, its `Recorder`), and the
 # start and daily reporter over FerroEHR's PostgreSQL state store; 0.8.0 speaks
 # TLS 1.3 alone to the collector unless `[usage_report] min_version` lowers it.
 # Verified on crates.io 2026-12-06.
-ferrohealth-usage-report = { version = "=0.8.0", features = ["telemetry"] }
+ferrohealth-usage-report = { version = "=0.9.1", features = ["telemetry"] }
 
 # ── Terminology (the client of the one FHIR terminology server) ───────────────
 # FerroBRIDGE's FHIR terminology client: `$lookup`, `$validate-code`,
