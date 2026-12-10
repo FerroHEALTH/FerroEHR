@@ -15864,7 +15864,11 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::task_definition:
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.archetype_details.is_some() {
@@ -15929,8 +15933,14 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::task_definition:
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -16192,7 +16202,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F6 => {
                         if __s6.is_some() {
@@ -20141,7 +20157,11 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::work_plan::WorkP
         if self.annotations.is_some() {
             __n += 1;
         }
-        if self.translations.is_some() {
+        if self
+            .translations
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self.archetype_details.is_some() {
@@ -20182,8 +20202,14 @@ impl ::serde::Serialize for crate::draft::proc_2_0::definition::work_plan::WorkP
         if let Some(__v) = &self.annotations {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "annotations", __v)?;
         }
-        if let Some(__v) = &self.translations {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "translations", __v)?;
+        if let Some(__v) = &self.translations
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(
+                &mut __st,
+                "translations",
+                &::openehr_base::serde_support::KeyedArray(__v),
+            )?;
         }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -20400,7 +20426,13 @@ const _: () = {
                                 ::serde::de::Error::duplicate_field("translations"),
                             );
                         }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                        __s5 = Some(::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::KeyedArraySeed::new(
+                                "translations",
+                                false,
+                            ),
+                        )?);
                     }
                     __Field::__F6 => {
                         if __s6.is_some() {
