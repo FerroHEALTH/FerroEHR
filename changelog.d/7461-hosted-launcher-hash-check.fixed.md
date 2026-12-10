@@ -1,0 +1,1 @@
+- The hosted sandbox README's block that makes the launcher's CDR password hash now checks the hash parameters with an anchored literal match. Its `grep` read the final `$` as an end-of-line anchor, failed on every correct hash and stopped before giving the hash to the CDR's user.
