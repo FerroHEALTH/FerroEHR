@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The decision-map checks that read the loaded schemas: the ordered-hash
-//! table, the existence contradictions and the ITS-JSON `minItems` refusals,
-//! each still grounded in its vendored input.
+//! The decision-map checks that read the loaded schemas.
+//!
+//! The ordered-hash table, the existence contradictions, the ITS-JSON
+//! `minItems` refusals and the ITS-JSON keyed arrays, each still grounded in
+//! its vendored input.
 
 use super::{DeclEntry, DeclMap, Error, compose, crate_keys};
 use crate::load::bmm::{BmmPropKind, BmmProperty, BmmType};
 use crate::plan::elided_arguments::ELIDED_ARGUMENTS;
 use crate::plan::its_json_bounds::ITS_JSON_MIN_ITEMS;
+use crate::plan::its_json_keyed::ITS_JSON_KEYED_ARRAYS;
 use crate::plan::ordered_hashes::ORDERED_HASHES;
 use crate::plan::overrides;
 
@@ -24,6 +27,23 @@ pub(super) fn ordered_hash_map() -> DeclMap {
                 decision: "indexmap::IndexMap".to_string(),
                 citation: e.citation.to_string(),
                 reason: e.reason.to_string(),
+            })
+            .collect(),
+    }
+}
+
+/// The ITS-JSON keyed arrays as a declarative decision map.
+pub(super) fn keyed_array_map() -> DeclMap {
+    DeclMap {
+        map: "its_json_keyed_array",
+        check_existence: true,
+        entries: ITS_JSON_KEYED_ARRAYS
+            .iter()
+            .map(|e| DeclEntry {
+                key: format!("{}.{}", e.owner, e.field),
+                decision: format!("array of {} keyed by {}", e.item, e.key_path.join(".")),
+                citation: e.citation.to_string(),
+                reason: format!("ITS-JSON writes an array: {}", e.its_json.join(", ")),
             })
             .collect(),
     }
@@ -170,6 +190,72 @@ pub fn stale_its_json_min_items() -> Result<Vec<String>, Error> {
             stale.push(format!(
                 "{}.{}: no loaded schema declares it an optional container",
                 entry.owner, entry.field
+            ));
+        }
+    }
+    Ok(stale)
+}
+
+/// Every ITS-JSON keyed-array entry whose ground is gone, one message each.
+///
+/// Gone means the schema no longer writes an array of the item, the `minItems` bound
+/// differs, the owner no longer declares `Hash<String, item>`, or the item no
+/// longer carries its key attribute.
+///
+/// # Errors
+/// Returns an error if an ITS-JSON schema or any composition's BMM files
+/// cannot be loaded.
+pub fn stale_its_json_keyed_arrays() -> Result<Vec<String>, Error> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/openehr-its/schemas/json");
+    let mut stale = Vec::new();
+    for entry in ITS_JSON_KEYED_ARRAYS {
+        let at = format!("{}.{}", entry.owner, entry.field);
+        for statement in entry.its_json {
+            let (file, pointer) = statement.split_once('#').unwrap_or((statement, ""));
+            let schema: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(root.join(file))?)?;
+            let Some(prop) = schema.pointer(pointer) else {
+                stale.push(format!("{at}: {statement} names no property"));
+                continue;
+            };
+            let item_ref = prop
+                .pointer("/items/$ref")
+                .and_then(serde_json::Value::as_str);
+            if prop.get("type").and_then(serde_json::Value::as_str) != Some("array")
+                || !item_ref.is_some_and(|r| r.ends_with(&format!("/{}", entry.item)))
+            {
+                stale.push(format!(
+                    "{at}: {statement} is not an array of {}",
+                    entry.item
+                ));
+            }
+            let min_one = prop.get("minItems").and_then(serde_json::Value::as_u64) == Some(1);
+            if min_one != entry.min_one {
+                stale.push(format!("{at}: {statement} states minItems 1 = {min_one}"));
+            }
+        }
+        let hash_of_item = props(entry.owner, entry.field)?.iter().any(|(_, p)| {
+            matches!(&p.kind, BmmPropKind::Single(BmmType::Generic { root, params })
+                if root == "Hash" && params.last() == Some(&BmmType::Simple(entry.item.to_owned())))
+        });
+        if !hash_of_item {
+            stale.push(format!(
+                "{at}: no loaded schema declares it Hash<String, {}>",
+                entry.item
+            ));
+        }
+        let Some(first) = entry.key_path.first() else {
+            stale.push(format!("{at}: the key path is empty"));
+            continue;
+        };
+        if props(entry.item, first)?
+            .iter()
+            .all(|(_, p)| !p.is_mandatory)
+        {
+            stale.push(format!(
+                "{at}: {} declares no mandatory `{first}`",
+                entry.item
             ));
         }
     }

@@ -23,6 +23,7 @@ mod adl14_dadl_breadth;
 mod adl14_header_sections;
 mod assembly;
 mod c_string_constraint;
+mod canonical_json_keyed;
 mod ckm_adl2_generated;
 mod ckm_archetype_packs;
 mod ckm_conversion_breadth;

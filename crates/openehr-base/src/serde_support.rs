@@ -613,3 +613,107 @@ pub fn unknown_field<E: serde::de::Error>(
         "unknown field `{field}` on `{class}`, expected one of {list}"
     ))
 }
+
+// ── a `Hash` that ITS-JSON writes as an array of its values ──────────────────
+
+/// A `Hash` value that carries its own key, so ITS-JSON writes the hash as an
+/// array of values (`RESOURCE_DESCRIPTION.details`, keyed by `language`).
+pub trait KeyedItem {
+    /// The hash key this value is filed under.
+    fn item_key(&self) -> &str;
+}
+
+/// Writes a keyed `Hash` as the ITS-JSON array of its values, in key order.
+///
+/// NOTE: ITS-JSON carries each key only as the value's own key attribute, so a
+/// value filed under another key (VRDLA refuses one at validation) reads back
+/// under its own.
+#[derive(Debug, Clone, Copy)]
+pub struct KeyedArray<'a, V>(pub &'a std::collections::BTreeMap<String, V>);
+
+impl<V: KeyedItem + serde::Serialize> serde::Serialize for KeyedArray<'_, V> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.values())
+    }
+}
+
+/// Reads the ITS-JSON array of a keyed `Hash` back into the hash, each value
+/// filed under its own key; `null` reads as absent.
+///
+/// A repeated key, and an empty array where ITS-JSON states `minItems: 1`, are
+/// refused.
+#[derive(Debug, Clone, Copy)]
+pub struct KeyedArraySeed<V> {
+    attribute: &'static str,
+    min_one: bool,
+    marker: std::marker::PhantomData<fn() -> V>,
+}
+
+impl<V> KeyedArraySeed<V> {
+    /// The reader of `attribute`.
+    #[must_use]
+    pub fn new(attribute: &'static str, min_one: bool) -> Self {
+        Self {
+            attribute,
+            min_one,
+            marker: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<'de, V: KeyedItem + serde::Deserialize<'de>> DeserializeSeed<'de> for KeyedArraySeed<V> {
+    type Value = Option<std::collections::BTreeMap<String, V>>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_option(self)
+    }
+}
+
+impl<'de, V: KeyedItem + serde::Deserialize<'de>> Visitor<'de> for KeyedArraySeed<V> {
+    type Value = Option<std::collections::BTreeMap<String, V>>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "`{}` as an array of keyed entries", self.attribute)
+    }
+
+    fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+
+    fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_seq(self)
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut entries = std::collections::BTreeMap::new();
+        while let Some(value) = seq.next_element::<V>()? {
+            match entries.entry(value.item_key().to_owned()) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(value);
+                }
+                std::collections::btree_map::Entry::Occupied(held) => {
+                    return Err(A::Error::custom(format_args!(
+                        "`{}`: the key {:?} is repeated",
+                        self.attribute,
+                        held.key()
+                    )));
+                }
+            }
+        }
+        if self.min_one && entries.is_empty() {
+            return Err(A::Error::invalid_length(
+                0,
+                &format!(
+                    "`{}` to hold at least one entry (ITS-JSON minItems 1)",
+                    self.attribute
+                )
+                .as_str(),
+            ));
+        }
+        Ok(Some(entries))
+    }
+}

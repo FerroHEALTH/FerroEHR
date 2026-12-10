@@ -12,6 +12,7 @@ pub(crate) mod construction;
 pub(crate) mod drafts;
 pub(crate) mod elided_arguments;
 pub(crate) mod its_json_bounds;
+pub(crate) mod its_json_keyed;
 pub(crate) mod layout;
 pub(crate) mod ordered_hashes;
 pub(crate) mod overrides;
@@ -167,6 +168,9 @@ pub(crate) struct JsonField {
     /// An [`JsonFieldKind::OptionalContainer`] whose present-but-empty array
     /// the reader refuses ([`its_json_bounds::ITS_JSON_MIN_ITEMS`]).
     pub refuses_empty: bool,
+    /// A `Hash` written as an array of its values
+    /// ([`its_json_keyed::ITS_JSON_KEYED_ARRAYS`]).
+    pub keyed: Option<&'static its_json_keyed::KeyedArray>,
 }
 
 /// How a field is written on serialize.
@@ -280,6 +284,7 @@ impl Model {
                     kind,
                     default: field_default(&rp.owner, p, |name| self.get(name)),
                     refuses_empty: its_json_bounds::refuses_empty(&rp.owner, &p.name),
+                    keyed: its_json_keyed::keyed_array(&rp.owner, &p.name),
                 }
             })
             .collect()

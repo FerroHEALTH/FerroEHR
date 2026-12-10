@@ -130,7 +130,8 @@ pub(crate) fn emit_file(schemas: &[JsonSchema<'_>], krate: &str) -> String {
     for s in schemas {
         for ty in s.model.json_types(s.schema) {
             let path = s.local_path_of(json_type_spec(&ty));
-            emit_serialize(&mut b, &ty, &path);
+            emit_serialize(&mut b, &ty, &path, support);
+            super::json_keyed::emit_item_impl(&mut b, &ty, &path, support);
             emit_deserialize(
                 &mut b,
                 &ty,
@@ -344,7 +345,7 @@ fn json_type_spec(ty: &JsonType) -> &str {
 // ── Serialize side ───────────────────────────────────────────────────────────
 
 /// Emit `impl serde::Serialize` for one [`JsonType`].
-fn emit_serialize(b: &mut String, ty: &JsonType, path: &str) {
+fn emit_serialize(b: &mut String, ty: &JsonType, path: &str, support: &str) {
     match ty {
         JsonType::Struct {
             spec,
@@ -371,7 +372,10 @@ fn emit_serialize(b: &mut String, ty: &JsonType, path: &str) {
                 .count();
             let _ = writeln!(b, "let mut __n = {fixed}usize;");
             for f in fields {
-                emit_count_field(b, f);
+                match super::json_keyed::count_field(f) {
+                    Some(line) => b.push_str(&line),
+                    None => emit_count_field(b, f),
+                }
             }
             let _ = write!(
                 b,
@@ -379,7 +383,10 @@ fn emit_serialize(b: &mut String, ty: &JsonType, path: &str) {
                  ::serde::ser::SerializeStruct::serialize_field(&mut __st, \"_type\", \"{spec}\")?;\n"
             );
             for f in fields {
-                emit_write_field(b, f);
+                match super::json_keyed::write_field(f, support) {
+                    Some(line) => b.push_str(&line),
+                    None => emit_write_field(b, f),
+                }
             }
             b.push_str("::serde::ser::SerializeStruct::end(__st)\n}\n}\n\n");
         }
@@ -561,26 +568,29 @@ fn emit_deserialize(b: &mut String, ty: &JsonType, env: &DeserializeEnv<'_>) {
 struct FieldSlot {
     /// The Rust type the map slot holds.
     slot_ty: String,
-    /// How the slot's value is read from the map (`::serde::de::MapAccess::next_value`
-    /// at the slot type).
-    read: &'static str,
+    /// The expression that reads the slot's value from the map.
+    read: String,
 }
 
 /// The slot type and finalizer for one field, per its omission kind.
 ///
 /// A `null` member reads as absent, except for a container: `null` is not an
 /// array (`overview/Resources.md` §JSON Format).
-fn field_slot(f: &JsonField, elem: &str) -> FieldSlot {
+fn field_slot(f: &JsonField, elem: &str, support: &str) -> FieldSlot {
+    if let Some((slot_ty, read)) = super::json_keyed::read_slot(f, support) {
+        return FieldSlot { slot_ty, read };
+    }
+    let read = "::serde::de::MapAccess::next_value(&mut __map)?".to_owned();
     match f.kind {
         JsonFieldKind::Plain | JsonFieldKind::NonEmptyContainer | JsonFieldKind::Optional => {
             FieldSlot {
                 slot_ty: format!("::core::option::Option<::core::option::Option<{elem}>>"),
-                read: "next_value",
+                read,
             }
         }
         JsonFieldKind::Container | JsonFieldKind::OptionalContainer => FieldSlot {
             slot_ty: format!("::core::option::Option<{elem}>"),
-            read: "next_value",
+            read,
         },
     }
 }
@@ -675,7 +685,7 @@ fn emit_struct_deserialize(
         );
     }
     b.push_str("let mut __seen_type = self.__tagged;\n");
-    let slots: Vec<FieldSlot> = fields.iter().map(|f| field_slot(f, "_")).collect();
+    let slots: Vec<FieldSlot> = fields.iter().map(|f| field_slot(f, "_", support)).collect();
     for (i, slot) in slots.iter().enumerate() {
         let _ = writeln!(b, "let mut __s{i}: {} = None;", slot.slot_ty);
     }
@@ -693,7 +703,7 @@ fn emit_struct_deserialize(
             b,
             "__Field::__F{i} => {{\n\
              if __s{i}.is_some() {{ return ::core::result::Result::Err(::serde::de::Error::duplicate_field({:?})); }}\n\
-             __s{i} = Some(::serde::de::MapAccess::{}(&mut __map)?);\n\
+             __s{i} = Some({});\n\
              }}\n",
             f.wire_name, slot.read
         );
@@ -810,6 +820,9 @@ fn emit_from_tagged(b: &mut String, ty: &str, hdr: &str, support: &str, body: &s
 ///
 /// A mandatory field with a default falls back to it (an enumeration marker resolved for `schema`).
 fn field_final(f: &JsonField, i: usize, schema: &JsonSchema<'_>) -> String {
+    if let Some(expr) = super::json_keyed::final_expr(f, i) {
+        return expr;
+    }
     let wire = &f.wire_name;
     match (&f.kind, &f.default) {
         (JsonFieldKind::Plain, Some(default)) => {
