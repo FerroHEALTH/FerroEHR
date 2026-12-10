@@ -348,8 +348,10 @@ k8s_pf_start() {
   # `port-forward svc/…` binds to ONE pod chosen when it starts, and a pod a
   # rollout has just replaced can still be that pod while it terminates; the
   # forward then dies with it and every later request reads `000`. So the
-  # forward starts once no server pod of the release is terminating.
+  # forward starts once no server pod of the release is terminating. A forward
+  # this harness still holds keeps the port, so it stops first (#7439).
   local _i
+  k8s_pf_stop
   for _i in $(seq 1 45); do
     [[ -z "$(kc get pod -l "app.kubernetes.io/name=ferroehr,app.kubernetes.io/instance=${K8S_RELEASE}" \
       -o jsonpath='{.items[?(@.metadata.deletionTimestamp)].metadata.name}' 2>/dev/null)" ]] && break
