@@ -1776,11 +1776,12 @@ after `main` at `610d19ead`. The facts added since 6.0.0-rc7, checked in
 every text in scope:
 
 - **PostgreSQL 18** is supported beside PostgreSQL 19, with 19's one-statement store path unchanged (#7435).
-- **A client-credentials caller** is bound by every restriction a person scopes to a named professional or a role, declared by the `ferroehr-restriction-binds-system` capability (#7374).
+- **A client-credentials caller** is bound by every restriction a person scopes to a named professional or a role, declared by the `ferroehr-restriction-binds-system` capability (#7365).
 - **A SMART `composition-` read scope** bounds the rows of an AQL query inside its one statement (#7406).
-- **A strong system client** listed under `[[authz.strong_clients]]` passes the person-assurance minimum, and its access record names the exemption (#7380).
+- **A strong system client** listed under `[[authz.strong_clients]]` passes the person-assurance minimum, and its access record names the exemption (#7366).
 - **The access record** names the actor chain of every token that carries `act` (#7364).
-- **The administrator's existence check** tells a deleted EHR from a restricted one (#7387), and the outbox feed replays from a position (#7382).
+- **The administrator's existence check** tells a deleted EHR from a restricted one (#7367), and the outbox feed replays from a position (#7368).
+- **A client built over the rustls defaults** falls back to X25519 again with a peer that lacks X25519MLKEM768 (#7434).
 - **The family pins:** FerroPIX 0.0.62 with its chart 0.5.26 and FerroSMART 0.12.1 (#7436); the logging component runs on FerroAUDIT 0.45.0 (#7335).
 - **Chart 44.1.7-rc8** carries `appVersion` 6.0.0-rc8.
 
