@@ -350,7 +350,7 @@ docker run --rm -v "$PWD/secrets:/s" -v /opt/smart-launcher/secrets:/l "$RUST_IM
   head -c 32 /dev/urandom | base64 | tr -d "\n" > /l/cdr-password
   salt="$(head -c 16 /dev/urandom | base64 | tr -d "\n=")"
   argon2 "$salt" -id -t 2 -m 15 -p 1 -e < /l/cdr-password | tr -d "\n" > /s/launcher-password-hash
-  grep -q "^\$argon2id\$v=19\$m=32768,t=2,p=1\$" /s/launcher-password-hash
+  case "$(cat /s/launcher-password-hash)" in "\$argon2id\$v=19\$m=32768,t=2,p=1\$"*) ;; *) exit 1 ;; esac
   chown 65532:65532 /s/launcher-password-hash
   chmod 0400 /s/launcher-password-hash'
 ```
