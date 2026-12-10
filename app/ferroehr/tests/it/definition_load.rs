@@ -145,6 +145,10 @@ fn default_definition(file: &str) -> String {
     std::fs::read_to_string(path).expect("the default definition is readable")
 }
 
+/// The Argon2id hash of the public demo password, standing in for a hash a
+/// deployment mounts as a secret.
+const LANE_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$ZmVycm9laHJEZXZTYWx0$be5nPwWjfUl1qvSrvkvqvdMOuCgM0VFcN/VN4MFLjT8";
+
 /// The configuration of each lane that boots on the default set: the two
 /// quickstart configurations, the hosted sandbox and the dev lanes.
 fn lane_configs() -> Vec<(String, String)> {
@@ -187,6 +191,21 @@ async fn the_lanes_boot_on_the_seeded_default_definitions() {
         .expect("a boot seeds the default definitions");
     let default = ferroehr::config::binding::PartyBindingConfig::default();
     for (lane, text) in lane_configs() {
+        // A lane that names a Basic user's password hash file reads the secret
+        // its deployment mounts there, so a throwaway Argon2id hash stands in.
+        let hash = assert_fs::NamedTempFile::new("password-hash").expect("temp file");
+        hash.write_str(LANE_PASSWORD_HASH).expect("write");
+        let text = text
+            .lines()
+            .map(|line| {
+                if line.starts_with("password_hash_file = ") {
+                    format!("password_hash_file = {:?}", hash.path().display().to_string())
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         let file = assert_fs::NamedTempFile::new("ferroehr.toml").expect("temp file");
         file.write_str(&text).expect("write");
         // A lane that names a signing passphrase file reads the secret its

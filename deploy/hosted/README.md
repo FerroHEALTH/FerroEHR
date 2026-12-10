@@ -5,6 +5,10 @@ surface over a live CDR, the demo credentials `ferroehr` / `ferroehr`, demo
 data wiped nightly. This directory is the whole deployment posture, mirrored
 from Veredictum's `deploy/hosted` (#2974).
 
+The app box serves two names: `sandbox.ferroehr.eu` (the viewer and the CDR)
+and `launch.ferrohealth.eu`, the SMART on openEHR launcher, whose CDR is this
+sandbox (#7452, below).
+
 ## Why a box, and not a platform
 
 The sandbox used to run on Vercel's container platform, and the platform kept
@@ -33,7 +37,8 @@ physical hosts, so one host failure never takes both):
   source the CDR resolves patients through, on loopback only, #4242) with the
   development token issuer both of them trust — provisioned once from
   `cloud-init.yaml`, resized in place from the original CPX22 on 2026-09-01.
-  The compose memory limits are sized for this box (the budget below); on a
+  Beside them runs the SMART on openEHR launcher, as a compose project of its
+  own (below). The compose memory limits are sized for this box (the budget below); on a
   resize they move with it, and neither is a code change.
 - **The database box** (`ferroehr-sandbox-postgres`, 2.28.64.110 /
   2a01:4f8:1c16:c964::/64, private 10.0.0.2): the published
@@ -131,9 +136,13 @@ limits, with what each used on 2026-10-27 in the local rehearsal of #4242
 | FerroPIX | 512m (FerroPIX's chart default) | 4 MB |
 | development issuer (JVM) | 256m | 136 to 144 MB |
 | Caddy | 128m | 13 MB |
-| **Total** | **6528m** | |
+| SMART on openEHR launcher (its own project, #7452) | 512m | not yet running |
+| **Total** | **7040m** | |
 
-That leaves about 1.1 GiB for the OS, Docker and the page cache. The one-shots
+That leaves about 0.7 GiB for the OS, Docker and the page cache. On
+2026-12-10 (6.0.0-rc7) the box used 1.9 GiB of its 7.6 GiB, so the limits
+are far above use. The launcher's limit lives in its own compose file, and
+this table is where the box's sum is kept. The one-shots
 (`identity-issuer-ready`, `ferropix-seed`) live for seconds and carry no limit. The CDR stores its default demographic definitions itself as it boots.
 
 ## What is in this directory
@@ -258,6 +267,149 @@ During the v6 candidates the box runs each candidate instead (owner decision,
 
 Read the two lines on the box with `grep -E '^FERROEHR(_VIEWER)?_IMAGE=' /opt/ferroehr-sandbox/.env`
 after each candidate, and in the `sandbox` leg's log after a release.
+
+## The SMART on openEHR launcher (launch.ferrohealth.eu)
+
+The SMART on openEHR launcher (FerroHEALTH/SMART-on-openEHR-launcher-v2,
+Apache-2.0) is a public developer sandbox for SMART on openEHR apps: it runs
+its own mock authorization server and proxies an app's ITS-REST and AQL calls
+to a CDR. Its public instance is `launch.ferrohealth.eu`, and its CDR is this
+sandbox (#7452). The launcher uses no FerroHEALTH product in its auth flow.
+
+### Two compose projects and one shared network
+
+The launcher runs as its own compose project, `/opt/smart-launcher`, image
+`ghcr.io/ferrohealth/smart-on-openehr-launcher`, deployed by its own
+restricted key and lane in the launcher repository. A launcher release never
+goes through this directory's deploy, and a FerroEHR release never redeploys
+the launcher.
+
+The projects meet on one named network, `ferroehr-sandbox-shared`. This
+compose file declares it under that fixed name and puts two services on it:
+Caddy, and the development issuer that owns the CDR's network namespace,
+which answers there as `ferroehr` as it does on the compose network. The
+launcher's compose file declares the same network `external: true`. This
+project creates the network on `up -d`, so the box's `deploy.sh`, which does
+not update itself, needs no step for it; a `docker compose down` of this
+project fails while the launcher is attached, and nothing in the deploy lane
+runs one.
+
+What the launcher project takes from this posture:
+
+| What | Value |
+|---|---|
+| Network | `ferroehr-sandbox-shared`, declared `external: true` |
+| Its container on that network | `smart-launcher`, answering on port 8080; Caddy proxies `launch.ferrohealth.eu` to `smart-launcher:8080` |
+| The CDR's ITS-REST base | `http://ferroehr:8080/ferroehr/rest/openehr/v1`, over the network only; the CDR publishes no port, and its `public_base_url` stays `https://sandbox.ferroehr.eu`, so a `Location` header names the public host |
+| Memory | a limit of 512m in its compose file (the budget above) |
+| The CDR login | the Basic user `ferroehr-launcher`, with its password at `/opt/smart-launcher/secrets/cdr-password` |
+| The patients | the launch set below |
+
+Until the launcher's container runs, `launch.ferrohealth.eu` answers 502
+from Caddy with a valid certificate, and `sandbox.ferroehr.eu` is unaffected.
+
+The shared network reaches the issuer's whole namespace. Besides the CDR on
+8080 the launcher can reach the development issuer on 8180, as the viewer
+and Caddy can on the compose network; FerroPIX binds `127.0.0.1` and stays
+out of reach. The launcher image is the family's own and the data is
+synthetic and wiped nightly, so this posture accepts that reach.
+
+### The launcher's CDR user
+
+`ferroehr.sandbox.toml` declares the Basic user `ferroehr-launcher`, apart
+from the public demo logins, and binds it to the `PERSON` with the binding key
+`ferroehr-launcher`. The `ferroehr-provision` one-shot provisions that
+`PERSON` with the demo users, and `ferroehr-hold-launcher` grants it
+`user/composition-*.cruds` and `user/aql-*.cruds` (EHR data, compositions,
+stored and ad hoc queries) and `user/template-*.rs` (reading the templates the
+launch set uses). It holds no product scope and is not `first_admin`, so the
+ADMIN and DEMOGRAPHIC APIs refuse it.
+
+Its password is not the public demo password and lives only on the box. The
+CDR reads the Argon2id hash from the compose secret
+`ferroehr-launcher-password-hash`, the file `.env` names:
+
+```sh
+FERROEHR_LAUNCHER_PASSWORD_HASH_FILE=./secrets/launcher-password-hash
+```
+
+Without that line `docker compose config` fails, and a line that names a
+missing file stops `deploy.sh` before it installs anything, as for the
+signing key. So make both files before the first deploy of a release that
+carries this posture. As `deploy` in `/opt/ferroehr-sandbox`, once
+`/opt/smart-launcher` exists (it is made with the launcher's lane, owned by
+`deploy`), with `RUST_IMAGE` the builder pin of `docker/Dockerfile` as in
+"Making the key":
+
+```sh
+install -d -m 0700 /opt/smart-launcher/secrets
+docker run --rm -v "$PWD/secrets:/s" -v /opt/smart-launcher/secrets:/l "$RUST_IMAGE" sh -euc '
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends argon2 >/dev/null
+  umask 077
+  head -c 32 /dev/urandom | base64 | tr -d "\n" > /l/cdr-password
+  salt="$(head -c 16 /dev/urandom | base64 | tr -d "\n=")"
+  argon2 "$salt" -id -t 2 -m 15 -p 1 -e < /l/cdr-password | tr -d "\n" > /s/launcher-password-hash
+  grep -q "^\$argon2id\$v=19\$m=32768,t=2,p=1\$" /s/launcher-password-hash
+  chown 65532:65532 /s/launcher-password-hash
+  chmod 0400 /s/launcher-password-hash'
+```
+
+The password is 32 random bytes in base64, never printed, and the hash sits
+above the CDR's Argon2id floor (`m >= 19456`, `t >= 2`). The password file is
+owned by root with mode `0600`; the launcher's lane gives it to the user its
+image runs as. Then add the `.env` line above (keep a copy of the old `.env`
+as `.env.prev`). To rotate, make both files again and redeploy both projects.
+
+### The launch set
+
+The nightly reseed creates the eight demo EHRs at fixed ids (`ehr_id` in
+`scripts/sandbox/seed/manifest.json`, through ITS-REST `PUT /ehr/{ehr_id}`),
+and the walker refuses a run that finds a demo subject under another id. So
+the launcher's patient picker lists the same EHRs after every wipe.
+
+| Patient | `ehr_id` | Hospital identifier (`urn:oid:2.999.1.1`) | `EHR_STATUS` at the end of the seed |
+|---|---|---|---|
+| 1 | `c89b7177-a5be-41bd-9d4f-92815ff2b310` | `sandbox-patient-01` | active |
+| 2 | `b6833da7-6206-498f-a240-bd009ebe7a0a` | `sandbox-patient-02` | active |
+| 3 | `76bfd316-b226-4878-8992-ebedb523a30c` | `sandbox-patient-03` | active |
+| 4 | `e98a9dd6-b070-47ee-a3e2-3623c5487ae5` | `sandbox-patient-04` | active |
+| 5 | `2c35cf40-1a2f-4e70-8000-9266903068bf` | `sandbox-patient-05` | active |
+| 6 | `ae2f92cf-9c6d-40ae-997f-8945e1f2f544` | `sandbox-patient-06` | active |
+| 7 | `a00d80bb-6181-4ead-8705-d18b6d1f2a37` | `sandbox-patient-07` | ends not queryable: AQL leaves it out |
+| 8 | `7c3c2bae-3e73-4ac2-b6b0-400e5253869b` | `sandbox-patient-08` | ends not modifiable: a write is refused |
+
+Each `EHR_STATUS` names its patient by the pseudonym FerroPIX minted for the
+hospital identifier in `urn:oid:2.999.7.1` (the patients and FerroPIX,
+below). FerroPIX's database is never wiped, so the subject of each EHR is the
+same every night too. Patients 1 to 6 take writes; 7 and 8 show the two
+status flags.
+
+The operational templates their compositions use, all loaded by the seed:
+
+| Template id | Patients |
+|---|---|
+| `Vital signs` (ADL 1.4) | all |
+| `Problem/Diagnosis list item R1` (ADL 1.4) | all |
+| `cnf.tpl.dv_coded_text_binding_sct` (ADL 1.4) | 1 |
+| `Medicines list item R1` (ADL 1.4) | all |
+| `Generic lab test result example simple` (ADL 1.4) | all |
+| `International Patient Summary` (ADL 1.4) | all |
+| `ePrescription (FHIR)` (ADL 1.4) | 1, 2, 3, 4, 5, 6 |
+| `GP data set` (ADL 1.4) | 1, 2, 3, 4, 5, 6 |
+| `eReferral` (ADL 1.4) | 1, 2, 3, 4, 5, 6 |
+| `CCTA report` (ADL 1.4) | 1, 3, 5, 7 |
+| `British Columbia Cancer agency Breast Cancer Synoptic Report` (ADL 1.4) | 2, 4, 6, 8 |
+| `TREAT Registry report` (ADL 1.4) | 1, 4, 5, 8 |
+| `openEHR confirmed COVID-19 infection report.v0` (ADL 1.4) | 1, 2, 5, 6 |
+| `SARS event notification` (ADL 1.4) | 3, 4, 7, 8 |
+| `Diphtheria case investigation form` (ADL 1.4) | 2, 6 |
+| `Accidental poisoning case investigation form` (ADL 1.4) | 3, 7 |
+| `Congenital syphilis case investigation form` (ADL 1.4) | 4, 8 |
+| `minimal_evaluation.en.v1` (ADL 1.4; patients 2 to 4 also by Simplified Flat) | 1, 2, 3, 4 |
+| `openEHR-EHR-COMPOSITION.cnf_vitals.v1.0.0` (ADL 2) | all |
+| `openEHR-EHR-COMPOSITION.cnf_adl2_flat_a.v1.0.0` (ADL 2) | 1, 2 |
+| `openEHR-EHR-COMPOSITION.cnf_adl2_flat_b.v1.0.0` (ADL 2) | 3, 4 |
 
 ## The demo dataset
 
