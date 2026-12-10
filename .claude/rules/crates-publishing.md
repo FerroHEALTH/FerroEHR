@@ -64,7 +64,9 @@ the same release, and counts any item removed or changed as a break (#6998):
   request excepted (below). It changes crate
   content freely and leaves every crate's `version` and every internal
   `path = "../openehr-*", version = "…"` requirement as they are, and so
-  leaves both lockfiles' `openehr-*` entries alone.
+  leaves both lockfiles' `openehr-*` entries alone. A requirement it adds
+  between members (a new dependency) states the lockstep version the
+  manifests already carry, and one it drops goes with its dependency.
   `scripts/checks/crate-version-guard.sh <base> <head>` refuses a change that
   moves either; the `crate-version-guard` CI job runs it on every pull
   request and the push hook runs it locally (`--self-test` proves it). It
