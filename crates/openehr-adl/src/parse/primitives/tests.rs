@@ -414,3 +414,35 @@ fn inline_primitives_take_the_primitive_node_id_of_the_coding() {
     assert_eq!(child_node_id(data(&id_coded), 0), "id9999");
     assert_eq!(child_node_id(data(&id_coded), 1), "id9999");
 }
+
+/// ADL2 `master04.3` §Reference Model Type Matching matches type names
+/// case-insensitively with whitespace ignored, so a body-less regular-form
+/// primitive in any spelling is that primitive, and keeps its written name.
+#[test]
+fn body_less_primitive_type_names_match_in_any_case() {
+    let cco = parse(
+        "WHOLE[id1] matches {\n\
+         s1 matches {STRING[id9999]}\n\
+         s2 matches {TERMINOLOGY_CODE[id9999]}\n\
+         s3 matches {Iso8601_Date_Time[id3]}\n\
+         s4 matches {STRINGS[id4]}\n\
+         }",
+    );
+    let d = data(&cco);
+    let child = |index: usize| {
+        &d.attributes.as_deref().unwrap_or_default()[index]
+            .children
+            .as_deref()
+            .unwrap_or_default()[0]
+    };
+    match child(0) {
+        CObject::CString(cs) => {
+            assert_eq!(cs.rm_type_name, "STRING");
+            assert_eq!(cs.node_id, "id9999");
+        }
+        other => panic!("expected CString, got {other:?}"),
+    }
+    assert!(matches!(child(1), CObject::CTerminologyCode(_)));
+    assert!(matches!(child(2), CObject::CDateTime(_)));
+    assert!(matches!(child(3), CObject::CComplexObject(_)));
+}
