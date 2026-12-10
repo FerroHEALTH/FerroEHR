@@ -2466,6 +2466,8 @@ has no matching section here.
 
 - A generated openEHR enumeration with a constant named `error` compiles: the strict `TryFrom` names its error type (`Unknown<Enum>`) instead of `Self::Error`, which the variant `Error` made ambiguous. The wire name stays `error` (#7443).
 
+- The hosted sandbox README's block that makes the launcher's CDR password hash now checks the hash parameters with an anchored literal match. Its `grep` read the final `$` as an end-of-line anchor, failed on every correct hash and stopped before giving the hash to the CDR's user (#7461).
+
 ### Security
 
 Shipped with functional changes because: the fix of `[[auth.attributes]]`, `[[auth.federation]]`, `[[auth.party]]` and `auth.scopeless_subjects` comes only with `ferrohealth-smart` 0.19, which has no security-only release and changes the public API FerroEHR's authentication is written against, and three of the FerroEHR keys the fix covers (`[[authz.system_client]]`, `[[authz.federation.agreement]]` and `[[auth.scim.client]]`) were already replaced on main by grants the CDR holds, so a security-only patch of 5.7.0 would change code that no later release carries.
@@ -2552,6 +2554,8 @@ Shipped with functional changes because: the fix of `[[auth.attributes]]`, `[[au
 - Every write of a care relationship needs the `write_care_relationship` grant for its provider and target kind, whatever the body changes (GHSA-rjw3-cghq-45jm, CWE-863). In the 6.0.0 release candidates, the writer check judged only the care facts a version changed, so a caller who may read a care relationship and holds no such grant committed a new version of it through `PUT` on `/ferroehr/rest/extensions/v1/demographic/party_relationship/{uid_based_id}` or `/ferroehr/rest/extensions/v1/care_relationship/{relationship_uid}` when the body left the provider, target, role and period as they were. Now such a write, and a `DELETE`, answers `403`; a caller who may not read the relationship keeps the `404` (#7262).
 
 - Four glibc findings published on 2026-12-08 now carry an OpenVEX judgement, all `not_affected`. CVE-2026-136270, the OUTPUT_CHARSET variable the loader leaves for setuid and setgid programs, which Debian fixes in 2.41-12+deb13u6, is reported only against the `ferroehr` and `ferroehr-viewer` images, whose distroless base still carries 2.41-12+deb13u5: their one program runs as user 65532 with no setuid, setgid or capability bit, and no other file in either image has one. CVE-2026-145112 (a double free in regcomp and regexec), CVE-2026-146837 (a catopen directory traversal through LANG) and CVE-2026-146838 (a buffer overflow in wcrtomb and wcsrtombs in a CP1255 locale), which Debian has not fixed for trixie, are judged in all three images: neither program imports regcomp, regexec, catopen, wcrtomb or wcsrtombs or leaves the C locale, and in `ferroehr-postgres` no file imports catopen, no client reaches glibc's matcher, and no CP1255 locale is installed (`security/vex/ferroehr-os.openvex.json`, `security/vex/postgres-os.openvex.json`) (#7337).
+
+- CVE-2026-148636, quadratic time in Perl's `CPAN::Meta::YAML` on a YAML value with a long run of whitespace, is judged `not_affected` in the `ferroehr-postgres` image (`security/vex/postgres-os.openvex.json`): only the CPAN and test toolchain loads that module, and nothing in the image runs it (#7459).
 
 ## [6.0.0-rc8] - 2026-12-10
 
