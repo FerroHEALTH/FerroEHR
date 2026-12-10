@@ -22,7 +22,7 @@ pub struct Guideline {
     /// `GUIDELINE.language`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
     pub language: GuidelineLanguage,
     /// `GUIDELINE.description`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
-    pub description: Option<Gdl2ResourceDescription>,
+    pub description: Option<Box<Gdl2ResourceDescription>>,
     /// `GUIDELINE.gdl_version`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.
     pub gdl_version: Option<String>,
     /// `GUIDELINE.concept`, CDS Release-2.0.1 GDL2 class table `docs/UML/classes/guideline.adoc`.

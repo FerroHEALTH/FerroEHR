@@ -20,7 +20,7 @@ pub struct EventAction {
     /// `EVENT_ACTION.system_call`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_action.adoc`.
     pub system_call: Option<Vec<SystemCall>>,
     /// `EVENT_ACTION.message`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_action.adoc`.
-    pub message: Option<DvText>,
+    pub message: Option<Box<DvText>>,
     /// `EVENT_ACTION.resume_action`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_action.adoc`.
     pub resume_action: Option<ResumeAction>,
     /// `EVENT_ACTION.receiver_thread_next_state`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_action.adoc`.

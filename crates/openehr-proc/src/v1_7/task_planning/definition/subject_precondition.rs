@@ -17,5 +17,5 @@ pub struct SubjectPrecondition {
     /// `SUBJECT_PRECONDITION.description`, PROC Release-1.7.0 TP class table `docs/UML/classes/subject_precondition.adoc`.
     pub description: String,
     /// `SUBJECT_PRECONDITION.expression`, PROC Release-1.7.0 TP class table `docs/UML/classes/subject_precondition.adoc`.
-    pub expression: Option<BooleanContextExpression>,
+    pub expression: Option<Box<BooleanContextExpression>>,
 }

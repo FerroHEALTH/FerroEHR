@@ -47,7 +47,7 @@ pub enum ExpressionItem {
     /// The `NULL_CONSTANT` subtype of `EXPRESSION_ITEM`.
     NullConstant(NullConstant),
     /// The `ORDINAL_CONSTANT` subtype of `EXPRESSION_ITEM`.
-    OrdinalConstant(OrdinalConstant),
+    OrdinalConstant(Box<OrdinalConstant>),
     /// The `QUANTITY_CONSTANT` subtype of `EXPRESSION_ITEM`.
     QuantityConstant(QuantityConstant),
     /// The `REAL_CONSTANT` subtype of `EXPRESSION_ITEM`.
@@ -58,4 +58,94 @@ pub enum ExpressionItem {
     UnaryOperator(Box<UnaryOperator>),
     /// The `VARIABLE` subtype of `EXPRESSION_ITEM`.
     Variable(Variable),
+}
+
+impl From<BinaryOperator> for ExpressionItem {
+    fn from(value: BinaryOperator) -> Self {
+        Self::BinaryOperator(Box::new(value))
+    }
+}
+
+impl From<BooleanConstant> for ExpressionItem {
+    fn from(value: BooleanConstant) -> Self {
+        Self::BooleanConstant(value)
+    }
+}
+
+impl From<CodedTextConstant> for ExpressionItem {
+    fn from(value: CodedTextConstant) -> Self {
+        Self::CodedTextConstant(value)
+    }
+}
+
+impl From<CodePhraseConstant> for ExpressionItem {
+    fn from(value: CodePhraseConstant) -> Self {
+        Self::CodePhraseConstant(value)
+    }
+}
+
+impl From<DateConstant> for ExpressionItem {
+    fn from(value: DateConstant) -> Self {
+        Self::DateConstant(value)
+    }
+}
+
+impl From<DateTimeConstant> for ExpressionItem {
+    fn from(value: DateTimeConstant) -> Self {
+        Self::DateTimeConstant(value)
+    }
+}
+
+impl From<FunctionCall> for ExpressionItem {
+    fn from(value: FunctionCall) -> Self {
+        Self::FunctionCall(value)
+    }
+}
+
+impl From<IntegerConstant> for ExpressionItem {
+    fn from(value: IntegerConstant) -> Self {
+        Self::IntegerConstant(value)
+    }
+}
+
+impl From<NullConstant> for ExpressionItem {
+    fn from(value: NullConstant) -> Self {
+        Self::NullConstant(value)
+    }
+}
+
+impl From<OrdinalConstant> for ExpressionItem {
+    fn from(value: OrdinalConstant) -> Self {
+        Self::OrdinalConstant(Box::new(value))
+    }
+}
+
+impl From<QuantityConstant> for ExpressionItem {
+    fn from(value: QuantityConstant) -> Self {
+        Self::QuantityConstant(value)
+    }
+}
+
+impl From<RealConstant> for ExpressionItem {
+    fn from(value: RealConstant) -> Self {
+        Self::RealConstant(value)
+    }
+}
+
+impl From<StringConstant> for ExpressionItem {
+    fn from(value: StringConstant) -> Self {
+        Self::StringConstant(value)
+    }
+}
+
+impl From<UnaryOperator> for ExpressionItem {
+    fn from(value: UnaryOperator) -> Self {
+        Self::UnaryOperator(Box::new(value))
+    }
+}
+
+impl From<Variable> for ExpressionItem {
+    fn from(value: Variable) -> Self {
+        Self::Variable(value)
+    }
 }

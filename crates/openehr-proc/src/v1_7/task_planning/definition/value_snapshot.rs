@@ -17,7 +17,7 @@ pub struct ValueSnapshot<T> {
     /// `VALUE_SNAPSHOT.value`, PROC Release-1.7.0 TP class table `docs/UML/classes/value_snapshot.adoc`.
     pub value: Option<T>,
     /// `VALUE_SNAPSHOT.effective_time`, PROC Release-1.7.0 TP class table `docs/UML/classes/value_snapshot.adoc`.
-    pub effective_time: Option<Iso8601DateTime>,
+    pub effective_time: Option<Box<Iso8601DateTime>>,
     /// `VALUE_SNAPSHOT.sample_time`, PROC Release-1.7.0 TP class table `docs/UML/classes/value_snapshot.adoc`.
     pub sample_time: Iso8601DateTime,
     /// `VALUE_SNAPSHOT.unavailable_reason`, PROC Release-1.7.0 TP class table `docs/UML/classes/value_snapshot.adoc`.

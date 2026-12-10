@@ -20,3 +20,15 @@ pub enum EventRecord {
     /// The `TASK_PLAN_EVENT_RECORD` subtype of `EVENT_RECORD`.
     TaskPlanEventRecord(TaskPlanEventRecord),
 }
+
+impl From<TaskEventRecord> for EventRecord {
+    fn from(value: TaskEventRecord) -> Self {
+        Self::TaskEventRecord(value)
+    }
+}
+
+impl From<TaskPlanEventRecord> for EventRecord {
+    fn from(value: TaskPlanEventRecord) -> Self {
+        Self::TaskPlanEventRecord(value)
+    }
+}

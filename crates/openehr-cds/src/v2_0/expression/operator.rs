@@ -20,3 +20,15 @@ pub enum Operator {
     /// The `UNARY_OPERATOR` subtype of `OPERATOR`.
     UnaryOperator(UnaryOperator),
 }
+
+impl From<BinaryOperator> for Operator {
+    fn from(value: BinaryOperator) -> Self {
+        Self::BinaryOperator(value)
+    }
+}
+
+impl From<UnaryOperator> for Operator {
+    fn from(value: UnaryOperator) -> Self {
+        Self::UnaryOperator(value)
+    }
+}

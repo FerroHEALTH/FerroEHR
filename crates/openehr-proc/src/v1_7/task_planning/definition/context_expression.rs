@@ -36,3 +36,15 @@ pub enum ContextExpression<TT> {
     /// An instance of `CONTEXT_EXPRESSION` itself (its own, least-rich form).
     ContextExpression(ContextExpressionData<TT>),
 }
+
+impl<TT> From<BooleanContextExpression> for ContextExpression<TT> {
+    fn from(value: BooleanContextExpression) -> Self {
+        Self::BooleanContextExpression(value)
+    }
+}
+
+impl<TT> From<ContextExpressionData<TT>> for ContextExpression<TT> {
+    fn from(value: ContextExpressionData<TT>) -> Self {
+        Self::ContextExpression(value)
+    }
+}

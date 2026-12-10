@@ -1698,3 +1698,18 @@ fn no_mandatory_plain_container_is_reachable_from_a_committed_resource() {
         "reachable mandatory plain containers: {found:?}"
     );
 }
+
+/// Every PROC and CDS field whose type can hold its own class, through any
+/// field or container, is boxed, so a nested plan costs a pointer in the model
+/// and in each reader's frame (#7425).
+#[test]
+fn proc_and_cds_self_reaching_fields_are_boxed() {
+    for key in ["proc", "cds"] {
+        let inline = testsupport::shapes::inline_self_reaching_fields(key).unwrap();
+        assert!(
+            inline.is_empty(),
+            "{key}: self-reaching fields emitted inline:\n{}",
+            inline.join("\n")
+        );
+    }
+}

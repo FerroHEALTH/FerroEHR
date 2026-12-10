@@ -22,3 +22,15 @@ pub enum ContextVariable<TT> {
     /// The `LOCAL_VARIABLE` subtype of `CONTEXT_VARIABLE`.
     LocalVariable(LocalVariable<TT>),
 }
+
+impl<TT> From<EventVariable<TT>> for ContextVariable<TT> {
+    fn from(value: EventVariable<TT>) -> Self {
+        Self::EventVariable(value)
+    }
+}
+
+impl<TT> From<LocalVariable<TT>> for ContextVariable<TT> {
+    fn from(value: LocalVariable<TT>) -> Self {
+        Self::LocalVariable(value)
+    }
+}

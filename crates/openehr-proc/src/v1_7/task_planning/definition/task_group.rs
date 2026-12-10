@@ -51,9 +51,9 @@ pub struct TaskGroupData {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
 
     // inherited: PLAN_ITEM
     /// `PLAN_ITEM.description`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
@@ -63,7 +63,7 @@ pub struct TaskGroupData {
     /// `PLAN_ITEM.classification`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
     pub classification: Option<ItemStructure>,
     /// `PLAN_ITEM.wait_spec`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
-    pub wait_spec: Option<TaskWait>,
+    pub wait_spec: Option<Box<TaskWait>>,
     /// `PLAN_ITEM.review_dataset`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
     pub review_dataset: Option<Vec<ReviewDatasetSpec>>,
     /// `PLAN_ITEM.guideline_step`, PROC Release-1.7.0 TP class table `docs/UML/classes/plan_item.adoc`.
@@ -93,21 +93,75 @@ pub struct TaskGroupData {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TaskGroup {
     /// The `ADHOC_BRANCH` subtype of `TASK_GROUP`.
-    AdhocBranch(AdhocBranch),
+    AdhocBranch(Box<AdhocBranch>),
     /// The `ADHOC_GROUP` subtype of `TASK_GROUP`.
-    AdhocGroup(AdhocGroup),
+    AdhocGroup(Box<AdhocGroup>),
     /// The `CONDITION_BRANCH` subtype of `TASK_GROUP`.
-    ConditionBranch(ConditionBranch),
+    ConditionBranch(Box<ConditionBranch>),
     /// The `CONDITION_GROUP` subtype of `TASK_GROUP`.
-    ConditionGroup(ConditionGroup),
+    ConditionGroup(Box<ConditionGroup>),
     /// The `DECISION_BRANCH` subtype of `TASK_GROUP`.
-    DecisionBranch(DecisionBranch),
+    DecisionBranch(Box<DecisionBranch>),
     /// The `DECISION_GROUP` subtype of `TASK_GROUP`.
-    DecisionGroup(DecisionGroup),
+    DecisionGroup(Box<DecisionGroup>),
     /// The `EVENT_BRANCH` subtype of `TASK_GROUP`.
-    EventBranch(EventBranch),
+    EventBranch(Box<EventBranch>),
     /// The `EVENT_GROUP` subtype of `TASK_GROUP`.
-    EventGroup(EventGroup),
+    EventGroup(Box<EventGroup>),
     /// An instance of `TASK_GROUP` itself (its own, least-rich form).
     TaskGroup(TaskGroupData),
+}
+
+impl From<AdhocBranch> for TaskGroup {
+    fn from(value: AdhocBranch) -> Self {
+        Self::AdhocBranch(Box::new(value))
+    }
+}
+
+impl From<AdhocGroup> for TaskGroup {
+    fn from(value: AdhocGroup) -> Self {
+        Self::AdhocGroup(Box::new(value))
+    }
+}
+
+impl From<ConditionBranch> for TaskGroup {
+    fn from(value: ConditionBranch) -> Self {
+        Self::ConditionBranch(Box::new(value))
+    }
+}
+
+impl From<ConditionGroup> for TaskGroup {
+    fn from(value: ConditionGroup) -> Self {
+        Self::ConditionGroup(Box::new(value))
+    }
+}
+
+impl From<DecisionBranch> for TaskGroup {
+    fn from(value: DecisionBranch) -> Self {
+        Self::DecisionBranch(Box::new(value))
+    }
+}
+
+impl From<DecisionGroup> for TaskGroup {
+    fn from(value: DecisionGroup) -> Self {
+        Self::DecisionGroup(Box::new(value))
+    }
+}
+
+impl From<EventBranch> for TaskGroup {
+    fn from(value: EventBranch) -> Self {
+        Self::EventBranch(Box::new(value))
+    }
+}
+
+impl From<EventGroup> for TaskGroup {
+    fn from(value: EventGroup) -> Self {
+        Self::EventGroup(Box::new(value))
+    }
+}
+
+impl From<TaskGroupData> for TaskGroup {
+    fn from(value: TaskGroupData) -> Self {
+        Self::TaskGroup(value)
+    }
 }

@@ -18,7 +18,19 @@ use crate::v1_7::task_planning::definition::sub_plan::SubPlan;
 #[derive(Debug, Clone, PartialEq)]
 pub enum LinkedPlan {
     /// The `HAND_OFF` subtype of `LINKED_PLAN`.
-    HandOff(HandOff),
+    HandOff(Box<HandOff>),
     /// The `SUB_PLAN` subtype of `LINKED_PLAN`.
-    SubPlan(SubPlan),
+    SubPlan(Box<SubPlan>),
+}
+
+impl From<HandOff> for LinkedPlan {
+    fn from(value: HandOff) -> Self {
+        Self::HandOff(Box::new(value))
+    }
+}
+
+impl From<SubPlan> for LinkedPlan {
+    fn from(value: SubPlan) -> Self {
+        Self::SubPlan(Box::new(value))
+    }
 }

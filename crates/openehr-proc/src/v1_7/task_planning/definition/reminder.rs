@@ -21,7 +21,7 @@ pub struct Reminder {
 
     // inherited: EVENT_WAIT
     /// `EVENT_WAIT.success_action`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
-    pub success_action: Option<EventAction>,
+    pub success_action: Option<Box<EventAction>>,
     /// `EVENT_WAIT.timeout`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
     pub timeout: Option<TimerWait>,
 }

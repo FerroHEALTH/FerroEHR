@@ -18,7 +18,19 @@ use crate::v1_7::task_planning::definition::performable_task::PerformableTask;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Task<TA> {
     /// The `DISPATCHABLE_TASK` subtype of `TASK`.
-    DispatchableTask(DispatchableTask<TA>),
+    DispatchableTask(Box<DispatchableTask<TA>>),
     /// The `PERFORMABLE_TASK` subtype of `TASK`.
-    PerformableTask(PerformableTask<TA>),
+    PerformableTask(Box<PerformableTask<TA>>),
+}
+
+impl<TA> From<DispatchableTask<TA>> for Task<TA> {
+    fn from(value: DispatchableTask<TA>) -> Self {
+        Self::DispatchableTask(Box::new(value))
+    }
+}
+
+impl<TA> From<PerformableTask<TA>> for Task<TA> {
+    fn from(value: PerformableTask<TA>) -> Self {
+        Self::PerformableTask(Box::new(value))
+    }
 }

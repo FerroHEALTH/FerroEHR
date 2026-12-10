@@ -61,21 +61,21 @@ pub struct WorkPlan {
     /// Links to other archetyped structures (data whose root object inherits from `ARCHETYPED`, such as `ENTRY`, `SECTION` and so on). Links may be to structures in other compositions.
     pub links: Option<openehr_base::containers::NonEmptyVec<Link>>,
     /// Details of archetyping used on this node.
-    pub archetype_details: Option<Archetyped>,
+    pub archetype_details: Option<Box<Archetyped>>,
     /// Audit trail from non-openEHR system of original commit of information forming the content of this node, or from a conversion gateway which has synthesised this node.
-    pub feeder_audit: Option<FeederAudit>,
+    pub feeder_audit: Option<Box<FeederAudit>>,
     /// `WORK_PLAN.care_pathway`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.
     pub care_pathway: Option<ItemStructure>,
     /// `WORK_PLAN.plans`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.
     pub plans: Vec<UidBasedId>,
     /// `WORK_PLAN.care_plan`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.
-    pub care_plan: Option<LocatableRef>,
+    pub care_plan: Option<Box<LocatableRef>>,
     /// `WORK_PLAN.calendar`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.
     pub calendar: PlanCalendar,
     /// `WORK_PLAN.timeline`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.
     pub timeline: PlanTimeline,
     /// `WORK_PLAN.context`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.
-    pub context: Option<PlanDataContext>,
+    pub context: Option<Box<PlanDataContext>>,
     /// `WORK_PLAN.event_wait_states`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.
     pub event_wait_states: Option<Vec<EventWait<TpEvent>>>,
     /// `WORK_PLAN.top_level_plans`, PROC Release-1.7.0 TP class table `docs/UML/classes/work_plan.adoc`.

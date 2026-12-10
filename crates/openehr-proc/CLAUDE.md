@@ -18,6 +18,9 @@ openEHR publishes no BMM for this component.
   `plan::authored_refs`.
 - The schema carries structure only. Its documentation strings are section
   references; no specification prose is copied (the rendered documents state CC BY-ND 3.0).
+- Boxing follows the RM's by-size policy (`plan::layout`), and a field whose
+  type can hold its own class through any field or container is boxed too, so
+  a nested plan costs a pointer and a reader's frame stays small (#7425).
 - Spec pin: the emitted `Generation` enum (`V1_7`, the `#[default]`) is the
   only pin authority; the package version is the lockstep SemVer line
   (`.claude/rules/crates-publishing.md`).

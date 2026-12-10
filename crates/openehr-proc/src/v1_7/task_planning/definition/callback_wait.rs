@@ -17,15 +17,15 @@ use crate::v1_7::task_planning::definition::timer_wait::TimerWait;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CallbackWait {
     /// `CALLBACK_WAIT.event`, PROC Release-1.7.0 TP class table `docs/UML/classes/callback_wait.adoc`.
-    pub event: CallbackNotification,
+    pub event: Box<CallbackNotification>,
 
     // inherited: EVENT_WAIT
     /// `EVENT_WAIT.success_action`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
-    pub success_action: Option<EventAction>,
+    pub success_action: Option<Box<EventAction>>,
     /// `EVENT_WAIT.timeout`, PROC Release-1.7.0 TP class table `docs/UML/classes/event_wait.adoc`.
     pub timeout: Option<TimerWait>,
     /// `CALLBACK_WAIT.fail_action`, PROC Release-1.7.0 TP class table `docs/UML/classes/callback_wait.adoc`.
-    pub fail_action: Option<EventAction>,
+    pub fail_action: Option<Box<EventAction>>,
     /// `CALLBACK_WAIT.custom_actions`, PROC Release-1.7.0 TP class table `docs/UML/classes/callback_wait.adoc`.
     pub custom_actions: Option<std::collections::BTreeMap<String, EventAction>>,
 }
