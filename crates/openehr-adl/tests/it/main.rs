@@ -53,6 +53,7 @@ mod repository_versions;
 mod rules_parse;
 mod slot_origin;
 mod specialised_exclusion;
+mod task_planning_rm;
 mod template_constituents;
 mod templates_corpus;
 mod use_archetype_body;

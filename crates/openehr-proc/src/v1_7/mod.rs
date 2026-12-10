@@ -8,6 +8,7 @@
 pub mod common;
 pub mod composition;
 pub mod ehr_extract;
+pub mod model;
 pub mod prelude;
 pub mod resource;
 pub mod task_planning;

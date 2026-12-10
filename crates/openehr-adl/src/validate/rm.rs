@@ -269,7 +269,7 @@ pub(super) fn cardinality_bounds(c: model::Cardinality) -> Bounds {
 }
 
 /// An [`RmEnum`] from a generated model [`model::RmEnumeration`].
-fn rm_enum_of(e: &model::RmEnumeration) -> RmEnum {
+pub(super) fn rm_enum_of(e: &model::RmEnumeration) -> RmEnum {
     let underlying = if e.underlying_type.eq_ignore_ascii_case("STRING") {
         EnumUnderlying::String
     } else {
@@ -299,7 +299,11 @@ pub(super) fn production_class(base: &str) -> Option<&'static model::RmClass> {
 }
 
 /// Whether the openEHR [`ProductionRmModel`] governs `archetype`, from the HRID
-/// `rm_publisher` (`openehr`) and a package that is no test schema.
+/// `rm_publisher` (`openehr`) and a package the RM 1.2.0 carries.
+///
+/// A `TASK_PLANNING` archetype is governed by the
+/// [`ExtendedRmModel`](super::rm_extended::ExtendedRmModel) over the PROC 1.7.0
+/// tables, and a `TEST_PKG` one by the AOM2 test schema.
 #[must_use]
 pub fn production_model_governs(archetype: &Archetype) -> bool {
     production_model_governs_view(&view(archetype))
@@ -308,9 +312,8 @@ pub fn production_model_governs(archetype: &Archetype) -> bool {
 fn production_model_governs_view(v: &ArchetypeView<'_>) -> bool {
     let publisher = v.archetype_id.rm_publisher.to_ascii_lowercase();
     let package = v.archetype_id.rm_package.to_ascii_uppercase();
-    // The openEHR RM 1.2.0 packages the generated model carries. `TEST_PKG` (the
-    // AOM2 test schema) and the component packages not compiled into this build
-    // (TASK_PLANNING, foreign publishers) are excluded.
+    // The openEHR RM 1.2.0 packages the generated model carries; `TEST_PKG` and
+    // `TASK_PLANNING` have models of their own.
     publisher == "openehr" && !matches!(package.as_str(), "TEST_PKG" | "TASK_PLANNING")
 }
 

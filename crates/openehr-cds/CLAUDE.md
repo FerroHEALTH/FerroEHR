@@ -10,6 +10,9 @@ openEHR publishes no BMM for this component.
 - A change to the authored BMM keeps `plan::authored` in step: its test checks
   every class and attribute against the vendored class tables under
   `docs/specs/openehr/CDS/`, and every difference is a declared correction.
+- `v2_0::model::TABLE` is the CDS class table in the RM table's shape
+  (`openehr_rm::v1_2::model::ClassTable`), the seam a GDL2 consumer extends
+  the RM with through `openehr_adl::validate::rm_extended::ExtendedRmModel`.
 - The schema carries structure only. Its documentation strings are section
   references; no specification prose is copied (the rendered documents state CC BY-ND 3.0).
 - Spec pin: the emitted `Generation` enum (`V2_0`, the `#[default]`) is the

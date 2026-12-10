@@ -7,5 +7,6 @@
 
 pub mod expression;
 pub mod guideline;
+pub mod model;
 pub mod prelude;
 pub mod terminology;

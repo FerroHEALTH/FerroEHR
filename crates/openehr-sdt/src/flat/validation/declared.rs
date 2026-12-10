@@ -13,8 +13,8 @@ pub(super) fn rm_declares_attribute(attr: &str) -> bool {
             let classes = openehr_rm::v1_2::model::classes();
             #[cfg(feature = "draft")]
             let classes = classes
-                .chain(openehr_rm::draft::access_control::model::CLASSES)
-                .chain(openehr_rm::draft::access_log::model::CLASSES);
+                .chain(openehr_rm::draft::access_control::model::TABLE.classes)
+                .chain(openehr_rm::draft::access_log::model::TABLE.classes);
             classes
                 .flat_map(|c| c.attributes.iter().map(|a| a.name))
                 .collect()
