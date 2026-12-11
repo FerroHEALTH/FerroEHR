@@ -138,7 +138,7 @@ pub(super) fn emit_party_as<'a, I: Instance<'a>>(
 /// NOTE: master05 §PARTY_RELATED's table says `/_relationship` while its
 /// examples say `/relationship`; this emits the example form and
 /// [`relationship_child`] reads both.
-pub(super) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
+pub(crate) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
     if p.rm_type() == Some("PARTY_SELF") {
         out.attrs.insert("_type".to_owned(), json!("PARTY_SELF"));
     }
@@ -174,7 +174,7 @@ pub(super) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
 ///
 /// The relationship child decides the subtype, so it is read here rather than
 /// through [`super::build_rm_attr`].
-pub(super) fn build_party(node: &SimNode, default_party_type: &str) -> Result<Obj, FlatError> {
+pub(crate) fn build_party(node: &SimNode, default_party_type: &str) -> Result<Obj, FlatError> {
     let explicit_self = node
         .attrs
         .get("_type")
@@ -251,22 +251,6 @@ pub(crate) fn composer_fits_ctx<'a, I: Instance<'a>>(composer: I) -> bool {
 /// relationship (master05 §PARTY_RELATED).
 pub(crate) fn exceeds_ctx(node: &SimNode) -> bool {
     node.children.contains_key(IDENTIFIER_SEGMENT) || relationship_child(node).is_some()
-}
-
-/// Build the composer from its master05 path node `<template>/composer`
-/// (§§PARTY_IDENTIFIED, PARTY_RELATED), whose reference type is `PERSON` as
-/// for the `ctx/composer_*` keys (master06 §Composer).
-///
-/// # Errors
-/// As [`build_party`].
-pub(crate) fn build_composer(node: &SimNode) -> Result<Obj, FlatError> {
-    build_party(node, "PERSON")
-}
-
-/// Emit `composer` on its master05 path node (§§PARTY_IDENTIFIED,
-/// PARTY_RELATED).
-pub(crate) fn emit_composer<'a, I: Instance<'a>>(composer: I, out: &mut SimNode) {
-    emit_party(composer, out);
 }
 
 /// Whether the inlined performer of `participation` survives the master05

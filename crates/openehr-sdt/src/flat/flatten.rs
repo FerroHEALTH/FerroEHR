@@ -81,7 +81,7 @@ fn fill<'a, I: Instance<'a>>(composition: I, wt: &WebTemplate, doc: &mut SimNode
             }
         }
         Some(composer) if !map::parties::composer_fits_ctx(composer) => {
-            map::parties::emit_composer(composer, root.occurrence_mut("composer", None));
+            map::parties::emit_party(composer, root.occurrence_mut("composer", None));
         }
         _ => {}
     }

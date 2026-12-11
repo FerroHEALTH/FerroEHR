@@ -391,8 +391,11 @@ fn apply_root_raw(
 /// relationship (master05 §PARTY_RELATED). An explicit `ctx/composer_*` key
 /// wins, as for the other root-level spellings.
 ///
+/// Its reference type is `PERSON`, as for the `ctx/composer_*` keys (master06
+/// §Composer).
+///
 /// # Errors
-/// As [`map::parties::build_composer`].
+/// As [`map::parties::build_party`].
 fn apply_root_composer(
     defaults: &mut ctx::CtxDefaults,
     ctx_node: Option<&SimNode>,
@@ -407,7 +410,7 @@ fn apply_root_composer(
         return Ok(());
     };
     if node.raw.is_none() && map::parties::exceeds_ctx(node) && !explicit {
-        defaults.composer = Some(map::parties::build_composer(node)?);
+        defaults.composer = Some(map::parties::build_party(node, "PERSON")?);
     }
     Ok(())
 }
