@@ -420,7 +420,7 @@ ryu-js = { version = "1.0.3", default-features = false }
 logos = "0.16.2"                      # DFA lexer; 0.16.2 floor: logos 0.16.1 admits logos-derive 0.16.2, which needs the 0.16.2 runtime (#7125)
 chumsky = "0.14.1"                    # 0.10 usable stable (1.0 still alpha; repo now on Codeberg)
 regex = "1"
-fancy-regex = "0.20.0"               # backreferences for cADL where needed (verify)
+fancy-regex = "0.21.0"               # backreferences for cADL where needed (verify)
 libm = "0.2.16"                      # pure-Rust libm: the EL evaluator's `^` gives one bit pattern on every target
 # parser diagnostics (great for ADL/AQL error reporting):
 
