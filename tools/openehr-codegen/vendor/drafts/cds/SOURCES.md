@@ -72,8 +72,10 @@ commit citations.
 
 ## How the schema is built
 
-The schema is built from the class tables of the text, so the two cannot
-disagree: each `=== NAME class` or `=== NAME enumeration` table gives one
+The schema is generated from the class tables of the text by
+`cargo run -p ferrotask-draft-bmm` (`tools/ferrotask-draft-bmm`) and is
+never edited by hand; `scripts/checks/draft-bmm.sh` fails CI when it
+differs from what the text gives, so the two cannot disagree: each `=== NAME class` or `=== NAME enumeration` table gives one
 class definition, with its attributes, cardinalities, functions and
 literals. The includes are `openehr_base_1.3.0` and `openehr_rm_1.2.0` from
 the `computable/BMM/` directories of the BASE and RM repositories at the

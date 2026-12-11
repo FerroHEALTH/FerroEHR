@@ -22,17 +22,17 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
 REPO="FerroHEALTH/FerroTASK"
 DEST="$ROOT/tools/openehr-codegen/vendor/drafts"
-RETRIEVED="2026-12-10"
+RETRIEVED="2026-12-11"
 
 # `commit path sha256` per file, by its path under docs/drafts/ in the
 # repository at that commit.
 PINS=(
-  "25da69b573e23453769f01d8a596fbf3241acf3e cds/SOURCES.md 77cf8dbbf7b551bc2c84fbf88877883105ce85a67abdf287c1057500c986c71b"
-  "25da69b573e23453769f01d8a596fbf3241acf3e cds/examples/cha2ds2_vasc.module.json 5490871331ca9806df8144bee5e7682a577ab63b9aa0e2fe681808593ba127a2"
-  "25da69b573e23453769f01d8a596fbf3241acf3e cds/openehr_cds_3.0.0-draft.bmm.json f85340f86a58ce0e81d6633ff3fa6745f836197fe3a5c206921aa19fe5d27220"
-  "25da69b573e23453769f01d8a596fbf3241acf3e proc/SOURCES.md 9778097d690d8a10f9e4dfe72f0af55f8e456ec2588de2ccf402c4360beba587"
-  "25da69b573e23453769f01d8a596fbf3241acf3e proc/examples/sepsis_screening.work_plan.json f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64"
-  "25da69b573e23453769f01d8a596fbf3241acf3e proc/openehr_proc_2.0.0-draft.bmm.json 56f9b4b000a28ddd8a68007bea49d52c3fa9dfce2a972b7da4f64f72c935b2c3"
+  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 cds/SOURCES.md b25946a6842c789141485607be3f1ca858de765e9236794434dadaf2d4c92f59"
+  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 cds/examples/cha2ds2_vasc.module.json 5490871331ca9806df8144bee5e7682a577ab63b9aa0e2fe681808593ba127a2"
+  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 cds/openehr_cds_3.0.0-draft.bmm.json f85340f86a58ce0e81d6633ff3fa6745f836197fe3a5c206921aa19fe5d27220"
+  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 proc/SOURCES.md 3e58a695c1a725a7b75a336edc7b3f280d7b1e3eced71e7c8b38021c5f354d4d"
+  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 proc/examples/sepsis_screening.work_plan.json f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64"
+  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 proc/openehr_proc_2.0.0-draft.bmm.json fbd728c1c1557a8150c4df5374566567563bf3a9ea33a15dc50caabc68b00b26"
 )
 
 pinned_require curl shasum

@@ -827,6 +827,9 @@
           "type": "PLAN_ITEM",
           "is_mandatory": true
         }
+      },
+      "invariants": {
+        "Inv_id_valid": "id matches [A-Za-z][A-Za-z0-9_-]*."
       }
     },
     "TASK": {
