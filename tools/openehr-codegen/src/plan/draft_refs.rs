@@ -115,6 +115,20 @@ const DRAFT_REF_TARGETS: &[RefTarget] = &[
                    \"As on the record; target class `TASK_EXECUTION`.\"",
     },
     RefTarget {
+        class: "EXECUTION_UPDATED_EVENT",
+        attr: "based_on",
+        target: Some("INSTRUCTION"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc EXECUTION_UPDATED_EVENT.based_on: \"The new \
+                   `based_on`; target class `INSTRUCTION`.\"",
+    },
+    RefTarget {
+        class: "EXECUTION_UPDATED_EVENT",
+        attr: "encounter",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc EXECUTION_UPDATED_EVENT.encounter: \"The new \
+                   `encounter`; no target class.\"",
+    },
+    RefTarget {
         class: "ITEM_EXECUTION_CREATED_EVENT",
         attr: "focus",
         target: None,

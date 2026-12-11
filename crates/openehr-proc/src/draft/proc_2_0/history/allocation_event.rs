@@ -36,4 +36,6 @@ pub struct AllocationEvent {
     pub kind: AllocationKind,
     /// The new owner; absent when released.
     pub owner: Option<Box<PartyProxy>>,
+    /// The owner before the change; present when `kind` is `reassigned`, and when `kind` is `released` and the task had an owner.
+    pub previous_owner: Option<Box<PartyProxy>>,
 }

@@ -94,42 +94,42 @@
       "_type": "DEFINITION",
       "name": "has_af",
       "type": "Boolean",
-      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"af\")",
+      "expression": "there_exists d : diagnoses ¦ in_value_set(d.diagnosis, \"af\")",
       "visibility": "private"
     },
     {
       "_type": "DEFINITION",
       "name": "has_chf",
       "type": "Boolean",
-      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"chf\")",
+      "expression": "there_exists d : diagnoses ¦ in_value_set(d.diagnosis, \"chf\")",
       "visibility": "private"
     },
     {
       "_type": "DEFINITION",
       "name": "has_hypertension",
       "type": "Boolean",
-      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"hypertension\")",
+      "expression": "there_exists d : diagnoses ¦ in_value_set(d.diagnosis, \"hypertension\")",
       "visibility": "private"
     },
     {
       "_type": "DEFINITION",
       "name": "has_diabetes",
       "type": "Boolean",
-      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"diabetes\")",
+      "expression": "there_exists d : diagnoses ¦ in_value_set(d.diagnosis, \"diabetes\")",
       "visibility": "private"
     },
     {
       "_type": "DEFINITION",
       "name": "has_stroke",
       "type": "Boolean",
-      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"stroke_tia_te\")",
+      "expression": "there_exists d : diagnoses ¦ in_value_set(d.diagnosis, \"stroke_tia_te\")",
       "visibility": "private"
     },
     {
       "_type": "DEFINITION",
       "name": "has_vascular",
       "type": "Boolean",
-      "expression": "there_exists d in diagnoses | in_value_set(d.diagnosis, \"vascular\")",
+      "expression": "there_exists d : diagnoses ¦ in_value_set(d.diagnosis, \"vascular\")",
       "visibility": "private"
     },
     {

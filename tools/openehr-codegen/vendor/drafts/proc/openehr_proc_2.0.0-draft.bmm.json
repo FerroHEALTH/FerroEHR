@@ -117,6 +117,7 @@
         "HISTORY_SEGMENT",
         "EXECUTION_EVENT",
         "EXECUTION_STATUS_EVENT",
+        "EXECUTION_UPDATED_EVENT",
         "TASK_TRANSITION_EVENT",
         "ALLOCATION_EVENT",
         "DISPATCH_EVENT",
@@ -235,7 +236,7 @@
         "archetype_node_id": {
           "_type": "P_BMM_SINGLE_PROPERTY",
           "name": "archetype_node_id",
-          "documentation": "The root node id of the archetype the definition conforms to (`id1` under ADL2), as RM `LOCATABLE._archetype_node_id_` gives it for EHR content.",
+          "documentation": "The root node id of the archetype or template the definition conforms to, as RM `LOCATABLE._archetype_node_id_` gives it for EHR content: under ADL2, `id1` in an archetype and its specialised form, such as `id1.1`, in a template or specialised archetype, whose root node is always redefined (ADL2 \"Specialisation\", \"Object Redefinition\", \"Node Identifiers\").",
           "type": "String",
           "is_mandatory": true
         },
@@ -1648,7 +1649,7 @@
         "timeline_origin": {
           "_type": "P_BMM_SINGLE_PROPERTY",
           "name": "timeline_origin",
-          "documentation": "Origin of the timeline, set at activation.",
+          "documentation": "Origin of the timeline, set by `update_execution` before activation or at activation.",
           "type": "Iso8601_date_time"
         },
         "termination_time": {
@@ -2374,6 +2375,50 @@
         }
       }
     },
+    "EXECUTION_UPDATED_EVENT": {
+      "name": "EXECUTION_UPDATED_EVENT",
+      "documentation": "A change, by `update_execution` before activation, of a work plan execution's `based_on`, `encounter` or `timeline_origin`.",
+      "ancestors": [
+        "EXECUTION_EVENT"
+      ],
+      "properties": {
+        "target": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target",
+          "documentation": "The work plan execution.",
+          "type": "HIER_OBJECT_ID",
+          "is_mandatory": true
+        },
+        "based_on": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "based_on",
+          "documentation": "The new `based_on`; target class `INSTRUCTION`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "LOCATABLE_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "encounter": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "encounter",
+          "documentation": "The new `encounter`; no target class.",
+          "type": "OBJECT_REF"
+        },
+        "timeline_origin": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "timeline_origin",
+          "documentation": "The new `timeline_origin`.",
+          "type": "Iso8601_date_time"
+        }
+      },
+      "invariants": {
+        "Inv_changes_something": "at least one of based_on, encounter and timeline_origin is present."
+      }
+    },
     "TASK_TRANSITION_EVENT": {
       "name": "TASK_TRANSITION_EVENT",
       "documentation": "A lifecycle move of a task execution, or an aggregate state change of a group execution, its creation included.",
@@ -2468,7 +2513,17 @@
           "name": "owner",
           "documentation": "The new owner; absent when released.",
           "type": "PARTY_PROXY"
+        },
+        "previous_owner": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "previous_owner",
+          "documentation": "The owner before the change; present when `kind` is `reassigned`, and when `kind` is `released` and the task had an owner.",
+          "type": "PARTY_PROXY"
         }
+      },
+      "invariants": {
+        "Inv_owner_by_kind": "kind = released if and only if owner = Void.",
+        "Inv_previous_owner_by_kind": "kind = reassigned implies previous_owner /= Void, and kind in {claimed, assigned} implies previous_owner = Void."
       }
     },
     "DISPATCH_EVENT": {
