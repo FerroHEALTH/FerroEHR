@@ -18,17 +18,15 @@ prior art; these documents are the oracle.
 
   | Attribute | Expands to | Vendored files |
   |---|---|---|
-  | `:uml_diagrams_uri: UML/diagrams` | `docs/UML/diagrams/<name>.svg` | **127** — BASE 15, RM 33, AM 27, LANG 31, PROC 17, CDS 3, TERM 1 |
-  | `:diagrams_uri: {doc_name}/diagrams` | `docs/<doc_name>/diagrams/<name>` | **285** together with `images` — PROC 84, RM 70, AM 44, LANG 38, BASE 34, CNF 6, ITS-REST 4, CDS 4, TERM 1 |
+  | `:uml_diagrams_uri: UML/diagrams` | `docs/UML/diagrams/<name>.svg` | **107** — BASE 15, RM 33, AM 27, LANG 31, TERM 1 |
+  | `:diagrams_uri: {doc_name}/diagrams` | `docs/<doc_name>/diagrams/<name>` | **197** together with `images` — RM 70, AM 44, LANG 38, BASE 34, CNF 6, ITS-REST 4, TERM 1 |
   | `:images_uri: {doc_name}/images` | `docs/<doc_name>/images/<name>` | (as above) |
 
   `{doc_name}` is the document directory the referencing chapter lives in
   (`docs/common`, `docs/AOM2`, `docs/bmm`, …), so the per-document sets are
   derived per directory. Components not listed reference none. Only referenced
   files are vendored, byte-for-byte from the same pinned commit as the text —
-  a reference with no file at the pin fails the vendoring run, except the one
-  `KNOWN_DANGLING` in `scripts/vendor/spec-docs.sh` names (a PROC figure that
-  only a chapter outside the published book references). Unreferenced figures, UML
+  a reference with no file at the pin fails the vendoring run. Unreferenced figures, UML
   `.xmi`/`.mdzip`, XSDs and PDFs are excluded — see each component's
   `PROVENANCE.md` for the pinned commit to fetch them from.
 - **Not a build input.** Codegen consumes `tools/openehr-codegen/vendor/**`
@@ -53,8 +51,6 @@ Spec documents are AsciiDoc books: `docs/<spec>/master.adoc` includes the
 | `ITS-REST/` | ITS-REST Release-1.1.0 @ `24058992d` | `docs/` (the docs text — THE wire oracle) + `specifications/` (the OAS the released text presents as its computable artifacts; subordinate — wins only where the docs text is silent). All 7 API groups vendored (Overview/System/EHR/Query/Definition/Formats STABLE; Demographic/Admin/SMART DEVELOPMENT) |
 | `ITS-XML/` | ITS-XML (master) | docs only; the XSDs themselves are vendored at `crates/openehr-its/schemas/xml/` |
 | `ITS-JSON/` | ITS-JSON @ `5acae05` | `components/**` — the canonical-JSON schemas (same pin as the fidelity-gate schema in `crates/openehr-its/schemas/`) |
-| `PROC/` | PROC Release-1.7.0 (tag) | `docs/task_planning/` (Task Planning, retired upstream) and its class tables under `docs/UML/classes/`, the oracle `openehr-codegen`'s `plan::authored` test checks the FerroHEALTH-authored PROC BMM against |
-| `CDS/` | CDS Release-2.0.1 (tag) | `docs/GDL2/` (GDL2) with its examples, and its class tables under `docs/UML/classes/`, the oracle for the FerroHEALTH-authored CDS BMM |
 
 SM (the Service Model) is not vendored: it is being deprecated, and FerroEHR never cites it (owner ruling 2026-12-01).
 

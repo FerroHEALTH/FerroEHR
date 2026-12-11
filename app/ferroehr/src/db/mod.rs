@@ -37,6 +37,7 @@
 pub mod acquire;
 pub mod domain;
 mod door;
+pub mod erase_fence;
 pub mod iden;
 pub mod parent_statistics;
 pub mod pool;
@@ -417,6 +418,20 @@ pub enum DbError {
         object: String,
         /// What is wrong with it.
         problem: &'static str,
+    },
+
+    /// Another session is still connected to a database an erase would drop
+    /// schemas in, so nothing was erased.
+    #[error(
+        "nothing was erased: other sessions are still connected to database `{database}` \
+         ({sessions}). Stop every FerroEHR server and job that connects to it, then run the \
+         erase again"
+    )]
+    SessionsConnected {
+        /// The database's name.
+        database: String,
+        /// The sessions found connected.
+        sessions: erase_fence::ConnectedSessions,
     },
 
     /// The access fence key could not be read or drawn while the party set
@@ -1582,7 +1597,7 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
         .filter(|store| domains.contains(store))
         .map(Domain::as_str)
         .collect();
-    parent_statistics::refresh(&mut *conn, &stores).await?;
+    parent_statistics::refresh(&mut *conn, &stores, parent_statistics::Reach::Behind).await?;
     for schema in named_only {
         if preexisting.contains(&schema) {
             continue;
@@ -1778,9 +1793,10 @@ pub async fn erase_inventory(settings: &DbConfig) -> Result<EraseReport, DbError
 /// Drops every schema this build creates, in every database the domains
 /// reach, with every row they hold and the stored instance id.
 ///
-/// Per database, one transaction drops `ext` and each resident domain's
-/// schema `CASCADE` (<https://www.postgresql.org/docs/18/sql-dropschema.html>),
-/// and an empty schema of another domain; the roles and the database stay. A
+/// Per database, once no other session is connected, one transaction drops
+/// `ext` and each resident domain's schema `CASCADE`
+/// (<https://www.postgresql.org/docs/18/sql-dropschema.html>), and an empty
+/// schema of another domain; the roles and the database stay. A
 /// schema already absent is skipped. The report lists the schemas dropped per
 /// database and the instance id stored before. No openEHR spec governs this:
 /// our own design, for the removal `docs/law/eu/cra/text.html` Annex I Part
@@ -1788,12 +1804,12 @@ pub async fn erase_inventory(settings: &DbConfig) -> Result<EraseReport, DbError
 ///
 /// # Errors
 ///
-/// [`DbError::DomainMigratorElsewhere`] when a domain's migration credential
-/// and its runtime DSN reach different databases, and [`DbError::Sqlx`] when a
-/// connection fails,
-/// the credential does not own a schema, or a lock is not granted within 30
-/// seconds (a server still connected). A database already erased stays
-/// erased; the failing one is rolled back.
+/// [`DbError::SessionsConnected`] when another session stays connected to a
+/// database, [`DbError::DomainMigratorElsewhere`] when a domain's migration
+/// credential and its runtime DSN reach different databases, and
+/// [`DbError::Sqlx`] when a connection fails, the credential does not own a
+/// schema, or a lock is not granted within 30 seconds. A database already
+/// erased stays erased; the failing one is rolled back.
 pub async fn erase_schema(settings: &DbConfig) -> Result<EraseReport, DbError> {
     let mut report = EraseReport {
         databases: Vec::new(),
@@ -1821,15 +1837,16 @@ async fn drop_owned_schemas(
     conn: &mut PgConnection,
     domains: &[Domain],
 ) -> Result<(String, Vec<&'static str>, Option<uuid::Uuid>), DbError> {
+    let database: String = sqlx::query_scalar("SELECT current_database()::text")
+        .fetch_one(&mut *conn)
+        .await?;
+    erase_fence::await_alone(&mut *conn, &database).await?;
     let mut tx = conn.begin().await?;
-    // A server still connected holds locks on what it reads; the drop fails
-    // after 30 s instead of waiting behind it
+    // A session that connects after the check holds locks on what it reads;
+    // the drop fails after 30 s instead of waiting behind it
     // (<https://www.postgresql.org/docs/18/runtime-config-client.html>).
     sqlx::query("SET LOCAL lock_timeout = '30s'")
         .execute(&mut *tx)
-        .await?;
-    let database: String = sqlx::query_scalar("SELECT current_database()::text")
-        .fetch_one(&mut *tx)
         .await?;
     let instance_id = if domains.contains(&Domain::Clinical) {
         stored_instance_id(&mut tx).await?

@@ -2144,6 +2144,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fancy-regex"
+version = "0.21.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4c0c707940e9d2a4b631e00c38ca68e562893adadfb411ec81e4dad22e052f2"
+dependencies = [
+ "bit-set 0.8.0",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3950,7 +3961,7 @@ dependencies = [
  "bytecount",
  "data-encoding",
  "email_address",
- "fancy-regex",
+ "fancy-regex 0.20.2",
  "getrandom 0.3.4",
  "idna",
  "itoa",
@@ -4777,6 +4788,7 @@ dependencies = [
  "jiff 1.1.1",
  "openehr-am",
  "openehr-base 0.13.1",
+ "openehr-cds",
  "openehr-its",
  "openehr-lang",
  "openehr-proc",
@@ -4900,7 +4912,6 @@ version = "0.13.1"
 dependencies = [
  "openehr-base 0.13.1",
  "openehr-cds",
- "openehr-lang",
  "openehr-rm 0.13.1",
  "serde",
  "serde_json",
@@ -4955,7 +4966,7 @@ dependencies = [
 name = "openehr-sdt"
 version = "0.13.1"
 dependencies = [
- "fancy-regex",
+ "fancy-regex 0.21.0",
  "http",
  "indexmap 2.14.2",
  "insta",
@@ -6616,6 +6627,16 @@ checksum = "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3"
 dependencies = [
  "core-foundation-sys",
  "libc",
+]
+
+[[package]]
+name = "seed-templates"
+version = "6.0.0-rc9"
+dependencies = [
+ "anyhow",
+ "indexmap 2.14.2",
+ "openehr-base 0.13.1",
+ "openehr-its",
 ]
 
 [[package]]

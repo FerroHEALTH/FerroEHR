@@ -85,23 +85,31 @@ three demo logins, each with the password `ferroehr`:
 
 The dataset holds:
 
-- **8 EHRs**, each with a mixed record and its own patient. The sandbox
+- **24 EHRs**, each with a mixed record and its own patient. The sandbox
   resolves patients through FerroPIX, the FerroHEALTH patient identity
   source, as the compose quickstart does: the patients are
-  `sandbox-patient-01` … `-08` in the synthetic hospital domain
+  `sandbox-patient-01` … `-24` in the synthetic hospital domain
   `urn:oid:2.999.1.1`, and each `EHR_STATUS` names its patient by the
   pseudonym FerroPIX minted in the clinical domain `urn:oid:2.999.7.1`.
   `POST /query/cohort` with `subjects` named in the hospital domain finds
   their EHRs through FerroPIX. Two of them carry a second `EHR_STATUS`
   version: patient 07 is not queryable and so never appears in AQL results,
-  patient 08 is not modifiable and refuses writes with a `409`.
-- **Compositions across 18 ADL 1.4 templates**: sixteen from the openEHR CKM
+  patient 08 is not modifiable and refuses writes with a `409`. Patients 09
+  to 24 carry the edge cases an app meets: a newborn, an infant, a teenager,
+  two patients over 95, a birth date of 29 February, a hyphenated name, a
+  name with diacritics, two given names, a maiden name, a very long name, no
+  patient identifier, no recorded sex, and three deceased patients whose
+  deaths are compositions with a death summary and a cause of death. Patient
+  22 died long ago and its EHR ends not modifiable. The launch set in the
+  hosted sandbox's `deploy/hosted/README.md` lists each with its `ehr_id`.
+- **Compositions across 19 ADL 1.4 templates**: sixteen from the openEHR CKM
   (vital signs, problem and medicines lists, lab results, referrals, an
   International Patient Summary, several statutory case-report forms), one
   terminology-binding template whose coded text resolves against the
-  terminology server running beside the CDR, and the viewer's minimal
-  evaluation template, three of whose compositions were sent in the
-  Simplified Flat format with measured values. Seven compositions have more
+  terminology server running beside the CDR, FerroEHR's demo death template
+  built from the CKM death summary and cause of death archetypes, and the
+  viewer's minimal evaluation template, three of whose compositions were
+  sent in the Simplified Flat format with measured values. Seven compositions have more
   than one version, so `LATEST_VERSION` and `ALL_VERSIONS` differ on real
   data, and two carry an attestation, one signed and one pending. One
   composition and one person carry tags.
@@ -135,7 +143,7 @@ The dataset holds:
   person, and retention periods, two of whose EHRs are past their period,
   with a whole-record hold and an object hold.
 - **Logs**: an access-log entry for every request the seed made, across all
-  eight EHRs, the system records ITI-81 reads, and the access log's sealed
+  24 EHRs, the system records ITI-81 reads, and the access log's sealed
   windows.
 - A **FOLDER directory** in every EHR whose items reference real compositions.
 - **6 stored AQL queries** under `eu.ferroehr.sandbox`, all of which return

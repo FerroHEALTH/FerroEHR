@@ -8,14 +8,14 @@
 //! NOTE: no openEHR spec governs this — our own design, for
 //! `docs/law/eu/cra/text.html` Annex I Part I(2)(m).
 
-use ferroehr::db::DbConfig;
 use ferroehr::db::domain::DomainPools;
+use ferroehr::db::{DbConfig, DbError};
 use ferroehr::decommission::{Decommission, DecommissionError, Erasure};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::version_update::WriteRequest;
 use ferrohealth_secret::secret_url::SecretUrl;
-use sqlx::PgPool;
+use sqlx::{Connection, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::fixtures::{composition, uv};
@@ -40,6 +40,13 @@ fn decommission(db: &testkit::TestDb) -> Decommission {
         url: SecretUrl::new(db.url().to_owned()),
         ..DbConfig::default()
     })
+}
+
+/// Closes `pool`, since an erase refuses while another session is connected,
+/// and opens a fresh one for the reads after the erase.
+async fn after_disconnecting(db: &testkit::TestDb, pool: PgPool) -> PgPool {
+    pool.close().await;
+    PgPool::connect_lazy(db.url()).expect("a pool for the reads after the erase")
 }
 
 /// Writes one record into every domain: an EHR with a composition, a party
@@ -158,6 +165,7 @@ async fn erase_removes_every_domain_behind_the_instance_id() {
         "a refused erase changes nothing"
     );
 
+    let pool = after_disconnecting(&db, pool).await;
     let erased = decommission
         .erase(&instance.to_string())
         .await
@@ -207,12 +215,95 @@ async fn without_an_instance_id_the_database_name_confirms() {
     assert_eq!(inventory.databases.instance_id, None);
     assert_eq!(inventory.confirmation(), Some(db.name().to_owned()));
 
+    let pool = after_disconnecting(&db, pool).await;
     let erased = decommission
         .erase(db.name())
         .await
         .expect("the database name confirms");
     assert!(matches!(erased, Erasure::Erased { .. }), "{erased:?}");
     assert_eq!(remaining(&pool).await, (0, 0));
+}
+
+/// An erase beside a session that is still connected, here mid-transaction
+/// over the audit schema as a running server's chainer is, refuses before it
+/// drops anything instead of deadlocking with it (#7509), and runs once the
+/// session is gone.
+#[tokio::test]
+async fn an_erase_beside_a_connected_session_refuses_and_erases_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    Box::pin(seed_every_domain(&pool)).await;
+    let before = rows_per_domain(&pool).await;
+    let pool = after_disconnecting(&db, pool).await;
+
+    let mut server = PgConnection::connect(db.url())
+        .await
+        .expect("a session standing in for a running server");
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut server)
+        .await
+        .expect("read the session's pid");
+    let mut transaction = server.begin().await.expect("open a transaction");
+    sqlx::query("SELECT count(*) FROM audit.audit_event")
+        .execute(&mut *transaction)
+        .await
+        .expect("lock the audit store's table as a reader");
+
+    let refused = decommission(&db).erase(db.name()).await;
+    let Err(DecommissionError::Db(DbError::SessionsConnected { database, sessions })) = refused
+    else {
+        panic!("an erase beside a connected session must refuse: {refused:?}");
+    };
+    assert_eq!(database, db.name());
+    assert!(
+        sessions.0.iter().any(|session| session.pid == pid),
+        "the refusal names the connected session: {sessions}"
+    );
+    transaction.rollback().await.expect("end the transaction");
+    server.close().await.expect("disconnect the session");
+    assert_eq!(
+        rows_per_domain(&pool).await,
+        before,
+        "a refused erase changes nothing"
+    );
+
+    let pool = after_disconnecting(&db, pool).await;
+    let erased = decommission(&db)
+        .erase(db.name())
+        .await
+        .expect("with every other session gone the erase runs");
+    assert!(matches!(erased, Erasure::Erased { .. }), "{erased:?}");
+    assert_eq!(remaining(&pool).await, (0, 0));
+}
+
+/// The schema drop holds the same fence on its own, for a caller that runs it
+/// without the decommissioning around it.
+#[tokio::test]
+async fn the_schema_drop_refuses_beside_a_connected_session() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&pool)
+        .await
+        .expect("a pooled session stays connected");
+
+    let refused = ferroehr::db::erase_schema(&DbConfig {
+        url: SecretUrl::new(db.url().to_owned()),
+        ..DbConfig::default()
+    })
+    .await;
+    let Err(DbError::SessionsConnected { sessions, .. }) = refused else {
+        panic!("the drop must refuse beside a connected session: {refused:?}");
+    };
+    assert!(
+        sessions.0.iter().any(|session| session.pid == pid),
+        "{sessions}"
+    );
+    assert_eq!(
+        remaining(&pool).await.0,
+        i64::try_from(SCHEMAS.len()).expect("a handful of schemas"),
+        "every schema stays"
+    );
 }
 
 /// The blobs are deleted with the schemas; an unreachable store refuses before
@@ -249,6 +340,7 @@ mod blobs {
         let inventory = decommission.inventory().await.expect("the dry run reads");
         assert_eq!(inventory.blobs.as_ref().map(|b| b.objects), Some(3));
 
+        let pool = super::after_disconnecting(&db, pool).await;
         let erased = decommission
             .erase(db.name())
             .await

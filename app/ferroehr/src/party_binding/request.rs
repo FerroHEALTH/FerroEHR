@@ -219,6 +219,7 @@ impl Ridden {
     /// [`StorageError`] when the party store does not answer that read.
     pub async fn held(mut self, pool: &PgPool) -> Result<bool, StorageError> {
         if self.overtaken {
+            tracing::debug!(op = self.op, "a ride's commit found its copies behind");
             return Ok(false);
         }
         // NOTE: our own design (#6838), a run whose copies were judged before its commit is the
@@ -231,6 +232,13 @@ impl Ridden {
                 pool,
             )
             .await?;
+        tracing::debug!(
+            op = self.op,
+            held,
+            judged_before_commit = self.checked,
+            facts_generation = self.held.facts.as_ref().map(|facts| facts.generation),
+            "a ride's run judged against the store's revisions"
+        );
         if held {
             self.count();
         }
@@ -276,6 +284,11 @@ async fn judge(
         return Ok(true);
     }
     let store = if let Some(store) = reference {
+        tracing::debug!(
+            facts = ?store.facts,
+            newest_grant_xid = store.grants,
+            "a ride is judged by the revisions its statements read"
+        );
         referenced(store, at.map(Arc::as_ref))
     } else {
         let mut conn = acquire(pool).await?;

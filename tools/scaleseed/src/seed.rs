@@ -124,7 +124,14 @@ pub(crate) async fn run(svc: FerroEhrService, pool: PgPool, target: Target) -> a
         );
         Ok(())
     })
-    .await
+    .await?;
+    // NOTE: PostgreSQL 18, "Populating a Database", Run ANALYZE Afterwards (#7488): the bulk
+    // write leaves the planner on stale statistics until autovacuum's next visit.
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&sources.pool);
+    ferroehr::db::parent_statistics::refresh_loaded(&pools)
+        .await
+        .context("analyze the seeded tables")?;
+    Ok(())
 }
 
 /// Writes the EHRs `places` as chunk `id`, in one transaction that records

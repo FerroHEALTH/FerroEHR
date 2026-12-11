@@ -88,6 +88,7 @@ mod audit_reservation;
 mod audit_search_pages;
 mod audit_store;
 mod audit_text;
+mod bulk_statistics;
 mod caller_facts;
 mod canonical_json_literals;
 mod care_bounds;

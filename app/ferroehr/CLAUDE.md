@@ -52,7 +52,8 @@ configuration digest in `clinical.instance`, compared at start and every
 30 seconds, #5589),
 `licence`, `ids`, `extensions`, `banner`, `decommission` (the `ferroehr db
 erase` operation: blobs first, then `db::erase_schema` drops every schema,
-behind a confirmation naming the instance), `manufacturer` (the one source of
+behind a confirmation naming the instance and the `db::erase_fence` refusal
+while another session is connected), `manufacturer` (the one source of
 the manufacturer every surface names; the viewer compiles this file through
 `#[path]`, so it stays dependency-free but for `serde`), `served_vocabulary`
 (the deployment gap codes and OpenAPI family slugs the viewer names; also

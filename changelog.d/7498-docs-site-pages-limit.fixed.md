@@ -1,0 +1,1 @@
+- The documentation site deploys again: it had grown past GitHub Pages' 1 GB limit, and deploys stalled until they timed out. A superseded patch release's book, such as `/docs/v4.3.2/`, now redirects each page to the same page of the newest patch release of its minor version (`/docs/v4.3.11/`), and `/docs/latest/` serves the newest release instead of the development book.
