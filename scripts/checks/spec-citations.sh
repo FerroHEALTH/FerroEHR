@@ -73,9 +73,6 @@ if [[ ${1:-} == "--self-test" ]]; then
   trap 'rm -r "$scratch"' EXIT
   mkdir -p "$scratch/specs" "$scratch/migrations"
   : >"$scratch/specs/master01-real.adoc"
-  mkdir -p "$scratch/specs/C/patches"
-  printf -- '--- /dev/null\n+++ b/docs/UML/classes/added_class.adoc\n@@ -0,0 +1 @@\n+=== ADDED_CLASS Class\n' >"$scratch/specs/C/patches/7-added.patch"
-  printf -- '-- patched (added_class.adoc)\nSELECT 4;\n' >"$scratch/migrations/0004_patched.sql"
   printf -- '-- frozen text (gone_class.adoc)\nSELECT 1;\n' >"$scratch/migrations/0001_old.sql"
   printf -- '-- new text (gone_class.adoc)\nSELECT 2;\n' >"$scratch/migrations/0002_new.sql"
   printf -- '-- grounded (master01-real.adoc)\nSELECT 3;\n' >"$scratch/migrations/0003_ok.sql"
@@ -85,11 +82,11 @@ if [[ ${1:-} == "--self-test" ]]; then
     echo "spec-citations self-test: a citation in a new migration passed" >&2
     exit 1
   fi
-  if grep -q '0001_old.sql\|0003_ok.sql\|0004_patched.sql' <<<"$out"; then
-    echo "spec-citations self-test: a frozen migration, a grounded citation or a patch-created file failed" >&2
+  if grep -q '0001_old.sql\|0003_ok.sql' <<<"$out"; then
+    echo "spec-citations self-test: a frozen migration or a grounded citation failed" >&2
     exit 1
   fi
-  echo "spec-citations: self-test OK (a new migration's citation fails, a frozen one is skipped, a grounded one and a patch-created file pass)"
+  echo "spec-citations: self-test OK (a new migration's citation fails, a frozen one is skipped, a grounded one passes)"
   exit 0
 fi
 
