@@ -25,6 +25,11 @@ authority for layout, look & feel, and content.
 - Frozen versions live on the `docs-dist` orphan branch (generate once,
   never rebuilt); `scripts/site/cut-version.sh vX.Y.Z` cuts one (the release
   pipeline's docs-freeze leg does this on every non-prerelease `v*` tag).
+- The deployed site stays under GitHub Pages' 1 GB published-site limit
+  (`docs.yml` fails the assemble job at it, #7498). `build.sh --full` serves
+  a frozen patch book whose minor has a newer frozen patch as redirect stubs,
+  one per page, to the same page of the newest patch; `docs-dist` keeps every
+  book as cut.
 
 ## Family documentation lives in the FerroHEALTH book (#3701)
 

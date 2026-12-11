@@ -8,8 +8,10 @@
 #   --dev-only   landing + /docs/dev/ + versions.json + 404 + robots
 #                (the PR/build-job path — no frozen versions, no deploy)
 #   --full       everything above PLUS the frozen /docs/vX.Y.Z/ trees from the
-#                docs-dist branch, a fresh /docs/latest/ from the newest tag,
-#                and a generated sitemap.xml (the deploy-job path)
+#                docs-dist branch (a superseded patch as redirects to the
+#                newest patch of its minor), /docs/latest/ copied from the
+#                newest frozen release, and a generated sitemap.xml (the
+#                deploy path)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
@@ -152,23 +154,20 @@ else
   log "no docs-dist worktree — skipping frozen versions (dev-only content only)"
 fi
 
-# 7. Build /docs/latest/ fresh from the newest tag's sources (deep links work).
+# 7. /docs/latest/ is a copy of the newest frozen release (#7498). The frozen
+# tree is the release's book as it was cut, so no tag checkout or rebuild is
+# needed; the deploy job's shallow checkout carries no tags, and the tag build
+# this replaced fell back to aliasing the dev book on every deploy.
 # An unreadable manifest, an absent `latest`, or `latest: "dev"` all yield the
-# empty string, which the guard below reads as "no frozen tag to build from" —
-# so a malformed file skips this step rather than failing the whole site build.
+# empty string, and with no frozen tree for it /docs/latest/ aliases dev.
 LATEST_TAG="$(jq -r 'if (.latest // "") == "dev" then "" else (.latest // "") end' \
   "$OUT/versions.json" 2>/dev/null || true)"
-if [[ -n "$LATEST_TAG" ]] && git rev-parse -q --verify "refs/tags/$LATEST_TAG" >/dev/null 2>&1; then
-  log "building /docs/latest/ from tag $LATEST_TAG"
-  WT="$ROOT/.latest-src"
-  rm -rf "$WT"
-  git worktree add --force --detach "$WT" "$LATEST_TAG" >/dev/null
-  MDBOOK_OUTPUT__HTML__SITE_URL="$SITE_BASE/docs/latest/" mdbook build "$WT/website/book" -d "$OUT/docs/latest" >/dev/null
-  bash "$ROOT/scripts/site/version-markers.sh" "$OUT/docs/latest" "$LATEST_TAG"
-  git worktree remove --force "$WT" >/dev/null 2>&1 || rm -rf "$WT"
+mkdir -p "$OUT/docs/latest"
+if [[ -n "$LATEST_TAG" && -d "$OUT/docs/$LATEST_TAG" ]]; then
+  log "copying /docs/latest/ from the frozen $LATEST_TAG"
+  cp -R "$OUT/docs/$LATEST_TAG/." "$OUT/docs/latest/"
 else
-  log "no resolvable latest tag — aliasing /docs/latest/ to the dev book"
-  mkdir -p "$OUT/docs/latest"
+  log "no frozen latest release; aliasing /docs/latest/ to the dev book"
   cp -R "$OUT/docs/dev/." "$OUT/docs/latest/"
 fi
 
@@ -177,6 +176,56 @@ fi
 # rather than the mdBook theme. Idempotent.
 log "injecting per-page search metadata"
 cargo run -q -p docs-meta -- "$OUT" "$SITE_ORIGIN" "$SITE_BASE"
+
+# 7b. Superseded patch books become redirects (#7498). GitHub Pages refuses a
+# published site over 1 GB (docs.github.com, "GitHub Pages limits"), and the
+# full frozen set passed it. A frozen vX.Y.Z whose minor has a newer frozen
+# patch keeps every page URL as a stub that redirects to the same page of the
+# newest patch, or to that book's start page where the page no longer exists.
+# The assembled output alone changes; docs-dist keeps every book as cut.
+redirect_stub() {
+  local target="$1" from="$2" to="$3" canonical="$SITE_ORIGIN$1"
+  cat <<EOF
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FerroEHR $from documentation: served by $to</title>
+<meta name="robots" content="noindex,follow">
+<link rel="canonical" href="$canonical">
+<meta http-equiv="refresh" content="0; url=$target">
+<script>location.replace("$target" + location.hash);</script>
+</head>
+<body>
+<p>The $from documentation is served by the $to documentation, the newest patch release of its minor version: <a href="$target">$target</a>.</p>
+</body>
+</html>
+EOF
+}
+collapsed=0
+keep=""
+# Newest first, so the first book of each minor is the one the rest serve from.
+while IFS= read -r version; do
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+  if [[ "${keep%.*}" != "${version%.*}" ]]; then
+    keep="$version"
+    continue
+  fi
+  tree="$OUT/docs/$version"
+  stubs="$(mktemp -d)"
+  while IFS= read -r html; do
+    rel="${html#"$tree"/}"
+    target="$SITE_BASE/docs/$keep/$rel"
+    [[ -f "$OUT/docs/$keep/$rel" ]] || target="$SITE_BASE/docs/$keep/"
+    mkdir -p "$stubs/$(dirname "$rel")"
+    redirect_stub "$target" "$version" "$keep" > "$stubs/$rel"
+  done < <(find "$tree" -name '*.html')
+  rm -rf "$tree"
+  mv "$stubs" "$tree"
+  chmod 755 "$tree"
+  collapsed=$((collapsed + 1))
+done < <(find "$OUT/docs" -mindepth 1 -maxdepth 1 -type d -name 'v*' -exec basename {} \; | sort -r -V)
+echo "  redirected $collapsed superseded patch book(s) to the newest patch of their minor"
 
 # 8. sitemap.xml — landing + the pages of /docs/latest/ only (§2d).
 log "generating sitemap.xml"
