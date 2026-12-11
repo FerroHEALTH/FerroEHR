@@ -2478,8 +2478,9 @@ one origin, a committer with two refused for a body with no `FEEDER_AUDIT`
 (`origins::DirectOrigin`), which serves EHDS Annex II 3.4. A change-feed
 reader is the `reader` element of a `read_change_feed` grant: the binary's
 `OutboxGate::WhileGranted` writes the outbox row while one is in force, and
-the registry is reconciled with the grants at boot, on every feed call and
-before every prune; only a caller whose own grant names a reader reads it. A
+the registry is reconciled with the grants at boot, before every prune and
+on a feed call whose granted readers differ from the set this replica last
+reconciled it with or that finds its reader inactive (#7478); only a caller whose own grant names a reader reads it. A
 SCIM client is a client `ACTOR` holding `scim_provision`, whose
 `binding_issuer` is an `[auth.issuer.<name>.party]` identifier issuer no other client's
 grant names and whose `token_scope` its token holds; the contact erasure
