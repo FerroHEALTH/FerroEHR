@@ -264,9 +264,9 @@ pub enum Token {
     )]
     Iso8601Time(String),
     /// `ISO8601_TIME` whose zone is `±hh:mm` or `±hh`, the forms `base_lexer.g4`
-    /// `TIMEZONE` gives beside `±hhmm` since SPECPR-184; the ADL, ODIN and BEL
-    /// readings take it as [`Token::Iso8601Time`], and EL, whose
-    /// `PrimitiveTypesLexer.g4` keeps `±hhmm`, narrows it to the zone-less time.
+    /// `TIMEZONE` gives beside `±hhmm` since SPECPR-184 (ISO 8601:2004
+    /// §4.2.5.1); every reading takes it as [`Token::Iso8601Time`], EL
+    /// included, whose `PrimitiveTypesLexer.g4` writes only `±hhmm`.
     #[regex(
         r"[0-9]{2}:([0-9]{2}(:([0-9]{2}([.,][0-9]+)?|\?\?))?|\?\?:\?\?)[+\-][0-9]{2}(:[0-9]{2})?",
         |lex| lex.slice().to_owned(),

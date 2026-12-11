@@ -232,22 +232,16 @@ pub(super) fn reclassify(
             Language::Bel => (!text.contains('?')).then(|| token.clone()),
         },
         Token::Iso8601Duration(_) => Some(token.clone()),
-        // `base_lexer.g4` `TIMEZONE` takes `±hh:mm` and `±hh` since SPECPR-184;
-        // EL's `PrimitiveTypesLexer.g4` `TIMEZONE` is still `±hhmm` only.
-        Token::Iso8601TimeWideZone(text) => match language {
-            Language::Adl | Language::Odin | Language::Bel => reclassify(
-                language,
-                &Token::Iso8601Time(text.clone()),
-                slice,
-                src,
-                start,
-            ),
-            Language::El => None,
-        },
-        Token::Iso8601DateTimeWideZone(text) => match language {
-            Language::Adl | Language::Odin | Language::Bel => iso_date_time(language, text),
-            Language::El => None,
-        },
+        // NOTE: ISO 8601:2004 §4.2.5.1 and `base_lexer.g4` `TIMEZONE` (SPECPR-184).
+        // EL, whose `PrimitiveTypesLexer.g4` has only `±hhmm`, takes `±hh:mm` and `±hh` as well.
+        Token::Iso8601TimeWideZone(text) => reclassify(
+            language,
+            &Token::Iso8601Time(text.clone()),
+            slice,
+            src,
+            start,
+        ),
+        Token::Iso8601DateTimeWideZone(text) => iso_date_time(language, text),
 
         // ── composed primitives ──
         // `CONTAINED_REGEXP` is a cADL/BEL constraint form; ODIN has no `{`.
