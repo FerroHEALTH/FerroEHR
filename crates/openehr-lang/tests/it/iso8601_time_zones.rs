@@ -4,8 +4,9 @@
 
 //! The ISO 8601 time zones of `base_lexer.g4` `TIMEZONE` since SPECPR-184
 //! (`'Z' | ('+'|'-') TZ_HOUR ( ':'? MINUTE )?`: `Z`, `±hh:mm`, `±hhmm` or
-//! `±hh`) read as one value in the ADL, ODIN and BEL readings; the EL reading,
-//! whose `PrimitiveTypesLexer.g4` `TIMEZONE` keeps `±hhmm`, lexes as before.
+//! `±hh`) read as one value in every reading. EL's `PrimitiveTypesLexer.g4`
+//! `TIMEZONE` writes only `±hhmm`, and EL takes the ISO 8601 extended `±hh:mm`
+//! beside it, so a date-time with a numeric offset is one literal.
 
 #![allow(
     clippy::expect_used,
@@ -24,7 +25,7 @@ fn tokens(read: &[openehr_lang::v1_1::lexer::Spanned]) -> Vec<(Token, std::ops::
 
 #[test]
 fn every_zone_form_reads_as_one_time_or_date_time() {
-    for language in [Language::Odin, Language::Adl, Language::Bel] {
+    for language in [Language::Odin, Language::Adl, Language::Bel, Language::El] {
         for time in [
             "10:15:30Z",
             "10:15:30+01:00",
@@ -84,40 +85,52 @@ fn odin_values_parse_with_their_zone() {
     );
 }
 
-/// The EL reading keeps the token streams it produced before SPECPR-184
-/// reached `base_lexer.g4`: its own grammar admits only `±hhmm`.
+/// A date-time literal with a numeric offset is one EL token, whatever
+/// follows it, so a comparison keeps both operands whole.
 #[test]
-fn the_el_reading_lexes_the_wider_zones_as_before() {
-    let read = |src: &str| tokens(&lex(Language::El, src).expect("lexes as before"));
+fn el_reads_a_numeric_offset_as_part_of_its_literal() {
+    let read = |src: &str| tokens(&lex(Language::El, src).expect("the EL text lexes"));
+    for date_time in [
+        "2026-03-28T12:00:00Z",
+        "2026-03-28T12:00:00+01:00",
+        "2026-03-28T12:00:00-05:30",
+        "2026-03-28T12:00:00+0100",
+        "2026-03-28T12:00:00-0530",
+        "2026-03-28T12:00:00.250+01:00",
+        "2026-03-28T12:00:00,5-05:30",
+        "2026-03-28T12:00:00.250+0100",
+    ] {
+        assert_eq!(
+            read(date_time),
+            [(
+                Token::Iso8601DateTime(date_time.to_owned()),
+                0..date_time.len()
+            )]
+        );
+    }
+    for time in [
+        "12:00:00Z",
+        "12:00:00+01:00",
+        "12:00:00-05:30",
+        "12:00:00.5+0100",
+    ] {
+        assert_eq!(
+            read(time),
+            [(Token::Iso8601Time(time.to_owned()), 0..time.len())]
+        );
+    }
     assert_eq!(
-        read("10:00:00+01:00"),
-        [
-            (Token::Iso8601Time("10:00:00".to_owned()), 0..8),
-            (Token::SymPlus, 8..9),
-            (Token::Iso8601Time("01:00".to_owned()), 9..14),
-        ]
-    );
-    assert_eq!(
-        read("10:00:00+01"),
-        [
-            (Token::Iso8601Time("10:00:00".to_owned()), 0..8),
-            (Token::SymPlus, 8..9),
-            (Token::Integer("01".to_owned()), 9..11),
-        ]
-    );
-    assert_eq!(
-        read("2026-12-07T10:00:00-05:30"),
+        read("2026-03-28T12:00:00+01:00 < 2026-03-28T12:00:00Z"),
         [
             (
-                Token::Iso8601DateTime("2026-12-07T10:00:00".to_owned()),
-                0..19,
+                Token::Iso8601DateTime("2026-03-28T12:00:00+01:00".to_owned()),
+                0..25,
             ),
-            (Token::SymMinus, 19..20),
-            (Token::Iso8601Time("05:30".to_owned()), 20..25),
+            (Token::SymLt, 26..27),
+            (
+                Token::Iso8601DateTime("2026-03-28T12:00:00Z".to_owned()),
+                28..48,
+            ),
         ]
-    );
-    assert_eq!(
-        read("10:00:00+0100"),
-        [(Token::Iso8601Time("10:00:00+0100".to_owned()), 0..13)]
     );
 }

@@ -1,0 +1,1 @@
+- `openehr-lang` reads an EL date-time or time literal with a numeric UTC offset, such as `2026-03-28T12:00:00+01:00`, `-05:30`, `+0100` or `+01`, as one literal. The EL lexer split the ISO 8601 extended `±hh:mm` offset off into a second token, so an expression could not write such a date-time.
