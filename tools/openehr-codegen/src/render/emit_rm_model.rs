@@ -7,7 +7,6 @@
 
 use crate::analyze::Model;
 use crate::load::bmm::{BmmClass, BmmEnumValue, BmmPackage, BmmPropKind, BmmSchema, BmmType};
-use crate::plan::authored_refs::authored_ref_target;
 use crate::plan::draft_refs::draft_ref_target;
 use crate::plan::overrides::{class_binding, ref_target};
 use crate::render::emit::GenFile;
@@ -408,7 +407,6 @@ fn attributes_of(model: &Model, class: &BmmClass) -> Result<Vec<AttrModel>, Stri
                 if declared_type == "OBJECT_REF" || model.inherits(&declared_type, "OBJECT_REF") {
                     ref_target(&rp.owner, &rp.prop.name)
                         .or_else(|| draft_ref_target(&rp.owner, &rp.prop.name))
-                        .or_else(|| authored_ref_target(&rp.owner, &rp.prop.name))
                         .ok_or_else(|| {
                             format!(
                                 "{}.{} is typed {declared_type} but has no REF_TARGETS entry",

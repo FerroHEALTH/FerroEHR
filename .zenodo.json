@@ -71,14 +71,6 @@
       "relation": "isDerivedFrom"
     },
     {
-      "identifier": "https://specifications.openehr.org/releases/PROC/Release-1.7.0",
-      "relation": "isDerivedFrom"
-    },
-    {
-      "identifier": "https://specifications.openehr.org/releases/CDS/Release-2.0.1",
-      "relation": "isDerivedFrom"
-    },
-    {
       "identifier": "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0",
       "relation": "isDerivedFrom"
     },

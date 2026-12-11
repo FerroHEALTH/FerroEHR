@@ -15,10 +15,13 @@
     reason = "dev tooling over JSON artifacts (vendored BMM/OAS bundles, emitter reports) — not the \
               application (#1694)"
 )]
-use crate::analyze::reemit::{augment_with_reemit, cross_schema_reemit};
+use crate::analyze::reemit::{
+    augment_with_reemit, cross_schema_reemit, cross_schema_reemit_except,
+};
 use crate::analyze::{External, Model, class_paths, emittable_specs};
 use crate::load::bmm::{BmmCardinality, BmmClass, BmmPropKind, BmmProperty, BmmSchema, BmmType};
 use crate::plan::composition::{self, compose};
+use crate::plan::drafts::{DRAFTS, compose_draft};
 use crate::plan::overrides::{back_reference, class_binding};
 use crate::plan::{Emission, decide};
 use crate::render::emit::{field_type, struct_generics};
@@ -260,6 +263,39 @@ fn collect(component: Option<&str>, flattened: bool) -> Result<Scope, Error> {
         ))
     });
     Ok(out)
+}
+
+/// The attribute rows of the draft package `package` (`plan::drafts`), as
+/// JSON, over the schema `emit-drafts` renders.
+///
+/// # Errors
+/// Returns an error if no draft row has the package or the draft does not
+/// compose.
+pub(crate) fn render_draft(package: &str, flattened: bool) -> Result<String, Error> {
+    let draft = DRAFTS
+        .iter()
+        .find(|d| d.package == package)
+        .ok_or_else(|| format!("unknown draft package {package:?}"))?;
+    let c = compose_draft(draft)?;
+    let deps: Vec<&BmmSchema> = c.dep_schemas.iter().collect();
+    let reemit = cross_schema_reemit_except(&c.model, &c.schema, &c.bound);
+    let schema = augment_with_reemit(&c.schema, &c.model, &reemit, &deps);
+    let mut out = Scope {
+        rows: Vec::new(),
+        classes: BTreeSet::new(),
+    };
+    collect_generation(
+        draft.package,
+        draft.file,
+        &c.model,
+        &schema,
+        &c.external,
+        flattened,
+        &mut out,
+    );
+    out.rows
+        .sort_by(|a, b| (&a.class, &a.attribute).cmp(&(&b.class, &b.attribute)));
+    render_json(&out.rows)
 }
 
 /// Project one BMM generation's classes into rows.

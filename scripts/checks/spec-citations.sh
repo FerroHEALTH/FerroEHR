@@ -39,14 +39,7 @@ check_files() {
   local specs="$1" frozen="$2" real file line_no cited bare violations=0
   shift 2
   real=$(mktemp)
-  # A class table a FerroTASK spec-text patch creates (`patches/`, applied by
-  # scripts/checks/spec-patches.sh) is a file of the patched text too.
-  {
-    find "$specs" -name '*.adoc' -exec basename {} \;
-    find "$specs" -path '*/patches/*.patch' -exec awk '
-      prev == "--- /dev/null" && /^\+\+\+ b\/.*\.adoc$/ { n = split($2, p, "/"); print p[n] }
-      { prev = $0 }' {} +
-  } | sort -u >"$real"
+  find "$specs" -name '*.adoc' -exec basename {} \; | sort -u >"$real"
   for file in "$@"; do
     [[ -f $file ]] || continue
     grep -qxF "$file" "$frozen" && continue

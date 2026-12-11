@@ -1,42 +1,33 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! PROC Release-1.7.0 Task Planning archetypes against
-//! [`TASK_PLANNING_RM`], the RM 1.2.0 extended by the generated PROC 1.7.0
-//! and LANG 1.0.0 class tables as the `ExtendedRmModel` docs construct it (`AOM2/master11-rm_adaptation.adoc`; `master04.5` §Validity
-//! Rules VCORM, VCARM).
-
-use std::path::Path;
+//! PROC 2.0.0 draft Task Planning archetypes against [`TASK_PLANNING_RM`],
+//! the RM 1.2.0 extended by the generated draft class table as the
+//! `ExtendedRmModel` docs construct it (`AOM2/master11-rm_adaptation.adoc`;
+//! `master04.5` §Validity Rules VCORM, VCARM).
 
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::parse::Dialect;
 use openehr_adl::validate::catalogue::{Severity, ValidationCode};
-use openehr_adl::validate::rm::{
-    ProductionRmModel, RmModel, production_model_governs, validate_rm_conformance,
-};
+use openehr_adl::validate::rm::{ProductionRmModel, RmModel, validate_rm_conformance};
 use openehr_adl::validate::rm_extended::ExtendedRmModel;
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_rm::v1_2::model::{ClassTable, RmClass};
 
-/// The RM 1.2.0 extended by the PROC 1.7.0 table and the LANG 1.0.0 table it
-/// includes.
+/// The RM 1.2.0 extended by the PROC 2.0.0 draft table and the CDS 3.0.0
+/// draft table it includes.
 static TASK_PLANNING_RM: ExtendedRmModel =
-    ExtendedRmModel::new("openEHR RM 1.2.0 with PROC 1.7.0 Task Planning", &TABLES);
+    ExtendedRmModel::new("openEHR RM 1.2.0 with the PROC 2.0.0 draft", &TABLES);
 
 static TABLES: [&ClassTable; 2] = [
-    &openehr_proc::v1_7::model::TABLE,
-    &openehr_proc::v1_7::model::LANG_TABLE,
+    &openehr_proc::draft::proc_2_0::model::TABLE,
+    &openehr_cds::draft::cds_3_0::model::TABLE,
 ];
 
-const TEMPLATES: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/tests/corpus/adl2-reference/validity/templates"
-);
-
-/// A Task Planning archetype over the PROC 1.7.0 classes the ADL2 examples
-/// use; `{decision}` is the `DECISION_GROUP` attribute carrying its test.
-const PLAN: &str = "archetype (adl_version=2.0.6; rm_release=1.0.0)
-\topenEHR-TASK_PLANNING-TASK_PLAN.rm_check.v0.0.1
+/// A task plan over the draft's group, task and choice classes;
+/// `{condition}` is the `CHOICE_BRANCH` attribute carrying its test.
+const PLAN: &str = "archetype (adl_version=2.4.0; rm_release=1.2.0)
+\topenEHR-PROC-TASK_PLAN.rm_check.v1.0.0
 
 language
 \toriginal_language = <[ISO_639-1::en]>
@@ -55,23 +46,19 @@ description
 
 definition
 \tTASK_PLAN[id1] matches {
-\t\tdefinition matches {
+\t\tbody matches {
 \t\t\tTASK_GROUP[id2] matches {
-\t\t\t\texecution_type matches {\"sequential\"}
 \t\t\t\tmembers matches {
-\t\t\t\t\tPERFORMABLE_TASK<DEFINED_ACTION>[id3] matches {
-\t\t\t\t\t\taction matches {
-\t\t\t\t\t\t\tDEFINED_ACTION[id4]
-\t\t\t\t\t\t}
-\t\t\t\t\t}
-\t\t\t\t\tDECISION_GROUP[id5] matches {
-\t\t\t\t\t\t{decision} matches {
-\t\t\t\t\t\t\tCONTEXT_EXPRESSION<TYPE_DEF_BOOLEAN>[id6] matches {
-\t\t\t\t\t\t\t\texpression matches {\"/data/score > 3\"}
+\t\t\t\t\tPERFORMABLE_TASK[id3]
+\t\t\t\t\tCHOICE_GROUP[id4] matches {
+\t\t\t\t\t\tbranches matches {
+\t\t\t\t\t\t\tCHOICE_BRANCH[id5] matches {
+\t\t\t\t\t\t\t\t{condition} matches {
+\t\t\t\t\t\t\t\t\tBOOLEAN_CONTEXT_EXPRESSION[id6] matches {
+\t\t\t\t\t\t\t\t\t\texpression matches {\"score > 3\"}
+\t\t\t\t\t\t\t\t\t}
+\t\t\t\t\t\t\t\t}
 \t\t\t\t\t\t\t}
-\t\t\t\t\t\t}
-\t\t\t\t\t\tmembers matches {
-\t\t\t\t\t\t\tDECISION_BRANCH[id7]
 \t\t\t\t\t\t}
 \t\t\t\t\t}
 \t\t\t\t}
@@ -85,10 +72,9 @@ terminology
 \t\t\t[\"id1\"] = <text = <\"plan\"> description = <\"plan\">>
 \t\t\t[\"id2\"] = <text = <\"group\"> description = <\"group\">>
 \t\t\t[\"id3\"] = <text = <\"task\"> description = <\"task\">>
-\t\t\t[\"id4\"] = <text = <\"action\"> description = <\"action\">>
-\t\t\t[\"id5\"] = <text = <\"decision\"> description = <\"decision\">>
+\t\t\t[\"id4\"] = <text = <\"choice\"> description = <\"choice\">>
+\t\t\t[\"id5\"] = <text = <\"branch\"> description = <\"branch\">>
 \t\t\t[\"id6\"] = <text = <\"test\"> description = <\"test\">>
-\t\t\t[\"id7\"] = <text = <\"branch\"> description = <\"branch\">>
 \t\t>
 \t>
 ";
@@ -104,51 +90,38 @@ fn rm_errors(archetype: &Archetype, rm: &dyn RmModel) -> Vec<ValidationCode> {
 
 #[test]
 fn task_planning_classes_conform_to_the_extended_model() {
-    let plan = PLAN.replace("{decision}", "value");
+    let plan = PLAN.replace("{condition}", "condition");
     let errors = rm_errors(
         &parse_artefact(&plan, Dialect::Adl2).expect("the plan parses"),
         &TASK_PLANNING_RM,
     );
-    assert!(errors.is_empty(), "clean under PROC 1.7.0: {errors:?}");
+    assert!(
+        errors.is_empty(),
+        "clean under the PROC 2.0.0 draft: {errors:?}"
+    );
     for rm_type in [
         "TASK_PLAN",
         "TASK_GROUP",
-        "DECISION_GROUP",
-        "PERFORMABLE_TASK<DEFINED_ACTION>",
-        "CONTEXT_EXPRESSION<TYPE_DEF_BOOLEAN>",
+        "CHOICE_GROUP",
+        "PERFORMABLE_TASK",
+        "BOOLEAN_CONTEXT_EXPRESSION",
     ] {
         assert!(TASK_PLANNING_RM.type_exists(rm_type), "{rm_type}");
         assert!(!ProductionRmModel.type_exists(rm_type), "{rm_type}");
     }
     assert_eq!(
-        TASK_PLANNING_RM.conforms("CONTEXT_EXPRESSION", "CONTEXT_VALUE"),
+        TASK_PLANNING_RM.conforms("BOOLEAN_CONTEXT_EXPRESSION", "CONTEXT_EXPRESSION"),
         Some(true)
     );
     assert_eq!(
-        TASK_PLANNING_RM.conforms("TASK_PLAN", "CONTENT_ITEM"),
+        TASK_PLANNING_RM.conforms("TASK_PLAN", "LOCATABLE"),
         Some(true)
-    );
-    let expression = openehr_proc::v1_7::model::TABLE
-        .classes
-        .iter()
-        .find(|class| class.name == "CONTEXT_EXPRESSION")
-        .expect("CONTEXT_EXPRESSION in the PROC table");
-    let [binding] = expression.generic_ancestors else {
-        panic!("one generic ancestor: {:?}", expression.generic_ancestors);
-    };
-    assert_eq!(binding.name, "CONTEXT_VALUE");
-    let [argument] = binding.params else {
-        panic!("one argument: {:?}", binding.params);
-    };
-    assert_eq!(
-        (argument.name, argument.formal),
-        ("EL_TYPE_DEF", Some("TT"))
     );
 }
 
 #[test]
 fn the_production_model_refuses_the_root_type() {
-    let plan = PLAN.replace("{decision}", "value");
+    let plan = PLAN.replace("{condition}", "condition");
     assert!(
         rm_errors(
             &parse_artefact(&plan, Dialect::Adl2).expect("the plan parses"),
@@ -160,8 +133,8 @@ fn the_production_model_refuses_the_root_type() {
 
 #[test]
 fn an_attribute_the_tables_lack_raises_vcarm() {
-    // NOTE: PROC 1.7.0 docs/UML/classes/decision_group.adoc names the attribute `value`.
-    let plan = PLAN.replace("{decision}", "test");
+    // NOTE: PROC 2.0.0 draft, CHOICE_BRANCH class: the attribute is `condition`.
+    let plan = PLAN.replace("{condition}", "test");
     let errors = rm_errors(
         &parse_artefact(&plan, Dialect::Adl2).expect("the plan parses"),
         &TASK_PLANNING_RM,
@@ -172,8 +145,8 @@ fn an_attribute_the_tables_lack_raises_vcarm() {
 #[test]
 fn an_unknown_class_still_raises_vcorm() {
     let plan = PLAN
-        .replace("{decision}", "value")
-        .replace("DECISION_BRANCH[id7]", "DECISION_LEAF[id7]");
+        .replace("{condition}", "condition")
+        .replace("PERFORMABLE_TASK[id3]", "PERFORMABLE_LEAF[id3]");
     let errors = rm_errors(
         &parse_artefact(&plan, Dialect::Adl2).expect("the plan parses"),
         &TASK_PLANNING_RM,
@@ -182,51 +155,9 @@ fn an_unknown_class_still_raises_vcorm() {
 }
 
 #[test]
-fn the_vendored_task_planning_artefacts_conform() {
-    let mut checked = 0;
-    for entry in std::fs::read_dir(TEMPLATES).expect("the templates directory") {
-        let path = entry.expect("a directory entry").path();
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
-        if !name.starts_with("openehr-TASK_PLANNING-") {
-            continue;
-        }
-        let src = std::fs::read_to_string(Path::new(&path)).expect("a readable artefact");
-        let archetype = parse_artefact(&src, Dialect::Adl2).expect("the artefact parses");
-        assert!(!production_model_governs(&archetype), "{name}");
-        // NOTE: #7424 (not planned): the new FerroHEALTH PROC draft supersedes 1.7.0's enumeration typing.
-        let errors: Vec<ValidationCode> = rm_errors(&archetype, &TASK_PLANNING_RM)
-            .into_iter()
-            .filter(|code| *code != ValidationCode::Vcormen)
-            .collect();
-        assert!(errors.is_empty(), "{name}: {errors:?}");
-        checked += 1;
-    }
-    assert_eq!(checked, 6, "the six TASK_PLANNING validity artefacts");
-}
-
-#[test]
 fn every_type_the_proc_table_names_resolves() {
-    let missing = unresolved(openehr_proc::v1_7::model::TABLE.classes);
+    let missing = unresolved(openehr_proc::draft::proc_2_0::model::TABLE.classes);
     assert!(missing.is_empty(), "unresolved: {missing:?}");
-}
-
-#[test]
-fn the_lang_table_resolves_but_for_the_types_lang_1_0_0_leaves_undefined() {
-    let missing = unresolved(openehr_proc::v1_7::model::LANG_TABLE.classes);
-    // NOTE: openehr_lang_1.0.0.bmm.json types routine results `void` and `""`,
-    // and `EL_CASE.value_constraint` as AM's `C_OBJECT`.
-    assert_eq!(
-        missing
-            .into_iter()
-            .collect::<std::collections::BTreeSet<_>>(),
-        ["", "C_OBJECT", "void"].into_iter().collect()
-    );
-    for lang_type in ["EL_TYPE_DEF", "TYPE_DEF_BOOLEAN", "TYPE_DEF_DATE_TIME"] {
-        assert!(TASK_PLANNING_RM.type_exists(lang_type), "{lang_type}");
-    }
 }
 
 /// The types `classes` name that [`TASK_PLANNING_RM`] does not define.

@@ -261,9 +261,8 @@ mod tests {
     fn no_draft_ref_target_shadows_another_table() {
         for r in DRAFT_REF_TARGETS {
             assert!(
-                crate::plan::overrides::ref_target(r.class, r.attr).is_none()
-                    && crate::plan::authored_refs::authored_ref_target(r.class, r.attr).is_none(),
-                "{}.{} is in the RM or authored table too",
+                crate::plan::overrides::ref_target(r.class, r.attr).is_none(),
+                "{}.{} is in the RM table too",
                 r.class,
                 r.attr
             );

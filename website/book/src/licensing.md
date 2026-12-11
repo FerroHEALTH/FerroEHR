@@ -96,10 +96,8 @@ Foundation as a second copyright holder. `openehr-term` also embeds the official
 openEHR terminology XML, which is CC-BY-SA 3.0 (see the table below) and is
 redistributed verbatim with attribution, so it declares
 `Apache-2.0 AND CC-BY-SA-3.0` and ships both texts. `openehr-proc` and
-`openehr-cds` are generated from BMM schemas FerroHEALTH wrote from the class
-tables of PROC Release-1.7.0 and CDS Release-2.0.1, since openEHR publishes
-no BMM for either; their doc comments are section references and carry no
-specification text.
+`openehr-cds` carry only the FerroHEALTH Task Planning 2.0.0 and Decision
+Modules 3.0.0 drafts, generated from the BMM schemas FerroTASK publishes.
 
 `openehr-its`, the ITS wire layer, is the eighth. Its canonical XML codecs,
 `_type` dispatch, REST contract and archetype XML codecs are generated from the

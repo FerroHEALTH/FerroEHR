@@ -133,18 +133,20 @@ pub fn reachable_mandatory_containers(roots: &[&str]) -> Result<Vec<String>, Err
     Ok(out)
 }
 
-/// Every single-valued field of `key`'s current generation whose type can hold
-/// a value of the field's own class, through any field or container, and is
-/// emitted inline, as `CLASS.attribute: emission` (#7425).
+/// The fields of the draft package `package` whose type can hold their own
+/// class, through any field or container, and that are emitted inline, as
+/// `CLASS.attribute: emission`.
 ///
 /// # Errors
-/// Returns an error if the composition's BMM files cannot be loaded or the
-/// model-query report cannot be rendered.
-pub fn inline_self_reaching_fields(key: &str) -> Result<Vec<String>, Error> {
+/// Returns an error if the draft does not compose.
+pub fn inline_self_reaching_draft_fields(package: &str) -> Result<Vec<String>, Error> {
     let rows: Vec<serde_json::Value> =
-        serde_json::from_str(&super::model_query(Some(key), None, None, "json", true)?)?;
-    let c = compose(key)?;
-    let g = c.current();
+        serde_json::from_str(&crate::render::model_query::render_draft(package, true)?)?;
+    let draft = crate::plan::drafts::DRAFTS
+        .iter()
+        .find(|d| d.package == package)
+        .ok_or_else(|| format!("unknown draft package {package:?}"))?;
+    let c = crate::plan::drafts::compose_draft(draft)?;
     let field = |row: &serde_json::Value, name: &str| {
         row.get(name)
             .and_then(serde_json::Value::as_str)
@@ -160,12 +162,10 @@ pub fn inline_self_reaching_fields(key: &str) -> Result<Vec<String>, Error> {
         if field(row, "container") != "-" || boxed {
             continue;
         }
-        let reaches = g.units.iter().any(|u| {
-            u.schema.classes.contains_key(&class)
-                && u.model
-                    .reaches_through_any(root, &class, &mut BTreeSet::new())
-        });
-        if reaches {
+        if c.schema.classes.contains_key(&class)
+            && c.model
+                .reaches_through_any(root, &class, &mut BTreeSet::new())
+        {
             out.insert(format!("{class}.{}: {emission}", field(row, "attribute")));
         }
     }

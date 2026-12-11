@@ -4752,6 +4752,7 @@ dependencies = [
  "jiff 1.1.1",
  "openehr-am",
  "openehr-base 0.13.1",
+ "openehr-cds",
  "openehr-its",
  "openehr-lang",
  "openehr-proc",
@@ -4875,7 +4876,6 @@ version = "0.13.1"
 dependencies = [
  "openehr-base 0.13.1",
  "openehr-cds",
- "openehr-lang",
  "openehr-rm 0.13.1",
  "serde",
  "serde_json",
