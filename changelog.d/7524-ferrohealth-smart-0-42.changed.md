@@ -1,0 +1,1 @@
+- The server, the REST layer and the viewer take `ferrohealth-smart` 0.42.0, `ferrohealth-session` 0.40.0, `ihe-atna` and `ehds-logging` 0.46.0, FerroPIX's `ihe-iti` 0.41.0 and FerroBRIDGE's `ferrobridge-term` 0.35, with one copy of each.
