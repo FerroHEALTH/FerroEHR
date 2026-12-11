@@ -19,8 +19,10 @@
 //! yet, which every ITI-81 page reads, stay bounded by the indexing rate
 //! (#7166). A round that finds nothing to do puts the chainer at rest, where
 //! the frontier round runs every [`REST_EVERY`] until a wake brings back the
-//! short cadence, so an idle server commits no round ten times a second
-//! (#7307). The bounds are our own design; no specification governs them.
+//! short cadence (#7307, #7478). Every write of this replica and every
+//! release of the reconciler wakes it, and each replica's writes wake its own
+//! chainer, so a resting round finds only what a stopped replica left. The
+//! bounds are our own design; no specification governs them.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +32,7 @@ use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 use super::background::Background;
+use super::reconciler::Wakes;
 use crate::access_log::frontier::Frontier;
 use crate::system_log::store::AuditStore;
 use crate::system_log::store::intake::Chains;
@@ -42,10 +45,11 @@ const GATHER: Duration = Duration::from_millis(200);
 /// follows it and the records below it are owed to the sinks.
 const FRONTIER_EVERY: Duration = Duration::from_millis(100);
 
-/// How often the frontier round runs while the chainer rests, so a write of
-/// another replica, which never wakes this chainer, is marked within a
-/// second.
-const REST_EVERY: Duration = Duration::from_secs(1);
+/// How often the frontier round runs while the chainer rests: it marks what
+/// a replica that stopped before its own round left, well within the three
+/// minutes after which an unsealed record turns the `audit_sender` indicator
+/// `DEGRADED`.
+const REST_EVERY: Duration = Duration::from_secs(30);
 
 /// How often a round marks the logs while entries come in slowly: a mark is
 /// an xid the round takes and commits, so a quiet log marks no more often
@@ -78,14 +82,16 @@ pub(super) struct Chainer {
 }
 
 impl Chainer {
-    /// Spawn the chainer over `store`, woken by `wake`, waking each of
-    /// `delivered` once a round chained records.
+    /// Spawn the chainer over `store`, waking each of `delivered` once a
+    /// round chained records, with the wakes of the chainer and of the
+    /// reconciler.
     pub(super) fn spawn(
         background: &Background,
         store: AuditStore,
-        wake: Arc<Notify>,
         delivered: Vec<Arc<Notify>>,
-    ) -> Self {
+    ) -> (Self, Wakes) {
+        let wakes = Wakes::default();
+        let wake = Arc::clone(&wakes.chain);
         let stopping = Arc::new(AtomicBool::new(false));
         let join = background.spawn(run(
             store,
@@ -93,11 +99,14 @@ impl Chainer {
             delivered,
             Arc::clone(&stopping),
         ));
-        Self {
-            stopping,
-            wake,
-            join,
-        }
+        (
+            Self {
+                stopping,
+                wake,
+                join,
+            },
+            wakes,
+        )
     }
 
     /// Stop after the round in progress, waiting at most `timeout`.

@@ -127,8 +127,9 @@ struct SenderInner {
     resolver: Option<SubjectResolver>,
     /// The `ehr_id` to subject memo.
     subjects: SubjectCache,
-    /// Wakes the chainer once a request wrote its records.
-    chain: Arc<Notify>,
+    /// Wakes the chainer once a request wrote its records, and the
+    /// reconciler once a write held them under a reservation.
+    wakes: reconciler::Wakes,
 }
 
 impl std::fmt::Debug for SenderInner {
@@ -230,7 +231,7 @@ impl AuditSender {
             return;
         }
         self.inner.store.queue_release(reservations);
-        self.inner.chain.notify_one();
+        self.inner.wakes.chain.notify_one();
     }
 
     /// Reads on `conn`, the open transaction of the write `events` record,
@@ -319,8 +320,12 @@ impl AuditSender {
                 None => store.write(records, &ends).await,
             }
         };
-        self.wrote(count, stage::instrument(Stage::Entry, write))
-            .await
+        self.wrote(
+            count,
+            reservation.is_some(),
+            stage::instrument(Stage::Entry, write),
+        )
+        .await
     }
 
     /// [`Self::record`] held under `reservation`, written on `conn`, a
@@ -343,7 +348,7 @@ impl AuditSender {
             .inner
             .store
             .write_held_on(conn, records, &ends, reservation);
-        self.wrote(count, stage::instrument(Stage::Entry, write))
+        self.wrote(count, true, stage::instrument(Stage::Entry, write))
             .await
     }
 
@@ -379,10 +384,11 @@ impl AuditSender {
     }
 
     /// Runs `write`, the write of `count` records, metering it, and wakes the
-    /// chainer once it succeeded.
+    /// chainer once it succeeded, and the reconciler when it `held` them.
     async fn wrote(
         &self,
         count: u64,
+        held: bool,
         write: impl Future<Output = Result<(), AuditError>>,
     ) -> Result<(), AuditError> {
         let started = std::time::Instant::now();
@@ -398,7 +404,10 @@ impl AuditSender {
         match written {
             Ok(()) => {
                 metrics.atna_audit_emitted.add(count, &[]);
-                self.inner.chain.notify_one();
+                self.inner.wakes.chain.notify_one();
+                if held {
+                    self.inner.wakes.held.notify_one();
+                }
                 Ok(())
             }
             Err(error) => {
@@ -419,6 +428,8 @@ impl AuditSender {
 pub struct AuditHandle {
     /// The chainer, stopped first so its last round finishes.
     chainer: Chainer,
+    /// The chainer's and the reconciler's wakes, which the reconciler takes.
+    wakes: reconciler::Wakes,
     /// The retention workers (reaper, chain verification), aborted on
     /// shutdown.
     workers: Vec<JoinHandle<()>>,
@@ -475,10 +486,11 @@ impl AuditHandle {
             clinical: pools.clinical.clone(),
             party: pools.party.clone(),
         };
-        self.workers.push(
-            self.background
-                .spawn(reconciler::run(self.behind.clone(), domains)),
-        );
+        self.workers.push(self.background.spawn(reconciler::run(
+            self.behind.clone(),
+            domains,
+            self.wakes.clone(),
+        )));
     }
 
     /// Stop the chainer, bounded by `timeout`, then the workers, the
@@ -706,9 +718,7 @@ pub async fn start(
     let live = Arc::new(LiveContext::new(policy, ctx));
     let mut workers = Vec::new();
     let chain_check = spawn_store_upkeep(&background, &behind, &config.store, &live, &mut workers);
-    let chain = Arc::new(Notify::new());
-    let chainer = Chainer::spawn(&background, behind.clone(), Arc::clone(&chain), woken);
-
+    let (chainer, wakes) = Chainer::spawn(&background, behind.clone(), woken);
     let sender = AuditSender {
         inner: Arc::new(SenderInner {
             enabled: config.enabled,
@@ -727,13 +737,14 @@ pub async fn start(
                 .max_capacity(SUBJECTS)
                 .time_to_live(Duration::from_hours(1))
                 .build(),
-            chain,
+            wakes: wakes.clone(),
         }),
     };
     Ok((
         sender,
         AuditHandle {
             chainer,
+            wakes,
             workers,
             deliveries,
             background,
