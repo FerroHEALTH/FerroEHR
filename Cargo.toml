@@ -296,7 +296,7 @@ ferrohealth-usage-report = { version = "=0.9.1", features = ["telemetry"] }
 # by a caret range (The Cargo Book, "Specifying Dependencies"). `smart` builds
 # its client from ferrohealth-smart's outbound client, and `r4b` the one wire
 # release the terminology client speaks.
-ferrobridge-term = { version = "0.34.1", default-features = false, features = ["r4b", "smart"] }
+ferrobridge-term = { version = "0.35.0", default-features = false, features = ["r4b", "smart"] }
 
 # ── Audit (FerroAUDIT, the family's shared audit library) ─────────────────────
 # The same Licensor's BUSL-1.1 code (deny.toml), pinned exactly as the family
@@ -330,7 +330,7 @@ fhir-search = { version = "0.2.1", default-features = false }
 # Subscriber and Consumer (ITI-94, ITI-93) of `[pix]`, which reads every
 # Patient's `active` and links and rebuilds a subscription from its stored
 # Location.
-ihe-iti = { version = "=0.40.0", default-features = false }
+ihe-iti = { version = "=0.41.0", default-features = false }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }   # JWT encode for the test fixtures that mint tokens; aws-lc-rs crypto provider (matches the rustls stack)
 argon2 = "0.6"                      # password hashing (Argon2id); its `password-hash` feature re-exports the PHC string traits
 secrecy = "0.10"                   # wrap secrets, avoid logging
