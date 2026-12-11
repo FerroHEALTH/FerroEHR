@@ -5,8 +5,9 @@
 //! after a reader's cursor in `seq` order, the page size, the acknowledgement
 //! that moves the cursor, the refusal of a reader no `read_change_feed` grant
 //! in the CDR names, of a caller whose own grant does not name it and of a
-//! caller without the `__ferroehr.outbox` scope, and one access record per
-//! read (#5439). No openEHR spec governs eventing: our own design/extension.
+//! caller without the `__ferroehr.outbox` scope, one access record per read
+//! that serves an event (#5439) and none for a read that serves none (#7478).
+//! No openEHR spec governs eventing: our own design/extension.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -291,8 +292,19 @@ async fn the_feed_needs_the_outbox_scope() {
     );
 }
 
+/// The feed reads in the access trail, with their principal and action.
+async fn read_records(pool: &PgPool) -> Vec<(Option<String>, String)> {
+    sqlx::query_as(
+        "SELECT principal, action FROM audit.access_trail \
+         WHERE operation = 'admin_outbox_read' ORDER BY chain_seq",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("read the trail")
+}
+
 #[tokio::test]
-async fn every_read_is_one_access_record() {
+async fn every_read_that_serves_an_event_is_one_access_record() {
     let (_db, pool, app) = app().await;
     create_ehrs(&app, 1).await;
     page(&app, "").await;
@@ -300,13 +312,7 @@ async fn every_read_is_one_access_record() {
 
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
-        let reads: Vec<(Option<String>, String)> = sqlx::query_as(
-            "SELECT principal, action FROM audit.access_trail \
-             WHERE operation = 'admin_outbox_read' ORDER BY chain_seq",
-        )
-        .fetch_all(&pool)
-        .await
-        .expect("read the trail");
+        let reads = read_records(&pool).await;
         if reads.len() >= 2 {
             assert_eq!(reads.len(), 2, "one record per read: {reads:?}");
             for (principal, action) in &reads {
@@ -321,5 +327,133 @@ async fn every_read_is_one_access_record() {
             reads.len()
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// A read that serves no event discloses no personal electronic health data,
+/// so it writes no access record (Regulation (EU) 2025/327 Annex II 3.2),
+/// while the read that follows a commit writes its own (#7478).
+#[tokio::test]
+async fn a_read_that_serves_no_event_writes_no_access_record() {
+    let (_db, pool, app) = app().await;
+    assert_eq!(
+        page(&app, "").await,
+        Vec::<Value>::new(),
+        "no commit, no event"
+    );
+    assert_eq!(page(&app, "?domain=party").await, Vec::<Value>::new());
+    // NOTE: our own design (#5747), a request's records are written before its response.
+    assert_eq!(
+        read_records(&pool).await,
+        Vec::new(),
+        "an empty read is no access"
+    );
+
+    create_ehrs(&app, 1).await;
+    assert_eq!(page(&app, "").await.len(), 1);
+    assert_eq!(
+        read_records(&pool).await,
+        vec![(Some("bridge".to_owned()), "R".to_owned())],
+        "the read that served an event is one access record"
+    );
+}
+
+/// The empty reads the statement budget is counted over.
+const EMPTY_READS: usize = 10;
+
+/// The round trips one feed read that serves no event sends from the audited
+/// app at rest: the grants revision read, the outbox lock, the cursor, the
+/// rows and `COMMIT`. Its access record would be a sixth.
+const EMPTY_READ_ROUND_TRIPS: usize = 5;
+
+/// The round trips a read may add while other work holds the cluster's xmin
+/// back or the replica's copies are confirmed by reading them: a second
+/// revision read and the repeatable-read confirmation.
+const CONFIRMATION_ROUND_TRIPS: usize = 3;
+
+/// The text of each statement sent inside a
+/// [`crate::statement_budget::REQUEST_SPAN`] span and outside a connection's
+/// session setup.
+#[derive(Clone, Default)]
+struct Sent(Arc<std::sync::Mutex<Vec<String>>>);
+
+impl Sent {
+    /// The statements sent since the last call.
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().expect("the statement list"))
+    }
+}
+
+impl<S> tracing_subscriber::Layer<S> for Sent
+where
+    S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+{
+    fn on_event(&self, event: &tracing::Event<'_>, ctx: tracing_subscriber::layer::Context<'_, S>) {
+        struct Statement(String);
+        impl tracing::field::Visit for Statement {
+            fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+                if matches!(field.name(), "summary" | "db.statement") {
+                    self.0.push_str(value);
+                    self.0.push(' ');
+                }
+            }
+            fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
+        }
+        if event.metadata().target() != "sqlx::query" {
+            return;
+        }
+        let Some(scope) = ctx.event_scope(event) else {
+            return;
+        };
+        let names: Vec<&str> = scope.map(|span| span.name()).collect();
+        if names.contains(&crate::statement_budget::REQUEST_SPAN)
+            && !names.contains(&ferroehr::db::pool::SESSION_SETUP_SPAN)
+        {
+            let mut statement = Statement(String::new());
+            event.record(&mut statement);
+            self.0.lock().expect("the statement list").push(statement.0);
+        }
+    }
+}
+
+/// An empty feed read sends no statement into the audit schema and at most
+/// [`EMPTY_READ_ROUND_TRIPS`] round trips beside one confirmation (#7478).
+#[tokio::test]
+async fn an_empty_read_stays_within_its_statement_budget() {
+    use tracing::Instrument as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let sent = Sent::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(sent.clone()));
+    let (_db, _pool, app) = app().await;
+    assert_eq!(
+        page(&app, "").await,
+        Vec::<Value>::new(),
+        "the warm-up read"
+    );
+    sent.take();
+    let mut reads = Vec::with_capacity(EMPTY_READS);
+    for _ in 0..EMPTY_READS {
+        let events = page(&app, "")
+            .instrument(tracing::info_span!(crate::statement_budget::REQUEST_SPAN))
+            .await;
+        assert_eq!(events, Vec::<Value>::new());
+        reads.push(sent.take());
+    }
+    let counts: Vec<usize> = reads.iter().map(Vec::len).collect();
+    eprintln!("{EMPTY_READS} empty reads: round trips {counts:?}");
+    for statements in &reads {
+        assert!(
+            statements
+                .iter()
+                .all(|statement| !statement.to_ascii_lowercase().contains("audit.")),
+            "an empty read writes no access record: {statements:#?}"
+        );
+        assert!(
+            statements.len() <= EMPTY_READ_ROUND_TRIPS + CONFIRMATION_ROUND_TRIPS,
+            "an empty read sent {} round trips: {statements:#?}",
+            statements.len()
+        );
     }
 }

@@ -20,6 +20,15 @@ the authority and the wording below is a paraphrase.
 | (d) the time and date of access | `recorded_at` | `EventIdentification/@EventDateTime` | `recorded` | Recorded |
 | (e) the origin or origins of data | `origins` + `origin_count` (the `FEEDER_AUDIT` originating systems of the served version bodies, or the server that created them, derived at commit onto `version.origins`) | — (no such element) | one `entity` named `origin` per origin, its `system-id` detail the originating system | Recorded |
 
+An access event is an access to personal electronic health data. A request
+that discloses none writes no access record: a change-feed read that serves no
+event is the one such read
+([the outbox feed](beyond-core/outbox-feed.md#reading-the-feed)). Authorisation
+is checked on it as on every request, and a refused read is recorded. A query
+that names an EHR is different: its empty page tells the caller that the EHR
+holds no matching data, so it is an access to that EHR
+([reads are logged too](audit.md#reads-are-logged-too-per-record)).
+
 Read (a) beside (b): they are both about the accessing side, and the pair
 distinguishes the **organisation** on whose behalf the access happened from the
 **natural person** who made it. The principal answers (b); the provider of the

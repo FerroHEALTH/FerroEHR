@@ -54,6 +54,12 @@ use crate::system_log::classify::audit_for;
 #[derive(Debug, Clone, Copy)]
 pub struct AuditOpId(pub &'static str);
 
+/// Set by a handler on a successful response that disclosed no personal
+/// electronic health data, such as a change-feed read with no event: no
+/// access event took place, so the middleware writes no operation record.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NoAccessEvent;
+
 /// The resource ids a handler touched, populated from the `ResourceMeta` the
 /// dispatch already holds. Present for header-bearing operations.
 #[derive(Debug, Clone, Default)]
@@ -318,10 +324,14 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
             .as_ref()
             .is_some_and(|object| object.entry == EntryScope::Written);
     let mut op_recorded = written;
+    // NOTE: Regulation (EU) 2025/327 Annex II 3.2 logs access to personal electronic health
+    // data (#7478), so a response that disclosed none is no access event.
+    let accessed = !(status.is_success() && resp.extensions().get::<NoAccessEvent>().is_some());
 
     let classified = op.map(|AuditOpId(op)| (op, audit_for(op)));
     if let Some((op, Some(classes))) = classified
         && !written
+        && accessed
     {
         op_recorded = true;
         records.push(operation_record(
