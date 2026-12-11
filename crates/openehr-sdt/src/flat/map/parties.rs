@@ -234,6 +234,41 @@ pub(crate) fn ref_type_survives<'a, I: Instance<'a>>(party: I, default_party_typ
         .is_none_or(|ty| ty == default_party_type)
 }
 
+/// Whether the `ctx/composer_*` keys carry `composer` whole (master06
+/// §Composer): a name and an `external_ref` of type `PERSON`, with no
+/// identifiers and no relationship. Any other composer is written on its
+/// master05 path, `<template>/composer` (§§PARTY_IDENTIFIED, PARTY_RELATED).
+pub(crate) fn composer_fits_ctx<'a, I: Instance<'a>>(composer: I) -> bool {
+    ref_type_survives(composer, "PERSON")
+        && composer
+            .members("identifiers")
+            .is_none_or(|ids| ids.is_empty())
+        && composer.attr("relationship").is_none()
+}
+
+/// Whether a party node carries what the `ctx/composer_*` keys cannot: an
+/// identifier (`/_identifier:i`, master05 §PARTY_IDENTIFIED) or a
+/// relationship (master05 §PARTY_RELATED).
+pub(crate) fn exceeds_ctx(node: &SimNode) -> bool {
+    node.children.contains_key(IDENTIFIER_SEGMENT) || relationship_child(node).is_some()
+}
+
+/// Build the composer from its master05 path node `<template>/composer`
+/// (§§PARTY_IDENTIFIED, PARTY_RELATED), whose reference type is `PERSON` as
+/// for the `ctx/composer_*` keys (master06 §Composer).
+///
+/// # Errors
+/// As [`build_party`].
+pub(crate) fn build_composer(node: &SimNode) -> Result<Obj, FlatError> {
+    build_party(node, "PERSON")
+}
+
+/// Emit `composer` on its master05 path node (§§PARTY_IDENTIFIED,
+/// PARTY_RELATED).
+pub(crate) fn emit_composer<'a, I: Instance<'a>>(composer: I, out: &mut SimNode) {
+    emit_party(composer, out);
+}
+
 /// Whether the inlined performer of `participation` survives the master05
 /// suffixes, whose builder fills `PERSON` in as its reference type.
 pub(crate) fn performer_survives<'a, I: Instance<'a>>(participation: I) -> bool {

@@ -156,6 +156,7 @@ pub(crate) fn composition_tree(
     let explicit_event_context = has_explicit_event_context(merged_ctx.as_ref());
     let mut defaults = ctx::resolve(merged_ctx.as_ref(), now)?;
     apply_root_raw(&mut defaults, data_root, root_id)?;
+    apply_root_composer(&mut defaults, ctx_node, data_root)?;
 
     // The template's narrowings of the folded wrappers, so a re-materialised
     // node takes its constrained type (master04 §Level Removal).
@@ -380,6 +381,33 @@ fn apply_root_raw(
         && defaults.composer.is_none()
     {
         defaults.composer = Some(composer);
+    }
+    Ok(())
+}
+
+/// Takes the composer whole from its master05 path, `<template>/composer`,
+/// when that node carries what the `ctx/composer_*` keys cannot: its
+/// identifiers (`/_identifier:i`, master05 §PARTY_IDENTIFIED) or its
+/// relationship (master05 §PARTY_RELATED). An explicit `ctx/composer_*` key
+/// wins, as for the other root-level spellings.
+///
+/// # Errors
+/// As [`map::parties::build_composer`].
+fn apply_root_composer(
+    defaults: &mut ctx::CtxDefaults,
+    ctx_node: Option<&SimNode>,
+    data_root: &SimNode,
+) -> Result<(), FlatError> {
+    let explicit = ctx_node.is_some_and(|ctx| {
+        ["composer_name", "composer_id", "composer_self"]
+            .iter()
+            .any(|key| ctx.children.contains_key(*key))
+    });
+    let Some(node) = data_root.child("composer") else {
+        return Ok(());
+    };
+    if node.raw.is_none() && map::parties::exceeds_ctx(node) && !explicit {
+        defaults.composer = Some(map::parties::build_composer(node)?);
     }
     Ok(())
 }
