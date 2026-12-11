@@ -235,6 +235,10 @@ async fn a_versions_nodes_exist_exactly_when_the_version_does() {
     ferroehr::usage_report::store::ensure_instance(&pool)
         .await
         .expect("store an instance id");
+    // An erase refuses while another session is connected (#7509).
+    drop(svc);
+    pool.close().await;
+    let pool = PgPool::connect_lazy(db.url()).expect("a pool for the reads after the erase");
     let decommission = Decommission::new(DbConfig {
         url: SecretUrl::new(db.url().to_owned()),
         ..DbConfig::default()
