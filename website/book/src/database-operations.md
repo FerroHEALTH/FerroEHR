@@ -44,14 +44,14 @@ database access included.
 
 Each serving role holds `SELECT`/`INSERT`/`UPDATE`/`DELETE` on its own domain's
 tables, `EXECUTE` on the `ext` helper functions, and `MAINTAIN` on its store's
-partitioned tables (and `ehr`, for `ferroehr_clinical`), and nothing else: it is not
+tables, and nothing else: it is not
 a superuser, does not bypass row-level security, and cannot create, alter or
 drop a table, index, schema or role. On the audit trail it is narrower still:
 it may record an event and stamp it forwarded, and it holds no privilege that
 can rewrite or remove one (see [Audit](audit.md)).
 
 `MAINTAIN` is there so the server can keep those tables' planner statistics
-(see [Planner statistics of the partitioned tables](#planner-statistics-of-the-partitioned-tables)).
+(see [Planner statistics](#planner-statistics)).
 It also allows `VACUUM`, `CLUSTER`, `REINDEX` and `LOCK TABLE` on exactly
 those tables. The role can already write every row of them, so what it adds
 is the locks and index rebuilds those commands take. The reader roles do not
@@ -341,28 +341,40 @@ below.
 > appears, harmless but confusing, and it delays the rollout rather than failing
 > it. Gate the rollout on the migration job.
 
-### Planner statistics of the partitioned tables
+### Planner statistics
 
 `node`, `version` and `vo_attestation` are partitioned by storage tier in both
 stores, and PostgreSQL estimates a join over them from the statistics of the
 partitioned table itself. Autovacuum analyzes the partitions and never the
-partitioned table (PostgreSQL 19, Updating Planner Statistics), so
-FerroEHR runs `ANALYZE ONLY` on the partitioned tables itself, and on `ehr`
-while autovacuum has never analyzed it:
+partitioned table (PostgreSQL 19, Updating Planner Statistics). Autovacuum
+also analyzes a table only once its changed rows pass
+`autovacuum_analyze_threshold` plus `autovacuum_analyze_scale_factor` of its
+rows, and only when it next visits the database, once every
+`autovacuum_naptime` (The Autovacuum Daemon). So the queries right after a
+bulk load plan on the statistics of before it, and PostgreSQL asks for an
+`ANALYZE` after one (Populating a Database, Run ANALYZE Afterwards).
+FerroEHR runs `ANALYZE ONLY` itself on the partitioned tables, on every table
+whose changed rows passed the point at which autovacuum would analyze it,
+and on `ehr` while autovacuum has never analyzed it:
 
 - after it applies the migrations, as the migration credential;
-- after `load_ehrs` loads an archive;
 - at boot and then every hour, as each store's serving role.
+
+After `load_ehrs` loads an archive and after `scaleseed seed` seeds a store,
+it analyzes every table of the stores written.
+
+Rows committed one request at a time are left to autovacuum, which analyzes
+them within about a minute of passing that point.
 
 Without these statistics an AQL `CONTAINS` can read every COMPOSITION's
 nodes. `ANALYZE` needs the `MAINTAIN` privilege on the table, and the
-migrations grant it to `ferroehr_clinical` on `clinical.node`,
-`clinical.version`, `clinical.vo_attestation` and `clinical.ehr`, and to
-`ferroehr_party` on the three partitioned tables of `party`. When a serving
+migrations grant it to `ferroehr_clinical` on every table of `clinical` and
+to `ferroehr_party` on every table of `party`, the migration bookkeeping
+aside. When a serving
 role still lacks it, for example because the roles were absent when the
 migrations ran, the hourly refresh logs a warning naming the tables it could
-not analyze. Grant the role `MAINTAIN` on those tables, or run the same
-`ANALYZE ONLY` from a scheduled job as the migration role.
+not analyze. Grant the role `MAINTAIN` on those tables, or run `ANALYZE`
+from a scheduled job as the migration role.
 
 ### Recovering a partially wiped database
 

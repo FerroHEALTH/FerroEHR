@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The planner statistics of the partitioned parents, which autovacuum never
-//! collects (#4453).
+//! The planner statistics autovacuum has not collected: the partitioned
+//! parents', which it never collects (#4453), and a table's that a bulk
+//! write left behind (#7488).
 //!
 //! The planner estimates a join over `node` or `version` from the parent's own
 //! statistics, and "partitioned tables are not processed by autovacuum", so
@@ -10,12 +11,25 @@
 //! populated and again as its partitions change (PostgreSQL 18, §24.1.3
 //! Updating Planner Statistics, and the `ANALYZE` reference page; #4438).
 //!
+//! Autovacuum analyzes a table once its rows changed since the last analyze
+//! pass `autovacuum_analyze_threshold` plus `autovacuum_analyze_scale_factor`
+//! of its rows, but only when its launcher next visits the database, once
+//! every `autovacuum_naptime` (PostgreSQL 18, §24.1.6 The Autovacuum Daemon),
+//! so the queries right after a bulk load plan on the statistics of before
+//! it; PostgreSQL asks for an `ANALYZE` after a bulk load (§14.4.9 Run
+//! ANALYZE Afterwards).
+//!
 //! [`refresh`] runs `ANALYZE ONLY` on every partitioned table of the stores,
 //! which collects the parent's statistics and leaves its partitions to
-//! autovacuum, and analyzes `ehr` while autovacuum has never analyzed it: a
-//! table below the autoanalyze threshold (50 rows plus 10 %) would otherwise
-//! stay without statistics. It runs after the migrations, after an archive
-//! load and every [`REFRESH_INTERVAL`] in [`scheduled`].
+//! autovacuum, on every table whose changed rows passed the point at which
+//! autovacuum would analyze it, and on `ehr` while autovacuum has never
+//! analyzed it: a table below the autoanalyze threshold (50 rows plus 10 %)
+//! would otherwise stay without statistics. It runs after the migrations and
+//! every [`REFRESH_INTERVAL`] in [`scheduled`]. After a bulk load, an archive
+//! load or a `scaleseed` seed, [`refresh_loaded`] analyzes every table of the
+//! stores it wrote, since a backend reports its changed rows to the
+//! statistics a moment after its writes commit (§27.2 The Cumulative
+//! Statistics System).
 //!
 //! No openEHR spec governs planner statistics: our own design.
 
@@ -49,7 +63,21 @@ impl Refreshed {
     }
 }
 
-/// The tables of `schemas` whose statistics [`refresh`] keeps.
+/// Which tables a refresh analyzes beside the partitioned parents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// `ehr` while never analyzed, and every table whose changed rows passed
+    /// the point at which autovacuum analyzes it.
+    Behind,
+    /// Every table: a bulk load wrote them.
+    Loaded,
+}
+
+/// The tables of `schemas` whose statistics a refresh keeps: the
+/// partitioned parents, `ehr` while never analyzed, every table whose
+/// changed rows passed the point at which autovacuum analyzes it (the
+/// stores set no per-table threshold), and every table when `$2` says a bulk
+/// load wrote them.
 const TARGETS_SQL: &str = "SELECT format('%I.%I', n.nspname, c.relname), \
      has_table_privilege(c.oid, 'MAINTAIN') \
      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -57,11 +85,18 @@ const TARGETS_SQL: &str = "SELECT format('%I.%I', n.nspname, c.relname), \
      WHERE n.nspname = ANY($1) \
        AND (c.relkind = 'p' \
             OR (c.relkind = 'r' AND c.relname = 'ehr' \
-                AND s.last_analyze IS NULL AND s.last_autoanalyze IS NULL)) \
+                AND s.last_analyze IS NULL AND s.last_autoanalyze IS NULL) \
+            OR (c.relkind = 'r' AND c.relname <> '_sqlx_migrations' AND $2) \
+            OR (c.relkind = 'r' AND c.relname <> '_sqlx_migrations' \
+                AND s.n_mod_since_analyze > \
+                    current_setting('autovacuum_analyze_threshold')::float8 \
+                    + current_setting('autovacuum_analyze_scale_factor')::float8 \
+                      * greatest(c.reltuples, 0))) \
      ORDER BY 1";
 
-/// Analyze the partitioned parents of `schemas`, and `ehr` while autovacuum
-/// has never analyzed it.
+/// Analyze the partitioned parents of `schemas`, every table of them a bulk
+/// write left behind its statistics, and `ehr` while autovacuum has never
+/// analyzed it.
 ///
 /// A table the role may not maintain is listed in [`Refreshed::refused`]
 /// rather than analyzed, since `ANALYZE` would skip it with only a warning.
@@ -69,8 +104,18 @@ const TARGETS_SQL: &str = "SELECT format('%I.%I', n.nspname, c.relname), \
 /// # Errors
 /// [`DbError::Sqlx`] when the catalog read or an `ANALYZE` fails.
 pub async fn refresh(conn: &mut PgConnection, schemas: &[&str]) -> Result<Refreshed, DbError> {
+    refresh_reaching(conn, schemas, Reach::Behind).await
+}
+
+/// [`refresh`] reaching the tables `reach` names.
+async fn refresh_reaching(
+    conn: &mut PgConnection,
+    schemas: &[&str],
+    reach: Reach,
+) -> Result<Refreshed, DbError> {
     let targets: Vec<(String, bool)> = sqlx::query_as(TARGETS_SQL)
         .bind(schemas)
+        .bind(reach == Reach::Loaded)
         .fetch_all(&mut *conn)
         .await?;
     let mut refreshed = Refreshed::default();
@@ -99,6 +144,30 @@ pub async fn refresh_store(pool: &PgPool, store: Domain) -> Result<Refreshed, Db
     refresh(&mut conn, &[store.as_str()]).await
 }
 
+/// Analyze every table of `store` and its partitioned parents on the pool that
+/// serves it, after a bulk load wrote them (PostgreSQL 18, §14.4.9 Run
+/// ANALYZE Afterwards).
+///
+/// # Errors
+/// [`DbError::Acquire`] when the pool yields no connection, or
+/// [`DbError::Sqlx`] when the catalog read or an `ANALYZE` fails.
+pub async fn refresh_loaded_store(pool: &PgPool, store: Domain) -> Result<Refreshed, DbError> {
+    let mut conn = acquire(pool).await?;
+    refresh_reaching(&mut conn, &[store.as_str()], Reach::Loaded).await
+}
+
+/// [`refresh_loaded_store`] of each store on its own pool.
+///
+/// # Errors
+/// Whatever [`refresh_loaded_store`] returns for the first store that fails.
+pub async fn refresh_loaded(pools: &DomainPools) -> Result<Refreshed, DbError> {
+    let mut refreshed = Refreshed::default();
+    for store in STORES {
+        refreshed.absorb(refresh_loaded_store(pools.get(store), store).await?);
+    }
+    Ok(refreshed)
+}
+
 /// [`refresh`] of each store on its own pool, so each runs under the role that
 /// serves the store.
 ///
@@ -119,7 +188,7 @@ pub fn report(outcome: &Result<Refreshed, DbError>) {
         Ok(refreshed) => {
             tracing::debug!(
                 analyzed = ?refreshed.analyzed,
-                "refreshed the planner statistics of the partitioned parents"
+                "refreshed the planner statistics autovacuum has not collected"
             );
             if !refreshed.refused.is_empty() {
                 tracing::warn!(
@@ -132,7 +201,7 @@ pub fn report(outcome: &Result<Refreshed, DbError>) {
         }
         Err(error) => tracing::warn!(
             error = %error,
-            "refreshing the planner statistics of the partitioned parents failed"
+            "refreshing the planner statistics autovacuum has not collected failed"
         ),
     }
 }

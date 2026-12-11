@@ -128,7 +128,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   versions by `vo_id` either looked as cheap as the head's exact path or,
   for the at-time read, too dear for its per-root nested loop, which then
   hashed every composition root (489 against 1 719 buffers on the storage
-  bench, #4944). No specification governs planner statistics: our own design.
+  bench, #4944). `db::parent_statistics` analyzes what autovacuum has not:
+  the partitioned parents, and every table whose changed rows passed
+  autovacuum's analyze point, after the migrations and every hour, and every
+  table after an archive load or a `scaleseed` seed, since autovacuum reaches a bulk-loaded
+  table only on its next visit (PostgreSQL 18, §14.4.9 Run ANALYZE
+  Afterwards, §24.1.6 The Autovacuum Daemon; #7488); the serving roles hold
+  `MAINTAIN` on every table of their store for it. No specification governs
+  planner statistics: our own design.
   None of the columns a commit changes appears in an index, which is the
   condition PostgreSQL 18 §"Heap-Only Tuples (HOT)" states for a heap-only
   update; `fillfactor = 90` reserves the same-page room. `episodes` holds the
