@@ -496,3 +496,114 @@ async fn a_replay_from_below_the_pruned_rows_names_what_is_left() {
         .expect("replay from the horizon");
     assert_eq!(replayed(kept), seeded[2..]);
 }
+
+/// The top-level statements the test's database ran since the count began
+/// whose text contains `like`, leaving out the test's own reads of the
+/// statement table.
+async fn statements_like(pool: &PgPool, like: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements \
+         WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+         AND toplevel AND query NOT LIKE '%pg_stat_statements%' AND query LIKE $1",
+    )
+    .bind(like)
+    .fetch_one(pool)
+    .await
+    .expect("pg_stat_statements reads")
+}
+
+/// The reads the statement budget of an empty read is counted over.
+const EMPTY_READS: i64 = 10;
+
+/// The statements one read with nothing new may run under grants that did
+/// not move: the grants revision read; when a transaction elsewhere in the
+/// cluster holds the xmin back, so the revisions do not prove the grants copy
+/// current, a second revision read and the repeatable-read confirmation
+/// (`BEGIN`, the unseen-stamp read, `COMMIT`); then `BEGIN`, the outbox lock,
+/// the cursor, the rows and `COMMIT`. The registry reconciliation (`BEGIN`,
+/// two writes, `COMMIT`) is not among them.
+const EMPTY_READ_STATEMENTS: i64 = 10;
+
+/// A read with nothing new, under grants that did not move since the
+/// registry was reconciled, writes no registry and stays within
+/// [`EMPTY_READ_STATEMENTS`] (#7478).
+#[tokio::test]
+async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, seeded) = granted_with_aged_rows(&pool).await;
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[4])
+        .await
+        .expect("acknowledge every row");
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    let evicted = testkit::statements::statement_window(&pool)
+        .await
+        .expect("the statement counts reset");
+    for _ in 0..EMPTY_READS {
+        assert_eq!(
+            svc.outbox_events(OutboxDomain::Clinical, READER, 100)
+                .await
+                .expect("read"),
+            Vec::new()
+        );
+    }
+    let registry_writes = statements_like(&pool, "%INSERT INTO event_outbox_reader%").await
+        + statements_like(&pool, "%UPDATE event_outbox_reader%").await;
+    let ran = statements_like(&pool, "%").await;
+    let listed: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT calls, left(query, 120) FROM pg_stat_statements \
+         WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+         AND toplevel AND query NOT LIKE '%pg_stat_statements%' ORDER BY calls DESC, query",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("pg_stat_statements lists");
+    testkit::statements::assert_statements_kept(&pool, evicted)
+        .await
+        .expect("no statement was evicted from the count");
+    assert_eq!(
+        registry_writes, 0,
+        "an unmoved grant set writes no registry"
+    );
+    let limit = EMPTY_READ_STATEMENTS * EMPTY_READS;
+    assert!(
+        ran <= limit,
+        "{EMPTY_READS} empty reads ran {ran} statements, over {limit}: {listed:#?}"
+    );
+}
+
+/// A reader another replica's grants copy deactivated behind this replica's
+/// back is registered again by the read and the acknowledgement, which then
+/// serve it (#7478).
+#[tokio::test]
+async fn a_reader_deactivated_elsewhere_is_registered_again_on_the_call() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, seeded) = granted_with_aged_rows(&pool).await;
+    let elsewhere = || {
+        sqlx::query("UPDATE clinical.event_outbox_reader SET active = false WHERE reader = $1")
+            .bind(READER)
+            .execute(&pool)
+    };
+    elsewhere()
+        .await
+        .expect("another replica deactivates the reader");
+    let events = svc
+        .outbox_events(OutboxDomain::Clinical, READER, 100)
+        .await
+        .expect("the read registers the reader again");
+    assert_eq!(events.len(), seeded.len());
+    elsewhere()
+        .await
+        .expect("another replica deactivates the reader");
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[4])
+        .await
+        .expect("the acknowledgement registers the reader again");
+    assert_eq!(
+        registry(&pool).await,
+        [(READER.to_owned(), seeded[4], true)]
+    );
+}

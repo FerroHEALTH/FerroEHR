@@ -63,8 +63,9 @@ Demographic API, and it takes effect on the next request with no restart
 
 While a reader is granted, every commit writes its outbox row; with none, no
 commit does. The server registers each granted reader and marks every reader
-no grant names any more inactive at boot, on every feed call and before every
-prune. An inactive reader keeps its cursor, so granting it again resumes where
+no grant names any more inactive at boot and before every prune, and on a feed
+call when the granted readers changed since that replica last did so, or when
+the call finds its reader inactive. An inactive reader keeps its cursor, so granting it again resumes where
 it stopped, and it holds the prune back no longer.
 
 The retention is configuration, under `[record.change_feed]`:

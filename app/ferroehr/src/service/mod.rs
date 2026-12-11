@@ -200,6 +200,9 @@ pub struct FerroEhrService {
     /// [`Self::new`] so a bare service (tests, embeddings) never silently drops
     /// an event; the binary sets the real gate via [`Self::with_outbox_gate`].
     pub(crate) outbox_gate: crate::extensions::outbox::OutboxGate,
+    /// The reader sets the outbox registries were last reconciled with here
+    /// (#7478).
+    pub(crate) outbox_registered: Arc<crate::extensions::outbox::registered::Registered>,
     /// `[record.versioning] idempotent_resend` (#4415); the binary sets it via
     /// [`Self::with_skip_identical_resend`].
     skip_identical_resend: bool,
@@ -361,6 +364,7 @@ impl FerroEhrService {
             query_timeout: None,
             query_result_ceiling: None,
             outbox_gate: crate::extensions::outbox::OutboxGate::Always,
+            outbox_registered: Arc::default(),
             skip_identical_resend: false,
             audit_shares: Arc::default(),
             created_ehr_repr: ehr::created::created_ehrs(ehr::created::CREATED_EHRS),

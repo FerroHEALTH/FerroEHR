@@ -8,8 +8,9 @@
 //! **No openEHR spec governs eventing: our own design/extension.** A reader is
 //! named by the `reader` element of a grant of
 //! [`Operation::ReadChangeFeed`] in force, read per request from the policy
-//! grants; the registry is reconciled with them at boot, on every feed call
-//! and before every prune. While a reader is granted, every commit writes one
+//! grants; the registry is reconciled with them at boot and before every
+//! prune, and on a feed call whose granted readers differ from the set this
+//! replica last reconciled it with, or that finds its reader inactive. While a reader is granted, every commit writes one
 //! PHI-free row into its
 //! domain's `event_outbox` in the commit's own transaction. The clinical and
 //! the party domain each keep their own outbox, with their own `seq`, and a
@@ -52,6 +53,7 @@
 
 pub mod config;
 mod judge;
+pub(crate) mod registered;
 
 use std::time::Duration;
 
@@ -546,18 +548,34 @@ impl FerroEhrService {
     pub async fn reconcile_change_feed(&self) -> Result<(), ServiceError> {
         let readers = self.change_feed_readers().await?;
         for domain in OutboxDomain::ALL {
-            log_reconciled(
-                domain,
-                &reconcile(self.outbox_pool(domain), &readers).await?,
-            );
+            self.reconcile_registry(domain, &readers).await?;
         }
+        Ok(())
+    }
+
+    /// Reconcile `domain`'s registry with `readers` and remember the set it
+    /// now holds; a failure forgets it, so the next feed call reconciles.
+    async fn reconcile_registry(
+        &self,
+        domain: OutboxDomain,
+        readers: &[String],
+    ) -> Result<(), ServiceError> {
+        self.outbox_registered.set(domain, None);
+        log_reconciled(domain, &reconcile(self.outbox_pool(domain), readers).await?);
+        self.outbox_registered.set(domain, Some(readers));
         Ok(())
     }
 
     /// The registry of `domain` reconciled with the change-feed grants, once
     /// `reader` is one they name and, when the request has a caller, one the
-    /// caller's own grant names.
-    async fn granted_reader(&self, domain: OutboxDomain, reader: &str) -> Result<(), ServiceError> {
+    /// caller's own grant names; with `again` unset, a registry this replica
+    /// last reconciled with the same readers is not written.
+    async fn granted_reader(
+        &self,
+        domain: OutboxDomain,
+        reader: &str,
+        again: bool,
+    ) -> Result<(), ServiceError> {
         let readers = self.change_feed_readers().await?;
         if !readers.iter().any(|granted| granted == reader) {
             return Err(unknown_reader(reader));
@@ -574,7 +592,9 @@ impl FerroEhrService {
                 )));
             }
         }
-        reconcile(self.outbox_pool(domain), &readers).await?;
+        if again || !self.outbox_registered.holds(domain, &readers) {
+            self.reconcile_registry(domain, &readers).await?;
+        }
         Ok(())
     }
 
@@ -601,7 +621,7 @@ impl FerroEhrService {
         reader: &str,
         limit: i64,
     ) -> Result<Vec<FeedEvent>, ServiceError> {
-        self.granted_reader(domain, reader).await?;
+        self.granted_reader(domain, reader, false).await?;
         self.served(domain, reader, After::Cursor, limit).await
     }
 
@@ -620,7 +640,7 @@ impl FerroEhrService {
         position: i64,
         limit: i64,
     ) -> Result<Replay, ServiceError> {
-        self.granted_reader(domain, reader).await?;
+        self.granted_reader(domain, reader, false).await?;
         let pool = self.outbox_pool(domain);
         let before = horizon(pool).await?;
         if position < before.pruned_through {
@@ -650,10 +670,16 @@ impl FerroEhrService {
         let wanted = usize::try_from(limit).unwrap_or(0);
         let mut served = Vec::new();
         let mut after = after;
+        let mut again = true;
         loop {
-            let page = read(pool, domain, reader, after, limit)
-                .await?
-                .ok_or_else(|| unknown_reader(reader))?;
+            let Some(page) = read(pool, domain, reader, after, limit).await? else {
+                if !std::mem::take(&mut again) {
+                    return Err(unknown_reader(reader));
+                }
+                // NOTE: our own design (#7478), another replica's grants copy deactivated the reader.
+                self.granted_reader(domain, reader, true).await?;
+                continue;
+            };
             let full = page.len() >= wanted && wanted > 0;
             if let Some(last) = page.last() {
                 after = After::Seq(last.seq);
@@ -684,8 +710,13 @@ impl FerroEhrService {
         reader: &str,
         last_seq: i64,
     ) -> Result<(), ServiceError> {
-        self.granted_reader(domain, reader).await?;
-        match acknowledge(self.outbox_pool(domain), reader, last_seq).await? {
+        self.granted_reader(domain, reader, false).await?;
+        let mut acknowledged = acknowledge(self.outbox_pool(domain), reader, last_seq).await?;
+        if acknowledged == Acknowledged::Unknown {
+            self.granted_reader(domain, reader, true).await?;
+            acknowledged = acknowledge(self.outbox_pool(domain), reader, last_seq).await?;
+        }
+        match acknowledged {
             Acknowledged::Moved => Ok(()),
             Acknowledged::Unknown => Err(unknown_reader(reader)),
             Acknowledged::Behind { cursor } => Err(ServiceError::conflict(format!(
