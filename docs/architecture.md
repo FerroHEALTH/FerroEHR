@@ -663,7 +663,15 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   the write's transaction, and the chainer's next round releases them once
   the response is built; `system_log::sender::reconciler` releases or
   discards what a stopped replica left and removes spent reservations, and
-  `scripts/checks/request-commits.sh` guards the choke point. Our own
+  `scripts/checks/request-commits.sh` guards the choke point. Neither loop
+  polls at rest (#7478): a write wakes its own replica's chainer, which runs
+  every 100 ms until a round finds nothing and then every 30 s, and a held
+  write wakes its reconciler, which looks every 10 s through the 120 s grace
+  of the last held write and every 30 s after; the reconciler's release wakes
+  the chainer. A replica's writes never wake another's loops, so the resting
+  cadence bounds only what a stopped replica left: its records are marked
+  within 30 s, under the 180 s seal alarm, and its held records resolved
+  within 150 s of their write. Our own
   design. The entry keeps in its `other_details` the facts its
   projections carry that the draft's core does not hold, FerroEHR's access
   details (`access_log::details`, `access_log::recorded`): the audit forms of

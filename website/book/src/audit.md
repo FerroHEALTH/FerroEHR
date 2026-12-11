@@ -273,11 +273,14 @@ by key stay a fraction of a second of writes, however fast the log grows.
 A system record is written the same way, once, into `audit.audit_event`,
 by one statement per batch, and is in every read from its commit on.
 
-A round on every replica's audit runtime, the **chainer**, about once a
-second moves the frontier of both logs, owes the records below it to the
-configured feeds, and about once a minute seals them in windows
+A round on every replica's audit runtime, the **chainer**, moves the
+frontier of both logs, owes the records below it to the configured feeds,
+and about once a minute seals them in windows
 ([Seals, checkpoints and the transfer of a log](audit-integrity.md#seals-checkpoints-and-the-transfer-of-a-log));
-a graceful stop seals what both logs hold. The `audit_sender` readiness
+a graceful stop seals what both logs hold. Each write of a replica wakes
+that replica's chainer, which then runs every tenth of a second until it
+finds nothing to do. At rest it runs every 30 seconds, which only matters
+for the records of a replica that stopped before its own round. The `audit_sender` readiness
 indicator reads `DEGRADED` when the oldest record of either log has waited
 longer than three minutes for its seal. A record is durable from its
 commit: a restart, a crash or a lost replica leaves nothing behind.
@@ -293,7 +296,10 @@ releases the held records, so a write costs two commits. A replica that
 stops before that round leaves the records held: two minutes later the
 reconciler of any running replica releases those records, exactly as they
 were written and once, and discards the held records of a write that never
-committed. The reservation holds the id alone, no identity of the caller.
+committed. The reconciler looks every 10 seconds while its own replica's
+writes held records in the last two minutes, and every 30 seconds at rest,
+so a stopped replica's records are resolved within two and a half minutes
+of their write. The reservation holds the id alone, no identity of the caller.
 While a reservation waits past those two minutes the `audit_sender`
 indicator reads `DEGRADED` with their count and age, and the metrics
 `audit_reservations_held`, `audit_reservation_age_seconds` and

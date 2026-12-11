@@ -11,10 +11,20 @@
 //! after the grace belongs to a write that never committed: its records are
 //! discarded. A domain's reservation whose records were already released is
 //! removed. The grace outlasts the statement timeout, so no commit still in
-//! flight is taken for one that never happened. No specification governs
-//! the reconciliation: our own design.
+//! flight is taken for one that never happened.
+//!
+//! It looks once at start, then every 10 s while a write of this replica
+//! held records in the last [`GRACE`] and while a look finds work, and every
+//! 30 s at rest: what a resting reconciler finds was left by a replica that
+//! stopped, whose reservations it resolves at most 30 s after their grace
+//! (#7478). No specification governs the
+//! reconciliation: our own design.
 
+use std::sync::Arc;
 use std::time::Duration;
+
+use tokio::sync::Notify;
+use tokio::time::Instant;
 
 use opentelemetry::KeyValue;
 use sqlx::{Connection, PgPool};
@@ -28,8 +38,11 @@ use crate::system_log::store::AuditStore;
 /// resolves it: past the default statement timeout of one minute.
 pub const GRACE: Duration = Duration::from_secs(120);
 
-/// How often the reconciler looks.
+/// How often the reconciler looks while there may be work.
 const EVERY: Duration = Duration::from_secs(10);
+
+/// How often the reconciler looks at rest.
+const REST_EVERY: Duration = Duration::from_secs(30);
 
 /// The lease every replica's reconciler takes, so one resolves at a time.
 const LEASE: &str = "SELECT pg_try_advisory_xact_lock(hashtext('audit.reservation_reconciler'), 0)";
@@ -65,20 +78,80 @@ impl Reconciled {
     }
 }
 
-/// The reconciler's loop, until the runtime ends the task.
-#[expect(
-    clippy::infinite_loop,
-    reason = "a detached reconciler ended by the audit runtime, as the reaper is"
-)]
-pub(super) async fn run(store: AuditStore, domains: Domains) {
-    loop {
-        tokio::time::sleep(EVERY).await;
-        if let Err(error) = reconcile(&store, &domains, GRACE).await {
-            tracing::error!(
-                error = %crate::error::ErrorChain::new(&error),
-                "the audit reservation reconciliation failed; it runs again"
-            );
+/// What wakes the reconciler, and what it wakes.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Wakes {
+    /// Notified once a write of this replica held records.
+    pub(super) held: Arc<Notify>,
+    /// The chainer's wake, notified once a look released records.
+    pub(super) chain: Arc<Notify>,
+}
+
+/// When the reconciler looks next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Schedule {
+    /// The next look.
+    next: Instant,
+    /// Until when a look may find work at [`EVERY`].
+    busy_until: Instant,
+}
+
+impl Schedule {
+    /// The schedule of a reconciler started at `now`: it looks at once.
+    fn start(now: Instant) -> Self {
+        Self {
+            next: now,
+            busy_until: now,
         }
+    }
+
+    /// A write held records at `now`: their grace ends [`GRACE`] later.
+    fn woken(&mut self, now: Instant) {
+        self.busy_until = self.busy_until.max(now + GRACE + EVERY);
+        self.next = self.next.min(now + EVERY);
+    }
+
+    /// A look ended at `now`, having `found` work.
+    fn looked(&mut self, now: Instant, found: bool) {
+        if found {
+            self.busy_until = self.busy_until.max(now + EVERY);
+        }
+        self.next = now
+            + if now < self.busy_until {
+                EVERY
+            } else {
+                REST_EVERY
+            };
+    }
+}
+
+/// The reconciler's loop, until the runtime ends the task.
+pub(super) async fn run(store: AuditStore, domains: Domains, wakes: Wakes) {
+    let mut schedule = Schedule::start(Instant::now());
+    loop {
+        tokio::select! {
+            () = wakes.held.notified() => {
+                schedule.woken(Instant::now());
+                continue;
+            }
+            () = tokio::time::sleep_until(schedule.next) => {}
+        }
+        let found = match reconcile(&store, &domains, GRACE).await {
+            Ok(done) => {
+                if done.released > 0 {
+                    wakes.chain.notify_one();
+                }
+                done != Reconciled::default()
+            }
+            Err(error) => {
+                tracing::error!(
+                    error = %crate::error::ErrorChain::new(&error),
+                    "the audit reservation reconciliation failed; it runs again"
+                );
+                true
+            }
+        };
+        schedule.looked(Instant::now(), found);
     }
 }
 
@@ -221,7 +294,58 @@ async fn remove(pool: &PgPool, spent: &[Uuid]) -> Result<u64, AuditError> {
 
 #[cfg(test)]
 mod tests {
-    use super::Reconciled;
+    use super::{EVERY, GRACE, REST_EVERY, Reconciled, Schedule};
+    use tokio::time::Instant;
+
+    #[test]
+    fn a_started_reconciler_looks_at_once_then_rests() {
+        let start = Instant::now();
+        let mut schedule = Schedule::start(start);
+        assert_eq!(schedule.next, start);
+        schedule.looked(start, false);
+        assert_eq!(
+            schedule.next,
+            start + REST_EVERY,
+            "nothing found, no write: at rest"
+        );
+    }
+
+    #[test]
+    fn a_held_write_keeps_the_short_cadence_past_its_grace() {
+        let start = Instant::now();
+        let mut schedule = Schedule::start(start);
+        schedule.looked(start, false);
+        schedule.woken(start);
+        assert_eq!(
+            schedule.next,
+            start + EVERY,
+            "a wake brings the look forward"
+        );
+        let mut now = start + EVERY;
+        while now < start + GRACE + EVERY {
+            schedule.looked(now, false);
+            assert_eq!(
+                schedule.next,
+                now + EVERY,
+                "within the grace of the write at {now:?}"
+            );
+            now = schedule.next;
+        }
+        schedule.looked(now, false);
+        assert_eq!(
+            schedule.next,
+            now + REST_EVERY,
+            "past the grace and nothing found"
+        );
+    }
+
+    #[test]
+    fn a_look_that_found_work_looks_again_soon() {
+        let start = Instant::now();
+        let mut schedule = Schedule::start(start);
+        schedule.looked(start, true);
+        assert_eq!(schedule.next, start + EVERY);
+    }
 
     #[test]
     fn removing_spent_reservations_is_no_stop() {
