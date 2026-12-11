@@ -20,8 +20,10 @@
 //! Gating: the SMART route table holds both to the `__ferroehr.outbox` scope,
 //! and the service admits only a caller whose own `read_change_feed` grant
 //! names the reader. The `[api] admin` toggle does not reach them: a
-//! deployment that grants a reader serves its feed. Every read is one access
-//! record.
+//! deployment that grants a reader serves its feed. Every read that serves an
+//! event is one access record; a read that serves none discloses no personal
+//! electronic health data and writes none (Regulation (EU) 2025/327 Annex II
+//! 3.2).
 
 #![expect(
     clippy::disallowed_types,
@@ -41,6 +43,7 @@ use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::overview::problem::{Detail, Refused};
 use crate::state::AppState;
+use crate::system_log::middleware::NoAccessEvent;
 use crate::{negotiate, params};
 
 /// The operation id of the feed read.
@@ -202,11 +205,13 @@ pub(crate) async fn read(state: AppState, parts: RequestParts) -> Result<Respons
             Replay::Pruned(horizon) => return Ok(pruned(position, horizon)),
         },
     };
-    Ok(negotiate::body::respond(
-        &parts.headers,
-        StatusCode::OK,
-        &FeedPage { reader, events },
-    ))
+    let served = !events.is_empty();
+    let mut resp =
+        negotiate::body::respond(&parts.headers, StatusCode::OK, &FeedPage { reader, events });
+    if !served {
+        resp.extensions_mut().insert(NoAccessEvent);
+    }
+    Ok(resp)
 }
 
 /// The `admin_outbox_ack` operation.

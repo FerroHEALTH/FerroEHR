@@ -93,7 +93,11 @@ POST {rest_root}/extensions/v1/admin/outbox/{reader}/ack?domain=clinical
 
 Both routes need the scope `__ferroehr.outbox`, and the product scope does not
 reach them. With `[authz.rbac]` on, the caller also needs the admin role, as on
-every `/admin` route. Every read is one access record.
+every `/admin` route. Every read that serves at least one event is one access
+record. A read that serves no event writes none: it discloses no personal
+electronic health data, and Regulation (EU) 2025/327 Annex II 3.2 asks for a
+record of each access to such data. The server still checks the caller's scope
+and grant on that read, and its request log still holds the request.
 
 A read answers `200` with the events after the reader's cursor, at most
 `limit` (1 to 1000, default 100), and an empty list when there are none. A read
