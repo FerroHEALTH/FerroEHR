@@ -13,10 +13,13 @@ openEHR publication. Issue #450 tracks it, and the research behind it is
 | `openehr_cds.adoc`, which includes `master01` to `masterB` | The specification text, in the chapter structure of an openEHR specification |
 | `openehr_cds_3.0.0-draft.bmm.json` | A P_BMM 2.4 schema of every class the text defines, for FerroEHR's `openehr-codegen` |
 | `examples/cha2ds2_vasc.module.json` | A worked module with three test cases, synthetic and not for clinical use |
+| `examples/sepsis_screen.module.json` | The worked module `org.example::sepsis_screen.v1.2.0` that the PROC 2.0.0 draft's worked plan calls, `published` and signed, with five test cases, synthetic and not for clinical use |
+| `examples/sepsis_screen.opt` | The operational template `Sepsis screen` its data requirement and output target resolve in, with the two observation archetypes it holds; its manifest pins it by SHA-256 |
+| `examples/sepsis_screen.public.jwk.json` | The public key of the example signing key, an ML-DSA-65 JSON Web Key of key type `AKP` (RFC 9964) |
 
 ## Licence
 
-**Decision: the text, the schema and the example are under the Business
+**Decision: the text, the schema and the examples are under the Business
 Source License 1.1**, Licensor Cadasto B.V., Change License Apache 2.0 four
 years after each version, like every first-party file of this repository.
 
@@ -38,6 +41,40 @@ Offering the draft to openEHR under the licence openEHR uses for its
 specifications, or under a more open one, is a relicensing that only the
 Licensor can grant. The openEHR consultation on relicensing Task Planning
 (Discourse topic 16969, June 2026) is the precedent to watch.
+
+## The worked sepsis screen module
+
+The module counts three bedside criteria of a suspected sepsis, after the
+quick Sequential Organ Failure Assessment of Seymour et al. (JAMA
+2016;315(8):762-774), which its evidence reference cites: a respiratory rate
+of 22 per minute or more, a systolic blood pressure of 100 mm Hg or less,
+and altered mentation. Two criteria make sepsis likely. FerroHEALTH wrote
+the module, its template and its archetypes; no guideline text and no
+licensed terminology content is copied, and the module uses no SNOMED CT
+or LOINC code. Its archetype and template identifiers are examples, not
+CKM artefacts.
+
+The module is `published`, so it loads only with a signature that verifies
+under a key the deployment trusts (master12, Digests and signatures). It is
+signed once with an ML-DSA-65 key generated for it: a detached, unencoded
+JWS (RFC 7515, RFC 7797) under the `kid` `example-content-2026` for the
+signer `org.example`. Only the public key and the signature are committed;
+the private key was discarded when the signature was made, so the module
+cannot be re-signed and a change to it needs a new example key. Check the
+pair offline with:
+
+```sh
+ferrotask artefact check --settings <settings.json> \
+  --template docs/drafts/cds/examples/sepsis_screen.opt \
+  --trust org.example=docs/drafts/cds/examples/sepsis_screen.public.jwk.json \
+  docs/drafts/cds/examples/sepsis_screen.module.json \
+  docs/drafts/proc/examples/sepsis_screening.work_plan.json
+```
+
+The example key is draft example material and no test key: the testing
+rule that every key a test uses is generated when the case runs
+(`.claude/rules/testing.md`) still holds, and a test signs with a key it
+generates; it reads this public key only to verify the committed example.
 
 ## Sources
 

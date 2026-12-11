@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The CDS 3.0.0 draft's generated types (`draft::cds_3_0`, the `draft`
-//! feature): the draft's worked example, the CHA2DS2-VASc decision module,
-//! reads through the strict canonical-JSON codec and writes back to the same
-//! document, and the reader refuses a member the BMM does not declare.
+//! feature): the draft's worked examples, the CHA2DS2-VASc and sepsis screen
+//! decision modules, read through the strict canonical-JSON codec and write
+//! back to the same document, and the reader refuses a member the BMM does
+//! not declare.
 
 use openehr_cds::draft::cds_3_0::module::decision_module::DecisionModule;
 use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
@@ -17,6 +18,26 @@ const EXAMPLE: &str = include_str!(
     "../../../../tools/openehr-codegen/vendor/drafts/cds/examples/cha2ds2_vasc.module.json"
 );
 
+/// The signed worked module the PROC 2.0.0 draft's worked plan calls.
+const SEPSIS_SCREEN: &str = include_str!(
+    "../../../../tools/openehr-codegen/vendor/drafts/cds/examples/sepsis_screen.module.json"
+);
+
+/// The public key of the sepsis screen module's example signature.
+const SEPSIS_SCREEN_KEY: &str = include_str!(
+    "../../../../tools/openehr-codegen/vendor/drafts/cds/examples/sepsis_screen.public.jwk.json"
+);
+
+/// The worked plan whose `DECISION_CALL` calls the sepsis screen module.
+const SEPSIS_SCREENING_PLAN: &str = include_str!(
+    "../../../../tools/openehr-codegen/vendor/drafts/proc/examples/sepsis_screening.work_plan.json"
+);
+
+/// The vendored drafts' provenance, with the sha256 each file was fetched
+/// against.
+const PROVENANCE: &str =
+    include_str!("../../../../tools/openehr-codegen/vendor/drafts/PROVENANCE.md");
+
 #[test]
 fn the_worked_example_reads_and_writes_back_unchanged() {
     let value: Value = serde_json::from_str(EXAMPLE).expect("the vendored example is JSON");
@@ -26,6 +47,90 @@ fn the_worked_example_reads_and_writes_back_unchanged() {
         serde_json::to_value(&module).expect("the module writes"),
         value,
         "the module writes back to the example"
+    );
+}
+
+#[test]
+fn the_sepsis_screen_module_reads_and_writes_back_unchanged() {
+    let value: Value = serde_json::from_str(SEPSIS_SCREEN).expect("the vendored module is JSON");
+    let module: DecisionModule =
+        serde_json::from_value(value.clone()).expect("the sepsis screen module reads");
+    assert_eq!(module.id.value, "org.example::sepsis_screen.v1.2.0");
+    let cases: usize = module
+        .test_suites
+        .iter()
+        .flatten()
+        .map(|suite| suite.cases.len())
+        .sum();
+    assert_eq!(cases, 5, "the module carries five test cases");
+    assert_eq!(
+        serde_json::to_value(&module).expect("the module writes"),
+        value,
+        "the module writes back to the example"
+    );
+}
+
+#[test]
+fn the_sepsis_screen_module_is_signed_under_the_vendored_public_key() {
+    let module: DecisionModule =
+        serde_json::from_str(SEPSIS_SCREEN).expect("the sepsis screen module reads");
+    let authentication = module
+        .authentication
+        .as_deref()
+        .expect("a published module carries its authentication");
+    let signatures = authentication
+        .signatures
+        .as_deref()
+        .expect("the module is signed");
+    assert_eq!(signatures.len(), 1);
+    let signature = &signatures[0];
+    let key: Value = serde_json::from_str(SEPSIS_SCREEN_KEY).expect("the key is JSON");
+    assert_eq!(key["kty"], "AKP");
+    assert_eq!(key["alg"], "ML-DSA-65");
+    assert_eq!(key["kid"], signature.key_id.as_str());
+    assert_eq!(signature.signer, "org.example");
+    assert!(
+        key.get("priv").is_none(),
+        "the vendored key is the public half only"
+    );
+}
+
+#[test]
+fn the_sepsis_screen_module_pins_the_vendored_template_by_digest() {
+    let value: Value = serde_json::from_str(SEPSIS_SCREEN).expect("the vendored module is JSON");
+    let pin = value["dependencies"]["artefacts"]
+        .as_array()
+        .expect("the manifest lists its artefacts")
+        .iter()
+        .find(|pin| pin["kind"] == "operational_template")
+        .expect("the manifest pins the operational template");
+    assert_eq!(pin["id"], "Sepsis screen");
+    let digest = pin["digest"]["value"]
+        .as_str()
+        .expect("the template pin carries a digest");
+    let row = PROVENANCE
+        .lines()
+        .find(|line| line.contains("`cds/examples/sepsis_screen.opt`"))
+        .expect("the provenance lists the template");
+    assert!(
+        row.contains(&format!("`{digest}`")),
+        "the module pins the template at the sha256 it was vendored against"
+    );
+}
+
+#[test]
+fn the_worked_plan_calls_the_sepsis_screen_module() {
+    let plan: Value =
+        serde_json::from_str(SEPSIS_SCREENING_PLAN).expect("the vendored plan is JSON");
+    let module: DecisionModule =
+        serde_json::from_str(SEPSIS_SCREEN).expect("the sepsis screen module reads");
+    let text = plan.to_string();
+    assert!(
+        text.contains(&format!(
+            r#"{{"_type":"MODULE_ID","value":"{}"}}"#,
+            module.id.value
+        )),
+        "the plan's DECISION_CALL names the module"
     );
 }
 

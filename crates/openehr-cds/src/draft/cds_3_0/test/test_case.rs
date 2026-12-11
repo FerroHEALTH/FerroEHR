@@ -37,7 +37,7 @@ pub struct TestCase {
     pub clinical_use: bool,
     /// `TEST_CASE.deployment_ceiling`: The deployment ceiling for the case; absent means `proposal`.
     pub deployment_ceiling: Option<AutomationCeiling>,
-    /// `TEST_CASE.grant`: A grant the deployment holds for the case.
+    /// `TEST_CASE.grant`: A grant the deployment holds for the case. Its `module_digest` is the module's digest with this member removed (\<\<_comparison_rules\>\>).
     pub grant: Option<Box<AutomationGrant>>,
     /// `TEST_CASE.expected_unattended`: The outputs the engine acts on without a person in the case; absent means none. Every other output and every action reaches a person.
     pub expected_unattended: Option<Vec<String>>,

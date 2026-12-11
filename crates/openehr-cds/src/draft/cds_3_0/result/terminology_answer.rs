@@ -13,6 +13,8 @@ pub struct TerminologyAnswer {
     /// `TERMINOLOGY_ANSWER.reference`: The name of the code system or value set reference.
     pub reference: String,
     /// `TERMINOLOGY_ANSWER.version`: The version the server reported answering with.
+    ///
+    /// Where the server's answer names none, as FHIR R4 `CodeSystem/$subsumes` does not, and as `ValueSet/$validate-code` does not for the value set, it is the version the module pins, since a server that does not hold that version fails the call (\<\<_the_terminology_functions\>\>); empty when the module pins none.
     pub version: String,
     /// `TERMINOLOGY_ANSWER.calls`: How many calls it answered.
     pub calls: i32,
