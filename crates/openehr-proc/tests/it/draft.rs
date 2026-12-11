@@ -6,12 +6,14 @@
 //! feature): the draft's worked example, a work plan whose decision task calls
 //! a CDS 3.0.0 decision module, the execution that runs it and a callback
 //! notification read through the strict canonical-JSON codec and write back to
-//! the same document, and the reader refuses a member the BMM does not
-//! declare.
+//! the same document, as do the history events that carry a reassignment's
+//! previous owner and a change made before activation, and the reader refuses a
+//! member the BMM does not declare.
 
 use openehr_proc::draft::proc_2_0::definition::work_plan::WorkPlan;
 use openehr_proc::draft::proc_2_0::execution::callback_notification::CallbackNotification;
 use openehr_proc::draft::proc_2_0::execution::work_plan_execution::WorkPlanExecution;
+use openehr_proc::draft::proc_2_0::history::execution_event::ExecutionEvent;
 use serde_json::{Value, json};
 
 /// The worked example the PROC 2.0.0 draft publishes beside its schema,
@@ -155,6 +157,55 @@ fn a_callback_notification_round_trips() {
         written::<CallbackNotification>(&value).expect("the notification reads and writes"),
         value,
         "the notification writes back unchanged"
+    );
+}
+
+/// A party identified by name only.
+fn party(name: &str) -> Value {
+    json!({ "_type": "PARTY_IDENTIFIED", "name": name })
+}
+
+#[test]
+fn a_reassignment_keeps_the_previous_owner() {
+    let value = json!({
+        "_type": "ALLOCATION_EVENT",
+        "sequence": 4,
+        "time": { "_type": "Iso8601_date_time", "value": "2026-12-10T10:05:00Z" },
+        "source": "performer",
+        "actor": party("Charge nurse"),
+        "target": hier("7a1c2d3e-4f50-4a61-8b72-c3d4e5f6a7b8"),
+        "kind": "reassigned",
+        "owner": party("Nurse B"),
+        "previous_owner": party("Nurse A")
+    });
+    assert_eq!(
+        written::<ExecutionEvent>(&value).expect("the allocation event reads and writes"),
+        value,
+        "the allocation event writes back with its previous owner"
+    );
+}
+
+#[test]
+fn a_change_before_activation_round_trips() {
+    let value = json!({
+        "_type": "EXECUTION_UPDATED_EVENT",
+        "sequence": 2,
+        "time": { "_type": "Iso8601_date_time", "value": "2026-12-10T09:35:00Z" },
+        "source": "system",
+        "target": hier("0c4b7c3a-5a8e-4a87-9a0e-0b1d5f0f3c11"),
+        "based_on": [entry("/content[openEHR-EHR-INSTRUCTION.request.v1]")],
+        "timeline_origin": { "_type": "Iso8601_date_time", "value": "2026-12-11T08:00:00Z" }
+    });
+    let event =
+        serde_json::from_value::<ExecutionEvent>(value.clone()).expect("the update event reads");
+    assert!(
+        matches!(event, ExecutionEvent::ExecutionUpdatedEvent(_)),
+        "the update reads as its own event class"
+    );
+    assert_eq!(
+        serde_json::to_value(event).expect("the update event writes"),
+        value,
+        "the update event writes back unchanged"
     );
 }
 

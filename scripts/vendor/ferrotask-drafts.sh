@@ -27,12 +27,12 @@ RETRIEVED="2026-12-11"
 # `commit path sha256` per file, by its path under docs/drafts/ in the
 # repository at that commit.
 PINS=(
-  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 cds/SOURCES.md b25946a6842c789141485607be3f1ca858de765e9236794434dadaf2d4c92f59"
-  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 cds/examples/cha2ds2_vasc.module.json 5490871331ca9806df8144bee5e7682a577ab63b9aa0e2fe681808593ba127a2"
-  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 cds/openehr_cds_3.0.0-draft.bmm.json f85340f86a58ce0e81d6633ff3fa6745f836197fe3a5c206921aa19fe5d27220"
-  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 proc/SOURCES.md 3e58a695c1a725a7b75a336edc7b3f280d7b1e3eced71e7c8b38021c5f354d4d"
-  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 proc/examples/sepsis_screening.work_plan.json f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64"
-  "e0c4f27ff0308d972c8f17c7093ca96d6c976c72 proc/openehr_proc_2.0.0-draft.bmm.json fbd728c1c1557a8150c4df5374566567563bf3a9ea33a15dc50caabc68b00b26"
+  "07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1 cds/SOURCES.md b25946a6842c789141485607be3f1ca858de765e9236794434dadaf2d4c92f59"
+  "07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1 cds/examples/cha2ds2_vasc.module.json 14bb24d394bfbc12d100c1256cb51064d8ad048826132c9b09dfc5878eea72b2"
+  "07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1 cds/openehr_cds_3.0.0-draft.bmm.json f85340f86a58ce0e81d6633ff3fa6745f836197fe3a5c206921aa19fe5d27220"
+  "07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1 proc/SOURCES.md 3e58a695c1a725a7b75a336edc7b3f280d7b1e3eced71e7c8b38021c5f354d4d"
+  "07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1 proc/examples/sepsis_screening.work_plan.json f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64"
+  "07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1 proc/openehr_proc_2.0.0-draft.bmm.json 760acd3a4d4905be18907e6fbb5431dd9379c9e1f1169c55eadf4646305a11fd"
 )
 
 pinned_require curl shasum

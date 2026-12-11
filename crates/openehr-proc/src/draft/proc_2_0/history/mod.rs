@@ -15,6 +15,7 @@ pub mod dispatch_kind;
 pub mod event_source;
 pub mod execution_event;
 pub mod execution_status_event;
+pub mod execution_updated_event;
 pub mod history_segment;
 pub mod item_execution_created_event;
 pub mod structure_event;

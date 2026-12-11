@@ -47,7 +47,7 @@ pub struct WorkPlan {
     pub definition_id: DefinitionId,
     /// Name of the definition, for people.
     pub name: DvText,
-    /// The root node id of the archetype the definition conforms to (`id1` under ADL2), as RM `LOCATABLE._archetype_node_id_` gives it for EHR content.
+    /// The root node id of the archetype or template the definition conforms to, as RM `LOCATABLE._archetype_node_id_` gives it for EHR content: under ADL2, `id1` in an archetype and its specialised form, such as `id1.1`, in a template or specialised archetype, whose root node is always redefined (ADL2 "Specialisation", "Object Redefinition", "Node Identifiers").
     pub archetype_node_id: String,
     /// The archetype and template the definition conforms to.
     pub archetype_details: Option<Box<Archetyped>>,

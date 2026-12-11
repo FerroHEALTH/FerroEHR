@@ -1,0 +1,1 @@
+- The `draft` feature of `openehr-proc` follows FerroTASK's PROC 2.0.0 draft: `ALLOCATION_EVENT` carries `previous_owner`, and the new `EXECUTION_UPDATED_EVENT` records a change of an execution's `based_on`, `encounter` or `timeline_origin` made by `update_execution` before activation.

@@ -11,6 +11,7 @@ use crate::draft::proc_2_0::history::context_event::ContextEvent;
 use crate::draft::proc_2_0::history::decision_event::DecisionEvent;
 use crate::draft::proc_2_0::history::dispatch_event::DispatchEvent;
 use crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent;
+use crate::draft::proc_2_0::history::execution_updated_event::ExecutionUpdatedEvent;
 use crate::draft::proc_2_0::history::structure_event::StructureEvent;
 use crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent;
 
@@ -30,6 +31,8 @@ pub enum ExecutionEvent {
     DispatchEvent(Box<DispatchEvent>),
     /// The `EXECUTION_STATUS_EVENT` subtype of `EXECUTION_EVENT`.
     ExecutionStatusEvent(Box<ExecutionStatusEvent>),
+    /// The `EXECUTION_UPDATED_EVENT` subtype of `EXECUTION_EVENT`.
+    ExecutionUpdatedEvent(ExecutionUpdatedEvent),
     /// The `STRUCTURE_EVENT` subtype of `EXECUTION_EVENT`.
     StructureEvent(Box<StructureEvent>),
     /// The `TASK_TRANSITION_EVENT` subtype of `EXECUTION_EVENT`.
@@ -63,6 +66,12 @@ impl From<DispatchEvent> for ExecutionEvent {
 impl From<ExecutionStatusEvent> for ExecutionEvent {
     fn from(value: ExecutionStatusEvent) -> Self {
         Self::ExecutionStatusEvent(Box::new(value))
+    }
+}
+
+impl From<ExecutionUpdatedEvent> for ExecutionEvent {
+    fn from(value: ExecutionUpdatedEvent) -> Self {
+        Self::ExecutionUpdatedEvent(value)
     }
 }
 

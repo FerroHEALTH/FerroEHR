@@ -52,7 +52,7 @@ pub struct WorkPlanExecution {
     pub created_time: Iso8601DateTime,
     /// Time of activation.
     pub activation_time: Option<Box<Iso8601DateTime>>,
-    /// Origin of the timeline, set at activation.
+    /// Origin of the timeline, set by `update_execution` before activation or at activation.
     pub timeline_origin: Option<Box<Iso8601DateTime>>,
     /// Time the execution ended.
     pub termination_time: Option<Box<Iso8601DateTime>>,
