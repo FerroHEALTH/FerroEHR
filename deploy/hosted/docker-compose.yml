@@ -28,8 +28,9 @@
 # The SMART on openEHR launcher at launch.ferrohealth.eu (#7452) is its own
 # compose project on the box (/opt/smart-launcher), released by the launcher
 # repository. It joins the named network `ferroehr-sandbox-shared` declared at
-# the end of this file, where Caddy reaches it as smart-launcher:8080 and it
-# reaches the CDR as ferroehr:8080, the name the issuer answers to there too.
+# the end of this file, where Caddy reaches it as smart-launcher:8080, and it
+# reaches the CDR as ferroehr-cdr:8080 on the internal network
+# `ferroehr-launcher-cdr`, which only the CDR's namespace and the launcher join.
 #
 # Memory on the 8 GB box (limits, not use): CDR 3072m, FerroTERM 1536m,
 # viewer 1024m, FerroPIX 512m, issuer 256m, Caddy 128m, the SCIM provisioner
@@ -115,9 +116,15 @@ services:
     networks:
       default:
         aliases: [ferroehr]
-      # The launcher's project reaches the CDR here, as ferroehr:8080.
+      # Caddy reaches the launcher's project here.
       shared:
         aliases: [ferroehr]
+      # The launcher's CDR hop (#7522), apart from every neighbour on the
+      # shared network, which could spoof that hop and read the Basic
+      # credential (RFC 7617 §4). The CDR shares this namespace, so the
+      # namespace joins, and the CDR answers as ferroehr-cdr:8080.
+      launcher-cdr:
+        aliases: [ferroehr-cdr]
     deploy:
       resources:
         limits:
@@ -623,6 +630,11 @@ secrets:
 networks:
   shared:
     name: ferroehr-sandbox-shared
+  # The launcher's private hop to the CDR (#7522), which the launcher's project
+  # joins as `external: true`. Internal, so it carries no route off the box.
+  launcher-cdr:
+    name: ferroehr-launcher-cdr
+    internal: true
 
 volumes:
   caddy_data:

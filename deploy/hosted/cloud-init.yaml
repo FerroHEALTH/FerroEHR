@@ -42,6 +42,11 @@ users:
       # The operator's manual reseed key (2026-11-05), restricted the same way:
       # it runs the deploy script's verbs by hand, never a shell.
       - restrict,command="/opt/ferroehr-sandbox/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPqIHO1ovMaE/eCnqoJPSlBEDPPb9sXd4vEeDca2eLmt ferroehr-sandbox-deploy
+      # The SMART on openEHR launcher's release lane (#7522), restricted the
+      # same way to the launcher's own script in its own project directory;
+      # its private half is LAUNCHER_SSH_KEY in the launcher repository's
+      # `hosted` environment. FerroEHR only trusts the key.
+      - restrict,command="/opt/smart-launcher/deploy.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGcH19PggtSqk3la5tTQwdcXZKzTSNSdQ7Ch4Dp1eNtv deploy@ci-smart-launcher
 
 ssh_pwauth: false
 disable_root: true

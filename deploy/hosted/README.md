@@ -231,7 +231,9 @@ runner, requiring the served `server_version` — a bare 200 is not proof, the
 deployment being replaced answers 200 too.
 
 The box trusts three restricted keys this way: two CI keys, of which
-`HOSTED_SSH_KEY` holds one, and the operator's manual reseed key. One
+`HOSTED_SSH_KEY` holds one, and the operator's manual reseed key. A fourth
+key, the SMART on openEHR launcher's, is restricted the same way to the
+launcher's own script ("The SMART on openEHR launcher", below). One
 person key keeps a shell, by design, for bootstrap and recovery; the
 database box trusts that key alone.
 
@@ -276,13 +278,23 @@ its own mock authorization server and proxies an app's ITS-REST and AQL calls
 to a CDR. Its public instance is `launch.ferrohealth.eu`, and its CDR is this
 sandbox (#7452). The launcher uses no FerroHEALTH product in its auth flow.
 
-### Two compose projects and one shared network
+### Two compose projects and two networks
 
 The launcher runs as its own compose project, `/opt/smart-launcher`, image
 `ghcr.io/ferrohealth/smart-on-openehr-launcher`, deployed by its own
 restricted key and lane in the launcher repository. A launcher release never
 goes through this directory's deploy, and a FerroEHR release never redeploys
 the launcher.
+
+The launcher's lane deploys over SSH as `deploy` with a key that
+`cloud-init.yaml` trusts as
+`restrict,command="/opt/smart-launcher/deploy.sh"` (comment
+`deploy@ci-smart-launcher`): `restrict` turns off forwarding, the pty and
+`~/.ssh/rc` (sshd(8), AUTHORIZED_KEYS FILE FORMAT), and the key runs that one
+script whatever the client asks for. The private half is `LAUNCHER_SSH_KEY`
+in the launcher repository's `hosted` environment. The script is the
+launcher's own, installed by its lane in its `deploy`-owned directory;
+FerroEHR only trusts the key.
 
 The projects meet on one named network, `ferroehr-sandbox-shared`. This
 compose file declares it under that fixed name and puts two services on it:
@@ -294,21 +306,32 @@ not update itself, needs no step for it; a `docker compose down` of this
 project fails while the launcher is attached, and nothing in the deploy lane
 runs one.
 
+The launcher sends its Basic credential to the CDR over plain HTTP, so that
+hop runs on a second network, `ferroehr-launcher-cdr`, declared `internal:
+true`, which only the CDR's namespace and the launcher join. Every container
+on the box joins `ferroehr-sandbox-shared`, and Docker grants containers
+`NET_RAW` by default, so a neighbour there could ARP-spoof the hop and read
+the password (RFC 7617 §4). The CDR runs in the development issuer's network
+namespace, and compose refuses `networks` beside `network_mode`, so the issuer
+joins this network for it, with the alias `ferroehr-cdr`. The launcher joins
+it `external: true` and stays on `ferroehr-sandbox-shared` only so Caddy can
+reach it. This project creates the network on `up -d`, like the shared one.
+
 What the launcher project takes from this posture:
 
 | What | Value |
 |---|---|
-| Network | `ferroehr-sandbox-shared`, declared `external: true` |
+| Networks | `ferroehr-sandbox-shared` and `ferroehr-launcher-cdr`, each declared `external: true` |
 | Its container on that network | `smart-launcher`, answering on port 8080; Caddy proxies `launch.ferrohealth.eu` to `smart-launcher:8080` |
-| The CDR's ITS-REST base | `http://ferroehr:8080/ferroehr/rest/openehr/v1`, over the network only; the CDR publishes no port, and its `public_base_url` stays `https://sandbox.ferroehr.eu`, so a `Location` header names the public host |
+| The CDR's ITS-REST base | `http://ferroehr-cdr:8080/ferroehr/rest/openehr/v1`, on `ferroehr-launcher-cdr` only; the CDR publishes no port, and its `public_base_url` stays `https://sandbox.ferroehr.eu`, so a `Location` header names the public host |
 | Memory | a limit of 512m in its compose file (the budget above) |
-| The CDR login | the Basic user `ferroehr-launcher`, with its password at `/opt/smart-launcher/secrets/cdr-password` |
+| The CDR login | the Basic user `ferroehr-launcher`, with its password at `/opt/smart-launcher/secrets/cdr-password`, owned by `65532:65532` with mode `0400` |
 | The patients | the launch set below |
 
 Until the launcher's container runs, `launch.ferrohealth.eu` answers 502
 from Caddy with a valid certificate, and `sandbox.ferroehr.eu` is unaffected.
 
-The shared network reaches the issuer's whole namespace. Besides the CDR on
+Both networks reach the issuer's whole namespace. Besides the CDR on
 8080 the launcher can reach the development issuer on 8180, as the viewer
 and Caddy can on the compose network; FerroPIX binds `127.0.0.1` and stays
 out of reach. The launcher image is the family's own and the data is
@@ -351,14 +374,17 @@ docker run --rm -v "$PWD/secrets:/s" -v /opt/smart-launcher/secrets:/l "$RUST_IM
   salt="$(head -c 16 /dev/urandom | base64 | tr -d "\n=")"
   argon2 "$salt" -id -t 2 -m 15 -p 1 -e < /l/cdr-password | tr -d "\n" > /s/launcher-password-hash
   case "$(cat /s/launcher-password-hash)" in "\$argon2id\$v=19\$m=32768,t=2,p=1\$"*) ;; *) exit 1 ;; esac
-  chown 65532:65532 /s/launcher-password-hash
-  chmod 0400 /s/launcher-password-hash'
+  chown 65532:65532 /s/launcher-password-hash /l/cdr-password
+  chmod 0400 /s/launcher-password-hash /l/cdr-password'
 ```
 
 The password is 32 random bytes in base64, never printed, and the hash sits
 above the CDR's Argon2id floor (`m >= 19456`, `t >= 2`). The password file is
-owned by root with mode `0600`; the launcher's lane gives it to the user its
-image runs as. Then add the `.env` line above (keep a copy of the old `.env`
+owned by `65532:65532`, the user the launcher image runs as, with mode
+`0400`, so the launcher's container reads it and nothing else on the box
+does; `deploy` has no sudo, so the lane could not change it. The `secrets`
+directory stays `deploy`'s with mode `0700`, and the launcher makes its own
+signing and sealing keys there as `deploy`. Then add the `.env` line above (keep a copy of the old `.env`
 as `.env.prev`). To rotate, make both files again and redeploy both projects.
 
 ### The launch set

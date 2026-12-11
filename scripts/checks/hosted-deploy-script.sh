@@ -195,7 +195,9 @@ EOF
 # The SMART on openEHR launcher's posture (#7452): Caddy alone publishes a
 # port, so the CDR's stays unpublished; the issuer that owns the CDR's
 # namespace and Caddy join the fixed-name network the launcher's own project
-# attaches to; both Caddy sites send the same security headers, and
+# attaches to; the CDR's hop to the launcher runs on an internal network
+# that only the issuer's namespace joins here, as ferroehr-cdr (#7522); both
+# Caddy sites send the same security headers, and
 # launch.ferrohealth.eu goes to the launcher; and the launch set the README
 # documents is the manifest's, id for id. $1 compose, $2 Caddyfile, $3 README,
 # $4 manifest.
@@ -212,6 +214,13 @@ launcher_posture() {
   if ! yq -e '.services.identity-issuer.networks.shared.aliases[] | select(. == "ferroehr")' "$compose" >/dev/null 2>&1 \
     || ! yq -e '.services.caddy.networks[] | select(. == "shared")' "$compose" >/dev/null 2>&1; then
     echo "::error::$compose does not put the issuer (as ferroehr) and caddy on the shared network" >&2
+    rc=1
+  fi
+  if [[ "$(yq '.networks.launcher-cdr.name' "$compose")" != ferroehr-launcher-cdr \
+    || "$(yq '.networks.launcher-cdr.internal' "$compose")" != true \
+    || "$(yq -o json -I0 '[.services | to_entries[] | select([(.value.networks | select(tag == "!!seq") | .[]), (.value.networks | select(tag == "!!map") | keys | .[])] | any_c(. == "launcher-cdr")) | .key]' "$compose")" != '["identity-issuer"]' ]] \
+    || ! yq -e '.services.identity-issuer.networks.launcher-cdr.aliases[] | select(. == "ferroehr-cdr")' "$compose" >/dev/null 2>&1; then
+    echo "::error::$compose does not declare the internal network ferroehr-launcher-cdr with the issuer (as ferroehr-cdr) its only service" >&2
     rc=1
   fi
   for site in sandbox.ferroehr.eu launch.ferrohealth.eu; do
@@ -311,13 +320,16 @@ EOF
     exit 1
   fi
   seed_subjects "$scratch/committed.sh" deploy/hosted/ferroehr.sandbox.toml deploy/hosted/ferropix-seed.sh >/dev/null
-  # The launcher's posture (#7452): a published CDR port, a launch site without
-  # the security headers and a launch set the README misnames are each caught.
+  # The launcher's posture (#7452, #7522): a published CDR port, a launcher
+  # network with a route out or a second service, a launch site without the
+  # security headers and a launch set the README misnames are each caught.
   readonly LAUNCHER_FILES=(deploy/hosted/docker-compose.yml deploy/hosted/Caddyfile deploy/hosted/README.md scripts/sandbox/seed/manifest.json)
   yq '.services.ferroehr.ports = ["8080:8080"]' deploy/hosted/docker-compose.yml > "$scratch/ported.yml"
   sed '/^launch.ferrohealth.eu {$/,/^}$/{/import security_headers/d;}' deploy/hosted/Caddyfile > "$scratch/Caddyfile"
+  yq '.networks.launcher-cdr.internal = false' deploy/hosted/docker-compose.yml > "$scratch/routed.yml"
+  yq '.services.caddy.networks += ["launcher-cdr"]' deploy/hosted/docker-compose.yml > "$scratch/joined.yml"
   jq '.ehrs[0].ehr_id = "00000000-0000-4000-8000-000000000000"' scripts/sandbox/seed/manifest.json > "$scratch/manifest.json"
-  for seeded in "$scratch/ported.yml 1" "$scratch/Caddyfile 2" "$scratch/manifest.json 4"; do
+  for seeded in "$scratch/ported.yml 1" "$scratch/routed.yml 1" "$scratch/joined.yml 1" "$scratch/Caddyfile 2" "$scratch/manifest.json 4"; do
     files=("${LAUNCHER_FILES[@]}")
     files[${seeded##* } - 1]="${seeded% *}"
     if launcher_posture "${files[@]}" >/dev/null 2>&1; then
@@ -326,7 +338,7 @@ EOF
     fi
   done
   launcher_posture "${LAUNCHER_FILES[@]}" >/dev/null
-  echo "hosted-deploy-script: self-test OK (a seeded unquoted expansion, an unbaked compose path, a verb the script lacks, a verbs answer that disagrees, an identities verb whose seed names subjects outside privacy.subject_namespaces, a published CDR port, a launch site without the security headers and a misnamed launch set are caught, the committed files pass)."
+  echo "hosted-deploy-script: self-test OK (a seeded unquoted expansion, an unbaked compose path, a verb the script lacks, a verbs answer that disagrees, an identities verb whose seed names subjects outside privacy.subject_namespaces, a published CDR port, a launcher network with a route out or a second service, a launch site without the security headers and a misnamed launch set are caught, the committed files pass)."
   exit 0
 fi
 
