@@ -1190,14 +1190,14 @@ impl FerroEhrService {
         if !manifest.demographic_segments.is_empty() {
             self.store_loaded_memberships_apart().await?;
         }
-        // A load writes whole stores at once, so the partitioned parents'
-        // statistics are taken again; a failed refresh leaves the loaded data
-        // as it is and is logged (#4453).
+        // A load writes whole stores at once, so every table's statistics are
+        // taken again; a failed refresh leaves the loaded data as it is and is
+        // logged (#4453, #7488).
         for (pool, store) in [
             (&self.pool, Domain::Clinical),
             (&self.demographic_pool, Domain::Party),
         ] {
-            parent_statistics::report(&parent_statistics::refresh_store(pool, store).await);
+            parent_statistics::report(&parent_statistics::refresh_loaded_store(pool, store).await);
         }
         for ehr_id in loaded {
             self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
