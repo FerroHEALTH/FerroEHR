@@ -412,15 +412,13 @@ Summary).
 The birth dates of patients 9 and 10 count back from the day of the run, so
 the newborn stays under a month old and the infant under a year. The RM
 records no death on `EHR_STATUS` or on `PERSON` (demographic IM, section
-2.2.10), so each death of patients 21 to 23 is a composition: a death summary
-with the date and time and the place of death, the cause of death in free
-text, the vital status and the age at death as an age assertion
-(`openEHR-EHR-EVALUATION.death_summary.v1`,
-`openEHR-EHR-EVALUATION.cause_of_death.v1`,
-`openEHR-EHR-OBSERVATION.vital_status.v0`,
-`openEHR-EHR-OBSERVATION.age_assertion.v1`). No CKM template carries the
-death summary's own age at death, and the case-investigation templates the
-seed already loads carry all four. Patient 22 died long ago, so its EHR ends
+2.2.10), so each death of patients 21 to 23 is a composition of FerroEHR's
+demo death template: a death summary with the date and time, the place and
+the age at death (`openEHR-EHR-EVALUATION.death_summary.v1`), and the cause of
+death in free text (`openEHR-EHR-EVALUATION.cause_of_death.v1`). No CKM
+template carries the death summary's own age at death, so
+`tools/seed-templates` writes this one from the vendored CKM archetypes
+(`scripts/sandbox/seed/templates/`). Patient 22 died long ago, so its EHR ends
 not modifiable, a deactivation RM EHR IM 1.1.0 section 4.5 ("EHR Active
 Status") names for a patient who has died. Patient 21 died recently and its
 EHR still takes writes.
@@ -443,9 +441,10 @@ The operational templates their compositions use, all loaded by the seed:
 | `TREAT Registry report` (ADL 1.4) | 1, 4, 5, 8 |
 | `openEHR confirmed COVID-19 infection report.v0` (ADL 1.4) | 1, 2, 5, 6 |
 | `SARS event notification` (ADL 1.4) | 3, 4, 7, 8 |
-| `Diphtheria case investigation form` (ADL 1.4) | 2, 6, 22 (the death) |
-| `Accidental poisoning case investigation form` (ADL 1.4) | 3, 7, 21 (the death) |
-| `Congenital syphilis case investigation form` (ADL 1.4) | 4, 8, 23 (the death) |
+| `Diphtheria case investigation form` (ADL 1.4) | 2, 6 |
+| `Accidental poisoning case investigation form` (ADL 1.4) | 3, 7 |
+| `Congenital syphilis case investigation form` (ADL 1.4) | 4, 8 |
+| `FerroEHR demo death record` (ADL 1.4) | 21, 22, 23 (the deaths) |
 | `minimal_evaluation.en.v1` (ADL 1.4; patients 2 to 4 also by Simplified Flat) | 1, 2, 3, 4 |
 | `openEHR-EHR-COMPOSITION.cnf_vitals.v1.0.0` (ADL 2) | 1 to 8 |
 | `openEHR-EHR-COMPOSITION.cnf_adl2_flat_a.v1.0.0` (ADL 2) | 1, 2 |
