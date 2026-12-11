@@ -36,7 +36,7 @@ jobs:
           # date of results.json. On a shallow checkout that git log is empty
           # and the date falls back to the CHECKOUT day (#2402).
           fetch-depth: 0
-      # The deployed site is rebuilt in the deploy job, which restores no build
+      # The deployed site is rebuilt in the assemble job, which restores no build
       # cache; this job publishes only a pull-request diagnostic artifact. It
       # compiles docs-meta alone, which has no dependency, so it keeps no cache
       # (#6388).
