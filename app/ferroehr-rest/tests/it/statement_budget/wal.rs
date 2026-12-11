@@ -351,10 +351,23 @@ async fn own(pool: &PgPool, statements: &str) {
     .expect("the scratch table statement runs");
 }
 
-/// Waits until the server has flushed its WAL past `to`: `pg_walinspect` reads
-/// only flushed WAL, and the servers commit asynchronously, so their WAL
-/// writer flushes it shortly after.
+/// Waits until the server has flushed its WAL past `to`, which
+/// `pg_walinspect` reads only once flushed.
+///
+/// The servers commit asynchronously, and their WAL writer flushes the last
+/// partial page only up to the newest asynchronous commit
+/// (`XLogBackgroundFlush`, PostgreSQL 18 `xlog.c`), so WAL past the last
+/// commit waits for another one. On a quiet server none may come (#7514), so
+/// the wait commits one transaction of its own after `to`, synchronously,
+/// which flushes the WAL through it.
 pub(super) async fn flushed(pool: &PgPool, to: &str) {
+    sqlx::query_scalar::<_, String>(
+        "SELECT /* statement_budget_own */ \
+                set_config('synchronous_commit', 'on', true) || pg_current_xact_id()::text",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the flushing commit runs");
     for _ in 0..400 {
         let past: bool = sqlx::query_scalar(
             "SELECT /* statement_budget_own */ pg_current_wal_flush_lsn() >= $1::pg_lsn",

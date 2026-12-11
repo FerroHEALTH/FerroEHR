@@ -17,7 +17,7 @@ use ferroehr::system_log::event::{
 };
 use ferroehr::system_log::sender;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 /// The window the test counts the idle statements over.
 const WINDOW: Duration = Duration::from_secs(10);
@@ -33,13 +33,13 @@ const WOKEN_WITHIN: Duration = Duration::from_secs(2);
 
 /// The top-level statements the test's database ran since the last reset,
 /// leaving out the test's own reads of the statement table.
-async fn statements(pool: &PgPool) -> i64 {
+async fn statements(conn: &mut PgConnection) -> i64 {
     sqlx::query_scalar(
         "SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements \
          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
          AND toplevel AND query NOT LIKE '%pg_stat_statements%'",
     )
-    .fetch_one(pool)
+    .fetch_one(conn)
     .await
     .expect("pg_stat_statements reads")
 }
@@ -113,14 +113,20 @@ async fn an_idle_audit_subsystem_commits_only_when_it_has_work() {
     );
     // NOTE: our own design (#7307), the round after the index pass finds nothing and rests.
     tokio::time::sleep(Duration::from_millis(1_500)).await;
-    let evicted = testkit::statements::statement_window(&pool)
+    // NOTE: our own design (#7506), the count's reads share one connection opened before the
+    // window, since a connection the pool opens inside it counts its session setup.
+    let mut counter = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("the counting connection");
+    let evicted = testkit::statements::statement_window(&mut *counter)
         .await
         .expect("the statement counts reset");
     tokio::time::sleep(WINDOW).await;
-    let ran = statements(&pool).await;
-    testkit::statements::assert_statements_kept(&pool, evicted)
+    let ran = statements(&mut counter).await;
+    testkit::statements::assert_statements_kept(&mut *counter, evicted)
         .await
         .expect("no statement was evicted from the count");
+    drop(counter);
     eprintln!("a resting audit subsystem ran {ran} statements in {WINDOW:?}");
     assert!(
         ran <= IDLE_IN_WINDOW,

@@ -5,7 +5,7 @@
 //! statements, and the statements of dropped clones removed from the table.
 //! No specification governs this: our own design.
 
-use sqlx::{PgConnection, PgPool};
+use sqlx::{Acquire, PgConnection, PgPool, Postgres};
 
 /// The oid of the database `name`, `None` when the server has none of that
 /// name or the read fails.
@@ -80,17 +80,20 @@ pub(crate) async fn forget_dropped_statements(admin: &mut PgConnection) -> Resul
 
 /// The evictions of the server's statement table since its last full reset.
 ///
-/// It is `pg_stat_statements_info.dealloc`, read on `pool`, whose database
-/// has the extension. A test that reads the statement counts reads this
-/// before and after its window: an eviction in between may have dropped a
-/// statement it counts.
+/// It is `pg_stat_statements_info.dealloc`, read on `db` (a pool or a
+/// connection), whose database has the extension. A test that reads the
+/// statement counts reads this before and after its window: an eviction in
+/// between may have dropped a statement it counts.
 ///
 /// # Errors
 ///
 /// The [`sqlx::Error`] of the read.
-pub async fn statement_evictions(pool: &PgPool) -> Result<i64, sqlx::Error> {
+pub async fn statement_evictions<'c>(
+    db: impl Acquire<'c, Database = Postgres>,
+) -> Result<i64, sqlx::Error> {
+    let mut conn = db.acquire().await?;
     sqlx::query_scalar("SELECT dealloc FROM pg_stat_statements_info")
-        .fetch_one(pool)
+        .fetch_one(&mut *conn)
         .await
 }
 
@@ -102,13 +105,16 @@ pub async fn statement_evictions(pool: &PgPool) -> Result<i64, sqlx::Error> {
 ///
 /// [`CountUnavailable::NotCounting`] on a server that does not, and
 /// [`CountUnavailable::Read`] when the setting cannot be read.
-pub async fn require_counting(pool: &PgPool) -> Result<(), CountUnavailable> {
+pub async fn require_counting<'c>(
+    db: impl Acquire<'c, Database = Postgres>,
+) -> Result<(), CountUnavailable> {
+    let mut conn = db.acquire().await.map_err(CountUnavailable::Read)?;
     // NOTE: PostgreSQL 19, "pg_stat_statements": its settings exist only once the module is
     // loaded, so the setting reads as NULL on a server that does not load it.
     let counting: bool = sqlx::query_scalar(
         "SELECT current_setting('pg_stat_statements.track', true) IS NOT DISTINCT FROM 'all'",
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *conn)
     .await
     .map_err(CountUnavailable::Read)?;
     if counting {
@@ -121,25 +127,31 @@ pub async fn require_counting(pool: &PgPool) -> Result<(), CountUnavailable> {
 /// Starts a test's count of its statements.
 ///
 /// It holds that the server counts every statement ([`require_counting`]),
-/// resets what `pg_stat_statements` counted in `pool`'s database and
-/// returns the evictions of the server's statement table so far
+/// resets what `pg_stat_statements` counted in `db`'s database and returns
+/// the evictions of the server's statement table so far
 /// ([`statement_evictions`]), which [`assert_statements_kept`] compares at
-/// the end of the count.
+/// the end of the count. All three run on one connection, taken before the
+/// reset: a connection a pool opened after it would add its session setup
+/// to the count. A test that reads the count again passes the same
+/// connection, held across its window, for the same reason (#7506).
 ///
 /// # Errors
 ///
 /// [`CountUnavailable`] on a server that does not count every statement, or
 /// when the reset or the read fails.
-pub async fn statement_window(pool: &PgPool) -> Result<i64, CountUnavailable> {
-    require_counting(pool).await?;
+pub async fn statement_window<'c>(
+    db: impl Acquire<'c, Database = Postgres>,
+) -> Result<i64, CountUnavailable> {
+    let mut conn = db.acquire().await.map_err(CountUnavailable::Read)?;
+    require_counting(&mut *conn).await?;
     sqlx::query(
         "SELECT pg_stat_statements_reset(0, \
          (SELECT oid FROM pg_database WHERE datname = current_database()), 0)",
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await
     .map_err(CountUnavailable::Read)?;
-    statement_evictions(pool)
+    statement_evictions(&mut *conn)
         .await
         .map_err(CountUnavailable::Read)
 }
@@ -181,8 +193,11 @@ impl std::fmt::Debug for CountUnavailable {
 ///
 /// The [`sqlx::Error`] of the read, and [`StatementsEvicted`] with both
 /// counts when the table evicted statements in the window.
-pub async fn assert_statements_kept(pool: &PgPool, since: i64) -> Result<(), StatementsEvicted> {
-    let now = statement_evictions(pool)
+pub async fn assert_statements_kept<'c>(
+    db: impl Acquire<'c, Database = Postgres>,
+    since: i64,
+) -> Result<(), StatementsEvicted> {
+    let now = statement_evictions(db)
         .await
         .map_err(StatementsEvicted::Read)?;
     if now == since {
