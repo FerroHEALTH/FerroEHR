@@ -484,7 +484,8 @@ jobs:
   # The CPU budget's verdict over its three rounds (#6477, #7215): a round on
   # a CPU model scripts/perf/cpu-budget-models.txt does not list, or too noisy
   # to judge (#6569), is unjudged, and each path's median share over the
-  # judged rounds is held to its ceiling.
+  # judged rounds is held to its ceiling once two judged rounds are above it
+  # (#7413).
   cpu-budget-verdict:
     name: hot-path CPU budget verdict
     needs: cpu-budget

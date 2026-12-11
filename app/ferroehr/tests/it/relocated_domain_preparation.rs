@@ -288,15 +288,19 @@ async fn the_grant_sweep_reaches_a_relocated_database() {
 async fn an_erasure_empties_the_relocated_database() {
     let db = testkit::db().await.expect("testkit database");
     let (settings, storage, second) = prepared_relocated_party(&db, "relerase").await;
+    // An erase refuses while another session is connected (#7509).
+    db.pool().close().await;
+    second.pool().close().await;
     ferroehr::db::erase_schema(&with_party(&settings, &storage))
         .await
         .expect("the erasure runs");
+    let reread = |url: &str| sqlx::PgPool::connect_lazy(url).expect("a pool for the reads");
     assert_eq!(
-        schemas_of_this_build(&second.pool()).await,
+        schemas_of_this_build(&reread(second.url())).await,
         Vec::<String>::new()
     );
     assert_eq!(
-        schemas_of_this_build(&db.pool()).await,
+        schemas_of_this_build(&reread(db.url())).await,
         vec!["party".to_owned()]
     );
 }

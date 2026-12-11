@@ -88,7 +88,10 @@ model, since a path's share moves with the model (#6477, #7215).
 model `scripts/perf/cpu-budget-models.txt` does not list (while the list is
 empty it judges every model) or when the test refused it as too noisy
 (#6569), and fails when a path's median share over the judged rounds is
-above its ceiling. Ceilings are set from the shares of judged models only;
+above its ceiling and at least two judged rounds are above it. One runner
+can be slow on every path while the reference loop does not move, so a
+single round never carries a breach alone, and a night with one judged
+round says so (#7413). Ceilings are set from the shares of judged models only;
 the list holds the AMD EPYC 7763, the model whose rounds keep them (#7309),
 and a night whose rounds all ran on other models judges nothing and says so.
 

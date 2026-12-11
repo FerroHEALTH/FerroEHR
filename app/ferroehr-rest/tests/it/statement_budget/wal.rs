@@ -225,39 +225,130 @@ pub(super) fn toast_relation(relation: &str) -> bool {
 }
 
 /// The bytes the bodies of the clinical and party versions committed from
-/// `from` (until `to`) take in their rows, alignment included: each row less
-/// the same row with the body null, for every body stored in its row.
+/// `from` (until `to`) add to their rows' heap insert records, for every body
+/// stored in its row ([`body_span`]).
 ///
 /// A body is the version's content. One too large for its row goes to a
 /// TOAST table ([`toast_relation`]); one stored in its row is compressed
 /// (`body text COMPRESSION lz4`). Either way the time-ordered UUIDs it names
-/// compress by a few bytes more or less from run to run, so a WAL figure that
-/// kept the body would hold no fixed value (#7281, #7324).
+/// compress by a few bytes more or less from run to run, and the int4-aligned
+/// columns after it move in 4-byte steps with it, so a WAL figure that kept
+/// the body would hold no fixed value (#7281, #7324, #7441).
 pub(super) async fn inline_bodies(
     pool: &PgPool,
     from: jiff_sqlx::Timestamp,
     to: Option<jiff_sqlx::Timestamp>,
 ) -> u64 {
-    let bytes: i64 = sqlx::query_scalar(
-        "SELECT /* statement_budget_own */ coalesce(sum(bytes), 0)::bigint FROM ( \
-           SELECT pg_column_size(v.*) \
-                  - pg_column_size(jsonb_populate_record(v, '{\"body\": null}')) AS bytes \
-             FROM clinical.version v \
-            WHERE v.committed_at >= $1 AND ($2::timestamptz IS NULL OR v.committed_at < $2) \
-              AND v.body IS NOT NULL AND pg_column_toast_chunk_id(v.body) IS NULL \
-           UNION ALL \
-           SELECT pg_column_size(v.*) \
-                  - pg_column_size(jsonb_populate_record(v, '{\"body\": null}')) \
-             FROM party.version v \
-            WHERE v.committed_at >= $1 AND ($2::timestamptz IS NULL OR v.committed_at < $2) \
-              AND v.body IS NOT NULL AND pg_column_toast_chunk_id(v.body) IS NULL) b",
+    let mut bytes = 0;
+    for table in ["clinical.version", "party.version"] {
+        bytes += body_span(pool, table, from, to).await;
+    }
+    bytes
+}
+
+/// The scratch tables [`body_span`] copies the rows into: as stored, and with
+/// the body null.
+const SCRATCH: [&str; 2] = ["statement_budget_body_stored", "statement_budget_body_bare"];
+
+/// The bytes the bodies of `table`'s rows committed from `from` (until `to`)
+/// take in their heap insert records, padding included: the records of the
+/// rows copied as stored into a scratch table of the same layout, less those
+/// of the same rows copied with the body null into another.
+///
+/// `pg_get_wal_block_info` gives each record's `record_length`, the figure
+/// [`by_relation`] sums, so the difference follows the record's tuple bytes,
+/// which a datum measure (`pg_column_size`) does not: it sees neither the
+/// tuple's alignment nor its null bitmap. A compressed inline body is copied
+/// as it is stored.
+async fn body_span(
+    pool: &PgPool,
+    table: &str,
+    from: jiff_sqlx::Timestamp,
+    to: Option<jiff_sqlx::Timestamp>,
+) -> u64 {
+    let columns: String = sqlx::query_scalar(
+        "SELECT /* statement_budget_own */ string_agg(quote_ident(attname), ', ' ORDER BY attnum) \
+           FROM pg_attribute \
+          WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped \
+            AND attgenerated = '' AND attname <> 'body'",
     )
-    .bind(from)
-    .bind(to)
+    .bind(table)
     .fetch_one(pool)
     .await
-    .expect("the stored bodies' sizes read");
-    u64::try_from(bytes).expect("a count")
+    .expect("the version table's columns read");
+    for name in SCRATCH {
+        own(
+            pool,
+            &format!(
+                "DROP TABLE IF EXISTS {name}; CREATE TABLE {name} (LIKE {table} \
+                 INCLUDING COMPRESSION INCLUDING STORAGE INCLUDING GENERATED)"
+            ),
+        )
+        .await;
+    }
+    let keeper = Keeper::hold(pool).await;
+    let start = insert_lsn(pool).await;
+    let mut copied = 0;
+    for (name, body) in SCRATCH.into_iter().zip([", body", ""]) {
+        copied += sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT /* statement_budget_own */ INTO {name} ({columns}{body}) \
+             SELECT {columns}{body} FROM {table} \
+              WHERE committed_at >= $1 AND ($2::timestamptz IS NULL OR committed_at < $2) \
+                AND body IS NOT NULL AND pg_column_toast_chunk_id(body) IS NULL"
+        )))
+        .bind(from)
+        .bind(to)
+        .execute(pool)
+        .await
+        .expect("the rows copy into the scratch table")
+        .rows_affected();
+    }
+    let bytes = if copied == 0 {
+        // pg_walinspect refuses a range that holds no record (`XX000`), and a copy
+        // of no row writes none.
+        0
+    } else {
+        inserted_less_bare(pool, &start).await
+    };
+    keeper.release().await;
+    own(pool, &format!("DROP TABLE {}, {}", SCRATCH[0], SCRATCH[1])).await;
+    u64::try_from(bytes).expect("a body adds bytes to its row")
+}
+
+/// The heap insert records' bytes from `start` on into the first of
+/// [`SCRATCH`], less those into the second.
+async fn inserted_less_bare(pool: &PgPool, start: &str) -> i64 {
+    let end = insert_lsn(pool).await;
+    flushed(pool, &end).await;
+    sqlx::query_scalar(
+        "SELECT /* statement_budget_own */ coalesce(sum(CASE \
+                  WHEN relfilenode = pg_relation_filenode($3::regclass) THEN record_length \
+                  ELSE -record_length END), 0)::bigint \
+           FROM (SELECT DISTINCT ON (start_lsn) start_lsn, relfilenode, record_length \
+                   FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn, false) \
+                  WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+                    AND relfilenode IN (pg_relation_filenode($3::regclass), \
+                                        pg_relation_filenode($4::regclass)) \
+                    AND resource_manager = 'Heap' \
+                    AND split_part(record_type, '+', 1) = 'INSERT') r",
+    )
+    .bind(start)
+    .bind(&end)
+    .bind(SCRATCH[0])
+    .bind(SCRATCH[1])
+    .fetch_one(pool)
+    .await
+    .expect("pg_walinspect reads the scratch inserts")
+}
+
+/// Runs the test's own `statements` on the server.
+async fn own(pool: &PgPool, statements: &str) {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "/* statement_budget_own */ {statements}"
+    )))
+    .execute(pool)
+    .await
+    .expect("the scratch table statement runs");
 }
 
 /// Waits until the server has flushed its WAL past `to`: `pg_walinspect` reads

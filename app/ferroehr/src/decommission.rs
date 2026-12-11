@@ -167,16 +167,20 @@ impl Decommission {
     }
 
     /// Erases the instance when `confirmation` matches
-    /// [`Inventory::confirmation`]: the blobs first, then every schema.
+    /// [`Inventory::confirmation`] and no other session is connected to its
+    /// databases: the blobs first, then every schema.
     ///
     /// A run with nothing left to erase touches nothing and succeeds whatever
     /// the confirmation, so a second run after a successful one is a no-op.
     ///
     /// # Errors
     /// [`DecommissionError::NotConfirmed`] when the confirmation does not match
-    /// (nothing is touched), [`DecommissionError::Blobs`] when the store cannot
-    /// be listed or emptied (the database is not touched), and
-    /// [`DecommissionError::Db`] when a database cannot be read or erased.
+    /// and [`DecommissionError::Db`] carrying
+    /// [`crate::db::DbError::SessionsConnected`] when another session stays
+    /// connected (nothing is touched in either case),
+    /// [`DecommissionError::Blobs`] when the store cannot be listed or emptied
+    /// (the database is not touched), and [`DecommissionError::Db`] when a
+    /// database cannot be read or erased.
     pub async fn erase(&self, confirmation: &str) -> Result<Erasure, DecommissionError> {
         let inventory = self.inventory().await?;
         if inventory.is_empty() {
@@ -185,6 +189,7 @@ impl Decommission {
         if inventory.confirmation().as_deref() != Some(confirmation.trim()) {
             return Err(DecommissionError::NotConfirmed);
         }
+        crate::db::erase_fence::refuse_connected_sessions(&self.db).await?;
         let blobs_deleted = self.delete_blobs().await?;
         let report = crate::db::erase_schema(&self.db).await?;
         Ok(Erasure::Erased {
