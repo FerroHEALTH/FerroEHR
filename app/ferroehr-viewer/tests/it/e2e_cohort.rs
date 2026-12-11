@@ -25,7 +25,8 @@
 //! withheld; runs AQL over the demo seed's patients named as subjects; and
 //! selects the seed's female patients by the sex predicate the development
 //! posture binds to their ADL 2 template, whose EHRs the CDR reaches through
-//! each patient's record subject.
+//! each patient's record subject: all of them are served, and narrowed to
+//! named subjects one short of the threshold they are withheld.
 //!
 //! The journeys' posture binds the `city` predicate to the `at0012` ELEMENT
 //! of `openEHR-DEMOGRAPHIC-PERSON.person.v1` (`docker/viewer/e2e-env.yml`)
@@ -186,28 +187,190 @@ async fn admin_runs_a_cohort_of_the_seeds_named_patients() {
     h.finish().await;
 }
 
+/// The demo seed's manifest and its parties (`scripts/sandbox/seed/`), the
+/// records the sex journey selects from.
+const SEED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/sandbox/seed");
+
+/// The local code of a female patient in the `id5` ELEMENT of
+/// `openEHR-DEMOGRAPHIC-PERSON.patient.v3`, the template the development
+/// posture binds the `sex` predicate to.
+const FEMALE: &str = "at11";
+
+/// One demo EHR: its subject identifier in [`SEED_SUBJECTS`], its fixed
+/// `ehr_id`, and the sex code its patient's `id5` ELEMENT carries.
+struct SeedPatient {
+    subject: String,
+    ehr: String,
+    sex: Option<String>,
+}
+
+/// Reads the JSON file `relative` under [`SEED`].
+fn seed_json(relative: &str) -> serde_json::Value {
+    let path = format!("{SEED}/{relative}");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path} reads: {e}"));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path} is JSON: {e}"))
+}
+
+/// The `defining_code.code_string` of the first ELEMENT `id5` in `party`.
+fn sex_code(party: &serde_json::Value) -> Option<String> {
+    match party {
+        serde_json::Value::Object(map) => {
+            if map
+                .get("archetype_node_id")
+                .and_then(serde_json::Value::as_str)
+                == Some("id5")
+            {
+                return party
+                    .pointer("/value/defining_code/code_string")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+            }
+            map.values().find_map(sex_code)
+        }
+        serde_json::Value::Array(items) => items.iter().find_map(sex_code),
+        _ => None,
+    }
+}
+
+/// Every demo EHR of the seed manifest, with its patient's sex: the EHR of
+/// subject `sandbox-patient-NN` belongs to the party keyed `patient-NN`.
+fn seed_patients() -> Vec<SeedPatient> {
+    let manifest = seed_json("manifest.json");
+    let parties = manifest
+        .pointer("/world/parties")
+        .and_then(serde_json::Value::as_array)
+        .expect("the manifest lists its world parties");
+    manifest
+        .get("ehrs")
+        .and_then(serde_json::Value::as_array)
+        .expect("the manifest lists its EHRs")
+        .iter()
+        .map(|entry| {
+            let field = |name: &str| {
+                entry
+                    .get(name)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_else(|| panic!("a manifest EHR names its {name}"))
+                    .to_owned()
+            };
+            let subject = field("subject");
+            let key = subject.trim_start_matches("sandbox-");
+            let sex = parties
+                .iter()
+                .find(|p| p.get("key").and_then(serde_json::Value::as_str) == Some(key))
+                .and_then(|p| p.get("file").and_then(serde_json::Value::as_str))
+                .and_then(|file| sex_code(&seed_json(file)));
+            SeedPatient {
+                subject,
+                ehr: field("ehr_id"),
+                sex,
+            }
+        })
+        .collect()
+}
+
+/// Runs the `sex` cohort of [`FEMALE`] patients, narrowed to `subjects` of
+/// the seed when any are named.
+async fn run_sex(h: &Harness, subjects: &[&SeedPatient]) {
+    fill(h, "#cohort-sex", FEMALE).await;
+    let ids: Vec<&str> = subjects.iter().map(|p| p.subject.as_str()).collect();
+    if !ids.is_empty() {
+        fill(h, "#cohort-subject-namespace", SEED_SUBJECTS).await;
+    }
+    fill(h, "#cohort-subject-ids", &ids.join("\n")).await;
+    fill(h, "#aql", AQL).await;
+    submit(h, "header.fui-page-header button[form='query-form']").await;
+    wait_main_contains(h, "EHRs in the cohort").await;
+}
+
+// NOTE: CohortConfig::small_cell_threshold (app/ferroehr/src/service/linkage/cohort/config.rs)
+// defaults to THRESHOLD; the CDR intersects the sex predicate with the named subjects.
 #[tokio::test]
 async fn admin_selects_the_seeds_patients_by_their_sex() {
     let Some(h) = Harness::start("cohort-sex").await else {
         return;
     };
+    if env("UI_E2E_SEEDED_EHR_ID").is_none() {
+        println!("SKIP cohort-sex: UI_E2E_SEEDED_EHR_ID is unset (run scripts/ui-e2e.sh)");
+        h.finish().await;
+        return;
+    }
+    let patients = seed_patients();
+    let female: Vec<&SeedPatient> = patients
+        .iter()
+        .filter(|p| p.sex.as_deref() == Some(FEMALE))
+        .collect();
+    let other: Vec<&SeedPatient> = patients
+        .iter()
+        .filter(|p| p.sex.as_deref().is_some_and(|sex| sex != FEMALE))
+        .collect();
+    assert!(
+        female.len() >= THRESHOLD && !other.is_empty(),
+        "the seed holds at least {THRESHOLD} female patients and one other: {} and {}",
+        female.len(),
+        other.len()
+    );
     let (user, pass) = common::admin_credentials();
     login_basic_as(&h, &user, &pass).await;
 
     common::follow_nav(&h, "/query").await;
     common::open_tab(&h, "cohort").await;
     wait_main_contains(&h, "Sex").await;
-    // The seed's patients code their sex in id5 (at11 female); three are.
-    fill(&h, "#cohort-sex", "at11").await;
-    fill(&h, "#aql", AQL).await;
-    submit(&h, "header.fui-page-header button[form='query-form']").await;
-    wait_main_contains(&h, "EHRs in the cohort").await;
+
+    // Every female patient of the seed, at least THRESHOLD of them: served.
+    run_sex(&h, &[]).await;
+    let text = main_text(&h).await;
+    assert!(
+        !text.contains("The rows are withheld"),
+        "{} female patients reach the threshold: {text}",
+        female.len()
+    );
+    for patient in &female {
+        assert!(
+            text.contains(patient.ehr.as_str()),
+            "the female patient {}'s EHR is in the rows: {text}",
+            patient.subject
+        );
+    }
+    for patient in &other {
+        assert!(
+            !text.contains(patient.ehr.as_str()),
+            "the patient {}, not female, stays out of the rows: {text}",
+            patient.subject
+        );
+    }
+    h.shot(1, "cohort-sex").await;
+
+    // One female patient short of the threshold, named beside a patient the
+    // sex predicate leaves out: withheld.
+    let mut short: Vec<&SeedPatient> = female.iter().take(THRESHOLD - 1).copied().collect();
+    short.extend(other.first().copied());
+    run_sex(&h, &short).await;
     let text = main_text(&h).await;
     assert!(
         text.contains("The rows are withheld"),
-        "the three female patients' EHRs are reached and fall under the threshold: {text}"
+        "{} female patients fall under the threshold: {text}",
+        THRESHOLD - 1
     );
-    h.shot(1, "cohort-sex").await;
+
+    // Exactly THRESHOLD named female patients: served, and only theirs.
+    let exact: Vec<&SeedPatient> = female.iter().take(THRESHOLD).copied().collect();
+    run_sex(&h, &exact).await;
+    let text = main_text(&h).await;
+    assert!(
+        !text.contains("The rows are withheld"),
+        "{THRESHOLD} female patients are served: {text}"
+    );
+    for patient in &female {
+        let named = exact.iter().any(|p| p.subject == patient.subject);
+        assert_eq!(
+            text.contains(patient.ehr.as_str()),
+            named,
+            "only the named female patients' EHRs are in the rows ({}): {text}",
+            patient.subject
+        );
+    }
+    h.shot(2, "cohort-sex-threshold").await;
 
     h.assert_console_clean(&["Failed to load resource"]).await;
     h.finish().await;
