@@ -102,13 +102,14 @@ The dataset holds:
   deaths are compositions with a death summary and a cause of death. Patient
   22 died long ago and its EHR ends not modifiable. The launch set in the
   hosted sandbox's `deploy/hosted/README.md` lists each with its `ehr_id`.
-- **Compositions across 18 ADL 1.4 templates**: sixteen from the openEHR CKM
+- **Compositions across 19 ADL 1.4 templates**: sixteen from the openEHR CKM
   (vital signs, problem and medicines lists, lab results, referrals, an
   International Patient Summary, several statutory case-report forms), one
   terminology-binding template whose coded text resolves against the
-  terminology server running beside the CDR, and the viewer's minimal
-  evaluation template, three of whose compositions were sent in the
-  Simplified Flat format with measured values. Seven compositions have more
+  terminology server running beside the CDR, FerroEHR's demo death template
+  built from the CKM death summary and cause of death archetypes, and the
+  viewer's minimal evaluation template, three of whose compositions were
+  sent in the Simplified Flat format with measured values. Seven compositions have more
   than one version, so `LATEST_VERSION` and `ALL_VERSIONS` differ on real
   data, and two carry an attestation, one signed and one pending. One
   composition and one person carry tags.

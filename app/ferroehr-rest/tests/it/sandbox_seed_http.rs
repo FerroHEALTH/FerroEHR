@@ -239,29 +239,50 @@ async fn the_seed_ends_every_ehr_status_on_its_last_status_body() {
     }
 }
 
-/// The deceased patients (#7502): each death is a composition with the
-/// death summary and the cause of death, committed into the EHR before its
-/// last status. The one who died long ago ends not modifiable, which RM EHR
-/// IM 1.1.0 section 4.5 names for a patient's death, and refuses a write; the
-/// one who died recently still takes one.
+/// The deceased patients (#7502, #7511): each death is a composition of
+/// FerroEHR's demo death template, with the death summary and the cause of
+/// death in free text, committed into the EHR before its last status. The one
+/// who died long ago ends not modifiable, which RM EHR IM 1.1.0 section 4.5
+/// names for a patient's death, and refuses a write; the one who died
+/// recently still takes one.
 #[tokio::test]
 async fn the_seed_records_each_death_and_closes_the_record_of_the_long_ago_one() {
     let manifest = manifest();
     let (_pg, app) = common::app(common::api_config(false)).await;
     let mut closed = 0;
+    let mut uploaded = Vec::new();
     for slug in ["death-recent", "death-long-ago", "death-infant"] {
         let template = template_entry(&manifest, slug);
-        let opt = std::fs::read_to_string(repo_root().join(manifest_str(template, "/file")))
-            .unwrap_or_else(|e| panic!("read the template of {slug}: {e}"));
-        let upload = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
-            .header(header::CONTENT_TYPE, "application/xml")
-            .body(opt)
-            .build();
-        let (status, body) = common::send_body(&app, upload).await;
-        assert_eq!(status, StatusCode::CREATED, "template of {slug}: {body}");
+        let file = manifest_str(template, "/file");
+        assert_eq!(
+            file, "scripts/sandbox/seed/templates/demo-death.opt",
+            "{slug} is recorded in the demo death template"
+        );
+        if !uploaded.contains(&file) {
+            let opt = std::fs::read_to_string(repo_root().join(file))
+                .unwrap_or_else(|e| panic!("read the template of {slug}: {e}"));
+            let upload = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+                .header(header::CONTENT_TYPE, "application/xml")
+                .body(opt)
+                .build();
+            let (status, body) = common::send_body(&app, upload).await;
+            assert_eq!(status, StatusCode::CREATED, "template of {slug}: {body}");
+            uploaded.push(file);
+        }
         let death = std::fs::read_to_string(repo_root().join(manifest_str(template, "/example")))
             .unwrap_or_else(|e| panic!("read the death of {slug}: {e}"));
         let record: Value = serde_json::from_str(&death).expect("the death is JSON");
+        assert_eq!(
+            record.pointer("/archetype_details/template_id/value"),
+            Some(&Value::from("FerroEHR demo death record")),
+            "{slug} names the demo death template"
+        );
+        for coded in ["SNOMED", "LOINC", "ICD"] {
+            assert!(
+                !death.contains(coded),
+                "{slug} records its causes in free text, with no {coded} code"
+            );
+        }
         for archetype in [
             "openEHR-EHR-EVALUATION.death_summary.v1",
             "openEHR-EHR-EVALUATION.cause_of_death.v1",

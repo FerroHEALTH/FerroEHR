@@ -245,6 +245,15 @@ precedence = "override"
 SPDX-FileCopyrightText = ["openEHR Foundation", "the respective archetype authors"]
 SPDX-License-Identifier = "CC-BY-SA-3.0 AND CC-BY-SA-4.0"
 
+# The sandbox seed's own operational templates, written by tools/seed-templates
+# from CC-BY-SA-4.0 CKM archetypes, are adaptations under the same licence
+# (scripts/sandbox/seed/templates/PROVENANCE.md).
+[[annotations]]
+path = "scripts/sandbox/seed/templates/*.opt"
+precedence = "override"
+SPDX-FileCopyrightText = ["openEHR Foundation", "Cadasto B.V."]
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
 # The ADL2 archetype library states NO licence, and this declaration says so
 # rather than inheriting the CC-BY-SA expression above (#3150). Measured over
 # the vendored tree: of 652 archetypes, ONE carries a `licence` field and it
