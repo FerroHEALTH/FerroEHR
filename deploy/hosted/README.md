@@ -331,11 +331,14 @@ What the launcher project takes from this posture:
 Until the launcher's container runs, `launch.ferrohealth.eu` answers 502
 from Caddy with a valid certificate, and `sandbox.ferroehr.eu` is unaffected.
 
-Both networks reach the issuer's whole namespace. Besides the CDR on
-8080 the launcher can reach the development issuer on 8180, as the viewer
-and Caddy can on the compose network; FerroPIX binds `127.0.0.1` and stays
-out of reach. The launcher image is the family's own and the data is
-synthetic and wiped nightly, so this posture accepts that reach.
+Both networks reach the issuer's whole namespace, `ferroehr-launcher-cdr`
+included, since the CDR, the development issuer and FerroPIX share it.
+Besides the CDR on 8080 the launcher can reach the development issuer on
+8180, as the viewer and Caddy can on the compose network; FerroPIX runs in
+the namespace but binds `127.0.0.1:8090` (`FERROPIX__SERVER__LISTEN`), so it
+stays out of reach. The launcher addresses only `ferroehr-cdr:8080`. The
+launcher image is the family's own and the data is synthetic and wiped
+nightly, so this posture accepts that reach.
 
 ### The launcher's CDR user
 
