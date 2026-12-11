@@ -11,7 +11,7 @@
     "What one run loads: 18 ADL 1.4 operational templates (the curated CKM pack, one",
     "terminology-binding template and the viewer's minimal evaluation template), the vendored",
     "ADL 2 archetype library as pinned below, 7 ADL 2 artefacts of this repository's own, 5",
-    "ADL 1.4 CKM archetypes, 8 EHRs with their compositions, further COMPOSITION and EHR_STATUS",
+    "ADL 1.4 CKM archetypes, 24 EHRs with their compositions, further COMPOSITION and EHR_STATUS",
     "versions, 3 Simplified Flat compositions with measured values, a directory in every EHR,",
     "the demographic parties (persons, the patients with their record subjects, the provider",
     "organisation, care teams, a system client acting for it and the roles that grant), 2",
@@ -43,7 +43,16 @@
     "",
     "Every demo EHR is created at the fixed ehr_id its entry names (PUT /ehr/{ehr_id}), so the",
     "launch set the SMART on openEHR launcher at launch.ferrohealth.eu lists is the same after",
-    "every wipe (#7452, deploy/hosted/README.md \"The launch set\").",
+    "every wipe (#7452, deploy/hosted/README.md \"The launch set\"). The set carries the edge",
+    "cases an app meets (#7502): a newborn and an infant whose birth dates count back from the",
+    "run, a teenager, two patients over 95, a birth date of 29 February, a hyphenated name, a",
+    "name with diacritics, two given names, a maiden name, a very long name, no hospital",
+    "identifier, no recorded sex, and three deceased patients. The RM records no death on",
+    "EHR_STATUS or PERSON (demographic IM 2.2.10), so each death is a composition under",
+    "compositions/: a death summary, a cause of death in free text, the vital status and the",
+    "age at death as an age assertion, in a case-investigation template the seed already loads",
+    "(no CKM template carries the death summary's age at death). The one who died long ago",
+    "ends not modifiable (RM EHR IM 1.1.0 section 4.5, a patient's death as a reason).",
     "",
     "Tokens in the body files are substituted by the walker: __SUBJECT_ID__ (an EHR subject,",
     "or under an IHE identity source the pseudonym FerroPIX minted for it), __SUBJECT_NS__",
@@ -80,16 +89,37 @@
       "subject": "sandbox-patient-08",
       "status": "ehr_status/active.json",
       "final_status": "ehr_status/locked.json"
-    }
+    },
+    { "ehr_id": "db0394cf-fc69-49b3-9b5b-c809c40cb000", "subject": "sandbox-patient-09", "status": "ehr_status/active.json" },
+    { "ehr_id": "6c9de875-fa7e-425a-91ae-33f291959c78", "subject": "sandbox-patient-10", "status": "ehr_status/active.json" },
+    { "ehr_id": "5a1da249-e9eb-4fd8-9cc4-8c3e5346315d", "subject": "sandbox-patient-11", "status": "ehr_status/active.json" },
+    { "ehr_id": "3b060451-90c5-47f8-b208-56822a985484", "subject": "sandbox-patient-12", "status": "ehr_status/active.json" },
+    { "ehr_id": "6923de7f-c33c-4b6c-82a0-a5456ce4ce53", "subject": "sandbox-patient-13", "status": "ehr_status/active.json" },
+    { "ehr_id": "8594199e-84b1-49fa-8332-495fcb01acbb", "subject": "sandbox-patient-14", "status": "ehr_status/active.json" },
+    { "ehr_id": "30b3e81a-a2aa-4a75-8cbb-7cd4ffdc627e", "subject": "sandbox-patient-15", "status": "ehr_status/active.json" },
+    { "ehr_id": "5a47dd01-e12e-482a-b85c-bac7eea74c28", "subject": "sandbox-patient-16", "status": "ehr_status/active.json" },
+    { "ehr_id": "8450b281-55ea-40df-8480-ca15bf58aa27", "subject": "sandbox-patient-17", "status": "ehr_status/active.json" },
+    { "ehr_id": "23218589-4c63-4c8d-a0d7-2a169d8f915d", "subject": "sandbox-patient-18", "status": "ehr_status/active.json" },
+    { "ehr_id": "c2e08020-daf6-4c58-91d4-dc6d7711ae0f", "subject": "sandbox-patient-19", "status": "ehr_status/active.json" },
+    { "ehr_id": "4de5eb7b-c820-4c77-92a0-d263bb12453a", "subject": "sandbox-patient-20", "status": "ehr_status/active.json" },
+    { "ehr_id": "9be7ca0d-f722-4952-b4a9-9ed4e3bb467c", "subject": "sandbox-patient-21", "status": "ehr_status/active.json" },
+    {
+      "ehr_id": "82f031e7-089e-4d12-aecc-24eec0bd66b9",
+      "subject": "sandbox-patient-22",
+      "status": "ehr_status/active.json",
+      "final_status": "ehr_status/deceased.json"
+    },
+    { "ehr_id": "abf59e1d-1a7c-4f8b-baaf-9e578dac6777", "subject": "sandbox-patient-23", "status": "ehr_status/active.json" },
+    { "ehr_id": "5fc5f732-8441-42e4-aaf3-3a4001a6a037", "subject": "sandbox-patient-24", "status": "ehr_status/active.json" }
   ],
 
   "adl14_templates": [
-    { "slug": "vital-signs", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7], "compositions_per_ehr": 4, "extra_versions": 2 },
-    { "slug": "problem-list", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7], "compositions_per_ehr": 3, "extra_versions": 2 },
+    { "slug": "vital-signs", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 4, "extra_versions": 2 },
+    { "slug": "problem-list", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 3, "extra_versions": 2 },
     { "slug": "coded-text-binding", "file": "corpus/templates/dt_coded_text_binding_sct.opt", "example": "corpus/fixtures/composition/terminology_binding_sct_member.json", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "medicines-list", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7], "compositions_per_ehr": 3, "extra_versions": 2 },
+    { "slug": "medicines-list", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 3, "extra_versions": 2 },
     { "slug": "generic-lab-test-result", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7], "compositions_per_ehr": 3, "extra_versions": 0 },
-    { "slug": "international-patient-summary", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "international-patient-summary", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "eprescription-fhir", "ehrs": [0, 1, 2, 3, 4, 5], "compositions_per_ehr": 2, "extra_versions": 0 },
     { "slug": "gp-data-set", "ehrs": [0, 1, 2, 3, 4, 5], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "ereferral", "ehrs": [0, 1, 2, 3, 4, 5], "compositions_per_ehr": 1, "extra_versions": 0 },
@@ -101,6 +131,9 @@
     { "slug": "diphtheria-case-investigation", "ehrs": [1, 5], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "poisoning-case-investigation", "ehrs": [2, 6], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "congenital-syphilis-case-investigation", "ehrs": [3, 7], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "death-recent", "file": "corpus/templates/ckm/poisoning-case-investigation.opt", "example": "scripts/sandbox/seed/compositions/death-recent.json", "ehrs": [20], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "death-long-ago", "file": "corpus/templates/ckm/diphtheria-case-investigation.opt", "example": "scripts/sandbox/seed/compositions/death-long-ago.json", "ehrs": [21], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "death-infant", "file": "corpus/templates/ckm/congenital-syphilis-case-investigation.opt", "example": "scripts/sandbox/seed/compositions/death-infant.json", "ehrs": [22], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "minimal-evaluation", "file": "app/ferroehr-viewer/tests/fixtures/minimal_evaluation.opt", "template_id": "minimal_evaluation.en.v1", "example": "generated", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 1 }
   ],
 
@@ -189,6 +222,22 @@
       { "key": "patient-04", "kind": "person", "file": "world/patient-04.json" },
       { "key": "patient-05", "kind": "person", "file": "world/patient-05.json" },
       { "key": "patient-06", "kind": "person", "file": "world/patient-06.json" },
+      { "key": "patient-09", "kind": "person", "file": "world/patient-09.json" },
+      { "key": "patient-10", "kind": "person", "file": "world/patient-10.json" },
+      { "key": "patient-11", "kind": "person", "file": "world/patient-11.json" },
+      { "key": "patient-12", "kind": "person", "file": "world/patient-12.json" },
+      { "key": "patient-13", "kind": "person", "file": "world/patient-13.json" },
+      { "key": "patient-14", "kind": "person", "file": "world/patient-14.json" },
+      { "key": "patient-15", "kind": "person", "file": "world/patient-15.json" },
+      { "key": "patient-16", "kind": "person", "file": "world/patient-16.json" },
+      { "key": "patient-17", "kind": "person", "file": "world/patient-17.json" },
+      { "key": "patient-18", "kind": "person", "file": "world/patient-18.json" },
+      { "key": "patient-19", "kind": "person", "file": "world/patient-19.json" },
+      { "key": "patient-20", "kind": "person", "file": "world/patient-20.json" },
+      { "key": "patient-21", "kind": "person", "file": "world/patient-21.json" },
+      { "key": "patient-22", "kind": "person", "file": "world/patient-22.json" },
+      { "key": "patient-23", "kind": "person", "file": "world/patient-23.json" },
+      { "key": "patient-24", "kind": "person", "file": "world/patient-24.json" },
       { "key": "proxy-01", "kind": "person", "file": "world/proxy-01.json" }
     ],
     "versions": [
@@ -263,7 +312,7 @@
 
   "directory": {
     "folder": "folders/episodes.json",
-    "ehrs": [0, 1, 2, 3, 4, 5, 6, 7]
+    "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
   },
 
   "stored_queries": [

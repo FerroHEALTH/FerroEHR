@@ -363,27 +363,67 @@ as `.env.prev`). To rotate, make both files again and redeploy both projects.
 
 ### The launch set
 
-The nightly reseed creates the eight demo EHRs at fixed ids (`ehr_id` in
+The nightly reseed creates the 24 demo EHRs at fixed ids (`ehr_id` in
 `scripts/sandbox/seed/manifest.json`, through ITS-REST `PUT /ehr/{ehr_id}`),
 and the walker refuses a run that finds a demo subject under another id. So
-the launcher's patient picker lists the same EHRs after every wipe.
+the launcher's patient picker lists the same EHRs after every wipe. Patients 9
+to 24 carry the edge cases an app meets (#7502). Every name and date is
+invented. The patient's `PERSON` in the demographic API carries the name, the
+birth date, the sex and the patient identifier (`DEMO-0000nn`, issuer
+`urn:oid:2.999.7.3`); patients 7 and 8 have none. The launcher keeps its
+own synthetic display data per `ehr_id` in its fixture.
 
-| Patient | `ehr_id` | Hospital identifier (`urn:oid:2.999.1.1`) | `EHR_STATUS` at the end of the seed |
-|---|---|---|---|
-| 1 | `c89b7177-a5be-41bd-9d4f-92815ff2b310` | `sandbox-patient-01` | active |
-| 2 | `b6833da7-6206-498f-a240-bd009ebe7a0a` | `sandbox-patient-02` | active |
-| 3 | `76bfd316-b226-4878-8992-ebedb523a30c` | `sandbox-patient-03` | active |
-| 4 | `e98a9dd6-b070-47ee-a3e2-3623c5487ae5` | `sandbox-patient-04` | active |
-| 5 | `2c35cf40-1a2f-4e70-8000-9266903068bf` | `sandbox-patient-05` | active |
-| 6 | `ae2f92cf-9c6d-40ae-997f-8945e1f2f544` | `sandbox-patient-06` | active |
-| 7 | `a00d80bb-6181-4ead-8705-d18b6d1f2a37` | `sandbox-patient-07` | ends not queryable: AQL leaves it out |
-| 8 | `7c3c2bae-3e73-4ac2-b6b0-400e5253869b` | `sandbox-patient-08` | ends not modifiable: a write is refused |
+| Patient | `ehr_id` | Hospital identifier (`urn:oid:2.999.1.1`) | The patient | `EHR_STATUS` at the end of the seed |
+|---|---|---|---|---|
+| 1 | `c89b7177-a5be-41bd-9d4f-92815ff2b310` | `sandbox-patient-01` | Isa de Vries, born 1984-03-12 | active |
+| 2 | `b6833da7-6206-498f-a240-bd009ebe7a0a` | `sandbox-patient-02` | Jonas Bakker, born 1957-11-02 | active |
+| 3 | `76bfd316-b226-4878-8992-ebedb523a30c` | `sandbox-patient-03` | Lotte Visser, born 1999-06-21 | active |
+| 4 | `e98a9dd6-b070-47ee-a3e2-3623c5487ae5` | `sandbox-patient-04` | Milan Smit, born 1972-01-30 | active |
+| 5 | `2c35cf40-1a2f-4e70-8000-9266903068bf` | `sandbox-patient-05` | Noor Mulder, born 2010-09-08 | active |
+| 6 | `ae2f92cf-9c6d-40ae-997f-8945e1f2f544` | `sandbox-patient-06` | Sem de Boer, born 1946-04-17 | active |
+| 7 | `a00d80bb-6181-4ead-8705-d18b6d1f2a37` | `sandbox-patient-07` | no `PERSON` | ends not queryable: AQL leaves it out |
+| 8 | `7c3c2bae-3e73-4ac2-b6b0-400e5253869b` | `sandbox-patient-08` | no `PERSON` | ends not modifiable: a write is refused |
+| 9 | `db0394cf-fc69-49b3-9b5b-c809c40cb000` | `sandbox-patient-09` | Baby girl Bakker, a newborn born 9 days before the run, with a newborn name and no given name | active |
+| 10 | `6c9de875-fa7e-425a-91ae-33f291959c78` | `sandbox-patient-10` | Daan Mulder, an infant born 214 days before the run | active |
+| 11 | `5a1da249-e9eb-4fd8-9cc4-8c3e5346315d` | `sandbox-patient-11` | Fleur Hendriks, a teenager, born 2011-06-03 | active |
+| 12 | `3b060451-90c5-47f8-b208-56822a985484` | `sandbox-patient-12` | Wilhelmina Kok, born 1929-08-21 | active |
+| 13 | `6923de7f-c33c-4b6c-82a0-a5456ce4ce53` | `sandbox-patient-13` | Hendrik Prins, born 1924-02-11 | active |
+| 14 | `8594199e-84b1-49fa-8332-495fcb01acbb` | `sandbox-patient-14` | Lucas de Wit, born 1996-02-29 | active |
+| 15 | `30b3e81a-a2aa-4a75-8cbb-7cd4ffdc627e` | `sandbox-patient-15` | Anne-Marie van Dijk-Smit, a hyphenated given and family name | active |
+| 16 | `5a47dd01-e12e-482a-b85c-bac7eea74c28` | `sandbox-patient-16` | Łukasz Dvořák, a name with diacritics | active |
+| 17 | `8450b281-55ea-40df-8480-ca15bf58aa27` | `sandbox-patient-17` | Johannes Petrus Visser, two given names | active |
+| 18 | `23218589-4c63-4c8d-a0d7-2a169d8f915d` | `sandbox-patient-18` | Ingrid Vermeulen-Bos, a partner's name before the maiden name Bos, which the family name carries | active |
+| 19 | `c2e08020-daf6-4c58-91d4-dc6d7711ae0f` | `sandbox-patient-19` | Alexandrina Wilhelmina Cornelia Theodora van Oldenbarnevelt-Rijnsburger tot Westerveld en Zuylenstein | active |
+| 20 | `4de5eb7b-c820-4c77-92a0-d263bb12453a` | `sandbox-patient-20` | Thijs Jacobs, no patient identifier on the `PERSON` | active |
+| 21 | `9be7ca0d-f722-4952-b4a9-9ed4e3bb467c` | `sandbox-patient-21` | Gerrit Willems, died 2026-11-27 aged 78 | active: the EHR still takes writes |
+| 22 | `82f031e7-089e-4d12-aecc-24eec0bd66b9` | `sandbox-patient-22` | Cornelia Dekker, died 2009-03-15 aged 77 | ends not modifiable: closed after the death |
+| 23 | `abf59e1d-1a7c-4f8b-baaf-9e578dac6777` | `sandbox-patient-23` | Sanne Kuipers, born 2025-01-10, died 2025-03-28 aged 2 months | active |
+| 24 | `5fc5f732-8441-42e4-aaf3-3a4001a6a037` | `sandbox-patient-24` | Robin Smit, born 2013-04-18, no recorded sex | active |
 
 Each `EHR_STATUS` names its patient by the pseudonym FerroPIX minted for the
 hospital identifier in `urn:oid:2.999.7.1` (the patients and FerroPIX,
 below). FerroPIX's database is never wiped, so the subject of each EHR is the
-same every night too. Patients 1 to 6 take writes; 7 and 8 show the two
-status flags.
+same every night too. Every EHR takes writes except 8 and 22; 7 and 8 show
+the two status flags. Every EHR holds the `episodes` folder of its directory,
+which the launcher's episode picker reads, and the vital signs, the problem
+list, the medication list and the allergies (in the International Patient
+Summary).
+
+The birth dates of patients 9 and 10 count back from the day of the run, so
+the newborn stays under a month old and the infant under a year. The RM
+records no death on `EHR_STATUS` or on `PERSON` (demographic IM, section
+2.2.10), so each death of patients 21 to 23 is a composition: a death summary
+with the date and time and the place of death, the cause of death in free
+text, the vital status and the age at death as an age assertion
+(`openEHR-EHR-EVALUATION.death_summary.v1`,
+`openEHR-EHR-EVALUATION.cause_of_death.v1`,
+`openEHR-EHR-OBSERVATION.vital_status.v0`,
+`openEHR-EHR-OBSERVATION.age_assertion.v1`). No CKM template carries the
+death summary's own age at death, and the case-investigation templates the
+seed already loads carry all four. Patient 22 died long ago, so its EHR ends
+not modifiable, a deactivation RM EHR IM 1.1.0 section 4.5 ("EHR Active
+Status") names for a patient who has died. Patient 21 died recently and its
+EHR still takes writes.
 
 The operational templates their compositions use, all loaded by the seed:
 
@@ -393,7 +433,7 @@ The operational templates their compositions use, all loaded by the seed:
 | `Problem/Diagnosis list item R1` (ADL 1.4) | all |
 | `cnf.tpl.dv_coded_text_binding_sct` (ADL 1.4) | 1 |
 | `Medicines list item R1` (ADL 1.4) | all |
-| `Generic lab test result example simple` (ADL 1.4) | all |
+| `Generic lab test result example simple` (ADL 1.4) | 1 to 8 |
 | `International Patient Summary` (ADL 1.4) | all |
 | `ePrescription (FHIR)` (ADL 1.4) | 1, 2, 3, 4, 5, 6 |
 | `GP data set` (ADL 1.4) | 1, 2, 3, 4, 5, 6 |
@@ -403,11 +443,11 @@ The operational templates their compositions use, all loaded by the seed:
 | `TREAT Registry report` (ADL 1.4) | 1, 4, 5, 8 |
 | `openEHR confirmed COVID-19 infection report.v0` (ADL 1.4) | 1, 2, 5, 6 |
 | `SARS event notification` (ADL 1.4) | 3, 4, 7, 8 |
-| `Diphtheria case investigation form` (ADL 1.4) | 2, 6 |
-| `Accidental poisoning case investigation form` (ADL 1.4) | 3, 7 |
-| `Congenital syphilis case investigation form` (ADL 1.4) | 4, 8 |
+| `Diphtheria case investigation form` (ADL 1.4) | 2, 6, 22 (the death) |
+| `Accidental poisoning case investigation form` (ADL 1.4) | 3, 7, 21 (the death) |
+| `Congenital syphilis case investigation form` (ADL 1.4) | 4, 8, 23 (the death) |
 | `minimal_evaluation.en.v1` (ADL 1.4; patients 2 to 4 also by Simplified Flat) | 1, 2, 3, 4 |
-| `openEHR-EHR-COMPOSITION.cnf_vitals.v1.0.0` (ADL 2) | all |
+| `openEHR-EHR-COMPOSITION.cnf_vitals.v1.0.0` (ADL 2) | 1 to 8 |
 | `openEHR-EHR-COMPOSITION.cnf_adl2_flat_a.v1.0.0` (ADL 2) | 1, 2 |
 | `openEHR-EHR-COMPOSITION.cnf_adl2_flat_b.v1.0.0` (ADL 2) | 3, 4 |
 
@@ -534,9 +574,9 @@ all three (AOM2 VETDF: "subject to tool accessibility"), and the library loads
 stops with that diagnosis when the posture serves none (#4278). A local run
 without LOINC sets `SANDBOX_TERMINOLOGY=without-loinc` and expects 234 / 88.
 
-Two of the eight EHRs end the run with
-a second `EHR_STATUS` version: one not queryable, one not modifiable, so both
-flags are visible on live data.
+Three of the 24 EHRs end the run with
+a second `EHR_STATUS` version: one not queryable and two not modifiable, one
+of them after the patient's death, so both flags are visible on live data.
 
 Measured on 2026-09-02 against the composed quickstart stack on an 8-CPU/8 GB
 Docker VM: **39–45 s** from an empty schema, under a second on a repeat run.
