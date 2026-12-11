@@ -33,6 +33,7 @@ pub mod codes;
 pub mod error;
 pub mod flatten;
 pub mod hrid;
+pub mod instance;
 pub mod meta;
 pub mod odin;
 pub mod opt;
