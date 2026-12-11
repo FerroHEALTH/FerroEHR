@@ -149,19 +149,49 @@ probes_decommission() {
     "the EHR survives a refused erase"
   probe_done
 
-  probe "P-ERASE-CONFIRM" "$PROBE_WORKING" "database" "#3642" \
-    "the confirmed erase removes the data, and the restarted server starts empty"
   if [[ -z "$token" ]]; then
+    probe "P-ERASE-CONFIRM" "$PROBE_WORKING" "database" "#3642" \
+      "the confirmed erase removes the data, and the restarted server starts empty"
     probe_fail "a confirmation token in the dry run's output" "none" "$out"
     probe_done
     return
   fi
+
+  # The book's "Stop every server": a server still connected holds locks the
+  # drop needs, so the erase refuses while one is (#7509).
+  probe "P-ERASE-RUNNING" "$PROBE_WORKING" "database" "#7509" \
+    "a confirmed erase beside a running server refuses, names its sessions and deletes nothing"
   status=0
   out="$(dc exec -T ferroehr /usr/local/bin/ferroehr db erase --confirm "$token" 2>&1)" || status=$?
+  [[ "$status" -ne 0 ]] || probe_fail "a non-zero exit" "exit 0" \
+    "an erase beside a running server must refuse: $out"
+  assert_contains "$out" "other sessions are still connected to database" \
+    "the refusal says why: $out"
+  assert_not_contains "$out" "deadlock" "the refusal comes before any drop: $out"
+  assert_eq "200" "$(http_code -u "$BASIC" "$API/ehr/$ehr_id")" \
+    "the EHR survives a refused erase"
+  probe_done
+
+  probe "P-ERASE-CONFIRM" "$PROBE_WORKING" "database" "#3642" \
+    "the confirmed erase removes the data, and the restarted server starts empty"
+  # The one-off container runs with the configuration of the server it
+  # erases, as the book asks; this stack may run with multimedia off.
+  local multimedia
+  multimedia="$(toml_value "$(dc exec -T ferroehr /usr/local/bin/ferroehr config check 2>&1)" \
+    record.multimedia enabled)"
+  dc -f docker-compose.yml stop ferroehr >/dev/null 2>&1
+  status=0
+  out="$(
+    if [[ "$multimedia" != "true" ]]; then
+      unset FERROEHR__RECORD__MULTIMEDIA__ENABLED FERROEHR__RECORD__MULTIMEDIA__S3__URL \
+        FERROEHR__RECORD__MULTIMEDIA__S3__BUCKET
+    fi
+    dc -f docker-compose.yml run --rm --no-deps -T ferroehr db erase --confirm "$token" 2>&1
+  )" || status=$?
   assert_eq "0" "$status" "the confirmed erase exits 0: $out"
   # The erase removed the default definitions with everything else, and the
   # restarted server stores them again as it boots.
-  dc -f docker-compose.yml restart ferroehr >/dev/null 2>&1 || true
+  dc -f docker-compose.yml start ferroehr >/dev/null 2>&1 || true
   if wait_http "$CDR/health/readiness" 90; then
     # The erase removed the Basic user's PERSON and the SCIM client's grant
     # too, so the client is granted and the user provisioned again.
