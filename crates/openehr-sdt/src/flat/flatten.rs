@@ -74,12 +74,16 @@ fn fill<'a, I: Instance<'a>>(composition: I, wt: &WebTemplate, doc: &mut SimNode
     crate::flat::ctx_emit::emit(composition, doc.occurrence_mut("ctx", None));
     let root = doc.occurrence_mut(&wt.tree.id, None);
     walk(&wt.tree, composition, root);
-    if let Some(composer) = composition
-        .attr("composer")
-        .filter(|c| !map::parties::ref_type_survives(*c, "PERSON"))
-        .and_then(Instance::to_raw)
-    {
-        root.occurrence_mut("composer", None).raw = Some(composer);
+    match composition.attr("composer") {
+        Some(composer) if !map::parties::ref_type_survives(composer, "PERSON") => {
+            if let Some(raw) = composer.to_raw() {
+                root.occurrence_mut("composer", None).raw = Some(raw);
+            }
+        }
+        Some(composer) if !map::parties::composer_fits_ctx(composer) => {
+            map::parties::emit_party(composer, root.occurrence_mut("composer", None));
+        }
+        _ => {}
     }
 }
 

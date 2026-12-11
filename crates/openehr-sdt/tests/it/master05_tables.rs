@@ -827,6 +827,65 @@ fn assert_entry_encoding_hole(flat: &Map<String, Value>) {
 }
 
 /// master05 §ADMIN_ENTRY — 7 rows.
+/// A composer the `ctx/composer_*` keys cannot carry, one with identifiers or
+/// a relationship, is written on its master05 §PARTY_IDENTIFIED (or
+/// §PARTY_RELATED) path `/composer` and builds back whole; a composer the
+/// keys carry stays on them (master06 §Composer).
+#[test]
+fn master05_composer_beyond_the_ctx_keys_round_trips_on_its_path() {
+    let wt = entry_web_template("EVALUATION", vec![]);
+    let round_trip = |composer: Value| {
+        let flat = composition_to_flat(
+            &entry_composition(
+                "EVALUATION",
+                json!({"_type": "EVALUATION"}),
+                json!({"composer": composer}),
+            ),
+            &wt,
+        )
+        .expect("composition_to_flat");
+        let built = composition_from_flat(&flat, &wt, NOW).expect("composition_from_flat");
+        (flat, built["composer"].clone())
+    };
+
+    let mut identified = party_identified("Silvia Blake", "1234-5678");
+    merge(
+        &mut identified,
+        json!({"identifiers": [{"_type": "DV_IDENTIFIER", "id": "122", "issuer": "issuer",
+                                "assigner": "assigner", "type": "type"}]}),
+    );
+    let (flat, built) = round_trip(identified.clone());
+    assert_eq!(flat["test/composer|name"], json!("Silvia Blake"));
+    assert_eq!(flat["test/composer|id"], json!("1234-5678"));
+    assert_eq!(flat["test/composer/_identifier:0|id"], json!("122"));
+    assert_eq!(flat["test/composer/_identifier:0|issuer"], json!("issuer"));
+    assert!(
+        !addressed(&flat, "ctx/composer_name"),
+        "the composer is written once, on its path: {:?}",
+        sorted_keys(&flat)
+    );
+    assert_eq!(built, identified, "the identifiers survive the round trip");
+
+    let mut related = party_identified("Susan Doe", "199");
+    merge(
+        &mut related,
+        json!({"_type": "PARTY_RELATED", "relationship": dv_coded("mother", "openehr", "10")}),
+    );
+    let (flat, built) = round_trip(related.clone());
+    assert_eq!(flat["test/composer/relationship|code"], json!("10"));
+    assert_eq!(built, related, "the relationship survives the round trip");
+
+    let named = party_identified("Dr. Smith", "c-1");
+    let (flat, built) = round_trip(named.clone());
+    assert_eq!(flat["ctx/composer_name"], json!("Dr. Smith"));
+    assert!(
+        !addressed(&flat, "test/composer"),
+        "a composer the ctx keys carry stays on them: {:?}",
+        sorted_keys(&flat)
+    );
+    assert_eq!(built, named);
+}
+
 #[test]
 fn master05_admin_entry() {
     let flat = flat_entry(

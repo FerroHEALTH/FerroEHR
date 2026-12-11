@@ -6,6 +6,12 @@
 //! the `ctx` child into typed RM pieces ([`CtxDefaults`]);
 //! [`crate::flat::ctx_emit::emit`] is the reverse. Coded shortcuts accept a
 //! code or a display value ([`crate::flat::map::coded_from_group`]).
+//!
+//! `ctx/composer_name`, `ctx/composer_id` and `ctx/composer_self` carry a
+//! composer's name and reference alone. A composer with identifiers or a
+//! relationship takes its master05 path instead, `<template>/composer` with
+//! `/_identifier:i` and `/relationship` (§§PARTY_IDENTIFIED, PARTY_RELATED),
+//! written by the flattener and read whole by the builder.
 
 #![expect(
     clippy::disallowed_types,

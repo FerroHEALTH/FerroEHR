@@ -36,7 +36,9 @@ pub(crate) fn emit<'a, I: Instance<'a>>(composition: I, out: &mut SimNode) {
     match composition.attr("composer") {
         // NOTE: master06 §Composer has no reference-type shortcut, so such a composer is
         // written as `composer|raw` by the flattener (master04 §Raw canonical JSON).
-        Some(c) if !crate::flat::map::parties::ref_type_survives(c, "PERSON") => {}
+        // NOTE: master06 §Composer carries no identifier or relationship, so such a
+        // composer is written on its master05 §PARTY_IDENTIFIED path by the flattener.
+        Some(c) if !crate::flat::map::parties::composer_fits_ctx(c) => {}
         Some(c) if c.rm_type() == Some("PARTY_SELF") => {
             set_bare(out, "composer_self", json!(true));
             emit_external_ref(c, out);

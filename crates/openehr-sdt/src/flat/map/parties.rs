@@ -138,7 +138,7 @@ pub(super) fn emit_party_as<'a, I: Instance<'a>>(
 /// NOTE: master05 §PARTY_RELATED's table says `/_relationship` while its
 /// examples say `/relationship`; this emits the example form and
 /// [`relationship_child`] reads both.
-pub(super) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
+pub(crate) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
     if p.rm_type() == Some("PARTY_SELF") {
         out.attrs.insert("_type".to_owned(), json!("PARTY_SELF"));
     }
@@ -174,7 +174,7 @@ pub(super) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
 ///
 /// The relationship child decides the subtype, so it is read here rather than
 /// through [`super::build_rm_attr`].
-pub(super) fn build_party(node: &SimNode, default_party_type: &str) -> Result<Obj, FlatError> {
+pub(crate) fn build_party(node: &SimNode, default_party_type: &str) -> Result<Obj, FlatError> {
     let explicit_self = node
         .attrs
         .get("_type")
@@ -232,6 +232,25 @@ pub(crate) fn ref_type_survives<'a, I: Instance<'a>>(party: I, default_party_typ
     at(party, &["external_ref", "type"])
         .and_then(Instance::as_str)
         .is_none_or(|ty| ty == default_party_type)
+}
+
+/// Whether the `ctx/composer_*` keys carry `composer` whole (master06
+/// §Composer): a name and an `external_ref` of type `PERSON`, with no
+/// identifiers and no relationship. Any other composer is written on its
+/// master05 path, `<template>/composer` (§§PARTY_IDENTIFIED, PARTY_RELATED).
+pub(crate) fn composer_fits_ctx<'a, I: Instance<'a>>(composer: I) -> bool {
+    ref_type_survives(composer, "PERSON")
+        && composer
+            .members("identifiers")
+            .is_none_or(|ids| ids.is_empty())
+        && composer.attr("relationship").is_none()
+}
+
+/// Whether a party node carries what the `ctx/composer_*` keys cannot: an
+/// identifier (`/_identifier:i`, master05 §PARTY_IDENTIFIED) or a
+/// relationship (master05 §PARTY_RELATED).
+pub(crate) fn exceeds_ctx(node: &SimNode) -> bool {
+    node.children.contains_key(IDENTIFIER_SEGMENT) || relationship_child(node).is_some()
 }
 
 /// Whether the inlined performer of `participation` survives the master05
