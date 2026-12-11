@@ -60,8 +60,8 @@
 id = "https://ferroehr.eu/vex/rust-dependency-advisories"
 author = "Cadasto B.V."
 role = "vendor"
-timestamp = "2026-12-09T00:00:00Z"
-version = 16
+timestamp = "2026-12-11T00:00:00Z"
+version = 17
 
 # What the statements are about: the released server binary, the container
 # image built from it, and the viewer image. The server artifacts carry the
@@ -97,6 +97,7 @@ workspace_roots = [
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",
+  "seed-templates",
   "testkit",
 ]
 status = "not_affected"
@@ -123,6 +124,8 @@ spec crates' test-only edge below. The spec crates (`openehr-rm`, `openehr-its`,
 `openehr-sdt`, `openehr-adl`) reach `rsa` only through their path-only dev-dependency on the \
 `testkit` harness (which depends on the platform library): a test-only edge \
 cargo strips at packaging, so no published crate ships the code at all. \
+The seed template writer (`seed-templates`, `publish = false`, never \
+shipped) reaches it only through `openehr-its` and that same test-only edge. \
 The scale-test seeder (`scaleseed`, `publish = false`, never shipped) \
 reaches it through the platform library and signs in the default `digest` \
 mode. The configuration reference generator (`config-reference`, \
@@ -154,6 +157,7 @@ workspace_roots = [
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",
+  "seed-templates",
   "testkit",
 ]
 status = "not_affected"
@@ -181,7 +185,8 @@ to recover. Parsing an unencrypted ECDSA secret key file checks the scalar's \
 range once before the refusal; that runs at boot over an operator's local \
 file and cannot be repeated or timed by an adversary. The spec crates reach \
 the crate only through their path-only dev-dependency on `testkit`, which \
-cargo strips at packaging. The scale-test seeder (`scaleseed`, \
+cargo strips at packaging, and the seed template writer (`seed-templates`, \
+`publish = false`) only through `openehr-its` and that edge. The scale-test seeder (`scaleseed`, \
 `publish = false`) reaches it through the platform library and verifies no \
 signature with an ECDSA or Ed448 key, and the configuration reference \
 generator (`config-reference`, `publish = false`) neither signs nor \
@@ -210,6 +215,7 @@ workspace_roots = [
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",
+  "seed-templates",
   "testkit",
 ]
 status = "not_affected"
@@ -222,7 +228,9 @@ is `testcontainers` 0.27.3, which `testkit`, the shared test-database harness \
 tests run against. Every workspace root above reaches it only through a \
 dev-dependency on `testkit` (`scaleseed`, the scale-test seeder, also \
 unpublished, for its one test; `config-reference`, the unpublished \
-configuration reference generator, through the platform library's), so the crate is in none of the three products: \
+configuration reference generator, through the platform library's; \
+`seed-templates`, the unpublished seed template writer, through \
+`openehr-its`'s), so the crate is in none of the three products: \
 `cargo tree -p ferroehr-server` and `cargo tree -p ferroehr-viewer` over \
 normal and build edges, all features and all targets, find no \
 `astral-tokio-tar` node, and the server binary, the `ferroehr` image and the \
@@ -271,6 +279,7 @@ workspace_roots = [
   "openehr-rm",
   "openehr-sdt",
   "scaleseed",
+  "seed-templates",
   "testkit",
 ]
 status = "not_affected"
@@ -295,7 +304,9 @@ on a pinned nightly and are never shipped. The Ed25519 signatures of \
 VERSION signing in `pgp` mode, and the verification of Ed25519 \
 certificates, run on the serial or AVX2 backend, which the advisory finds \
 correct. The spec crates reach the crate only through their test-only \
-`testkit` edge, which cargo strips at packaging. DELETING EVENT: an rPGP \
+`testkit` edge, which cargo strips at packaging, and the unpublished seed \
+template writer (`seed-templates`) only through `openehr-its` and that \
+edge. DELETING EVENT: an rPGP \
 release on `curve25519-dalek` 5.1, which fixes the advisory; upgrade the \
 day it ships.\
 """

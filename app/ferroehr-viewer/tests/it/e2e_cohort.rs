@@ -197,15 +197,19 @@ async fn admin_selects_the_seeds_patients_by_their_sex() {
     common::follow_nav(&h, "/query").await;
     common::open_tab(&h, "cohort").await;
     wait_main_contains(&h, "Sex").await;
-    // The seed's patients code their sex in id5 (at11 female); three are.
+    // The seed's patients code their sex in id5 (at11 female); of the first six
+    // named, three are, below the small-cell threshold of five (#7517).
     fill(&h, "#cohort-sex", "at11").await;
+    fill(&h, "#cohort-subject-namespace", SEED_SUBJECTS).await;
+    let patients: Vec<String> = (1..=6).map(|n| format!("sandbox-patient-{n:02}")).collect();
+    fill(&h, "#cohort-subject-ids", &patients.join("\n")).await;
     fill(&h, "#aql", AQL).await;
     submit(&h, "header.fui-page-header button[form='query-form']").await;
     wait_main_contains(&h, "EHRs in the cohort").await;
     let text = main_text(&h).await;
     assert!(
         text.contains("The rows are withheld"),
-        "the three female patients' EHRs are reached and fall under the threshold: {text}"
+        "the three female patients among the six named are reached and fall under the threshold: {text}"
     );
     h.shot(1, "cohort-sex").await;
 

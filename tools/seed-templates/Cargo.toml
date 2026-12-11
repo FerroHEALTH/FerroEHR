@@ -1,0 +1,22 @@
+[package]
+name = "seed-templates"
+version.workspace = true
+description = "Writes the sandbox seed's FerroEHR-authored operational templates from the vendored CKM archetypes"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+indexmap = { workspace = true }
+openehr-base = { path = "../../crates/openehr-base" }
+openehr-its = { path = "../../crates/openehr-its" }
+
+[lints]
+workspace = true

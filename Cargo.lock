@@ -6594,6 +6594,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "seed-templates"
+version = "6.0.0-rc9"
+dependencies = [
+ "anyhow",
+ "indexmap 2.14.2",
+ "openehr-base 0.13.1",
+ "openehr-its",
+]
+
+[[package]]
 name = "self_cell"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
