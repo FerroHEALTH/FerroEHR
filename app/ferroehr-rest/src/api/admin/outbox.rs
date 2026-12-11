@@ -206,11 +206,8 @@ pub(crate) async fn read(state: AppState, parts: RequestParts) -> Result<Respons
         },
     };
     let served = !events.is_empty();
-    let mut resp = negotiate::body::respond(
-        &parts.headers,
-        StatusCode::OK,
-        &FeedPage { reader, events },
-    );
+    let mut resp =
+        negotiate::body::respond(&parts.headers, StatusCode::OK, &FeedPage { reader, events });
     if !served {
         resp.extensions_mut().insert(NoAccessEvent);
     }
