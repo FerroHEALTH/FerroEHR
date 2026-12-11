@@ -892,6 +892,11 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         .context("mirroring the audit category register into the retention register")?;
     // NOTE: EHDS Art. 3(3), a hold stops withholding at its limit; this only writes the record.
     service.spawn_access_delay_expiries(Duration::from_secs(60));
+    // NOTE: GDPR Art. 5(1)(e), a deleted User's contacts are kept no longer than necessary, so
+    // the sweep runs while the SCIM endpoint that deletes Users is configured.
+    if let Some(scim) = &config.auth.scim {
+        service.spawn_contact_erasure(scim.erasure_minutes(), Duration::from_secs(60));
+    }
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;

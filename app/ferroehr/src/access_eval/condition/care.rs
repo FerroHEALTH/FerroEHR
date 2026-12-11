@@ -362,9 +362,11 @@ impl RequestAccess {
             Checked::Held | Checked::ReadAgain(_) => return Ok(true),
         };
         let Some(store) = behind else {
+            tracing::debug!("care decides on the caller facts copy as held");
             self.care.set(Checked::Held);
             return Ok(true);
         };
+        tracing::debug!(facts = ?store.facts, "care waits for the caller facts copy");
         catch_up(grants, store).await?;
         let held = self.caller.facts.party().map_or_else(Vec::new, |party| {
             grants.facts_of(party, self.now).principals()

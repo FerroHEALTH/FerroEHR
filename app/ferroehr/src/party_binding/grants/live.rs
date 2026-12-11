@@ -394,6 +394,11 @@ impl LiveGrants {
                         Load::Seen(snapshot) => self.confirm_grants(snapshot),
                         Load::Loaded(loaded) => {
                             kind = "grants";
+                            tracing::debug!(
+                                snapshot = %loaded.snapshot,
+                                facts_read = read,
+                                "a refresh loads every grant and fact"
+                            );
                             #[cfg(test)]
                             self.loads.fetch_add(1, Ordering::AcqRel);
                             self.install(*loaded, read);
@@ -405,6 +410,7 @@ impl LiveGrants {
             if !self.facts_hold(&facts_read) {
                 let _installing = crate::db::acquire::awaiting(self.installing.lock()).await;
                 if self.facts_hold(&facts_read) {
+                    tracing::debug!("a refresh found the facts read by the one before it");
                     return Ok(fence);
                 }
                 kind = "facts";
@@ -415,11 +421,19 @@ impl LiveGrants {
                 // snapshot moves, so a request that finds the copy current reads no older care.
                 self.care.apply(&changed).await;
                 let held = self.held_facts();
-                if held
+                let covers = held
                     .snapshot
                     .as_ref()
-                    .is_none_or(|held| changed.snapshot.covers(held))
-                {
+                    .is_none_or(|held| changed.snapshot.covers(held));
+                tracing::debug!(
+                    since = held.snapshot.as_deref().map(Snapshot::text),
+                    snapshot = %changed.snapshot,
+                    parties = changed.parties.len(),
+                    facts_read = read,
+                    installed = covers,
+                    "a refresh read the stamped facts"
+                );
+                if covers {
                     *self.facts.write().unwrap_or_else(PoisonError::into_inner) =
                         Arc::new(held.with(changed, read));
                 }

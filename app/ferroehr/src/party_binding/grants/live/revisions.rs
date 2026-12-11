@@ -237,6 +237,13 @@ impl LiveGrants {
             && grants.snapshot.is_some()
             && self.read_after_local_changes()
         {
+            tracing::debug!(
+                facts_generation = held.generation,
+                facts_read = held.read,
+                facts_snapshot = held.snapshot.as_deref().map(Snapshot::text),
+                grants_generation = grants.generation,
+                "a ride decides on the copies as held"
+            );
             crate::party_binding::request::held(grants, &held);
             return Ok(None);
         }
@@ -245,7 +252,17 @@ impl LiveGrants {
         if let Some(fence) = &store.fence {
             crate::party_binding::request::confirmed(fence);
         }
-        if self.holds(&store) {
+        let holds = self.holds(&store);
+        tracing::debug!(
+            newest_grant_xid = store.grants,
+            facts = ?store.facts,
+            facts_generation = held.generation,
+            facts_read = held.read,
+            facts_snapshot = held.snapshot.as_deref().map(Snapshot::text),
+            holds,
+            "the store's revisions judged against the copies"
+        );
+        if holds {
             self.read_at_local(local);
             return Ok(None);
         }
