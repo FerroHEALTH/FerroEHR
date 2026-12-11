@@ -44,9 +44,12 @@ command:
 
 Stop every FerroEHR server and job that connects to the databases: the
 replicas, the migration Job, the backup CronJobs and anything else that holds a
-connection. A server that keeps running holds locks, and the erase gives up
-after 30 seconds of waiting for one rather than hang. A server that keeps
-running could also write a new blob after the blobs are deleted.
+connection. A server that keeps running holds locks the drop needs and could
+write a new blob after the blobs are deleted, so the erase refuses while any
+other session is connected to a database it would erase. It waits up to five
+seconds for sessions that are closing, then names the ones still connected
+(process id, role and, when the erasing role may see it, the application
+name) and deletes nothing, blobs included.
 
 With the Helm chart, `helm uninstall` (see [Kubernetes](#kubernetes-and-helm)
 below) stops all of them. With Docker Compose, stop the `ferroehr` service and
@@ -95,13 +98,19 @@ The command runs in this order:
    stops the command here, before any database is touched.
 2. It checks the confirmation. A value that does not match stops the command
    with nothing erased.
-3. It deletes every multimedia blob FerroEHR wrote to the bucket. These are the
+3. It checks that no other session is connected to any of the databases, as
+   [Stop every server](#stop-every-server) describes. A connected session stops
+   the command with nothing erased.
+4. It deletes every multimedia blob FerroEHR wrote to the bucket. These are the
    objects at the bucket root named by a 64-character lowercase hex SHA-256;
    any other object in the bucket is left alone.
-4. For each database, in one transaction, it drops the schemas `ext`,
-   `clinical`, `party` and `audit` that live there, with
-   `DROP SCHEMA … CASCADE`. The cascade takes every table, row, function,
-   partition and stored setting in them. A database is either erased whole or left as it was.
+5. For each database, it checks again that no other session is connected,
+   then, in one transaction, drops the schemas `ext`, `clinical`, `party` and
+   `audit` that live there, with `DROP SCHEMA … CASCADE`. The cascade takes
+   every table, row, function, partition and stored setting in them. A
+   session that connects after the check holds locks the drop needs, and the
+   drop gives up after 30 seconds of waiting for one rather than hang. A
+   database is either erased whole or left as it was.
 
 It connects as `ferroehr db migrate` does: on `[database] migrate_url` (or
 `[database] url` when that is unset) for every domain in that database, and on a

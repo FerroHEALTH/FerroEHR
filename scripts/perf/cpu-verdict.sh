@@ -12,7 +12,9 @@
 #   - a round on a model MODELS does not list is unjudged, as is a round the
 #     test refused as too noisy; an empty MODELS judges every model;
 #   - a path's figure is the median of its shares over the judged rounds, and
-#     the verdict fails when a median is above the path's ceiling;
+#     the verdict fails when a median is above the path's ceiling and at
+#     least two judged rounds are, so one slow runner never carries a breach
+#     alone (#7413);
 #   - a round that reported no table is lost and judges nothing;
 #   - with no judged round left, the verdict fails when a round was lost and
 #     passes with a warning when every round ran on an uncalibrated model.
@@ -85,18 +87,27 @@ verdict() {
     echo "::warning::no round ran on a calibrated CPU model; nothing is judged"
     return 0
   fi
+  if ((judged == 1)); then
+    echo "::warning::one judged round: a path is over only when two judged rounds are"
+    echo
+  fi
   printf '%s' "$judged_tables" | sed '/^$/d' | sort -t$'\t' -k2,2 -k3,3n | awk -F'\t' '
     function flush(   m, k) {
       if (path == "") return
       k = int(n / 2) + 1
       m = (n % 2) ? v[k] : (v[k - 1] + v[k]) / 2
-      status = (m > ceiling) ? "**over**" : "ok"
-      if (m > ceiling) over++
+      if (m > ceiling && above >= 2) {
+        status = "**over**"; over++
+      } else if (m > ceiling) {
+        status = "one round above, not judged over"
+      } else {
+        status = "ok"
+      }
       printf "| %s | %s | %s | %s |\n", path, m, ceiling, status
     }
     BEGIN { print "| path | median share | ceiling | |"; print "|---|---:|---:|---|" }
-    $2 != path { flush(); path = $2; n = 0; ceiling = $4 }
-    { v[++n] = $3 }
+    $2 != path { flush(); path = $2; n = 0; above = 0; ceiling = $4 }
+    { v[++n] = $3; if ($3 > ceiling) above++ }
     END { flush(); printf "\n%d of the paths are over their ceiling\n", over; exit (over > 0) }
   '
 }
@@ -146,6 +157,23 @@ self_test() {
   cp "$data"/round-*.log "$work/two/"
   sed 's/^read JSON | 402 /read JSON | 700 /' "$data/round-1.log" > "$work/two/round-1.log"
   check "two rounds over one ceiling" "$work/two" "$work/none.txt" 1 "$(row "read JSON" 700 680 "**over**")"
+
+  # Run 48698027897 (#7413): one round on the calibrated model, slow on
+  # every path. Alone it carries no breach, but it still counts towards one.
+  mkdir "$work/one"
+  cp "$data"/round-*.log "$work/one/"
+  sed 's/^read JSON | 402 /read JSON | 700 /' "$data/round-1.log" > "$work/one/round-1.log"
+  echo "Model A" > "$work/one/round-1.model"
+  echo "Model B" > "$work/one/round-2.model"
+  echo "Model B" > "$work/one/round-3.model"
+  check "one judged round above" "$work/one" "$work/a.txt" 0 "$(row "read JSON" 700 680 "one round above, not judged over")"
+  check "one judged round says so" "$work/one" "$work/a.txt" 0 "one judged round: a path is over only when two"
+  echo "Model A" > "$work/one/round-3.model"
+  check "two judged rounds, one above" "$work/one" "$work/a.txt" 0 "$(row "read JSON" 565.5 680 ok)"
+  sed 's/^read JSON | [0-9]* /read JSON | 2000 /' "$data/round-1.log" > "$work/one/round-1.log"
+  check "two judged rounds, a median over from one" "$work/one" "$work/a.txt" 0 "$(row "read JSON" 1215.5 680 "one round above, not judged over")"
+  sed 's/^read JSON | [0-9]* /read JSON | 700 /' "$data/round-3.log" > "$work/one/round-3.log"
+  check "two judged rounds, both above" "$work/one" "$work/a.txt" 1 "$(row "read JSON" 1350 680 "**over**")"
 
   # Every round on an uncalibrated model: nothing judged, a warning.
   mkdir "$work/foreign"
