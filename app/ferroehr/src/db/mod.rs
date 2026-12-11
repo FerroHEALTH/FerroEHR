@@ -1582,7 +1582,7 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
         .filter(|store| domains.contains(store))
         .map(Domain::as_str)
         .collect();
-    parent_statistics::refresh(&mut *conn, &stores).await?;
+    parent_statistics::refresh(&mut *conn, &stores, parent_statistics::Reach::Behind).await?;
     for schema in named_only {
         if preexisting.contains(&schema) {
             continue;

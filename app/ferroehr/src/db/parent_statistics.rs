@@ -65,7 +65,7 @@ impl Refreshed {
 
 /// Which tables a refresh analyzes beside the partitioned parents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Reach {
+pub enum Reach {
     /// `ehr` while never analyzed, and every table whose changed rows passed
     /// the point at which autovacuum analyzes it.
     Behind,
@@ -94,21 +94,16 @@ const TARGETS_SQL: &str = "SELECT format('%I.%I', n.nspname, c.relname), \
                       * greatest(c.reltuples, 0))) \
      ORDER BY 1";
 
-/// Analyze the partitioned parents of `schemas`, every table of them a bulk
-/// write left behind its statistics, and `ehr` while autovacuum has never
-/// analyzed it.
+/// Analyze the partitioned parents of `schemas` and the tables of them
+/// `reach` names: with [`Reach::Behind`], every table a write left behind its
+/// statistics and `ehr` while autovacuum has never analyzed it.
 ///
 /// A table the role may not maintain is listed in [`Refreshed::refused`]
 /// rather than analyzed, since `ANALYZE` would skip it with only a warning.
 ///
 /// # Errors
 /// [`DbError::Sqlx`] when the catalog read or an `ANALYZE` fails.
-pub async fn refresh(conn: &mut PgConnection, schemas: &[&str]) -> Result<Refreshed, DbError> {
-    refresh_reaching(conn, schemas, Reach::Behind).await
-}
-
-/// [`refresh`] reaching the tables `reach` names.
-async fn refresh_reaching(
+pub async fn refresh(
     conn: &mut PgConnection,
     schemas: &[&str],
     reach: Reach,
@@ -141,7 +136,7 @@ async fn refresh_reaching(
 /// [`refresh`] returns.
 pub async fn refresh_store(pool: &PgPool, store: Domain) -> Result<Refreshed, DbError> {
     let mut conn = acquire(pool).await?;
-    refresh(&mut conn, &[store.as_str()]).await
+    refresh(&mut conn, &[store.as_str()], Reach::Behind).await
 }
 
 /// Analyze every table of `store` and its partitioned parents on the pool that
@@ -153,7 +148,7 @@ pub async fn refresh_store(pool: &PgPool, store: Domain) -> Result<Refreshed, Db
 /// [`DbError::Sqlx`] when the catalog read or an `ANALYZE` fails.
 pub async fn refresh_loaded_store(pool: &PgPool, store: Domain) -> Result<Refreshed, DbError> {
     let mut conn = acquire(pool).await?;
-    refresh_reaching(&mut conn, &[store.as_str()], Reach::Loaded).await
+    refresh(&mut conn, &[store.as_str()], Reach::Loaded).await
 }
 
 /// [`refresh_loaded_store`] of each store on its own pool.
