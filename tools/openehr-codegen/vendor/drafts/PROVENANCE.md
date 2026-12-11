@@ -15,18 +15,23 @@
   Rust that `openehr-codegen` generates from these schemas into
   `openehr-proc` and `openehr-cds` ships under those crates' Apache-2.0
 - What is taken: the two BMM schemas `openehr-codegen` reads
-  (`plan::drafts`), FerroTASK's two records of them, and the two worked examples
-  the `openehr-proc` and `openehr-cds` draft tests read back. The specification texts stay in
-  FerroTASK
+  (`plan::drafts`), FerroTASK's two records of them, the three worked examples
+  the `openehr-proc` and `openehr-cds` draft tests read back, and the
+  sepsis screen module's operational template and the public key of its
+  signature. The key and signature are draft example material; no private key
+  exists. The specification texts stay in FerroTASK
 - Layout: the paths under FerroTASK's `docs/drafts/`, unchanged
 - Fetched by: `scripts/vendor/ferrotask-drafts.sh`; never hand-edit, re-run
   the script to update (.claude/rules/vendored-corpora.md)
 
 | File | Commit | sha256 |
 |---|---|---|
-| `cds/SOURCES.md` | `07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1` | `b25946a6842c789141485607be3f1ca858de765e9236794434dadaf2d4c92f59` |
-| `cds/examples/cha2ds2_vasc.module.json` | `07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1` | `14bb24d394bfbc12d100c1256cb51064d8ad048826132c9b09dfc5878eea72b2` |
-| `cds/openehr_cds_3.0.0-draft.bmm.json` | `07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1` | `f85340f86a58ce0e81d6633ff3fa6745f836197fe3a5c206921aa19fe5d27220` |
-| `proc/SOURCES.md` | `07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1` | `3e58a695c1a725a7b75a336edc7b3f280d7b1e3eced71e7c8b38021c5f354d4d` |
-| `proc/examples/sepsis_screening.work_plan.json` | `07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1` | `f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64` |
-| `proc/openehr_proc_2.0.0-draft.bmm.json` | `07eed1cdaa3f8b852bcdf5e9d8d5d5ff74e451a1` | `760acd3a4d4905be18907e6fbb5431dd9379c9e1f1169c55eadf4646305a11fd` |
+| `cds/SOURCES.md` | `4674316718fa66291853a849bac12a0d1abcbd09` | `1cc3d720b6f64550ac4361e657acd9f1ed37dde71a6a06f6b0ab9d54dd64b06c` |
+| `cds/examples/cha2ds2_vasc.module.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `14bb24d394bfbc12d100c1256cb51064d8ad048826132c9b09dfc5878eea72b2` |
+| `cds/examples/sepsis_screen.module.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `795a8af670708e20752fa7b49c366bbc0b3c40fa2391371845bd5cc4841cbd4c` |
+| `cds/examples/sepsis_screen.opt` | `4674316718fa66291853a849bac12a0d1abcbd09` | `72e3275df3ad04b0120ac809a5df766f874e886111690f77c8d7abe054c26c55` |
+| `cds/examples/sepsis_screen.public.jwk.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `2c17640a1d203eeb84132960d0641aca3b0cbddc9fc6d57f033a2d3f55c31afa` |
+| `cds/openehr_cds_3.0.0-draft.bmm.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `1acde5c8d71274a4e0d3d3bad265f40e90bcc6ec9a32071a50d1327d611f4feb` |
+| `proc/SOURCES.md` | `4674316718fa66291853a849bac12a0d1abcbd09` | `ccb5074761de536d3acec3daa872adc6d71d54b611d94191efe3515fe83a6586` |
+| `proc/examples/sepsis_screening.work_plan.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64` |
+| `proc/openehr_proc_2.0.0-draft.bmm.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `760acd3a4d4905be18907e6fbb5431dd9379c9e1f1169c55eadf4646305a11fd` |

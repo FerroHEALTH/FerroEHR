@@ -4587,7 +4587,7 @@
                 "version": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "version",
-                    "documentation": "`TERMINOLOGY_ANSWER.version`: The version the server reported answering with.",
+                    "documentation": "`TERMINOLOGY_ANSWER.version`: The version the server reported answering with. Where the server's answer names none, as FHIR R4 `CodeSystem/$subsumes` does not, and as `ValueSet/$validate-code` does not for the value set, it is the version the module pins, since a server that does not hold that version fails the call (<<_the_terminology_functions>>); empty when the module pins none.",
                     "type": "String",
                     "is_mandatory": true
                 },
@@ -4752,7 +4752,7 @@
                 "grant": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "grant",
-                    "documentation": "`TEST_CASE.grant`: A grant the deployment holds for the case.",
+                    "documentation": "`TEST_CASE.grant`: A grant the deployment holds for the case. Its `module_digest` is the module's digest with this member removed (<<_comparison_rules>>).",
                     "type": "AUTOMATION_GRANT"
                 },
                 "expected_unattended": {

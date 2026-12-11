@@ -9,7 +9,7 @@
 |---|---|
 | `openehr_proc.adoc` | The specification text: overview, definition model, execution model, history model, timing and events, decision calls, service model and conformance, with every class table and the task state machine. |
 | `openehr_proc_2.0.0-draft.bmm.json` | The computable form: a P_BMM 2.4 schema, id `openehr_proc_2.0.0-draft`, with the 74 classes and 25 enumerations of the text, their functions and their invariants by name, generated from the text's class tables by `cargo run -p ferrotask-draft-bmm` (`tools/ferrotask-draft-bmm`) and never edited by hand; `scripts/checks/draft-bmm.sh` fails CI when it differs from what the text gives. |
-| `examples/sepsis_screening.work_plan.json` | A worked example of a `WORK_PLAN` definition, for development and tests only, not for clinical use. |
+| `examples/sepsis_screening.work_plan.json` | A worked example of a `WORK_PLAN` definition, for development and tests only, not for clinical use. Its `DECISION_CALL` calls `org.example::sepsis_screen.v1.2.0`, the CDS 3.0.0 draft's worked module under `docs/drafts/cds/examples/`, and the two load together. |
 | `SOURCES.md` | This file. |
 
 ## Authorship

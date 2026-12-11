@@ -2488,7 +2488,13 @@ reader is the `reader` element of a `read_change_feed` grant: the binary's
 `OutboxGate::WhileGranted` writes the outbox row while one is in force, and
 the registry is reconciled with the grants at boot, before every prune and
 on a feed call whose granted readers differ from the set this replica last
-reconciled it with or that finds its reader inactive (#7478); only a caller whose own grant names a reader reads it. A
+reconciled it with or that finds its reader inactive (#7478); only a caller whose own grant names a reader reads it. A feed
+read that serves an event is one access record, and one that serves none
+writes no record (`NoAccessEvent` in `ferroehr-rest::system_log::middleware`,
+#7478): it discloses no personal electronic health data, which is what
+Regulation (EU) 2025/327 Annex II 3.2 logs "on every access event or group of
+events", while its scope and grant are still checked and a refusal is still
+recorded. A
 SCIM client is a client `ACTOR` holding `scim_provision`, whose
 `binding_issuer` is an `[auth.issuer.<name>.party]` identifier issuer no other client's
 grant names and whose `token_scope` its token holds; the contact erasure
