@@ -24,14 +24,6 @@ use std::path::Path;
 /// layout.
 const VENDOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/vendor/bmm");
 
-/// The prefix of a table file under the FerroHEALTH-authored BMM root
-/// (`authored/bmm/`) rather than the vendored one: schemas of released openEHR
-/// specifications for which openEHR publishes no BMM.
-const AUTHORED_PREFIX: &str = "authored/";
-
-/// The crate directory the [`AUTHORED_PREFIX`] files are read from.
-const CODEGEN_ROOT: &str = env!("CARGO_MANIFEST_DIR");
-
 pub(crate) const BASE_BMM: &str = "components/BASE/json/openehr_base_1.3.0.bmm.json";
 /// BASE's latest RELEASED generation (1.2.0, 09-Apr-2021) — the `stable`
 /// profile's BASE pairing, RM 1.1.0 being modelled against it.
@@ -51,13 +43,6 @@ pub(crate) const LANG_BMM: &str = "components/LANG/json/openehr_lang_1.1.0.bmm.j
 /// `LANG/docs/bmm3/master00-amendment_record.adoc`), emitted beside v2.x since
 /// 18 class names differ in shape.
 pub(crate) const LANG_BMM3: &str = "components/LANG/json/openehr_lang_1.1.0-bmm3.bmm.json";
-/// PROC Release-1.7.0 Task Planning, FerroHEALTH-authored (#7361); its
-/// `includes` name `openehr_base_1.2.0`, `openehr_rm_1.1.0` and
-/// `openehr_lang_1.0.0`, the released generations its class tables link.
-pub(crate) const PROC17_BMM: &str = "authored/bmm/openehr_proc_1.7.0.bmm.json";
-/// CDS Release-2.0.1 GDL2, FerroHEALTH-authored (#7361); its `includes` name
-/// `openehr_base_1.2.0` and `openehr_rm_1.1.0`.
-pub(crate) const CDS201_BMM: &str = "authored/bmm/openehr_cds_2.0.1.bmm.json";
 
 const BASE_DOC: &str = "openEHR BASE (foundation + base types), generated from the BMM meta-model.";
 const RM_DOC: &str = "openEHR RM (Reference Model), generated from the BMM meta-model.";
@@ -68,10 +53,6 @@ const LANG_DOC: &str = "openEHR LANG, generated from the BMM meta-model: one gen
 
 const AM_DOC: &str = "openEHR AM (Archetype Model), generated from BMM: `v1_4` (AM 1.4.0, for \
     ADL 1.4) and `v2_4` (AM 2.4.0, for ADL 2).";
-const PROC_DOC: &str = "openEHR PROC Task Planning, generated from a FerroHEALTH-authored BMM of \
-    PROC Release-1.7.0 (openEHR publishes none): `v1_7`.";
-const CDS_DOC: &str = "openEHR CDS GDL2 (Guideline Definition Language v2), generated from a \
-    FerroHEALTH-authored BMM of CDS Release-2.0.1 (openEHR publishes none): `v2_0`.";
 const TERM_DOC: &str = "openEHR TERM (Terminology) data model, generated from the BMM \
     meta-model. The vendored terminology XML content lives in `assets/`.";
 
@@ -380,91 +361,6 @@ pub(crate) const COMPOSITIONS: &[CrateComposition] = &[
         citation: "TERM 3.1.0 BMM includes openehr_base_1.3.0 (TERMINOLOGY.date : Iso8601_date).",
         reason: "Terminology data model; depends on BASE.",
     },
-    CrateComposition {
-        key: "proc",
-        crate_name: "openehr-proc",
-        generations: &[GenerationSpec {
-            module: "v1_7",
-            spec_version: "1.7.0",
-            units: &[GenerationUnit {
-                file: PROC17_BMM,
-                in_prelude: true,
-            }],
-            current: true,
-            model_deps: &[
-                DepGeneration {
-                    key: "base",
-                    generation: "v1_2",
-                },
-                DepGeneration {
-                    key: "rm",
-                    generation: "v1_1",
-                },
-                DepGeneration {
-                    key: "lang",
-                    generation: "v1_0",
-                },
-            ],
-            prelude_deps: &[
-                DepGeneration {
-                    key: "rm",
-                    generation: "v1_1",
-                },
-                DepGeneration {
-                    key: "base",
-                    generation: "v1_2",
-                },
-                DepGeneration {
-                    key: "lang",
-                    generation: "v1_0",
-                },
-            ],
-        }],
-        doc: PROC_DOC,
-        citation: "PROC 1.7.0 BMM (FerroHEALTH-authored) includes openehr_base_1.2.0, \
-                   openehr_rm_1.1.0 and openehr_lang_1.0.0: TASK_PLAN extends RM CONTENT_ITEM, \
-                   PARAMETER_DEF.type is LANG 1.0.0's EL_TYPE_DEF and M_TASK.preconditions its \
-                   EL_BOOLEAN_EXPRESSION.",
-        reason: "Task Planning; depends on BASE, RM and LANG.",
-    },
-    CrateComposition {
-        key: "cds",
-        crate_name: "openehr-cds",
-        generations: &[GenerationSpec {
-            module: "v2_0",
-            spec_version: "2.0.1",
-            units: &[GenerationUnit {
-                file: CDS201_BMM,
-                in_prelude: true,
-            }],
-            current: true,
-            model_deps: &[
-                DepGeneration {
-                    key: "base",
-                    generation: "v1_2",
-                },
-                DepGeneration {
-                    key: "rm",
-                    generation: "v1_1",
-                },
-            ],
-            prelude_deps: &[
-                DepGeneration {
-                    key: "rm",
-                    generation: "v1_1",
-                },
-                DepGeneration {
-                    key: "base",
-                    generation: "v1_2",
-                },
-            ],
-        }],
-        doc: CDS_DOC,
-        citation: "CDS 2.0.1 BMM (FerroHEALTH-authored) includes openehr_base_1.2.0 and \
-                   openehr_rm_1.1.0: GUIDELINE extends BASE AUTHORED_RESOURCE and the constants \
-                   carry RM data values.",
-        reason: "GDL2; depends on BASE and RM.",
-    },
 ];
 
 /// Looks up a composition entry by key.
@@ -487,12 +383,7 @@ pub(crate) fn lookup(key: &str) -> Result<&'static CrateComposition, Box<dyn std
 /// elided-argument attribute with a type other than the bare class the entry
 /// restores.
 pub(crate) fn load_bmm(file: &str) -> Result<BmmSchema, Box<dyn std::error::Error>> {
-    let root = if file.starts_with(AUTHORED_PREFIX) {
-        CODEGEN_ROOT
-    } else {
-        VENDOR
-    };
-    let src = std::fs::read_to_string(Path::new(root).join(file))?;
+    let src = std::fs::read_to_string(Path::new(VENDOR).join(file))?;
     let mut schema = BmmSchema::parse_json(&src)?;
     restore_elided_arguments(&mut schema).map_err(|e| format!("{file}: {e}"))?;
     Ok(schema)

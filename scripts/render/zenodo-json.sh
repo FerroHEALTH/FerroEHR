@@ -102,8 +102,6 @@ SPECS='[
   "https://specifications.openehr.org/releases/AM/Release-1.4",
   "https://specifications.openehr.org/releases/AM/Release-2.4.0",
   "https://specifications.openehr.org/releases/QUERY/Release-1.1.0",
-  "https://specifications.openehr.org/releases/PROC/Release-1.7.0",
-  "https://specifications.openehr.org/releases/CDS/Release-2.0.1",
   "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0"
 ]'
 CRATES='["openehr-base","openehr-rm","openehr-am","openehr-term",

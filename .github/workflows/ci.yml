@@ -1650,12 +1650,6 @@ jobs:
         run: bash scripts/checks/codegen-drift.sh --self-test
       - name: Regenerate and diff
         run: bash scripts/checks/codegen-drift.sh
-      # The FerroTASK spec-text patches the authored-BMM class-table test reads
-      # the PROC and CDS text through apply cleanly to the vendored text (#7386).
-      - name: The spec-text patch guard refuses what it claims to
-        run: bash scripts/checks/spec-patches.sh --self-test
-      - name: Every spec-text patch applies to the vendored text
-        run: bash scripts/checks/spec-patches.sh
       # The configuration reference page, the reference TOML and the shipped
       # default ferroehr.toml are generated from the configuration types (#5316).
       - name: The configuration reference matches the configuration types

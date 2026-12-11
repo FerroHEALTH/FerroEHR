@@ -15,11 +15,9 @@ use std::process::{Command, Stdio};
 const JSON_FILES: &[&str] = &[
     "openehr-am/src/json_serde.rs",
     "openehr-base/src/json_serde.rs",
-    "openehr-cds/src/json_serde.rs",
     "openehr-its/src/json_codec/generated/mod.rs",
     "openehr-its/src/json_codec/generated/structural.rs",
     "openehr-lang/src/json_serde.rs",
-    "openehr-proc/src/json_serde.rs",
     "openehr-rm/src/json_serde.rs",
     "openehr-term/src/json_serde.rs",
 ];

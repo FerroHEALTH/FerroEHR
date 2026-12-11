@@ -11,7 +11,4 @@
               (.claude/rules/testing.md §Test-fixture construction)"
 )]
 
-mod canonical_json;
-#[cfg(feature = "draft")]
 mod draft;
-mod patched_shapes;

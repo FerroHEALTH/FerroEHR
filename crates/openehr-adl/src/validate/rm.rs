@@ -302,8 +302,8 @@ pub(super) fn production_class(base: &str) -> Option<&'static model::RmClass> {
 /// `rm_publisher` (`openehr`) and a package the RM 1.2.0 carries.
 ///
 /// A `TASK_PLANNING` archetype is governed by the
-/// [`ExtendedRmModel`](super::rm_extended::ExtendedRmModel) over the PROC 1.7.0
-/// tables, and a `TEST_PKG` one by the AOM2 test schema.
+/// [`ExtendedRmModel`](super::rm_extended::ExtendedRmModel) over the PROC 2.0.0
+/// draft table, and a `TEST_PKG` one by the AOM2 test schema.
 #[must_use]
 pub fn production_model_governs(archetype: &Archetype) -> bool {
     production_model_governs_view(&view(archetype))

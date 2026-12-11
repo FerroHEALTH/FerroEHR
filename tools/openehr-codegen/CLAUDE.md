@@ -3,12 +3,9 @@
 The single deterministic generator behind the whole spec layer. Lives under
 `tools/*` (dev tooling; nothing ships it). Subcommands (`src/cli.rs`):
 
-- `emit` — BMM → `openehr-base/rm/am/term/lang` (incl. the `openehr-rm` model),
-  and `openehr-proc`/`openehr-cds` from the FerroHEALTH-authored BMMs under
-  `authored/bmm/` (PROC 1.7.0 and CDS 2.0.1; openEHR publishes no BMM for
-  either, #7361). `plan::authored` lists every point where those schemas
-  depart from the vendored class tables, and its test reads the tables under
-  `docs/specs/openehr/{PROC,CDS}/` and fails on any undeclared difference.
+- `emit` — BMM → `openehr-base/rm/am/term/lang` (incl. the `openehr-rm` model).
+  `openehr-proc` and `openehr-cds` carry no openEHR release; `emit-drafts`
+  writes their FerroHEALTH drafts and their `lib.rs`.
 - `emit-json` — BMM → the canonical-JSON `serde::Serialize`/`Deserialize`
   impls, as MANUAL long-form impls (a field-identifier enum + a visitor,
   <https://serde.rs/deserialize-struct.html>), one `src/json_serde.rs` per SPEC

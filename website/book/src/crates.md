@@ -14,8 +14,8 @@ vendored specification text.
 | [`openehr-am`](https://crates.io/crates/openehr-am) | AM 1.4.0 + 2.4.0 | The Archetype Object Model, both majors side by side |
 | [`openehr-adl`](https://crates.io/crates/openehr-adl) | ADL 2.4.0 | ADL2/cADL/ODIN parser, AOM2 validation, flattener, OPT2, ADL 1.4→2 conversion |
 | [`openehr-term`](https://crates.io/crates/openehr-term) | TERM 3.1.0 | Terminology model + the embedded official openEHR terminology (five languages: `en`, `es`, `ja`, `pt`, `zh`) |
-| [`openehr-proc`](https://crates.io/crates/openehr-proc) | PROC 1.7.0 Task Planning | The Task Planning model (Work Plans, Task Plans, tasks, events, materialised and history classes), from an unofficial FerroHEALTH-authored BMM |
-| [`openehr-cds`](https://crates.io/crates/openehr-cds) | CDS 2.0.1 GDL2 | The GDL2 object model (guidelines, rules, data bindings, expressions, terminology), from an unofficial FerroHEALTH-authored BMM |
+| [`openehr-proc`](https://crates.io/crates/openehr-proc) | PROC 2.0.0 draft (FerroHEALTH) | The Task Planning 2.0.0 draft (definitions, executions and history), behind the `draft` feature |
+| [`openehr-cds`](https://crates.io/crates/openehr-cds) | CDS 3.0.0 draft (FerroHEALTH) | The Decision Modules 3.0.0 draft, behind the `draft` feature |
 | [`openehr-lang`](https://crates.io/crates/openehr-lang) | LANG 1.0.0 + 1.1.0 | The BMM meta-model and its P_BMM schema form, plus hand-written ODIN, BEL and Expression-Language readers |
 | [`openehr-query`](https://crates.io/crates/openehr-query) | QUERY 1.1.0 | AQL lexer, parser, typed AST with source spans, visitors, parameter binding, and canonical printer; the `federation` feature for the `FROM ENDPOINT` directive |
 | [`openehr-its`](https://crates.io/crates/openehr-its) | ITS-JSON, ITS-XML, ITS-REST 1.1.0 | Canonical JSON + XML codecs, the generated ITS-REST contract (axum server router, client, and an operation matcher for intermediaries), OPT 1.4 and AOM2 archetype XML |
