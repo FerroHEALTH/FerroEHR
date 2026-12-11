@@ -59,6 +59,7 @@ else; each helper has exactly ONE home.
 | `validate/conformance` | the `master04.5` conformance functions |
 | `validate/flat` | the flat-form walk (`FlatScan`: `validate_flat_form_structure` + the 1.4 VDFPT twin) + the deferred flat-form halves (`validate_flat_form`) |
 | `flatten` | specialisation flattening (`flatten`, `flat_form`) |
+| `instance` | the AOM2 `valid_value` cascade over data: `InstanceChecker` checks a canonical-JSON instance against an OPT2 over any `RmModel` (the RM, or the RM extended by a draft class table), reading the matching, occurrences and slot rules through `validate/conformance` and `validate/slots`; `instance/primitive` and `instance/temporal` hold the `C_PRIMITIVE_OBJECT` checks |
 | `opt` | OPT2 generation — raw via `create_opt`, which returns a `RawOpt` naming beside the OPT every attribute removed for `existence matches {0}`, profiled via `profile_opt` (its language and binding filters in `opt/profile`); `unresolved_constituents` names every archetype an OPT lacks |
 | `print/mod` | the printer state, the artefact-kind projection, the top-level section driver, `print` + `assertion_text` |
 | `print/header` | identification / `language` / `description` / `annotations` / `rm_overlay` / `component_terminologies` |

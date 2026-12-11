@@ -27,7 +27,7 @@ jiff.workspace = true        # the ISO 8601 `time` of a 1.4→2 conversion recor
 indexmap.workspace = true    # OdinValue::Object body (insertion-ordered map)
 
 [dev-dependencies]
-openehr-proc = { path = "../openehr-proc" }   # the PROC 1.7.0 class table the Task Planning tests extend the RM with
+openehr-proc = { path = "../openehr-proc", features = ["draft"] }   # the PROC 1.7.0 and PROC 2.0.0 draft class tables the Task Planning tests extend the RM with
 
 [lints]
 workspace = true
