@@ -406,8 +406,9 @@ from neither.
 **The readers of the change feed.** A reader of the commit-event outbox is
 named by the `reader` element of a `read_change_feed` grant in force. While
 one is, every commit writes its outbox row; with none, no commit does. The
-reader registry is reconciled with the grants at boot, on every feed call and
-before every prune, so a reader no grant names any more is inactive and holds
+reader registry is reconciled with the grants at boot, before every prune, and
+on a feed call when the granted readers changed or the call finds its reader
+inactive, so a reader no grant names any more is inactive and holds
 the prune back no longer. `GET {ext}/admin/outbox/{reader}` and its
 acknowledgement answer `404` for a reader no grant names, and `403` to a caller
 whose own `read_change_feed` grant does not name it.
