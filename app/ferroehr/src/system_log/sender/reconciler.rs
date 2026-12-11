@@ -13,11 +13,11 @@
 //! removed. The grace outlasts the statement timeout, so no commit still in
 //! flight is taken for one that never happened.
 //!
-//! It looks once at start, then every [`EVERY`] while a write of this
-//! replica held records in the last [`GRACE`] and while a look finds work,
-//! and every [`REST_EVERY`] at rest: what a resting reconciler finds was
-//! left by a replica that stopped, whose reservations it resolves at most
-//! [`REST_EVERY`] after their grace (#7478). No specification governs the
+//! It looks once at start, then every 10 s while a write of this replica
+//! held records in the last [`GRACE`] and while a look finds work, and every
+//! 30 s at rest: what a resting reconciler finds was left by a replica that
+//! stopped, whose reservations it resolves at most 30 s after their grace
+//! (#7478). No specification governs the
 //! reconciliation: our own design.
 
 use std::sync::Arc;

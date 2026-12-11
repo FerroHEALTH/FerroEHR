@@ -34,6 +34,7 @@ use ihe_atna::atna::forwarder::Status;
 #[cfg(feature = "fhir")]
 use ihe_atna::atna::forwarder::{Forwarder, Outbox};
 use sqlx::PgPool;
+#[cfg(feature = "fhir")]
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
@@ -42,7 +43,7 @@ use super::event::AuditEvent;
 use crate::system_log::AuditError;
 use crate::system_log::categories::CategoryMapConfig;
 use crate::system_log::chain_check::ChainCheck;
-use crate::system_log::config::{AuditConfig, StoreConfig};
+use crate::system_log::config::AuditConfig;
 use crate::system_log::render::{CompiledPolicy, RenderPolicy};
 use crate::system_log::store::AuditStore;
 use crate::telemetry::stage::{self, Stage};
@@ -57,7 +58,7 @@ mod records;
 use background::Background;
 use categories::Classifiers;
 use chainer::Chainer;
-use live::LiveContext;
+use live::{LiveContext, spawn_store_upkeep};
 use records::{Subjects, render_records};
 
 /// The patient subject of an EHR: `EHR_STATUS.subject.external_ref`'s id and
@@ -753,32 +754,6 @@ pub async fn start(
             clearings,
         },
     ))
-}
-
-/// Spawns the local store's upkeep workers onto `workers`: the retention
-/// reaper, which deletes each record at its own end, and the scheduled hash-chain
-/// verification unless `verify_interval` is `"0s"`, whose shared result is
-/// returned.
-fn spawn_store_upkeep(
-    background: &Background,
-    store: &AuditStore,
-    config: &StoreConfig,
-    live: &Arc<LiveContext>,
-    workers: &mut Vec<JoinHandle<()>>,
-) -> Option<ChainCheck> {
-    workers.push(background.spawn(live::reaper(store.clone(), Arc::clone(live))));
-    if config.verify_interval.is_zero() {
-        return None;
-    }
-    let check =
-        ChainCheck::new((!config.max_verify_lag.is_zero()).then(|| config.max_verify_lag.get()));
-    workers.push(background.spawn(crate::system_log::chain_check::scheduled(
-        store.clone(),
-        check.clone(),
-        config.verify_interval.get(),
-        (!config.full_verify_interval.is_zero()).then(|| config.full_verify_interval.get()),
-    )));
-    Some(check)
 }
 
 /// The subject a read of the request found for `ehr_id` in the store, as

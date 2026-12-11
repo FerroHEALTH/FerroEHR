@@ -159,3 +159,30 @@ pub(super) async fn reaper(store: AuditStore, live: Arc<LiveContext>) {
         }
     }
 }
+
+/// Spawns the local store's upkeep workers onto `workers`: the retention
+/// reaper, which deletes each record at its own end, and the scheduled hash-chain
+/// verification unless `verify_interval` is `"0s"`, whose shared result is
+/// returned.
+pub(super) fn spawn_store_upkeep(
+    background: &super::background::Background,
+    store: &AuditStore,
+    config: &crate::system_log::config::StoreConfig,
+    live: &Arc<LiveContext>,
+    workers: &mut Vec<tokio::task::JoinHandle<()>>,
+) -> Option<crate::system_log::chain_check::ChainCheck> {
+    workers.push(background.spawn(reaper(store.clone(), Arc::clone(live))));
+    if config.verify_interval.is_zero() {
+        return None;
+    }
+    let check = crate::system_log::chain_check::ChainCheck::new(
+        (!config.max_verify_lag.is_zero()).then(|| config.max_verify_lag.get()),
+    );
+    workers.push(background.spawn(crate::system_log::chain_check::scheduled(
+        store.clone(),
+        check.clone(),
+        config.verify_interval.get(),
+        (!config.full_verify_interval.is_zero()).then(|| config.full_verify_interval.get()),
+    )));
+    Some(check)
+}
