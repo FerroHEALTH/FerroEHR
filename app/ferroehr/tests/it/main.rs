@@ -75,6 +75,7 @@ mod aql_matches_anchor;
 mod aql_party_anchor;
 mod aql_planner;
 mod aql_range_anchor;
+mod aql_single_ehr_buffers;
 mod aql_template_like;
 mod audit_chain;
 mod audit_delivery;

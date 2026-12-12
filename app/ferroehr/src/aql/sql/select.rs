@@ -253,7 +253,18 @@ impl Builder<'_> {
             } => self.aggregate_value(*func, arg.as_ref(), *distinct)?,
             SelectValue::Function { func, args } => self.scalar_fn_expr(*func, args)?,
         };
-        self.q.expr_as(to_jsonb(expr), Alias::new(alias));
+        let after_page = match &col.value {
+            SelectValue::Path(PathTarget::Data(leaf)) => self
+                .walk_start(leaf)
+                .is_ok_and(|(start, _)| self.deferred.as_ref().is_some_and(|d| d.binds(&start))),
+            _ => false,
+        };
+        match self.deferred.as_mut().filter(|_| after_page) {
+            Some(deferred) => deferred.cell(to_jsonb(expr), alias),
+            None => {
+                self.q.expr_as(to_jsonb(expr), Alias::new(alias));
+            }
+        }
         Ok(())
     }
 
@@ -372,18 +383,26 @@ impl Builder<'_> {
                     parent = alias;
                     continue;
                 }
-                let alias = self.left_bind(
-                    &parent,
-                    BoundEdge::Attribute(&step.attribute),
-                    |b, inner| {
-                        let mut conds: Vec<Expr> =
-                            type_cond(inner, &step.node_types)?.into_iter().collect();
-                        if let Some(pred) = &step.predicate {
-                            conds.extend(b.node_constraint_conds(inner, pred)?);
-                        }
-                        Ok(conds)
-                    },
-                )?;
+                let after_page = self
+                    .deferred
+                    .as_ref()
+                    .is_some_and(|deferred| deferred.allows(leaf.source.0, &prefix));
+                let alias = if after_page {
+                    self.defer_step(&parent, step)?
+                } else {
+                    self.left_bind(
+                        &parent,
+                        BoundEdge::Attribute(&step.attribute),
+                        |b, inner| {
+                            let mut conds: Vec<Expr> =
+                                type_cond(inner, &step.node_types)?.into_iter().collect();
+                            if let Some(pred) = &step.predicate {
+                                conds.extend(b.node_constraint_conds(inner, pred)?);
+                            }
+                            Ok(conds)
+                        },
+                    )?
+                };
                 self.step_bindings.push(super::StepBinding {
                     source: leaf.source.0,
                     steps: prefix.clone(),

@@ -2647,11 +2647,12 @@ async fn the_serving_roles_may_analyze_the_partitioned_parents() {
     }
 }
 
-/// An ordered query pinned to one EHR by its WHERE clause walks that EHR's
-/// versions through the `ehr_id` index and reads each object's nodes by key
-/// (#5076).
+/// An ordered query pinned to one EHR by its WHERE clause streams (#5076)
+/// and enters through that EHR's rows of the contained archetype's type in
+/// `idx_node_hot_ehr_type`: each version is read by its key, and each object's
+/// nodes by key (#7543).
 #[tokio::test]
-async fn an_ordered_query_pinned_to_one_ehr_walks_its_versions_by_the_ehr_index() {
+async fn an_ordered_query_pinned_to_one_ehr_enters_through_its_typed_rows() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
@@ -2690,17 +2691,22 @@ async fn an_ordered_query_pinned_to_one_ehr_walks_its_versions_by_the_ehr_index(
         !spine.is_empty()
             && spine
                 .iter()
-                .all(|scan| scan.index.as_deref() == Some("idx_version_hot_ehr")),
-        "#5076: the spine enters through the EHR's versions:\n{}",
+                .all(|scan| scan.index.as_deref() == Some("version_hot_pkey")),
+        "#7543: each version is read by its key:\n{}",
         render(&scans)
     );
     let nodes = on(&scans, "node_hot");
+    let (entry, bindings): (Vec<&&Scan>, Vec<&&Scan>) = nodes
+        .iter()
+        .partition(|scan| scan.index.as_deref() == Some("idx_node_hot_ehr_type"));
     assert!(
-        !nodes.is_empty()
-            && nodes
+        entry.len() == 1
+            && !bindings.is_empty()
+            && bindings
                 .iter()
                 .all(|scan| scan.index.as_deref() == Some("node_hot_pkey")),
-        "#5076: every node binding reads its object's rows by key:\n{}",
+        "#7543: the EHR's typed rows lead, and every node binding reads its object's rows \
+         by key:\n{}",
         render(&scans)
     );
 }

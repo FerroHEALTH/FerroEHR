@@ -17,6 +17,8 @@ use crate::aql::ir::{
 };
 use crate::db::iden::{Ehr, Node, VersionRow, VoHead};
 
+use super::anchor::ValueAnchor;
+use super::entry::Entry;
 use super::expr::{col, hot, hot_unaliased};
 use super::from::{is_vo_root_type, strict_descendant};
 use super::head::{head_alias, node_key};
@@ -36,6 +38,12 @@ pub(super) struct StreamPlan {
 }
 
 impl StreamPlan {
+    /// The contained content sources as `(source id, parent source id)`, in
+    /// pre-order.
+    pub(super) fn contained(&self) -> &[(usize, usize)] {
+        &self.contained
+    }
+
     /// Whether the query only counts the root objects of this chain: every
     /// SELECT column is `COUNT(*)` or a plain `COUNT` of the whole root, and
     /// nothing is contained below the root. Such a count reads the version
@@ -309,7 +317,13 @@ impl Builder<'_> {
         // The version spine: the one FROM item everything joins onto.
         let v = format!("v{}", plan.root);
         self.vo_alias.insert(plan.root, v.clone());
-        self.stream_spine(&v, &root.scope)?;
+        let anchors = self.value_anchors()?;
+        let entry = if anchors.is_empty() {
+            self.entry(plan, &v)?
+        } else {
+            None
+        };
+        let entry = self.stream_spine(&v, &root.scope, anchors, entry);
         self.q.and_where(hot(&v, VersionRow::Tier));
         let kinds: Vec<String> = root.rm_type.names().to_vec();
         self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
@@ -373,6 +387,9 @@ impl Builder<'_> {
                 .from_as(Node::Table, Alias::new(inner.as_str()))
                 .offset(0);
             sub.and_where(hot(&inner, Node::Tier));
+            if let Some(bound) = entry.as_ref().and_then(|entry| entry.bound(*sid, &inner)) {
+                sub.and_where(bound);
+            }
             if let Some(p) = &parent_alias {
                 sub.and_where(strict_descendant(&inner, p));
             } else {
@@ -398,19 +415,27 @@ impl Builder<'_> {
     }
 
     /// Emits the version spine `v`, the one FROM item everything joins onto,
-    /// behind the value anchors of the WHERE clause when it has any
-    /// ([`Builder::value_anchors`]): an anchor leads the chain, so the spine
-    /// is probed by the anchor's versions even when the chain is too long for
-    /// the planner to reorder it.
+    /// behind `anchors`, the value anchors of the WHERE clause
+    /// ([`Builder::value_anchors`]), or behind the item of `entry`
+    /// ([`Builder::entry`]), which it returns: an anchor leads the chain, so
+    /// the spine is probed by the anchor's versions even when the chain is too
+    /// long for the planner to reorder it.
     ///
     /// Under `LATEST_VERSION` the leading anchor joins the head row on its
     /// content key and the head names the one version row, so an anchor row a
     /// chain of identical versions shares reaches one version (#4944).
-    ///
-    /// # Errors
-    /// [`AqlError`] from the anchors' predicate lowering.
-    fn stream_spine(&mut self, v: &str, scope: &VersionScope) -> Result<(), AqlError> {
-        let mut anchors = self.value_anchors()?.into_iter();
+    fn stream_spine(
+        &mut self,
+        v: &str,
+        scope: &VersionScope,
+        mut anchors: Vec<ValueAnchor>,
+        entry: Option<(Entry, ValueAnchor)>,
+    ) -> Option<Entry> {
+        let entry = entry.map(|(entry, anchor)| {
+            anchors.push(anchor);
+            entry
+        });
+        let mut anchors = anchors.into_iter();
         match anchors.next() {
             Some(first) if matches!(scope, VersionScope::Latest) && first.version == v => {
                 let h = head_alias(v);
@@ -456,7 +481,7 @@ impl Builder<'_> {
                 link,
             );
         }
-        Ok(())
+        entry
     }
 
     /// Emits the streaming root's node lateral, or elides it, and returns the

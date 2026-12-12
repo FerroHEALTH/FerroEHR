@@ -218,8 +218,17 @@ impl Builder<'_> {
             template_id,
         );
         for (n, expr) in columns.into_iter().enumerate() {
-            self.q
-                .expr_as(expr, Alias::new(format!("g{at}_{n}").as_str()));
+            let name = format!("g{at}_{n}");
+            match self
+                .deferred
+                .as_mut()
+                .filter(|deferred| deferred.binds(alias))
+            {
+                Some(deferred) => deferred.cell(expr, &name),
+                None => {
+                    self.q.expr_as(expr, Alias::new(name.as_str()));
+                }
+            }
         }
         self.node_groups.push((
             alias.to_owned(),

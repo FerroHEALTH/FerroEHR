@@ -32,6 +32,8 @@ mod compact;
 pub mod composition_reads;
 mod condition;
 mod contained;
+mod defer;
+mod entry;
 pub(crate) mod expr;
 mod fold;
 mod from;
@@ -465,6 +467,8 @@ struct Builder<'a> {
     /// Whether each rendered cell also selects the jsonb cell PostgreSQL
     /// builds for it ([`build_executed`]).
     references: bool,
+    /// The SELECT step bindings bound after the page ([`defer`]).
+    deferred: Option<defer::Deferred>,
 }
 
 /// One bound structure-step prefix: the steps from `source` down, and the
@@ -513,6 +517,7 @@ impl<'a> Builder<'a> {
             step_bindings: Vec::new(),
             node_groups: Vec::new(),
             references: false,
+            deferred: None,
         }
     }
 
@@ -702,6 +707,7 @@ impl Builder<'_> {
             b.apply_ehr_scope();
             b.apply_population_gate();
         }
+        b.plan_deferral();
         b.bind_select_paths()?;
         let columns = b.build_select()?;
         let (access_ehr_cols, access_settled_cols) = if clinical {
@@ -715,7 +721,7 @@ impl Builder<'_> {
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
         b.build_where()?;
-        let (order, keys) = b.build_order_by(!locators.is_empty())?;
+        let (order, keys) = b.build_order_by(!locators.is_empty() || b.deferred.is_some())?;
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
@@ -724,9 +730,13 @@ impl Builder<'_> {
             b.q.distinct();
         }
         let served_facts = !locators.is_empty();
+        let statement = match b.deferred.take() {
+            Some(deferred) => deferred.wrap(b.q, &keys),
+            None => b.q,
+        };
         let (sql, values) = match care::census(&ctx.ehr_access) {
-            Some(census) => b.q.with(census).build_sqlx(PostgresQueryBuilder),
-            None => b.q.build_sqlx(PostgresQueryBuilder),
+            Some(census) => statement.with(census).build_sqlx(PostgresQueryBuilder),
+            None => statement.build_sqlx(PostgresQueryBuilder),
         };
         let (sql, values) = if served_facts {
             served::wrap(&sql, values, &locators, &keys)
