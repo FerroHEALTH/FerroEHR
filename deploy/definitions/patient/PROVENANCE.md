@@ -18,6 +18,17 @@ nothing else (#6170). A representation is a `PARTY_RELATIONSHIP` of its own
 (`openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.representation.v2.0.0`), and
 FerroEHR refuses one held in a `PERSON`'s `relationships` (#6079).
 
+v3.0.0 takes any number of names in `identities`
+(`PARTY_IDENTITY[id6] occurrences matches {0..*}`), so a person known by a
+legal name and a maiden name holds both, each a `PARTY_IDENTITY` named by
+its usage (#7503). The demographic IM gives a `PARTY` a list of identities,
+"such as legal name, stage names, aliases, nicknames and so on" (class
+`PARTY`, `identities`), and the CKM name archetype asks for one
+`PARTY_IDENTITY` per usage. Widening a constraint keeps every patient
+committed before valid (AM Identification §4.4.3, "Minor version
+changes"); nothing FerroEHR ships is in production, so the definition
+changes in place under v3.0.0 with its digest updated.
+
 Removing a node makes data valid under the former version invalid, a
 breaking change, so the major version moves each time (AM Overview,
 Semantic Overview: "different major versions are considered different
@@ -87,6 +98,9 @@ one licence.
   have: the patient's relationship to a care team or unit, whose one
   mandatory element is the coded `under_care_of` of the draft openEHR access
   terminology `openehr_access`, with an optional discharge time.
+- In v3.0.0 the name is `0..*`, where the CKM `person` and
+  `person-patient` slot for it is `1..1`: the `person_name` source's own
+  use text names a `PARTY_IDENTITY` for each usage of a person's names.
 - Every element is optional and every relationship `0..*`, so a patient
   known by one identifier commits `532|complete|`. The CKM source makes the
   details, the name and a contact mandatory.

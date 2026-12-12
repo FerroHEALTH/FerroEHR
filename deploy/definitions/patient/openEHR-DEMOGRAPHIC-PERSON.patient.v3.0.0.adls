@@ -49,7 +49,7 @@ definition
             }
         }
         identities matches {
-            PARTY_IDENTITY[id6] matches {
+            PARTY_IDENTITY[id6] occurrences matches {0..*} matches {
                 name matches {
                     DV_TEXT[id43]
                     DV_CODED_TEXT[id44] matches {
