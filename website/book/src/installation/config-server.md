@@ -627,22 +627,17 @@ duration histogram counts every request whatever the filter, and the access
 record of each request ([the access log](../access-log.md)) is written whatever
 the filter.
 
-A successful request's line is the cost this saves. Measured on 2026-12-12
-with cdr-benchmark v0.24.0 (24 workers, about 170,000 requests a run, three
-runs an arm) against the published image in a Podman VM whose log driver is
-journald:
+A successful request's line is the cost this saves: the container runtime
+reads every line and the log driver stores it, so at `info` the log pipeline
+does work for every request the server answers. Measured with cdr-benchmark
+against the published image in a Podman VM whose log driver is journald, that
+work was about a twelfth of the server's own CPU per request at `info`, and
+`warn`, `error` and this filter all removed it, while throughput and latency did
+not separate the filters. The figures and the decision are on
+[FerroEHR issue #7546](https://github.com/FerroHEALTH/FerroEHR/issues/7546).
 
-| `filter` | VM CPU in `systemd-journald` and `conmon`, per request |
-|---|---:|
-| `info` | 0.086 ms |
-| `warn` | 0.010 ms |
-| `info,ferrohealth_telemetry::request=off` | 0.009 ms |
-| `error` | 0.004 ms |
-
-That is about 2% of the VM's CPU per request at `info`. Throughput and the
-99th percentile latency did not separate the four filters on that host. To log
-every request, set `filter = "info"` (`FERROEHR__TELEMETRY__FILTER=info`), and
-size the log pipeline for one line per request.
+To log every request, set `filter = "info"` (`FERROEHR__TELEMETRY__FILTER=info`),
+and size the log pipeline for one line per request.
 
 The scrape endpoint itself is not opened here; it is
 [`management.endpoints.prometheus`](config-auth.md#management), which is `off`
