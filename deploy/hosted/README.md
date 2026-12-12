@@ -421,7 +421,7 @@ own synthetic display data per `ehr_id` in its fixture.
 | 15 | `30b3e81a-a2aa-4a75-8cbb-7cd4ffdc627e` | `sandbox-patient-15` | Anne-Marie van Dijk-Smit, a hyphenated given and family name | active |
 | 16 | `5a47dd01-e12e-482a-b85c-bac7eea74c28` | `sandbox-patient-16` | Łukasz Dvořák, a name with diacritics | active |
 | 17 | `8450b281-55ea-40df-8480-ca15bf58aa27` | `sandbox-patient-17` | Johannes Petrus Visser, two given names | active |
-| 18 | `23218589-4c63-4c8d-a0d7-2a169d8f915d` | `sandbox-patient-18` | Ingrid Vermeulen-Bos, a partner's name before the maiden name Bos, which the family name carries | active |
+| 18 | `23218589-4c63-4c8d-a0d7-2a169d8f915d` | `sandbox-patient-18` | Ingrid Vermeulen-Bos, a legal name and the maiden name Ingrid Bos, each its own name in `identities` | active |
 | 19 | `c2e08020-daf6-4c58-91d4-dc6d7711ae0f` | `sandbox-patient-19` | Alexandrina Wilhelmina Cornelia Theodora van Oldenbarnevelt-Rijnsburger tot Westerveld en Zuylenstein | active |
 | 20 | `4de5eb7b-c820-4c77-92a0-d263bb12453a` | `sandbox-patient-20` | Thijs Jacobs, no patient identifier on the `PERSON` | active |
 | 21 | `9be7ca0d-f722-4952-b4a9-9ed4e3bb467c` | `sandbox-patient-21` | Gerrit Willems, died 2026-11-27 aged 78 | active: the EHR still takes writes |
