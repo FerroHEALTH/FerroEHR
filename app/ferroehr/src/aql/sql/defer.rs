@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 
 use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, JoinType, Order, Query, SelectStatement};
 
+use crate::aql::error::AqlError;
 use crate::aql::ir::{Coercion, LeafPath, PathTarget, SelectValue, StructureStep};
 use crate::db::iden::Node;
 
@@ -219,7 +220,7 @@ impl Builder<'_> {
         &mut self,
         parent: &str,
         step: &StructureStep,
-    ) -> Result<String, crate::aql::error::AqlError> {
+    ) -> Result<String, AqlError> {
         let alias = format!("b{}", self.next_ctr());
         let inner = format!("{alias}_n");
         let mut on = super::expr::hot(&inner, Node::Tier).and(attribute_child(
