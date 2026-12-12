@@ -90,11 +90,11 @@ source "$ROOT/scripts/perf/cdr-benchmark-profile.sh"
 
 # The CDR a run measures: its containers, its database and cdr-benchmark's
 # arguments for it, set by use_ferroehr or use_ehrbase.
-PG_CTR="" SRV_CTR="" PG_DB="" BENCH_ARGS=() COMPOSE=()
+PG_SVC="" PG_CTR="" SRV_CTR="" PG_DB="" BENCH_ARGS=() COMPOSE=()
 
 # use_ferroehr <dir>: FerroEHR on the quickstart written into <dir>.
 use_ferroehr() {
-  PG_CTR="$PROJECT-ferroehr-postgres-1" SRV_CTR="$PROJECT-ferroehr-1" PG_DB=ferroehr
+  PG_SVC=ferroehr-postgres PG_CTR="$PROJECT-ferroehr-postgres-1" SRV_CTR="$PROJECT-ferroehr-1" PG_DB=ferroehr
   BENCH_ARGS=(--url http://127.0.0.1:8080/ferroehr/rest/openehr/v1 --target ferroehr)
   COMPOSE=(docker compose -p "$PROJECT" -f "$1/docker-compose.yml" -f "$1/override.yml")
 }
@@ -102,7 +102,7 @@ use_ferroehr() {
 # use_ehrbase: EHRbase on docker/cdr-benchmark-ehrbase.yml, with the Basic
 # and admin users that file configures.
 use_ehrbase() {
-  PG_CTR="$PROJECT-ehrdb-1" SRV_CTR="$PROJECT-ehrbase-1" PG_DB=ehrbase
+  PG_SVC=ehrdb PG_CTR="$PROJECT-ehrdb-1" SRV_CTR="$PROJECT-ehrbase-1" PG_DB=ehrbase
   BENCH_ARGS=(--url http://127.0.0.1:8080/ehrbase/rest/openehr/v1 --target ehrbase
     --basic-user ehrbase-user --basic-password SuperSecretPassword
     --admin-user ehrbase-admin --admin-password EIGHT_CHARS_PASSWORD)
@@ -241,11 +241,12 @@ pg_contexts() {
 }
 
 # up_cdr <dir> <name>: the CDR use_ferroehr or use_ehrbase chose, from an
-# empty store, with prof_prepare's settings loaded and the server answering.
+# empty store: PostgreSQL first, prof_prepare and its restart, then the rest,
+# so the server never sees the restart, and the server answering.
 up_cdr() {
   local dir="$1" name="$2" i
   "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-  if "${COMPOSE[@]}" up -d --wait --wait-timeout 300 >"$dir/$name.up.log" 2>&1 \
+  if "${COMPOSE[@]}" up -d --wait --wait-timeout 300 "$PG_SVC" >"$dir/$name.up.log" 2>&1 \
     && prof_prepare "$PG_CTR" "$PG_DB" \
     && "${COMPOSE[@]}" up -d --wait --wait-timeout 300 >>"$dir/$name.up.log" 2>&1; then
     for ((i = 0; i < 150; i++)); do

@@ -25,7 +25,9 @@ prof_sql() {
 # prof_prepare <container> <db>: the extensions, auto_explain in every
 # session (idle until prof_plans), and the log collector writing jsonlog,
 # then a restart of PostgreSQL so every backend loads the library. Run
-# before the warm-up, so the server's pools reconnect in an unmeasured phase.
+# before the CDR's server starts, so it never sees the restart. The session
+# loads auto_explain first, since PostgreSQL 16 refuses to set a parameter of
+# a library no session has loaded.
 prof_prepare() {
   local c="$1" db="$2" kv i
   prof_sql "$c" "$db" "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
@@ -35,7 +37,7 @@ prof_prepare() {
     "auto_explain.log_min_duration = -1" "auto_explain.log_format = 'json'" \
     "auto_explain.log_analyze = on" "auto_explain.log_buffers = on" "auto_explain.log_wal = on" \
     "auto_explain.log_timing = off" "auto_explain.log_parameter_max_length = 0"; do
-    prof_sql "$c" "$db" "ALTER SYSTEM SET $kv" >/dev/null
+    docker exec "$c" psql -U postgres -d "$db" -qAtX -c "LOAD 'auto_explain'" -c "ALTER SYSTEM SET $kv" >/dev/null
   done
   docker restart "$c" >/dev/null
   for ((i = 0; i < 60; i++)); do
@@ -100,10 +102,11 @@ prof_finish() {
 
 # prof_plans <container> <db> <out-prefix> <command...>: every statement's
 # plan while <command> runs (a short benchmark run), then auto_explain idle
-# again; the plans as one JSON array, <out-prefix>.plans.json, each with its
-# `query_id`, duration and plan.
+# again; the slowest plan of each statement as one JSON array,
+# <out-prefix>.plans.json, each with its `query_id`, duration and plan.
 prof_plans() {
   local c="$1" db="$2" out="$3" rc=0
+  # The slowest plan of each query id is kept, so the file grows with the statement shapes, not the run.
   shift 3
   docker exec "$c" sh -c 'rm -f "$PGDATA"/log/cdrbench-*.json'
   prof_sql "$c" "$db" "ALTER SYSTEM SET auto_explain.log_min_duration = 0" >/dev/null
@@ -117,7 +120,8 @@ prof_plans() {
     | jq -c 'select((.message // "") | startswith("duration: ")) | (.message | split(" ms  plan:\n")) as $m
         | {query_id: (.query_id // "0"), ms: ($m[0] | ltrimstr("duration: ") | tonumber), plan: (try ($m[1] | fromjson) catch null)}
         | select(.plan != null)' \
-    | jq -s '.' >"$out.plans.json"
+    | jq -n 'reduce inputs as $p ({}; if (.[$p.query_id].ms // -1) < $p.ms then .[$p.query_id] = $p else . end) | [.[]]' \
+      >"$out.plans.json"
   return "$rc"
 }
 
