@@ -205,7 +205,7 @@ and are not packaged.
 ## License
 
 Licensed under either of the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE))
-or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from VERSION
+or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from 0.14.2
 (SPDX `MIT OR Apache-2.0`). The `openehr-*` crates carry this dual licence so
 any Rust project can use them; the Business Source License of the FerroEHR
 application does not apply to them.

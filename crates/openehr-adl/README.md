@@ -38,7 +38,7 @@ Rust 1.98 (edition 2024).
 ## License
 
 Licensed under either of the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE))
-or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from VERSION
+or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from 0.14.2
 (SPDX `MIT OR Apache-2.0`), copyright Cadasto B.V. The crate is hand-written;
 the openEHR specification text it implements is the authority but is not
 embedded in the package. Versions 0.0.60 to 0.14.1 were published under the

@@ -87,7 +87,7 @@ their upstream terms exactly as the table below states.
 **All eleven published `openehr-*` crates are offered under `MIT OR
 Apache-2.0`, at your option**, so any Rust project can use them, in
 proprietary and hosted products included, with no commercial licence involved
-(owner decision of 2026-12-12, from VERSION). Each crate ships `LICENSE-MIT`
+(owner decision of 2026-12-12, from 0.14.2). Each crate ships `LICENSE-MIT`
 and `LICENSE-APACHE` in its package. Versions 0.14.1 and earlier keep the
 licence they were published under: `openehr-adl` and `openehr-sdt` stay
 `BUSL-1.1`, `openehr-term` stays `Apache-2.0 AND CC-BY-SA-3.0`, and the other

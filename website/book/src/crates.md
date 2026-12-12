@@ -233,7 +233,7 @@ it is not an assessment of your product.
 ## Licensing
 
 All eleven crates are offered under **`MIT OR Apache-2.0`**, at your option,
-from VERSION (owner decision of 2026-12-12), so any Rust project can use them,
+from 0.14.2 (owner decision of 2026-12-12), so any Rust project can use them,
 in proprietary and hosted products included. Each package ships `LICENSE-MIT`
 and `LICENSE-APACHE`; the Business Source License of the FerroEHR application
 does not apply to them.

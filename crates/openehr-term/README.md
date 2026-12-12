@@ -49,7 +49,7 @@ Rust 1.98 (edition 2024).
 
 ## License
 
-Licensed as **(MIT OR Apache-2.0) AND CC-BY-SA-3.0** from VERSION. The
+Licensed as **(MIT OR Apache-2.0) AND CC-BY-SA-3.0** from 0.14.2. The
 `openehr-*` crates carry the dual licence MIT OR Apache-2.0 so any Rust
 project can use them; the Business Source License of the FerroEHR application
 does not apply to them.
