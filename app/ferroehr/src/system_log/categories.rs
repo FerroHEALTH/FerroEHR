@@ -244,7 +244,7 @@ fn fold(id: &str) -> String {
 
 /// The SHA-256 digest of a compiled map's canonical text, so a record names the
 /// map that classified it.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MapDigest([u8; 32]);
 
 impl MapDigest {
