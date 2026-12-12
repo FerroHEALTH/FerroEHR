@@ -617,6 +617,23 @@ pub(super) struct ValueAnchor {
 }
 
 impl ValueAnchor {
+    /// The item `select` as `alias`, linked to the version row `version` by
+    /// the node key `key`.
+    pub(super) const fn new(
+        alias: String,
+        version: String,
+        key: Expr,
+        select: SelectStatement,
+    ) -> Self {
+        Self {
+            alias,
+            version,
+            key,
+            tie: None,
+            select,
+        }
+    }
+
     /// The join condition between the item and its version row.
     pub(super) fn link(&self) -> Expr {
         let link = col(&self.alias, Node::VoId)

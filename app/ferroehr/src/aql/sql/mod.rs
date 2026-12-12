@@ -32,6 +32,7 @@ mod compact;
 pub mod composition_reads;
 mod condition;
 mod contained;
+mod entry;
 pub(crate) mod expr;
 mod fold;
 mod from;
