@@ -395,7 +395,7 @@ driver refuses a binary built from another pin.
 
 | Tool | Pin | Read by |
 |---|---|---|
-| `cdr-benchmark` | `v0.19.0` (commit `7a3405d7a829ca01bee2aa87473fd677bdf8961c`, github.com/Cadasto/cdr-benchmark) | `scripts/perf/cdr-benchmark.sh` |
+| `cdr-benchmark` | `v0.24.0` (commit `41b7c8bfa33ca37dd31558a86c50b7b230fd6018`, github.com/Cadasto/cdr-benchmark, 2026-12-06) | `scripts/perf/cdr-benchmark.sh` |
 
 The SemVer judge of the published `openehr-*` crates (#5353) runs on a pull
 request, in the merge queue, in the release plan and on a developer machine,
