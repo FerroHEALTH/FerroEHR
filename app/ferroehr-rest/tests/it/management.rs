@@ -735,6 +735,46 @@ async fn flamegraph_over_cap_is_400() {
     );
 }
 
+/// On the main listener a window the request timeout leaves no room for is a
+/// `400` naming the timeout, never a `503` after the window ran.
+#[tokio::test]
+async fn flamegraph_past_the_shared_request_timeout_is_400() {
+    let mut config = admin_config(&["ADMIN"]);
+    config.server.request_timeout = ferrohealth_config::units::Duration::from_secs(11);
+    let observability = Observability {
+        management: ManagementConfig {
+            enabled: true,
+            endpoints: EndpointLevels {
+                flamegraph: AccessLevel::Public,
+                ..EndpointLevels::default()
+            },
+            ..ManagementConfig::default()
+        },
+        ..Observability::default()
+    };
+    let (_db, app) = build_app(config, None, observability).await;
+    let response = app
+        .clone()
+        .oneshot(get("/management/flamegraph?seconds=2"))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let text = String::from_utf8(body.to_vec()).expect("a UTF-8 problem");
+    assert!(text.contains("between 1 and 1"), "{text}");
+    assert!(text.contains("server.request_timeout"), "{text}");
+    assert_eq!(
+        status_of(app, get("/management/flamegraph?seconds=1")).await,
+        StatusCode::OK,
+        "the longest window that fits is served"
+    );
+}
+
 /// The management surface sits inside the audit trail (#3244): a request to
 /// `/management/info` leaves a system-domain access record under its own
 /// operation id, so a runtime filter change or an env read is never an

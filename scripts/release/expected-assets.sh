@@ -40,6 +40,8 @@ ferroehr-${tag}-instructions-for-use.md github-release
 ferroehr-${tag}-logging-performance.md performance
 ferroehr-${tag}-vulnerability-record.json vulnerability-record
 ferroehr-${tag}-trivy-reports.tar.gz vulnerability-record
+ferroehr-${tag}-image-amd64.debug debug-symbols
+ferroehr-${tag}-image-arm64.debug debug-symbols
 EOF
 }
 

@@ -41,11 +41,61 @@ impl ProfilerSlot {
 #[serde(default, deny_unknown_fields)]
 pub struct FlamegraphParams {
     /// The sample window in seconds (default 10, capped by
-    /// `management.profiling.max_seconds`).
+    /// `management.profiling.max_duration` and the request timeout).
     pub seconds: Option<u16>,
     /// The sampling frequency in Hz (default 99, capped by
     /// `management.profiling.max_frequency`).
     pub frequency: Option<i32>,
+}
+
+/// The time a sample takes past its window: building the report, resolving
+/// its frames and rendering the SVG.
+pub const RENDER_ALLOWANCE: Duration = Duration::from_secs(10);
+
+/// The request timeout of a listener that serves the management surface on
+/// its own: the server's, raised so the longest configured window and its
+/// render fit.
+#[must_use]
+pub fn own_listener_timeout(
+    server: ferrohealth_config::units::Duration,
+    profiling: ProfilingConfig,
+) -> ferrohealth_config::units::Duration {
+    let render = u64::try_from(RENDER_ALLOWANCE.as_millis()).unwrap_or(u64::MAX);
+    let needed = profiling.max_duration.as_millis().saturating_add(render);
+    ferrohealth_config::units::Duration::from_millis(server.as_millis().max(needed))
+}
+
+/// The bounds one sample request is held to: the configured caps, and the
+/// longest window the serving listener's request timeout leaves room for.
+#[derive(Debug, Clone, Copy)]
+pub struct SampleLimits {
+    profiling: ProfilingConfig,
+    request_timeout: Duration,
+}
+
+impl SampleLimits {
+    /// The caps of `profiling` on a listener whose requests time out after
+    /// `request_timeout`.
+    #[must_use]
+    pub const fn new(profiling: ProfilingConfig, request_timeout: Duration) -> Self {
+        Self {
+            profiling,
+            request_timeout,
+        }
+    }
+
+    /// The longest window a request is served: the configured cap, or less
+    /// when the request timeout leaves less beside the render.
+    #[must_use]
+    pub fn longest_window(&self) -> u16 {
+        let fits = self
+            .request_timeout
+            .saturating_sub(RENDER_ALLOWANCE)
+            .as_secs();
+        u16::try_from(fits)
+            .unwrap_or(u16::MAX)
+            .min(self.profiling.max_seconds())
+    }
 }
 
 /// The validated sample request: window + frequency, both inside the
@@ -56,24 +106,33 @@ struct SamplePlan {
     frequency: i32,
 }
 
-/// Validate `params` against the configured caps. A request beyond a cap is a
-/// `400` naming the cap — never silently clamped (the caller must know what
-/// was actually sampled).
-fn plan(params: &FlamegraphParams, limits: ProfilingConfig) -> Result<SamplePlan, ApiError> {
-    let max_seconds = limits.max_seconds();
-    let seconds = params.seconds.unwrap_or_else(|| 10.min(max_seconds));
-    if seconds == 0 || seconds > max_seconds {
+/// Validate `params` against `limits`. A request beyond a cap is a `400`
+/// naming the cap, never silently clamped (the caller must know what was
+/// actually sampled).
+fn plan(params: &FlamegraphParams, limits: SampleLimits) -> Result<SamplePlan, ApiError> {
+    let longest = limits.longest_window();
+    let seconds = params.seconds.unwrap_or_else(|| 10.min(longest));
+    if seconds == 0 || seconds > longest {
+        let bound = if longest < limits.profiling.max_seconds() {
+            format!(
+                "the request timeout of {} s (server.request_timeout) less {} s to render; \
+                 serve the management surface on its own listener (management.listen) \
+                 for the full management.profiling.max_duration",
+                limits.request_timeout.as_secs(),
+                RENDER_ALLOWANCE.as_secs()
+            )
+        } else {
+            "management.profiling.max_duration".to_owned()
+        };
         return Err(ApiError::BadRequest(format!(
-            "seconds must be between 1 and {max_seconds} (management.profiling.max_duration)"
+            "seconds must be between 1 and {longest} ({bound})"
         )));
     }
-    let frequency = params
-        .frequency
-        .unwrap_or_else(|| 99.min(limits.max_frequency));
-    if frequency < 1 || frequency > limits.max_frequency {
+    let max_frequency = limits.profiling.max_frequency;
+    let frequency = params.frequency.unwrap_or_else(|| 99.min(max_frequency));
+    if frequency < 1 || frequency > max_frequency {
         return Err(ApiError::BadRequest(format!(
-            "frequency must be between 1 and {} Hz (management.profiling.max_frequency)",
-            limits.max_frequency
+            "frequency must be between 1 and {max_frequency} Hz (management.profiling.max_frequency)"
         )));
     }
     Ok(SamplePlan { seconds, frequency })
@@ -89,13 +148,13 @@ fn plan(params: &FlamegraphParams, limits: ProfilingConfig) -> Result<SamplePlan
 ///
 /// # Errors
 ///
-/// * [`ApiError::BadRequest`] — a parameter outside the configured caps.
+/// * [`ApiError::BadRequest`] — a parameter outside `limits`.
 /// * [`ApiError::Conflict`] — a sample window is already running.
 /// * [`ApiError::Internal`] — the profiler failed to start, sample, or render;
 ///   the diagnostic goes to the trace record, the body stays curated.
 pub async fn sample_flamegraph_svg(
     slot: &ProfilerSlot,
-    limits: ProfilingConfig,
+    limits: SampleLimits,
     params: &FlamegraphParams,
 ) -> Result<Vec<u8>, ApiError> {
     let plan = plan(params, limits)?;
@@ -189,8 +248,15 @@ fn run_sample(plan: SamplePlan) -> Result<Vec<u8>, Box<dyn std::error::Error + S
 mod tests {
     use super::*;
 
-    fn limits() -> ProfilingConfig {
-        ProfilingConfig::default()
+    /// The default caps on a listener with the default 30 s request timeout
+    /// of its own.
+    fn limits() -> SampleLimits {
+        let profiling = ProfilingConfig::default();
+        let own = own_listener_timeout(
+            ferrohealth_config::units::Duration::from_secs(30),
+            profiling,
+        );
+        SampleLimits::new(profiling, own.get())
     }
 
     #[test]
@@ -206,7 +272,11 @@ mod tests {
             max_duration: ferrohealth_config::units::Duration::from_secs(5),
             max_frequency: 50,
         };
-        let p = plan(&FlamegraphParams::default(), tight).expect("defaults must plan");
+        let p = plan(
+            &FlamegraphParams::default(),
+            SampleLimits::new(tight, Duration::from_secs(30)),
+        )
+        .expect("defaults must plan");
         assert_eq!(p.seconds, 5);
         assert_eq!(p.frequency, 50);
     }
@@ -247,6 +317,53 @@ mod tests {
         };
         assert!(matches!(
             plan(&negative_frequency, limits()),
+            Err(ApiError::BadRequest(_))
+        ));
+    }
+
+    #[test]
+    fn an_own_listener_serves_the_longest_configured_window_and_its_render() {
+        let profiling = ProfilingConfig::default();
+        let server = ferrohealth_config::units::Duration::from_secs(30);
+        let own = own_listener_timeout(server, profiling);
+        assert_eq!(40, own.as_secs(), "30 s of window and 10 s to render");
+        assert_eq!(30, SampleLimits::new(profiling, own.get()).longest_window());
+        let longer = ferrohealth_config::units::Duration::from_secs(60);
+        assert_eq!(
+            60,
+            own_listener_timeout(longer, profiling).as_secs(),
+            "a longer server timeout is kept"
+        );
+        let full = FlamegraphParams {
+            seconds: Some(30),
+            frequency: None,
+        };
+        assert_eq!(
+            30,
+            plan(&full, limits())
+                .expect("the full window plans")
+                .seconds
+        );
+    }
+
+    #[test]
+    fn on_the_shared_listener_a_window_past_the_request_timeout_is_refused() {
+        let shared = SampleLimits::new(ProfilingConfig::default(), Duration::from_secs(30));
+        assert_eq!(20, shared.longest_window());
+        let full = FlamegraphParams {
+            seconds: Some(30),
+            frequency: None,
+        };
+        let Err(ApiError::BadRequest(detail)) = plan(&full, shared) else {
+            panic!("a 30 s window under a 30 s request timeout must be refused");
+        };
+        assert!(detail.contains("between 1 and 20"), "{detail}");
+        assert!(detail.contains("server.request_timeout"), "{detail}");
+        assert!(detail.contains("management.listen"), "{detail}");
+        let none_fits = SampleLimits::new(ProfilingConfig::default(), Duration::from_secs(5));
+        assert_eq!(0, none_fits.longest_window());
+        assert!(matches!(
+            plan(&FlamegraphParams::default(), none_fits),
             Err(ApiError::BadRequest(_))
         ));
     }

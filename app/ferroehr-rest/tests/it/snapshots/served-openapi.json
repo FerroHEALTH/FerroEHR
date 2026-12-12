@@ -28657,7 +28657,7 @@
           {
             "name": "seconds",
             "in": "query",
-            "description": "Sample window in seconds (default 10; capped by management.profiling.max_seconds).",
+            "description": "Sample window in seconds (default 10; capped by management.profiling.max_duration and, on the main listener, by server.request_timeout less 10 s to render).",
             "required": false,
             "schema": {
               "type": "integer",
@@ -28684,7 +28684,7 @@
             }
           },
           "400": {
-            "description": "A parameter is outside the configured management.profiling caps.",
+            "description": "A parameter is outside the configured management.profiling caps or the window does not fit the request timeout.",
             "content": {
               "application/problem+json": {
                 "schema": {

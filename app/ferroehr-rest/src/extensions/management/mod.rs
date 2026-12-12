@@ -85,6 +85,8 @@ pub struct ManagementState {
     pub env_snapshot: Arc<Value>,
     /// The one process-wide profiling permit (`/flamegraph` concurrency guard).
     pub profiler: flamegraph::ProfilerSlot,
+    /// The bounds of a `/flamegraph` sample on the listener serving it.
+    pub sample_limits: flamegraph::SampleLimits,
     /// The health-indicator registry `/health` evaluates with every detail.
     pub health: Registry,
     /// The process lifecycle the readiness document reports.
@@ -117,7 +119,17 @@ impl ManagementState {
         rbac: RbacConfig,
     ) -> Self {
         let obs = state.observability().clone();
+        let server_timeout = state.config().server.request_timeout;
+        let request_timeout = if obs.management.listen.is_some() {
+            flamegraph::own_listener_timeout(server_timeout, obs.management.profiling)
+        } else {
+            server_timeout
+        };
         Self {
+            sample_limits: flamegraph::SampleLimits::new(
+                obs.management.profiling,
+                request_timeout.get(),
+            ),
             config: obs.management,
             authenticator,
             rbac,
@@ -590,12 +602,12 @@ async fn loggers_reset(State(s): State<ManagementState>) -> Response {
 #[utoipa::path(
     get, path = "/management/flamegraph", tag = "management",
     params(
-        ("seconds" = Option<u16>, Query, description = "Sample window in seconds (default 10; capped by management.profiling.max_seconds)."),
+        ("seconds" = Option<u16>, Query, description = "Sample window in seconds (default 10; capped by management.profiling.max_duration and, on the main listener, by server.request_timeout less 10 s to render)."),
         ("frequency" = Option<i32>, Query, description = "Sampling frequency in Hz (default 99; capped by management.profiling.max_frequency).")
     ),
     responses(
         (status = 200, description = "The rendered CPU flamegraph.", content_type = "image/svg+xml"),
-        (status = 400, description = "A parameter is outside the configured management.profiling caps.", body = serde_json::Value),
+        (status = 400, description = "A parameter is outside the configured management.profiling caps or the window does not fit the request timeout.", body = serde_json::Value),
         (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
         (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
         (status = 409, description = "A profiling sample window is already running.", body = serde_json::Value),
@@ -606,7 +618,7 @@ async fn flamegraph_view(
     State(s): State<ManagementState>,
     Query(params): Query<flamegraph::FlamegraphParams>,
 ) -> Response {
-    match flamegraph::sample_flamegraph_svg(&s.profiler, s.config.profiling, &params).await {
+    match flamegraph::sample_flamegraph_svg(&s.profiler, s.sample_limits, &params).await {
         Ok(svg) => ([(header::CONTENT_TYPE, "image/svg+xml")], svg).into_response(),
         Err(err) => RestError::from(err).into_response(),
     }
