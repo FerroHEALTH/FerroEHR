@@ -39,7 +39,8 @@ fail() {
 }
 sections="$(readelf -S -W "$bin")"
 grep -q ' \.symtab ' <<<"$sections" && fail "$bin still carries a symbol table"
-grep -q ' \.debug_' <<<"$sections" && fail "$bin still carries debug sections"
+# rustc's `.debug_gdb_scripts` is allocated, so strip keeps it; the DWARF itself must go.
+grep -qE ' \.debug_(info|line) ' <<<"$sections" && fail "$bin still carries DWARF"
 grep -q ' \.gnu_debuglink ' <<<"$sections" || fail "$bin names no debug file"
 grep -q ' \.dep-v0 ' <<<"$sections" || fail "$bin lost the cargo-auditable dependency list"
 link="$(readelf -p .gnu_debuglink "$bin")"
