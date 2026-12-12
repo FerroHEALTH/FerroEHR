@@ -11,17 +11,18 @@
 //! and the composition count), each pinned to one EHR by its own predicate,
 //! over the vendored CKM examples: one EHR holds as many compositions as a
 //! benchmark EHR, a third of them updated, beside other EHRs of the same
-//! content. Each query is explained twice and the second count is held to its
-//! ceiling; the store's page layout moves a count by up to a tenth from one
-//! seed to the next. No openEHR spec governs
-//! the cost of a query: our own design.
+//! content. Each query runs through the service as a request runs it, past the
+//! executions after which its prepared statement may take its generic plan,
+//! and the buffers its AQL statement reads are held to a ceiling; the store's
+//! page layout moves a count by up to a tenth from one seed to the next. No
+//! openEHR spec governs the cost of a query: our own design.
 
 use std::fmt::Write as _;
 
 use serde_json::Value;
 use sqlx::PgPool;
 
-use ferroehr::aql::ir::{ParamValue, Params};
+use ferroehr::aql::ir::Params;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
@@ -57,7 +58,7 @@ struct Shape {
     ceiling: u64,
 }
 
-// NOTE: our own design (#7543), each ceiling is the highest of four runs on this store plus 15%.
+// NOTE: our own design (#7543), each ceiling is the highest of three runs on this store plus 15%.
 const SHAPES: [Shape; 6] = [
     Shape {
         name: "chart",
@@ -66,7 +67,7 @@ const SHAPES: [Shape; 6] = [
               FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(20),
-        ceiling: 810,
+        ceiling: 774,
     },
     Shape {
         name: "latest blood pressure",
@@ -77,7 +78,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
               ORDER BY o/data[at0001]/events[at0006]/time/value DESC",
         fetch: Some(5),
-        ceiling: 850,
+        ceiling: 581,
     },
     Shape {
         name: "temperature trend",
@@ -87,7 +88,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(50),
-        ceiling: 855,
+        ceiling: 584,
     },
     Shape {
         name: "problem list",
@@ -97,7 +98,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS EVALUATION ev[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(50),
-        ceiling: 960,
+        ceiling: 577,
     },
     Shape {
         name: "latest pulse",
@@ -107,13 +108,13 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(1),
-        ceiling: 755,
+        ceiling: 507,
     },
     Shape {
         name: "count",
         aql: "SELECT count(c) FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c",
         fetch: None,
-        ceiling: 167,
+        ceiling: 147,
     },
 ];
 
@@ -160,26 +161,60 @@ fn started(body: &Value, index: usize) -> Value {
     body
 }
 
-/// The shared buffers the statement `aql` reads over `ehr`, found or read in,
-/// as `EXPLAIN (ANALYZE, BUFFERS)` counts them under the planner's own choices.
-async fn buffers(pool: &PgPool, shape: &Shape, ehr: EhrId) -> u64 {
-    let params = Params::default().with("ehr_uid", ParamValue::Str(ehr.0.to_string()));
-    let prepared = aql_sql_with(shape.aql, &params, Vec::new(), shape.fetch);
-    let plan: Value = sqlx::query_scalar_with(
-        sqlx::AssertSqlSafe(format!(
-            "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}",
-            prepared.sql
-        )),
-        prepared.values,
+/// The executions of a query before its buffers are counted: past the five
+/// after which a prepared statement may run its generic plan, as a running
+/// server's statements do (PostgreSQL 18, "PREPARE", `plan_cache_mode`).
+const WARM: usize = 8;
+
+/// The executions whose buffers are counted.
+const RUNS: usize = 8;
+
+/// The shared buffers one execution of `shape` over `ehr` reads in its AQL
+/// statement, found or read in, executed through the service as a request
+/// runs it, from `pg_stat_statements`.
+async fn buffers(svc: &FerroEhrService, pool: &PgPool, shape: &Shape, ehr: EhrId) -> u64 {
+    let request = AqlQueryRequest {
+        fetch: shape.fetch,
+        parameters: [("ehr_uid".to_owned(), Value::String(ehr.0.to_string()))].into(),
+        ..AqlQueryRequest::default()
+    };
+    let run = async || {
+        svc.execute_aql(shape.aql, None, &request)
+            .await
+            .unwrap_or_else(|e| panic!("{}: {e:?}", shape.name));
+    };
+    for _ in 0..WARM {
+        run().await;
+    }
+    sqlx::query(
+        "SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database \
+         WHERE datname = current_database()), 0)",
+    )
+    .execute(pool)
+    .await
+    .expect("the statement statistics reset");
+    for _ in 0..RUNS {
+        run().await;
+    }
+    let (read, calls): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(sum(shared_blks_hit + shared_blks_read), 0)::bigint, \
+             COALESCE(sum(calls), 0)::bigint \
+         FROM pg_stat_statements \
+         WHERE toplevel AND (query LIKE 'WITH \"q\" AS MATERIALIZED%' OR query LIKE 'SELECT COUNT(%') \
+           AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())",
     )
     .fetch_one(pool)
     .await
-    .expect("explain the statement");
-    let root = &plan[0]["Plan"];
-    ["Shared Hit Blocks", "Shared Read Blocks"]
-        .iter()
-        .filter_map(|key| root.get(*key).and_then(Value::as_u64))
-        .sum()
+    .expect("the statement statistics read");
+    assert_eq!(
+        usize::try_from(calls).ok(),
+        Some(RUNS),
+        "{}: one AQL statement an execution",
+        shape.name
+    );
+    u64::try_from(read)
+        .unwrap_or_default()
+        .div_euclid(u64::try_from(RUNS).unwrap_or(1))
 }
 
 /// Each single-EHR query of the benchmark's shape reads at most its ceiling.
@@ -189,13 +224,14 @@ async fn a_single_ehr_query_of_the_benchmarks_shape_stays_within_its_buffers() {
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     let ehr = Box::pin(seeded(&svc, &pool)).await;
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("the statement statistics are kept");
     let mut report = String::new();
     let mut over = false;
     for shape in &SHAPES {
-        let mut read = 0;
-        for _ in 0..2 {
-            read = buffers(&pool, shape, ehr).await;
-        }
+        let read = buffers(&svc, &pool, shape, ehr).await;
         over |= read > shape.ceiling;
         writeln!(
             report,
