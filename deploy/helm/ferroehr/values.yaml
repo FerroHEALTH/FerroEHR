@@ -682,6 +682,10 @@ config:
   # [telemetry]: the console, the request log and the OpenTelemetry export
   # (the family's shared section). json is correct for cluster log collectors;
   # a [telemetry.otlp] table with an endpoint exports spans and metrics.
+  # With no `filter` key the server's default holds,
+  # `info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn`:
+  # a request line only for a refusal or a failure. `filter: info` writes one
+  # per request too, about 0.086 ms of CPU per request in a journald log path.
   telemetry:
     format: json
 

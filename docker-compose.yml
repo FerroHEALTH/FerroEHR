@@ -562,9 +562,10 @@ services:
       # Production/collector deployments override to `json` (or unset — the
       # `auto` default picks json when stdout is not a TTY).
       FERROEHR__TELEMETRY__FORMAT: ${FERROEHR__TELEMETRY__FORMAT:-pretty}
-      # Measurement parity (logging equal and minimal on both SUTs):
-      # measured comparison runs set warn on BOTH SUTs; default stays info.
-      FERROEHR__TELEMETRY__FILTER: ${FERROEHR__TELEMETRY__FILTER:-info}
+      # The shipped filter: a request line only for a refusal or a failure.
+      # `info` writes one per request too, about 0.086 ms of CPU per request
+      # in a journald log path (installation/config-server.md, the request log).
+      FERROEHR__TELEMETRY__FILTER: ${FERROEHR__TELEMETRY__FILTER:-info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn}
       # The usage report (on by default): https://ferroehr.eu/docs/latest/usage-report.html
       # FERROEHR__USAGE_REPORT__ENABLED=false in your shell sends nothing.
       FERROEHR__USAGE_REPORT__ENABLED: ${FERROEHR__USAGE_REPORT__ENABLED:-true}
