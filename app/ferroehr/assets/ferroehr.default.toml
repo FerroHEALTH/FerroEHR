@@ -177,7 +177,7 @@ profile = "sandbox"
 # The console rendering. Optional (infrastructure).
 #? format = "auto"
 # The `tracing` filter directive of the console. Optional (infrastructure).
-#? filter = "info,hyper=warn,tower=warn,h2=warn"
+#? filter = "info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn"
 # The query parameters whose values the request log may carry; empty, it
 # carries none. Optional (infrastructure).
 #? logged_query_parameters = []

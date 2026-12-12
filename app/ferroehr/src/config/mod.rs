@@ -117,14 +117,42 @@ pub struct FerroEhrConfig {
     pub pix: Option<crate::service::demographic::identity_feed::config::PixConfig>,
 }
 
+/// The console filter FerroEHR ships: the family default, with the request
+/// log at `warn`, so a request writes its line only when it is refused or
+/// fails.
+///
+/// A successful request's line costs about 0.086 ms of CPU per request in a
+/// container log path that stores it in journald (#7546). Set
+/// `[telemetry] filter` to `info` for every line.
+#[must_use]
+pub fn default_console_filter() -> String {
+    format!(
+        "{},{}=warn",
+        ferrohealth_telemetry::section::DEFAULT_FILTER,
+        ferrohealth_telemetry::request_log::TARGET
+    )
+}
+
+/// [`default_console_filter`] as the section's filter.
+#[expect(
+    clippy::expect_used,
+    reason = "the directive is the family default, which parses, and one more `<target>=warn` \
+              directive; the defaults test parses it on every run"
+)]
+fn shipped_filter() -> ferrohealth_telemetry::section::Filter {
+    ferrohealth_telemetry::section::Filter::new(default_console_filter())
+        .expect("the shipped console filter should parse")
+}
+
 impl Default for FerroEhrConfig {
-    /// Every section's own default, except FerroEHR's `[server]`: the listener
-    /// on every interface at port 8080, the port the images expose, a 64 MiB
-    /// body ceiling above the largest operational template of the vendored CKM
-    /// corpus (5.4 MB), and gzip and Brotli request bodies decoded. The loader
-    /// layers this section under the file ([`loader::loader`]), so a partial
-    /// `[server]` table keeps both. No openEHR spec governs configuration: our
-    /// own design.
+    /// Every section's own default, except FerroEHR's `[server]` and
+    /// `[telemetry] filter`. The listener binds every interface at port 8080,
+    /// the port the images expose, under a 64 MiB body ceiling above the
+    /// largest operational template of the vendored CKM corpus (5.4 MB), and
+    /// decodes gzip and Brotli request bodies. The console filter is
+    /// [`default_console_filter`]. The loader layers both sections under the
+    /// file ([`loader::loader`]), so a partial table keeps them. No openEHR spec
+    /// governs configuration: our own design.
     fn default() -> Self {
         Self {
             deployment: profile::DeploymentConfig::default(),
@@ -137,7 +165,10 @@ impl Default for FerroEhrConfig {
                 },
                 public_base_url: None,
             },
-            telemetry: ferrohealth_telemetry::section::TelemetrySection::default(),
+            telemetry: ferrohealth_telemetry::section::TelemetrySection {
+                filter: shipped_filter(),
+                ..ferrohealth_telemetry::section::TelemetrySection::default()
+            },
             usage_report: ferrohealth_usage_report::section::UsageReportSection::default(),
             auth: auth_section::AuthConfig::default(),
             authz: authz::AuthzConfig::default(),
@@ -391,6 +422,25 @@ mod tests {
     fn defaults_only_boot_equals_default() {
         let c = assemble_ok(None, &env(&[]), &[]);
         assert_eq!(json(&c), json(&FerroEhrConfig::default()));
+    }
+
+    /// The shipped console filter writes a request line only for a refusal
+    /// or a failure, and a `[telemetry]` table that names no filter keeps it.
+    #[test]
+    fn the_shipped_filter_keeps_the_request_line_at_warn_under_a_partial_table() {
+        let shipped = FerroEhrConfig::default().telemetry.filter;
+        assert_eq!(
+            "info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn",
+            shipped.as_str()
+        );
+        let file = toml_file("[telemetry]\nformat = \"json\"\n");
+        let c = assemble_ok(Some(file.path()), &env(&[]), &[]);
+        assert_eq!(shipped.as_str(), c.telemetry.filter.as_str());
+        let file = toml_file("[telemetry]\nfilter = \"info\"\n");
+        let c = assemble_ok(Some(file.path()), &env(&[]), &[]);
+        assert_eq!("info", c.telemetry.filter.as_str(), "a named filter wins");
+        let c = assemble_ok(None, &env(&[("FERROEHR__TELEMETRY__FILTER", "info")]), &[]);
+        assert_eq!("info", c.telemetry.filter.as_str());
     }
 
     #[test]

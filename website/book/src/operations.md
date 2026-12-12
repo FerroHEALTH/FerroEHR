@@ -118,10 +118,14 @@ patient is possible only through the [audit trail](audit.md).
   TTY). Shipping and rotation are the platform's job.
   `FERROEHR__TELEMETRY__FORMAT` (`auto`/`json`/`pretty`) and
   `FERROEHR__TELEMETRY__FILTER` (or `RUST_LOG`, default
-  `info,hyper=warn,tower=warn,h2=warn`) control them, and the level can be
-  changed at runtime through the `loggers` endpoint below. Every request writes
-  one request-log line: method, route template, status, latency and the
-  server's request id. On boot the server prints a one-time ASCII banner
+  `info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn`)
+  control them, and the level can be changed at runtime through the `loggers`
+  endpoint below. A refused or failed request (`4xx`, `5xx`) writes one
+  request-log line: method, route template, status, latency and the server's
+  request id. A successful request writes its line only under a filter that
+  lets `ferrohealth_telemetry::request` through at `info`, such as `info`
+  ([what each line costs](installation/config-server.md#the-request-log-and-its-cost)).
+  On boot the server prints a one-time ASCII banner
   (version, maintainer, project URL, and spec pins) to stdout ahead of the
   logs; it is suppressed under `FERROEHR__TELEMETRY__FORMAT=json` so machine
   log consumers see only structured lines.

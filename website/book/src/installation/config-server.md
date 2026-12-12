@@ -567,7 +567,7 @@ FerroHEALTH product shares (`ferrohealth-telemetry`). With no
 ```toml
 [telemetry]
 format = "auto"
-filter = "info,hyper=warn,tower=warn,h2=warn"
+filter = "info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn"
 logged_query_parameters = []
 # environment = "production"
 
@@ -581,7 +581,7 @@ logged_query_parameters = []
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `format` | enum{auto,json,pretty} | `auto` | Stdout rendering. `auto` picks `json` when stdout is not a TTY and the human format when it is. `NO_COLOR` turns colour off. |
-| `filter` | string | `info,hyper=warn,tower=warn,h2=warn` | Console filter directives, refused at boot when they do not parse; also the value `/management/loggers` resets to. `RUST_LOG` is a lower-priority fallback. The filter decides what the console writes and never thins a trace. |
+| `filter` | string | `info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn` | Console filter directives, refused at boot when they do not parse; also the value `/management/loggers` resets to. `RUST_LOG` is a lower-priority fallback. The filter decides what the console writes and never thins a trace. |
 | `logged_query_parameters` | list of strings | `[]` | The query parameters whose values the request log may carry, each cut to 64 characters. Empty, the request log carries no query value. |
 | `environment` | string | unset | The `deployment.environment.name` resource attribute of every span and metric. |
 | `otlp.endpoint` | secret URL | (required in the table) | OTLP/gRPC collector endpoint; `https://` speaks TLS. Credentials in it are masked in every rendering. |
@@ -595,9 +595,10 @@ logged_query_parameters = []
 The `service.name` of every span and metric is `ferroehr`, and
 `service.version` is the release and its commit.
 
-The request log writes one line per request: the method, the matched route
-template, the status, the latency and the server's request id, never a body,
-the raw path or a header value. It records the `http.server.request.duration`
+The request log writes one line per request it lets through: the method, the
+matched route template, the status, the latency and the server's request id,
+never a body, the raw path or a header value. A `5xx` line is at `error`, a
+`4xx` line at `warn` and every other line at `info`. It records the `http.server.request.duration`
 histogram, scraped as `http_server_request_duration_seconds` with the
 `http_request_method`, `http_route`, `http_response_status_code` and
 `url_scheme` labels, and the `http.server.active_requests` counter of the
@@ -615,6 +616,33 @@ requests in flight, scraped as `http_server_active_requests` with the
 > counter named `auth_failures` is scraped as `auth_failures_total`, and units
 > add `_seconds`/`_bytes`. Over OTLP the unsuffixed name is what a collector
 > receives.
+
+### The request log and its cost
+
+The shipped filter sets the request log's target,
+`ferrohealth_telemetry::request`, to `warn`: a refused or failed request writes
+its line, and a successful one does not. Every other `info` line of the server,
+the boot and readiness lines among them, is still written. The request
+duration histogram counts every request whatever the filter, and the access
+record of each request ([the access log](../access-log.md)) is written whatever
+the filter.
+
+A successful request's line is the cost this saves. Measured on 2026-12-12
+with cdr-benchmark v0.24.0 (24 workers, about 170,000 requests a run, three
+runs an arm) against the published image in a Podman VM whose log driver is
+journald:
+
+| `filter` | VM CPU in `systemd-journald` and `conmon`, per request |
+|---|---:|
+| `info` | 0.086 ms |
+| `warn` | 0.010 ms |
+| `info,ferrohealth_telemetry::request=off` | 0.009 ms |
+| `error` | 0.004 ms |
+
+That is about 2% of the VM's CPU per request at `info`. Throughput and the
+99th percentile latency did not separate the four filters on that host. To log
+every request, set `filter = "info"` (`FERROEHR__TELEMETRY__FILTER=info`), and
+size the log pipeline for one line per request.
 
 The scrape endpoint itself is not opened here; it is
 [`management.endpoints.prometheus`](config-auth.md#management), which is `off`
