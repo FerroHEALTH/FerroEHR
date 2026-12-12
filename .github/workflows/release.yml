@@ -1650,6 +1650,7 @@ jobs:
       - build-binaries
       - crate-sboms
       - vulnerability-record
+      - debug-symbols
       - finalize-release
       - binary
       - app-image
@@ -1695,6 +1696,7 @@ jobs:
       - build-binaries
       - crate-sboms
       - vulnerability-record
+      - debug-symbols
       - finalize-release
       - binary
       - app-image
@@ -1737,6 +1739,7 @@ jobs:
           R_BUILD_BINARIES: ${{ needs.build-binaries.result }}
           R_CRATE_SBOMS: ${{ needs.crate-sboms.result }}
           R_VULN_RECORD: ${{ needs.vulnerability-record.result }}
+          R_DEBUG_SYMBOLS: ${{ needs.debug-symbols.result }}
           R_FINALIZE: ${{ needs.finalize-release.result }}
           R_BINARY: ${{ needs.binary.result }}
           R_APP_IMAGE: ${{ needs.app-image.result }}
@@ -1785,6 +1788,7 @@ jobs:
           check "binaries" "$R_BUILD_BINARIES"
           check "crate SBOMs" "$R_CRATE_SBOMS" prerelease
           check "vulnerability record" "$R_VULN_RECORD"
+          check "image debug symbols" "$R_DEBUG_SYMBOLS"
           check "github release (published)" "$R_FINALIZE"
           check "image binaries" "$R_BINARY"
           check "app image" "$R_APP_IMAGE"
