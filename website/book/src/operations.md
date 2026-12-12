@@ -445,8 +445,8 @@ curl -u admin:… -o flamegraph.svg \
 
   ```bash
   docker run … \
-    -v ./ferroehr-v6.0.0-image-amd64.debug:/usr/lib/debug/usr/local/bin/ferroehr.debug:ro \
-    ghcr.io/ferrohealth/ferroehr:v6.0.0
+    -v ./ferroehr-<tag>-image-amd64.debug:/usr/lib/debug/usr/local/bin/ferroehr.debug:ro \
+    ghcr.io/ferrohealth/ferroehr:<version>
   ```
 
 With the surface enabled, the viewer grows an **Operations** screen over

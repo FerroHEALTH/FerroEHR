@@ -42,7 +42,8 @@ grep -q ' \.symtab ' <<<"$sections" && fail "$bin still carries a symbol table"
 grep -q ' \.debug_' <<<"$sections" && fail "$bin still carries debug sections"
 grep -q ' \.gnu_debuglink ' <<<"$sections" || fail "$bin names no debug file"
 grep -q ' \.dep-v0 ' <<<"$sections" || fail "$bin lost the cargo-auditable dependency list"
-readelf -p .gnu_debuglink "$bin" | grep -qF "$(basename "$debug")" \
+link="$(readelf -p .gnu_debuglink "$bin")"
+grep -qF "$(basename "$debug")" <<<"$link" \
   || fail "the debug link of $bin does not name $(basename "$debug")"
 debug_sections="$(readelf -S -W "$debug")"
 grep -q ' \.symtab ' <<<"$debug_sections" || fail "$debug holds no symbol table"
