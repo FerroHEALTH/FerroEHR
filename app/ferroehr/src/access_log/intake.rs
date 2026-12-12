@@ -419,20 +419,16 @@ macro_rules! intake_statement {
 
 /// The write of a batch, its entries' rows and shared parts in one statement.
 ///
-/// Its shared parts, one the store already holds or one the batch carries
-/// (`$5`, `$6`), stored or raised in the same statement, each entry's render
+/// Its shared parts (`$5`, `$6`) stored or raised, each entry's render
 /// policy, shared-part and content digests as bytes, three a row in `$3`, its
-/// entries' rows with their render policy by digest, and a hold of each under
-/// `$4` when it names a reservation (#6242). A part an entry outlives is
-/// raised under its row lock, and a part or policy the store does not hold,
-/// or a part removed while it was raised, is refused. An indexed entry's
-/// search tokens arrive in `$7` to `$12` and are resolved into its
-/// `search_tokens` in the same statement under the writers' shared hold on
-/// the tokens, each token and shared set stored or found by `ON CONFLICT DO
-/// SELECT` (`PostgreSQL` 19, `INSERT`), so it nests no statement (#7552).
-/// Each entry's columns are gathered
-/// by `unnest`, so the cost grows with the entries alone: a subscript into a
-/// `text` or `bytea` array costs more the further it reaches (#7154).
+/// rows, and a hold of each under `$4` when it names a reservation (#6242).
+/// A part or policy the store does not hold, or a part removed while it was
+/// raised, is refused. An indexed entry's search tokens (`$7` to `$12`) are
+/// resolved into its `search_tokens` under the writers' shared hold on the
+/// tokens, each token and set stored or found by `ON CONFLICT DO SELECT`
+/// (`PostgreSQL` 19, `INSERT`), so it nests no statement (#7552). Each
+/// entry's columns are gathered by `unnest`, so the cost grows with the
+/// entries alone (#7154).
 pub const PLAIN: &str = intake_statement!(
     "lk AS MATERIALIZED ( \
        SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
