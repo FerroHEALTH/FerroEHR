@@ -100,6 +100,14 @@ pub struct Frontier {
     cleaned: i64,
 }
 
+/// The entries the frontier passes between two merges of the search index's
+/// pending list under load.
+///
+/// About 1.5 MB of pending entries, below the index's
+/// `gin_pending_list_limit` of 16 MB, so no intake statement merges the list
+/// (audit migration 0013).
+pub const CLEAN_AFTER: i64 = 10_000;
+
 /// When a round that found a log moved takes a mark: once `every` passed
 /// since the last, or at once when the access log moved `after` ids or more.
 #[derive(Debug, Clone, Copy)]
@@ -169,14 +177,19 @@ impl Frontier {
     /// (#7307).
     #[must_use]
     pub fn at_rest(&self) -> bool {
-        self.settled && !self.clean_due()
+        self.settled && self.reached.access_log <= self.cleaned
     }
 
-    /// Whether the access log's frontier moved past the entries the last
-    /// merge of the search index's pending list covered (#7552).
+    /// Whether the search index's pending list is due a merge: the frontier
+    /// passed [`CLEAN_AFTER`] entries since the last merge, or passed any
+    /// while the logs are at rest (#7552).
+    ///
+    /// A merge of many entries writes each posting page once for all of
+    /// them, where a merge each round writes it again each round.
     #[must_use]
     pub fn clean_due(&self) -> bool {
-        self.reached.access_log > self.cleaned
+        let passed = self.reached.access_log.saturating_sub(self.cleaned);
+        passed >= CLEAN_AFTER || (self.settled && passed > 0)
     }
 
     /// Notes that a merge of the pending list covered the entries up to
