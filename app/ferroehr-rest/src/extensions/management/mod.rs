@@ -602,7 +602,7 @@ async fn loggers_reset(State(s): State<ManagementState>) -> Response {
 #[utoipa::path(
     get, path = "/management/flamegraph", tag = "management",
     params(
-        ("seconds" = Option<u16>, Query, description = "Sample window in seconds (default 10; capped by management.profiling.max_duration and, on the main listener, by server.request_timeout less 10 s to render)."),
+        ("seconds" = Option<u16>, Query, description = "Sample window in seconds (default 10; capped by management.profiling.max_duration and, on the main listener, by server.request_timeout less 20 s to render)."),
         ("frequency" = Option<i32>, Query, description = "Sampling frequency in Hz (default 99; capped by management.profiling.max_frequency).")
     ),
     responses(
