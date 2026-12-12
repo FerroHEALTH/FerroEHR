@@ -115,6 +115,8 @@ mod committer_binding;
 mod committer_check;
 mod composer_binding;
 mod composition_passthrough;
+#[cfg(test)]
+mod composition_read_buffers;
 mod composition_version_copy;
 mod console_request_lines;
 mod contribution_stored_form;
