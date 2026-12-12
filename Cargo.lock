@@ -1980,15 +1980,15 @@ dependencies = [
 
 [[package]]
 name = "ehds-logging"
-version = "0.46.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10322117ef78057b040f9d7bea706287d110b06932eaf91b6b43138ba814cf53"
+checksum = "96dadcfcc62a3e54106db4b8f0da59b8f4a8fa83618840f8e8e650a580d4fb78"
 dependencies = [
  "async-trait",
  "http",
  "ihe-atna",
  "jiff 1.1.1",
- "openehr-rm 0.11.0",
+ "openehr-rm",
  "schemars 1.2.3",
  "secrecy",
  "serde",
@@ -2222,10 +2222,10 @@ dependencies = [
  "opendal",
  "openehr-adl",
  "openehr-am",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "openehr-sdt",
  "openehr-term",
  "opentelemetry",
@@ -2279,9 +2279,9 @@ dependencies = [
  "opendal",
  "opendal-core",
  "opendal-http-transport-reqwest",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-its",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "reqwest",
  "secrecy",
  "serde_json",
@@ -2326,11 +2326,11 @@ dependencies = [
  "jsonwebtoken",
  "nix 0.32.0",
  "openehr-adl",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-its",
  "openehr-lang",
  "openehr-query",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "openehr-sdt",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -2415,10 +2415,10 @@ dependencies = [
  "jiff 1.1.1",
  "jsonwebtoken",
  "openehr-am",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "openehr-sdt",
  "rcgen",
  "reqwest",
@@ -3560,9 +3560,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-atna"
-version = "0.46.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d383d510fa0f7c920995411fc013731d269222ed859de5a97d8dda596b64d7f7"
+checksum = "7d6cddd6eff364fa61b45cfa08c4b38abe0a7ac030ae8eaebaa2cf1952d7c8f0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3586,9 +3586,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-iti"
-version = "0.41.0"
+version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "067acb9a7d02ba206064f2fe98e75370dcd05bc9a1ea6e218776680342bd1a4c"
+checksum = "cf901228c37b1e6df0a3a02d75a72d066c11701e8f061e4f3d2c3703f5a3c043"
 dependencies = [
  "ferrohealth-smart",
  "fhir-search",
@@ -4751,12 +4751,12 @@ dependencies = [
  "indexmap 2.14.2",
  "jiff 1.1.1",
  "openehr-am",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-cds",
  "openehr-its",
  "openehr-lang",
  "openehr-proc",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "openehr-term",
  "regex",
  "serde_json",
@@ -4769,22 +4769,10 @@ name = "openehr-am"
 version = "0.14.0"
 dependencies = [
  "indexmap 2.14.2",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-lang",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "openehr-base"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd7967d8a23bcb30dcb4418f68a54b8507d13b5b6c866772819a882ab229fe2b"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "uuid",
 ]
 
 [[package]]
@@ -4801,8 +4789,8 @@ dependencies = [
 name = "openehr-cds"
 version = "0.14.0"
 dependencies = [
- "openehr-base 0.14.0",
- "openehr-rm 0.14.0",
+ "openehr-base",
+ "openehr-rm",
  "serde",
  "serde_json",
 ]
@@ -4831,9 +4819,9 @@ dependencies = [
  "insta",
  "jsonschema",
  "openehr-am",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-lang",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "openehr-term",
  "quick-xml 0.42.0",
  "regex",
@@ -4863,7 +4851,7 @@ dependencies = [
  "indexmap 2.14.2",
  "libm",
  "logos",
- "openehr-base 0.14.0",
+ "openehr-base",
  "regex",
  "serde",
  "serde_json",
@@ -4874,9 +4862,9 @@ dependencies = [
 name = "openehr-proc"
 version = "0.14.0"
 dependencies = [
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-cds",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "serde",
  "serde_json",
 ]
@@ -4892,27 +4880,11 @@ dependencies = [
 
 [[package]]
 name = "openehr-rm"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94c075a37b83e1ba7912f540a52dde8ed5d8cc6b186c8f7abdb6cfc7fd891567"
-dependencies = [
- "openehr-base 0.11.0",
- "rust_decimal",
- "ryu-js",
- "serde",
- "serde_json",
- "serde_path_to_error",
- "thiserror",
- "uuid",
-]
-
-[[package]]
-name = "openehr-rm"
 version = "0.14.0"
 dependencies = [
  "insta",
  "jsonschema",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-its",
  "openehr-term",
  "proptest",
@@ -4937,10 +4909,10 @@ dependencies = [
  "moka",
  "openehr-adl",
  "openehr-am",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-its",
  "openehr-lang",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "openehr-term",
  "regex",
  "serde",
@@ -4955,7 +4927,7 @@ dependencies = [
 name = "openehr-term"
 version = "0.14.0"
 dependencies = [
- "openehr-base 0.14.0",
+ "openehr-base",
  "roxmltree",
  "serde",
  "thiserror",
@@ -6447,7 +6419,7 @@ dependencies = [
  "jiff 1.1.1",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.14.0",
+ "openehr-rm",
  "serde",
  "serde_json",
  "sqlx",
@@ -6599,7 +6571,7 @@ version = "6.0.0-rc9"
 dependencies = [
  "anyhow",
  "indexmap 2.14.2",
- "openehr-base 0.14.0",
+ "openehr-base",
  "openehr-its",
 ]
 
