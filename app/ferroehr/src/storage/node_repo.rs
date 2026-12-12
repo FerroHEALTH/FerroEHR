@@ -489,7 +489,7 @@ async fn read_root_bodies(
 }
 
 /// The stored canonical text of each whole-version (root) anchor, keyed by
-/// anchor, as [`read_root_bodies`] reads it and before any parse.
+/// anchor, as `read_root_bodies` reads it and before any parse.
 ///
 /// The text is the compact rendering the commit stored
 /// (`crate::storage::render::index::render`), which parsing and writing back
