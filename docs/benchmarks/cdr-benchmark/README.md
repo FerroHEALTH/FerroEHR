@@ -27,6 +27,32 @@ committed and pinned at that revision:
   `<run>.record.json` with its throughput, the cores and memory of both
   containers and PostgreSQL's connections and waits, and `cdr-benchmark.sh
   summary` renders the runs as a table.
+- Every `arm` run also records what PostgreSQL did per request
+  (`scripts/perf/cdr-benchmark-profile.sh`, #7551). Before the warm-up it
+  loads `pg_stat_statements`, `pg_walinspect` and `auto_explain` into every
+  session and turns on PostgreSQL's own `jsonlog` collector, then restarts
+  PostgreSQL in the unmeasured phase. Over the measured window it reads
+  `pg_stat_statements` with full statement text, `pg_stat_database`, the
+  WAL by record type and by relation over the window's LSN range, the bytes
+  on PostgreSQL's network interface, and the relation sizes
+  (`<run>.pg-profile.json`). After the window a short sampled run
+  (`--ehrs 12 --seed 4242 --workers 4`) logs every statement's
+  `EXPLAIN (ANALYZE, BUFFERS, WAL)` plan (`<run>.plans.json`). The record's
+  `postgres_per_request` holds statement time, statements, buffers, WAL, WAL
+  commit records, committed transactions and bytes each way per request.
+  For FerroEHR, `statement_groups` splits the statements into the read, the
+  gathered and held intakes, the frontier, the guarded commit, single-EHR
+  AQL and population AQL, and `<run>.groups.json` keeps the whole plans of
+  the composition read, the guarded commit and each single-EHR AQL
+  statement. The plans come from the collector's files, because the
+  container log interleaves and drops multi-line plans.
+- `scripts/perf/cdr-benchmark.sh compare` runs one FerroEHR run and one
+  EHRbase 2.40.0 run back to back. EHRbase runs on
+  `docker/cdr-benchmark-ehrbase.yml`, its images pinned by digest from the
+  FerroTASK mirror, under the same limits and the same warm-store steps. The
+  subcommand writes `compare.json` and prints the per-request table and
+  FerroEHR's statement groups. EHRbase is the comparison point, never an
+  oracle.
 - `scripts/perf/cdr-benchmark.sh capacity` runs the capacity harness of the
   same revision (`scripts/perf/capacity.sh`) with the ferrohealth-perf version
   `docs/VERSIONS.md` pins there; `scripts/perf/gate.sh` refuses any other
