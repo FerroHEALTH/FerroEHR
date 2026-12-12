@@ -10,6 +10,7 @@
 //! and write as a JSON object keyed by it, and the lossy ITS-JSON form is
 //! refused: `RM_OVERLAY.rm_visibility`, `OPERATIONAL_TEMPLATE.terminology_extracts`
 //! and `P_OPERATIONAL_TEMPLATE.component_terminologies` (#7427),
+//! `OPERATIONAL_TEMPLATE.component_terminologies` (#7428),
 //! `RESOURCE_DESCRIPTION_ITEM.original_resource_uri` and
 //! `GENERIC_CONTENT_ITEM.other_details` (#7429).
 
@@ -310,6 +311,53 @@ fn p_component_terminologies_round_trip_as_an_object_keyed_by_archetype() {
     let lossy = template(serde_json::json!([p_archetype_terminology("Lab test")]));
     let refused = from_canonical_value::<POperationalTemplate>(&lossy)
         .expect_err("an array whose items carry no archetype identifier must be refused");
+    assert!(
+        format!("{refused:?}").contains("component_terminologies"),
+        "refused at the hash: {refused:?}"
+    );
+}
+
+/// `Hash<String, ARCHETYPE_TERMINOLOGY>` keyed by archetype identifier (AOM2
+/// `operational_template` class table §Attributes), the
+/// `Hash_of_String_ARCHETYPE_TERMINOLOGY` of AM Release-2.1.0; AM
+/// Release-2.2.0 refers to one `ARCHETYPE_TERMINOLOGY` instead.
+#[test]
+fn component_terminologies_round_trip_as_an_object_keyed_by_archetype() {
+    use openehr_am::v2_4::aom2::archetype::operational_template::OperationalTemplate;
+    let pointer = "/properties/component_terminologies/$ref";
+    assert_eq!(
+        schema_property("AM/Release-2.1.0/Aom2/OPERATIONAL_TEMPLATE.json", pointer).as_str(),
+        Some("all.json#/definitions/Hash_of_String_ARCHETYPE_TERMINOLOGY")
+    );
+    assert_eq!(
+        schema_property("AM/Release-2.2.0/Aom2/OPERATIONAL_TEMPLATE.json", pointer).as_str(),
+        Some("all.json#/definitions/ARCHETYPE_TERMINOLOGY"),
+        "AM Release-2.2.0 no longer refers to a single terminology: revisit the codec and the upstream report"
+    );
+    let json = operational_template(
+        "component_terminologies",
+        serde_json::json!({
+            "openEHR-EHR-OBSERVATION.lab_test.v1.0.0": archetype_terminology("Lab test"),
+            "openEHR-EHR-CLUSTER.specimen.v1.0.0": archetype_terminology("Specimen")
+        }),
+    );
+    let read: OperationalTemplate = from_canonical_value(&json).expect("the keyed object reads");
+    assert_eq!(
+        read.component_terminologies
+            .as_ref()
+            .map(|terminologies| terminologies.keys().map(String::as_str).collect::<Vec<_>>()),
+        Some(vec![
+            "openEHR-EHR-CLUSTER.specimen.v1.0.0",
+            "openEHR-EHR-OBSERVATION.lab_test.v1.0.0"
+        ])
+    );
+    let written = to_canonical_value(&read);
+    let again: OperationalTemplate = from_canonical_value(&written).expect("reads back");
+    assert_eq!(again, read);
+
+    let single = operational_template("component_terminologies", archetype_terminology("Lab test"));
+    let refused = from_canonical_value::<OperationalTemplate>(&single)
+        .expect_err("one terminology with no archetype identifier must be refused");
     assert!(
         format!("{refused:?}").contains("component_terminologies"),
         "refused at the hash: {refused:?}"
