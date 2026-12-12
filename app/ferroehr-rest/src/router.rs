@@ -48,6 +48,7 @@ use ferrohealth_server::health::Health;
 use ferrohealth_server::panic::PanicBody;
 use ferrohealth_server::refusal::RefusalBody;
 use ferrohealth_server::request_id::RequestIds;
+use ferrohealth_server::section::ServerSection;
 use ferrohealth_server::stack::{self, StackPolicy};
 use http::StatusCode;
 use http::header::AUTHORIZATION;
@@ -486,7 +487,8 @@ fn management_rbac(state: &AppState) -> ferroehr::config::authz::RbacConfig {
         })
 }
 
-/// Builds the standalone management application for separate-port mode.
+/// Builds the standalone management application for separate-port mode, with
+/// a request timeout that fits the longest flamegraph window and its render.
 pub fn management_router(state: &AppState, authenticator: Arc<Authenticator>) -> Router {
     let observability = state.observability();
     let health = Health::new(
@@ -499,10 +501,18 @@ pub fn management_router(state: &AppState, authenticator: Arc<Authenticator>) ->
         management_rbac(state),
     ))
     .layer(from_fn_with_state(FhirBase::default(), problem::finish));
+    let server = &state.config().server;
+    let section = ServerSection {
+        request_timeout: management::flamegraph::own_listener_timeout(
+            server.request_timeout,
+            observability.management.profiling,
+        ),
+        ..server.clone()
+    };
     normalized(stack::app(
         routes,
         health,
-        &state.config().server,
+        &section,
         stack_policy(observability, FhirBase::default()),
     ))
 }

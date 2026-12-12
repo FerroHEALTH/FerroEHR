@@ -85,7 +85,15 @@ RUN --mount=type=cache,target=/app/target,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     cargo auditable build --release --locked --jobs "${CARGO_BUILD_JOBS}" -p ferroehr-server \
     && cp target/release/ferroehr /usr/local/bin/ferroehr \
-    && strip /usr/local/bin/ferroehr
+    && bash scripts/release/split-debug.sh /usr/local/bin/ferroehr
+
+# ── debug-symbols: the from-source binary's debug file, for profiling ─────────
+# The image ships the stripped binary; its symbols and line tables are here
+# (#7547): `docker build --target debug-symbols --output type=local,dest=.`
+# writes ferroehr.debug, which the flamegraph reads once mounted at
+# /usr/lib/debug/usr/local/bin/ferroehr.debug.
+FROM scratch AS debug-symbols
+COPY --from=builder /usr/local/bin/ferroehr.debug /ferroehr.debug
 
 # ── runtime-base: the SHARED final base (digest-pinned distroless, non-root) ───
 # gcr.io/distroless/cc-debian13:nonroot (glibc + libgcc_s + CA certs; non-root

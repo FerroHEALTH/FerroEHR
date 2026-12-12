@@ -418,13 +418,36 @@ curl -u admin:… -o flamegraph.svg \
 - `seconds` (default 10) and `frequency` (default 99 Hz) are capped by
   `management.profiling.max_duration` and `max_frequency` (30 and 999 out of the
   box); a request beyond a cap is refused with `400`, never silently clamped.
+- The window and the render must fit the request timeout of the listener that
+  serves the endpoint. On its own listener (`management.listen`) the management
+  surface's request timeout is `server.request_timeout`, raised to
+  `max_duration` plus 10 s to render, so every window up to the cap is served.
+  On the main listener the longest window is `server.request_timeout` less
+  10 s: 20 s with the default 30 s timeout. A longer window is refused with a
+  `400` that names the timeout.
 - **One sample window at a time**: a second request while one runs answers
   `409`; retry when the window completes.
 - Sampling is low-overhead but not free; profile under the real load you are
   diagnosing, and keep the endpoint `admin_only` on an internal port like the
   rest of the surface.
-- Best results come from the container images and release builds, which keep
-  line tables (`debug = "line-tables-only"`) so frames resolve to `file:line`.
+- The published image ships a stripped binary, so on its own a flamegraph of it
+  shows thread names and no function frames. Each image build keeps the
+  binary's symbols and line tables in a separate debug file, which the binary
+  names in its `.gnu_debuglink` section. Mount that file into the container,
+  read-only, at `/usr/lib/debug/usr/local/bin/ferroehr.debug`, and the
+  flamegraph resolves to functions and `file:line`. A release attaches one per
+  platform as `ferroehr-<tag>-image-amd64.debug` and
+  `ferroehr-<tag>-image-arm64.debug`; an image built from `main` keeps its pair
+  for 90 days as the `debug-symbols-ferroehr-amd64` and `-arm64` artifacts of
+  the Containers run that built it. The file must come from the same build as
+  the image: the binary checks its CRC, and a file from another build resolves
+  nothing.
+
+  ```bash
+  docker run … \
+    -v ./ferroehr-v6.0.0-image-amd64.debug:/usr/lib/debug/usr/local/bin/ferroehr.debug:ro \
+    ghcr.io/ferrohealth/ferroehr:v6.0.0
+  ```
 
 With the surface enabled, the viewer grows an **Operations** screen over
 it (dependency health, build provenance, the metric registry, and runtime log

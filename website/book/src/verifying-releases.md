@@ -31,6 +31,7 @@ this page. Linux is the only published target.
 | `ferroehr-<tag>.spdx.json` | the SPDX SBOM of the source tree at the release commit |
 | `ferroehr-<tag>-vulnerability-record.json` | every finding of a full scan of each image and binary, each with the OpenVEX statement that judges it ([the record](#the-exploitability-record)) |
 | `ferroehr-<tag>-trivy-reports.tar.gz` | the raw Trivy reports the record was joined from |
+| `ferroehr-<tag>-image-<platform>.debug` | the symbols and line tables of the stripped binary in the `amd64` or `arm64` image, for [profiling](operations.md#profiling-the-on-demand-cpu-flamegraph) |
 | `<crate>-<crate-version>.cdx.json` | the CycloneDX SBOM of each published `openehr-*` crate; a pre-release publishes no crate and attaches none |
 | `<crate>-<crate-version>.crate.sbom.sigstore.json` | the Sigstore bundle binding that SBOM to the `.crate` archive crates.io serves |
 | `docker-compose.yml` + the Keycloak and observability overlays | the quickstart stack, so a downloader never has to clone the repository |
