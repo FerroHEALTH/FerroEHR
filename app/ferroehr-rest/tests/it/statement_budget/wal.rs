@@ -446,14 +446,10 @@ fn entry_relation(relation: &str) -> bool {
 }
 
 /// Whether `relation` is the sealer's or the frontier's, written about once a
-/// minute and once a second whatever the entries: the seals, the delivery
-/// frontier and the access log's search index, which the frontier round
-/// copies off the request's commit (#6319).
+/// minute and once a second whatever the entries: the seals and the delivery
+/// frontier.
 pub(super) fn pass_relation(relation: &str) -> bool {
-    relation.starts_with("access_log_index")
-        || relation.starts_with("ix_access_log_index")
-        || relation.starts_with("pk_access_log_index")
-        || relation.starts_with("access_log_seal")
+    relation.starts_with("access_log_seal")
         || relation.starts_with("pk_access_log_seal")
         || relation.starts_with("uq_access_log_seal")
         || relation.starts_with("delivery_frontier")

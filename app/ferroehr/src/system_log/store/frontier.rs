@@ -17,6 +17,9 @@ use crate::system_log::store::chains::AuditChain;
 
 use super::AuditStore;
 
+/// The merge of the access-log search index's pending list (#7552).
+const CLEAN_PENDING: &str = "SELECT audit.access_log_clean_pending()";
+
 /// The statement that moves each log's delivery frontier to `$1` (the access
 /// log) and `$2` (the system records), below every record a write holds;
 /// returns how many logs' frontiers moved, and where each frontier stands.
@@ -79,14 +82,17 @@ impl AuditStore {
             }
             owed = u64::try_from(moved).unwrap_or(0);
         }
-        // NOTE: our own design (#6319), a round that fails to index leaves the entries past the
-        // cursor to the readers' key range and the token searches' catch-up, which stay exact.
-        if frontier.index_due() {
-            match self.index_access_log(reached.access_log).await {
-                Ok(cursor) => frontier.indexed(cursor),
+        // NOTE: PostgreSQL 18 docs §65.4.4.1 (GIN Fast Update Technique), the round merges the
+        // pending list so no intake statement does; a failed merge leaves it to the next round.
+        if frontier.clean_due() {
+            match sqlx::query_scalar::<_, i64>(CLEAN_PENDING)
+                .fetch_one(&mut *acquire(&self.pool).await?)
+                .await
+            {
+                Ok(_) => frontier.cleaned(reached.access_log),
                 Err(error) => tracing::error!(
                     error = %crate::error::ErrorChain::new(&error),
-                    "the access-log search index did not move; the next round copies its entries"
+                    "the access log's search pending list was not merged; the next round merges it"
                 ),
             }
         }

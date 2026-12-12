@@ -28,7 +28,7 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use sqlx::postgres::{PgConnection, PgRow};
 use sqlx::{Connection, Row};
 
-use crate::access_log::intake::{IndexRow, IntakeEntry};
+use crate::access_log::intake::{EntryToken, IndexRow, IntakeEntry};
 
 use super::chains::AuditChain;
 use super::writers::Pinned;
@@ -79,7 +79,7 @@ impl AuditStore {
         records: Vec<AuditRecord>,
         reserved_by: Option<uuid::Uuid>,
     ) -> Result<Vec<uuid::Uuid>, AuditError> {
-        let (uids, intake) = self.entry_rows(writing, records)?;
+        let (uids, intake) = self.entry_rows(writing, records).await?;
         crate::access_log::intake::take_in(conn, &intake, reserved_by, &BTreeSet::new()).await?;
         Ok(uids)
     }
@@ -100,7 +100,7 @@ impl AuditStore {
         reservation: uuid::Uuid,
     ) -> Result<(), AuditError> {
         let entered = self.with_entries(writing, records).await?;
-        let (_, intake) = self.entry_rows(writing, entered)?;
+        let (_, intake) = self.entry_rows(writing, entered).await?;
         self.group()
             .write_on(conn, &intake, Some(reservation))
             .await?;
@@ -108,13 +108,14 @@ impl AuditStore {
     }
 
     /// The intake rows of the entries `records` carry, with each one's uid,
-    /// in their order. The index row is read from the record of the access;
-    /// no projection is rendered on the request (#6322): the frontier round
-    /// renders the search tokens from the stored entry.
+    /// in their order. The index row is read from the record of the access,
+    /// and the search tokens from the entry's projection under the policy it
+    /// is written under (#7552).
     ///
     /// # Errors
-    /// As [`Self::intake_entries`], less the store's.
-    pub(super) fn entry_rows(
+    /// As [`Self::intake_entries`], less the store's, and the
+    /// [`crate::system_log::render::RenderPolicy::compile`] errors.
+    pub(super) async fn entry_rows(
         &self,
         writing: &Pinned,
         records: Vec<AuditRecord>,
@@ -125,7 +126,9 @@ impl AuditStore {
             let Some(mut entry) = record.entry else {
                 continue;
             };
-            let digest = Self::registered_digest(&writing.of(&record.event))?;
+            let written = writing.of(&record.event);
+            let digest = Self::registered_digest(&written)?;
+            let policy = written.compiled().await?;
             let index = index_row(&record.event, record.subject, digest);
             let key = crate::access_log::shared_key::SharedKey::of(
                 record.event,
@@ -133,12 +136,8 @@ impl AuditStore {
                 &entry.retention,
             )?;
             uids.push(uuid::Uuid::parse_str(entry.uid.value()).map_err(AuditError::EntryUid)?);
-            intake.push(IntakeEntry::keyed(
-                &mut entry,
-                Some(index),
-                &key,
-                &self.shared_parts,
-            )?);
+            let keyed = IntakeEntry::keyed(&mut entry, Some(index), &key, &self.shared_parts)?;
+            intake.push(keyed.with_tokens(entry_tokens(&entry, &policy)));
         }
         Ok((uids, intake))
     }
@@ -408,6 +407,39 @@ fn row_at_statement(chain: AuditChain, chain_seq: i64) -> (String, sea_query_sql
             .add(Expr::col(Alias::new("chain_seq")).eq(chain_seq)),
     )
     .build_sqlx(PostgresQueryBuilder)
+}
+
+/// The ITI-81 search tokens of the projection of `entry`, rendered under
+/// `policy`, as the intake statement takes them (#7552). An entry that does
+/// not render has none, metered and logged, since it cannot be served either.
+pub(crate) fn entry_tokens(entry: &AccessLogEntry, policy: &CompiledPolicy) -> Vec<EntryToken> {
+    let projection = crate::access_log::projection::Projection {
+        context: &policy.context,
+        categories: &policy.categories,
+    };
+    // NOTE: our own design (#7213), an entry's tokens do not depend on its position.
+    let tokens = match projection.record(entry, 0) {
+        Ok((event, subject)) => tokens_of(
+            crate::system_log::fhir::to_resource(&event, &policy.context, subject.as_deref()),
+            &event,
+        ),
+        Err(error) => {
+            crate::telemetry::metrics::metrics()
+                .atna_audit_serialize_failed
+                .add(1, &[]);
+            tracing::warn!("access-log entry written without search tokens: {error}");
+            BTreeSet::new()
+        }
+    };
+    tokens
+        .into_iter()
+        .map(|token| EntryToken {
+            shared: crate::system_log::store::AuditElement::shares(token.parameter),
+            parameter: token.parameter,
+            system: token.system,
+            code: token.code,
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -84,24 +84,16 @@ async fn findings(store: &AccessLogStore) -> Vec<String> {
 /// it commits: never lost and never sealed early.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_window_never_covers_an_entry_a_transaction_still_writes() {
-    open_write_stays_unsealed(false).await;
+    open_write_stays_unsealed().await;
 }
 
-/// The same holds for the search index the frontier round fills, which
-/// renders the entries' search tokens (#6322).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_search_index_never_covers_an_entry_a_transaction_still_writes() {
-    open_write_stays_unsealed(true).await;
-}
-
-/// An entry written in a transaction held open stays out of every window,
-/// and out of the search index when `indexed`, until it commits, and then
-/// lands in one.
+/// An entry written in a transaction held open stays out of every window
+/// until it commits, and then lands in one.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test holds a write open on a raw pool connection, outside any request"
 )]
-async fn open_write_stays_unsealed(indexed: bool) {
+async fn open_write_stays_unsealed() {
     let testdb = testkit::db().await.expect("testkit database");
     let pool = testdb.pool();
     let store = AccessLogStore::new(pool.clone());
@@ -140,17 +132,6 @@ async fn open_write_stays_unsealed(indexed: bool) {
         reached < later,
         "the frontier stops below the open write's id while it runs: {reached} against {later}"
     );
-    let audit = ferroehr::system_log::store::AuditStore::new(pool.clone());
-    if indexed {
-        let cursor = audit
-            .index_access_log(reached)
-            .await
-            .expect("the index moves");
-        assert!(
-            cursor < later,
-            "the index stops below the open write's id while it runs: {cursor} against {later}"
-        );
-    }
     let first = store
         .seal_to(&ferroehr::access_log::seal::ACCESS_LOG, reached)
         .await
@@ -166,13 +147,6 @@ async fn open_write_stays_unsealed(indexed: bool) {
     let open_id = id_of(&pool, 1).await;
     let reached = frontier_reaching(&pool, &mut frontier, later).await;
     assert!(reached >= later, "the frontier passes both once both ended");
-    if indexed {
-        let cursor = audit
-            .index_access_log(reached)
-            .await
-            .expect("the index moves");
-        assert!(cursor >= later, "the index passes both once both ended");
-    }
     assert!(
         matches!(
             store

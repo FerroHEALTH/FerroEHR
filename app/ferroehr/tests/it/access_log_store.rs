@@ -89,15 +89,6 @@ async fn tamper(pool: &PgPool, statements: &[&str]) {
         .seal_committed(&ferroehr::access_log::seal::ACCESS_LOG)
         .await
         .expect("sealed before the change");
-    let sealed: i64 =
-        sqlx::query_scalar("SELECT last_id FROM audit.access_log_seal_state WHERE singleton")
-            .fetch_one(pool)
-            .await
-            .expect("the seal state");
-    AuditStore::new(pool.clone())
-        .index_access_log(sealed)
-        .await
-        .expect("indexed before the change");
     let mut conn = pool.acquire().await.expect("connection");
     let mut tx = conn.begin().await.expect("begin");
     let table = "access_log_entry";
@@ -487,30 +478,29 @@ async fn the_verifier_finds_a_modified_entry_and_a_modified_search_column() {
     }
 }
 
-/// A search index row changed or removed under the index's cursor is found
-/// at its entry, since it would hide the entry from a search (#6319).
+/// Search tokens given to an entry that is not indexed, past the check the
+/// table holds, are found at the entry, since they would put it in a search
+/// it is not in (#7552).
 #[tokio::test]
-async fn the_verifier_finds_a_changed_and_a_missing_index_row() {
-    for statement in [
-        "UPDATE audit.access_log_index SET ehr_id = '00000000-0000-4000-8000-000000000000' \
-         WHERE entry_id = 2",
-        "UPDATE audit.access_log_index SET search_keys = search_keys || 4242::bigint WHERE entry_id = 2",
-        "DELETE FROM audit.access_log_index WHERE entry_id = 2",
-    ] {
-        let testdb = testkit::db().await.expect("testkit database");
-        let pool = testdb.pool();
-        append(&AccessLogStore::new(pool.clone()), 1..=3).await;
-        tamper(&pool, &[statement]).await;
-        let found = findings(&pool).await;
-        assert_eq!(
-            found,
-            vec![(
-                Some(2),
-                "record content was modified after it was written".to_owned()
-            )],
-            "`{statement}` must be found"
-        );
-    }
+async fn the_verifier_finds_search_tokens_on_an_entry_that_is_not_indexed() {
+    let testdb = testkit::db().await.expect("testkit database");
+    let pool = testdb.pool();
+    append(&AccessLogStore::new(pool.clone()), 1..=3).await;
+    tamper(
+        &pool,
+        &[
+            "ALTER TABLE audit.access_log_entry DROP CONSTRAINT ck_access_log_entry_index",
+            "UPDATE audit.access_log_entry SET search_tokens = '{4242}' WHERE id = 2",
+        ],
+    )
+    .await;
+    assert_eq!(
+        findings(&pool).await,
+        vec![(
+            Some(2),
+            "record content was modified after it was written".to_owned()
+        )],
+    );
 }
 
 /// A changed shared part is found at every entry that names it, by the

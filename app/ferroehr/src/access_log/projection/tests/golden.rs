@@ -91,7 +91,7 @@ fn golden(
     let entry = written(event, subject);
     let read = stored(&entry, event);
     let tokens: Vec<serde_json::Value> =
-        crate::system_log::store::access_index::entry_tokens(&read, 0, policy)
+        crate::system_log::store::entries::entry_tokens(&read, policy)
             .into_iter()
             .map(|token| serde_json::json!([token.parameter, token.system, token.code]))
             .collect();
@@ -160,7 +160,7 @@ fn entries_differing_only_in_their_columns_have_the_same_tokens() {
                 .expect("the other entry is stored");
         assert_eq!(parts, other_parts, "{name}: the stored parts");
         let tokens = |entry: &AccessLogEntry, event: &AuditEvent| {
-            crate::system_log::store::access_index::entry_tokens(&stored(entry, event), 0, &policy)
+            crate::system_log::store::entries::entry_tokens(&stored(entry, event), &policy)
         };
         assert_eq!(
             tokens(&entry, &event),
@@ -176,4 +176,20 @@ fn entries_differing_only_in_their_columns_have_the_same_tokens() {
 fn other_version(object: &str) -> Option<String> {
     let (_, rest) = object.split_once("::")?;
     Some(format!("5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e::{rest}"))
+}
+
+/// The writer renders an entry's search tokens from the entry it holds, and
+/// they are those of the entry as the store gives it back, which every reader
+/// renders (#7552).
+#[test]
+fn the_writer_renders_the_tokens_of_the_stored_entry() {
+    let policy = policy();
+    for (name, event, subject) in golden_events(&policy) {
+        let entry = written(&event, subject);
+        assert_eq!(
+            crate::system_log::store::entries::entry_tokens(&entry, &policy),
+            crate::system_log::store::entries::entry_tokens(&stored(&entry, &event), &policy),
+            "{name}: the search tokens"
+        );
+    }
 }

@@ -350,10 +350,9 @@ pub async fn system_modified_between(
 /// The positions in `(after, upto]` whose record was changed after it was
 /// written, read a page at a time: an entry that no longer digests to its
 /// link's `content_digest`, an entry or tombstone whose derived columns are
-/// not those its content decides (#6005), and one under the search index's
-/// cursor whose index row is missing or holds other columns than its own row
-/// (#6319). The rows are read from
-/// `access_log_entry` itself, which the index row is checked against.
+/// not those its content decides (#6005), and one whose search tokens do not
+/// match whether it is indexed (#7552). The rows are read from
+/// `access_log_entry` itself.
 pub(crate) async fn modified_between(
     conn: &mut PgConnection,
     mut after: i64,
@@ -366,15 +365,7 @@ pub(crate) async fn modified_between(
             crate::access_log::store::entry_parts!(),
             ", r.content_digest, encode(r.shared, 'hex') AS shared_hex, r.action_terminology, r.action_code, r.result_terminology, \
              r.result_code, r.party_id, r.retain_until, r.time_removed, r.fold_after, \
-             (r.chain_seq > (SELECT x.last_id FROM audit.access_log_index_state x WHERE x.singleton) \
-              OR EXISTS (SELECT 1 FROM audit.access_log_index i WHERE i.entry_id = r.chain_seq)) \
-             AND NOT EXISTS (SELECT 1 FROM audit.access_log_index i WHERE i.entry_id = r.chain_seq \
-                AND ((i.time_recorded, i.ehr_id, i.party_id, i.retain_until, \
-                      i.render_policy_id, i.patient_id, i.principal, i.search_keys) \
-                     IS DISTINCT FROM (r.time_recorded, r.ehr_id, r.party_id, r.retain_until, \
-                      r.render_policy_id, r.patient_id, r.principal, \
-                      audit.search_keys(i.search_tokens, r.request_id, r.resource_id)) \
-                     OR (i.search_tokens IS NULL) <> (r.render_policy_id IS NULL))) AS index_holds \
+             (r.search_tokens IS NULL) = (r.render_policy_id IS NULL) AS index_holds \
              FROM (SELECT e.id AS chain_seq, e.* FROM audit.access_log_entry e \
                     WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id)) r \
              LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared \

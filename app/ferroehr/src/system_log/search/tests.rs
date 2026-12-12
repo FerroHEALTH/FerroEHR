@@ -3,6 +3,19 @@
 
 use super::*;
 
+/// The `search_tokens` value of each of `records` on `conn`, as the text of
+/// an `integer[]`, storing every token and set the store does not hold yet.
+async fn record_tokens(
+    conn: &mut PgConnection,
+    records: Vec<BTreeSet<SearchToken>>,
+) -> Result<Vec<String>, AuditError> {
+    stored_tokens(
+        conn,
+        crate::system_log::store::batch::TokenArgs::of(records)?,
+    )
+    .await
+}
+
 /// The tokens read from the typed resource are those its JSON document
 /// holds at the nodes the profile's matching reads, for every kind of
 /// record: unclassified exchanges and classified EHDS access records,

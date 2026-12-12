@@ -28,7 +28,6 @@ pub mod expiry;
 pub mod frontier;
 pub mod gap;
 pub mod imported;
-pub mod index;
 pub mod intake;
 #[cfg(feature = "fhir")]
 pub mod projection;

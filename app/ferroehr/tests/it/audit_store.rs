@@ -59,29 +59,14 @@ async fn served(store: &AuditStore) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// The page `filter` finds in `store`, asked again while the search is
-/// refused as behind until [`SETTLED`] passes.
-///
-/// The search index follows the `xmin` of the whole server, so a transaction
-/// another test holds open can keep it behind for longer than one search
-/// waits (#6475).
+/// The page `filter` finds in `store`: every committed record is searchable
+/// from its commit (#7552).
 async fn answered(
     store: &AuditStore,
     filter: &AuditSearchFilter,
 ) -> ferroehr::system_log::store::AuditPage {
-    let deadline = std::time::Instant::now() + SETTLED;
-    loop {
-        match store.search(filter).await {
-            Err(ferroehr::system_log::AuditError::IndexBehind(_))
-                if std::time::Instant::now() < deadline => {}
-            answered => break answered.expect("search"),
-        }
-    }
+    store.search(filter).await.expect("search")
 }
-
-/// How long [`answered`] asks again while other tests' transactions hold
-/// the server's `xmin` back.
-const SETTLED: std::time::Duration = std::time::Duration::from_secs(120);
 
 fn record(event: &AuditEvent, subject: Option<&str>) -> AuditRecord {
     AuditRecord {
@@ -272,7 +257,7 @@ async fn repeated_batches_store_each_token_once_and_index_through_the_pending_li
 async fn the_record_tables_carry_their_analyze_settings() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    for table in ["access_log_entry", "access_log_index", "audit_event"] {
+    for table in ["access_log_entry", "audit_event"] {
         let options: Vec<String> = sqlx::query_scalar(
             "SELECT unnest(c.reloptions) FROM pg_class c \
              JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -1310,7 +1295,6 @@ async fn a_token_id_selects_the_same_records_through_the_keys() {
         .insert_batch(&records, &[])
         .await
         .expect("batch insert");
-    store.catch_up().await.expect("the index catches up");
 
     let chains: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT chain FROM audit.audit_record \
@@ -1323,8 +1307,7 @@ async fn a_token_id_selects_the_same_records_through_the_keys() {
     for relation in [
         "audit.audit_record",
         "audit.system_search",
-        "audit.access_log_index",
-        "audit.access_log_search(0)",
+        "audit.access_log_search()",
     ] {
         let missing: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
             "SELECT count(*) FROM {relation} r \
@@ -1725,12 +1708,8 @@ async fn retention_keeps_a_token_an_access_log_entry_names() {
         .insert(&access, None)
         .await
         .expect("insert the access");
-    store
-        .catch_up()
-        .await
-        .expect("the frontier round renders the entry's tokens into the index (#6322)");
     let shared: i32 = sqlx::query_scalar(
-        "SELECT t.id FROM audit.access_log_index e, unnest(e.search_tokens) AS u(id) \
+        "SELECT t.id FROM audit.access_log_entry e, unnest(e.search_tokens) AS u(id) \
            JOIN audit.audit_search_token t ON t.id = u.id \
           WHERE t.parameter = 'agent.identifier' AND t.code = 'alice'",
     )

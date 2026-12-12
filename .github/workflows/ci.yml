@@ -1864,7 +1864,7 @@ jobs:
       POSTGRES_18: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
       # The budgets: every test named for one, and the two buffer ceilings
       # measured on PostgreSQL 19.
-      BUDGETS: test(/budget/) | test(=access_eval_aql::a_bulk_caseload_write_leaves_statistics_the_query_plans_on) | test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded)
+      BUDGETS: test(/budget/) | test(=access_eval_aql::a_bulk_caseload_write_leaves_statistics_the_query_plans_on) | test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded)
       DATABASE_URL: postgres://openehr:openehr@localhost:5432/openehr_test
       FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5432/postgres
       FERROEHR_TEST_PG_ISOLATED_URL: postgres://openehr:openehr@localhost:5433/postgres

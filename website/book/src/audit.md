@@ -262,13 +262,9 @@ entries hands them to a small set of writers. Each writer writes everything
 waiting in one statement that commits on its own, with the entries' search
 tokens, and answers each request once that commit is durable, so under load
 one commit serves many requests. An entry is in every read of the log from
-that commit on. The commit writes the entry's row and its key only: every
-tenth of a second the audit task copies the columns the searches filter and
-order on into `audit.access_log_index` in batches, and every read takes
-the entries the index does not cover yet from their rows by key, so a
-search finds an entry from its commit on as before. When a copy leaves more
-than one batch behind, the next starts at once, so the entries a read takes
-by key stay a fraction of a second of writes, however fast the log grows.
+that commit on: the commit writes the entry's row with its search tokens and
+the search indexes, and the audit task merges the token index's pending list
+in the background, so no request waits on that merge.
 
 A system record is written the same way, once, into `audit.audit_event`,
 by one statement per batch, and is in every read from its commit on.

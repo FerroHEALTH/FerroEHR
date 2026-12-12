@@ -634,11 +634,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   transaction of the audit pool: each entry once, into `access_log_entry`,
   and each other record once, into `audit_event`, with its content digest
   (`audit/0006_baseline_intake.sql`, `audit/0004_baseline_access_log.sql`,
-  #5968, #6203, #6242). The request renders no projection of an entry: the
-  chainer's frontier round renders each entry's BALP `AuditEvent` from the
-  stored entry, by its stored form's renderer, and stores its ITI-81 search
-  tokens on its `access_log_index` row (`system_log::store::access_index`,
-  #6322). A batch goes in by one plain insert with no database function
+  #5968, #6203, #6242). The writer renders each entry's BALP `AuditEvent`
+  and its ITI-81 search tokens (`system_log::store::entries::entry_tokens`),
+  and the intake statement resolves the tokens into ids and stores them on
+  the entry's own row, by `ON CONFLICT DO SELECT` on PostgreSQL 19 and by
+  `audit.search_tokens_of` on 18 (#7552). A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
   statement (#6242). A write that fails refuses the request with
@@ -690,33 +690,23 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `audit.audit_record`, the view of the `audit_event` records and the
   indexed entries no write holds. An entry is one row of `access_log_entry`, and
   `access_log_record` is the view of the entries with their link: its index
-  columns (the search columns and the render policy) sit on the entry's own
-  row, the search tokens on its index row only (#6322), and are emptied with its content
+  columns (the search columns, the render policy and the search tokens) sit
+  on the entry's own row, and are emptied with its content
   when a tombstone replaces it, and `access_log_search` is the function of
-  them the ITI-81 search reads (#5784). The request's commit maintains only the
-  entry's key: the chainer's frontier round copies the columns the readers
-  filter and order on into `access_log_index` in one batch each second, with
-  a cursor that commits with the rows. `access_log_record` reads the indexed
-  entries through it and the entries past the cursor by a key range, in one
-  statement and so one snapshot (#6319). The ITI-81 search passes the
-  newest cursor it saw to `access_log_search`, which reads the open window
-  past the cursor in force and past that one too: a cursor only moves
-  forward, so the bound changes no row, and the planner sees how far the
-  open window reaches, so a page starts no parallel worker (#6373). An entry
-  past the cursor carries no search token, so a search on a token parameter
-  first moves the frontier and the index past every entry committed before
-  it, one search at a time, within 2 s (`AuditStore::catch_up`); an open
-  transaction that holds the frontier back past that refuses the search with
-  `503` and `Retry-After` (#6322). An
+  them the ITI-81 search reads (#5784). The search indexes are the entry
+  table's own, written by the intake statement that writes the entry, so
+  every committed entry is searchable from its commit, with no copy, cursor
+  or catch-up (#7552). The GIN index of the search keys takes each entry
+  into its pending list, and the chainer's frontier round merges the list
+  (`audit.access_log_clean_pending`), so no intake statement merges it
+  (PostgreSQL 18 docs, "GIN Fast Update Technique"). An
   ITI-81 page reads each chain's first
   `offset + count` records through its time index, the access log's
   candidates from `access_log_search` with the records tied on the last
   instant, and takes the page from their union by the records' keys alone;
   only the records the page serves are then read whole, so an access-log
-  entry's document is rendered once per served entry (#5965). A candidate's
-  keys are its search index row's, and a served entry is read by its key from
-  its own row through `access_log_by_key`, so neither reads
-  `access_log_record`'s union of the index and the open window once a record
+  entry's document is rendered once per served entry (#5965). A served
+  entry is read by its key from its own row through `access_log_by_key`
   (#6320). The exact
   total counts the
   access log from the time index alone, which carries `render_policy_id`

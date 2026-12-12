@@ -97,7 +97,7 @@ pub struct Frontier {
     pace: Option<Pace>,
     marked_at: Option<std::time::Instant>,
     settled: bool,
-    indexed: i64,
+    cleaned: i64,
 }
 
 /// When a round that found a log moved takes a mark: once `every` passed
@@ -147,7 +147,7 @@ impl Frontier {
     }
 
     /// How far the newest mark's access-log id lies past the frontier: the
-    /// entries a round found that the next one indexes.
+    /// entries a round found that a later one passes.
     #[must_use]
     pub fn behind(&self) -> i64 {
         self.marked
@@ -164,23 +164,25 @@ impl Frontier {
     }
 
     /// Whether the last round found both logs where the last mark left them
-    /// and every mark passed, and the search index reached the frontier: a
-    /// round now finds nothing to do until a log moves (#7307).
+    /// and every mark passed, and the search index's pending list was merged
+    /// past the frontier: a round now finds nothing to do until a log moves
+    /// (#7307).
     #[must_use]
     pub fn at_rest(&self) -> bool {
-        self.settled && !self.index_due()
+        self.settled && !self.clean_due()
     }
 
-    /// Whether the access log's frontier moved past the search index's
-    /// cursor the last index pass returned.
+    /// Whether the access log's frontier moved past the entries the last
+    /// merge of the search index's pending list covered (#7552).
     #[must_use]
-    pub fn index_due(&self) -> bool {
-        self.reached.access_log > self.indexed
+    pub fn clean_due(&self) -> bool {
+        self.reached.access_log > self.cleaned
     }
 
-    /// Notes the search index's cursor an index pass returned.
-    pub fn indexed(&mut self, cursor: i64) {
-        self.indexed = self.indexed.max(cursor);
+    /// Notes that a merge of the pending list covered the entries up to
+    /// `upto`.
+    pub fn cleaned(&mut self, upto: i64) {
+        self.cleaned = self.cleaned.max(upto);
     }
 
     /// Whether the frontier of `chain` moved past the records already owed

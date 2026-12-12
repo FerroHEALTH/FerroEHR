@@ -310,23 +310,6 @@ pub(crate) fn resource_tokens(
 const RESOLVE: &str = "SELECT t.tokens FROM audit.search_tokens_of($1::integer[], $2::text[], \
      $3::text[], $4::text[], $5::boolean[], $6::integer) t ORDER BY t.record";
 
-/// The `search_tokens` value of each of `records` on `conn`, as the text of
-/// an `integer[]`, storing every token and set the store does not hold yet.
-///
-/// # Errors
-/// [`AuditError::TokenCount`] when the write holds more records than an
-/// `integer` counts, and [`AuditError::Store`] when the statement fails.
-pub(crate) async fn record_tokens(
-    conn: &mut PgConnection,
-    records: Vec<BTreeSet<SearchToken>>,
-) -> Result<Vec<String>, AuditError> {
-    stored_tokens(
-        conn,
-        crate::system_log::store::batch::TokenArgs::of(records)?,
-    )
-    .await
-}
-
 /// The `search_tokens` value of each record of `args` on `conn`, as the text
 /// of an `integer[]`, storing every token and set the store does not hold
 /// yet.

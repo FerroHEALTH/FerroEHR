@@ -38,7 +38,6 @@ use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
 mod care;
 mod care_query;
-mod catch_up;
 mod commits;
 mod cpu;
 mod entry;
@@ -208,12 +207,11 @@ const TOKENS_INNER: [&str; 2] = [
     "WITH input AS ( SELECT i.rec, i.parameter",
 ];
 
-/// The nested statements of a frontier round's token resolution, one for
-/// each of [`TOKENS_INNER`].
+/// The nested statements of one token resolution, one for each of
+/// [`TOKENS_INNER`].
 const FRONTIER_TOKENS: u64 = 2;
 
-/// The opening of the token resolution a frontier round sends, and an
-/// ITI-81 search's catch-up on the request path.
+/// The opening of the token resolution a system record's write sends.
 const RESOLVE: &str = "SELECT t.tokens FROM audit.search_tokens_of";
 
 /// The nested statements the background rounds ran in a window: the

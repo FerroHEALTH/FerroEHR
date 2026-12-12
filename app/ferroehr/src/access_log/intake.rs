@@ -58,6 +58,20 @@ pub struct IndexRow {
     pub render_policy: Vec<u8>,
 }
 
+/// One ITI-81 search token of an indexed entry's projection, as
+/// `audit.search_tokens_of` takes it (#7552).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryToken {
+    /// The ITI-81 parameter.
+    pub parameter: &'static str,
+    /// The system of the coding or identifier, when it names one.
+    pub system: Option<String>,
+    /// The code, the identifier value or the address.
+    pub code: Option<String>,
+    /// Whether the token belongs to the entry's shared set.
+    pub shared: bool,
+}
+
 /// An entry as the intake keeps it.
 #[derive(Debug)]
 pub struct IntakeEntry {
@@ -70,9 +84,19 @@ pub struct IntakeEntry {
     content_digest: [u8; 32],
     derived: Derived,
     index: Option<IndexRow>,
+    /// The search tokens of an indexed entry's projection, which the intake
+    /// statement stores the ids of on the entry's row.
+    tokens: Vec<EntryToken>,
 }
 
 impl IntakeEntry {
+    /// The entry with the search tokens `tokens` of its projection.
+    #[must_use]
+    pub fn with_tokens(mut self, tokens: Vec<EntryToken>) -> Self {
+        self.tokens = tokens;
+        self
+    }
+
     /// `entry` as the intake keeps it, with `index` when it is indexed.
     ///
     /// The entry is checked against the draft's invariants: an entry that
@@ -157,6 +181,7 @@ impl IntakeEntry {
             shared,
             derived,
             index,
+            tokens: Vec::new(),
         })
     }
 }
@@ -239,6 +264,18 @@ struct Columns<'e> {
     texts: Vec<Option<&'e str>>,
     outcomes: Vec<Option<i16>>,
     bytes: Vec<Option<&'e [u8]>>,
+    tokens: Tokens<'e>,
+}
+
+/// The search tokens of a batch's entries as `audit.search_tokens_of` takes
+/// them: each with its entry's 1-based position in the batch.
+#[derive(Debug, Default)]
+struct Tokens<'e> {
+    records: Vec<i32>,
+    parameters: Vec<&'static str>,
+    systems: Vec<Option<&'e str>>,
+    codes: Vec<Option<&'e str>>,
+    shared: Vec<bool>,
 }
 
 /// The text columns of one entry in [`Columns::texts`].
@@ -250,12 +287,25 @@ impl<'e> Columns<'e> {
     fn bound(
         self,
         query: sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments>,
-    ) -> sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments> {
-        query.bind(self.texts).bind(self.outcomes).bind(self.bytes)
+    ) -> (
+        sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments>,
+        Tokens<'e>,
+    ) {
+        (
+            query.bind(self.texts).bind(self.outcomes).bind(self.bytes),
+            self.tokens,
+        )
     }
 
-    /// Adds `entry`'s row.
-    fn push(&mut self, entry: &'e IntakeEntry) {
+    /// Adds `entry`'s row, the `record`th of the batch.
+    fn push(&mut self, entry: &'e IntakeEntry, record: i32) {
+        for token in &entry.tokens {
+            self.tokens.records.push(record);
+            self.tokens.parameters.push(token.parameter);
+            self.tokens.systems.push(token.system.as_deref());
+            self.tokens.codes.push(token.code.as_deref());
+            self.tokens.shared.push(token.shared);
+        }
         let derived = &entry.derived;
         let index = entry.index.as_ref();
         let texts: [Option<&'e str>; TEXTS] = [
@@ -288,19 +338,12 @@ impl<'e> Columns<'e> {
     }
 }
 
-/// The write of a batch, its entries' rows and shared parts in one statement.
-///
-/// Its shared parts, one the store already holds or one the batch carries
-/// (`$5`, `$6`), stored or raised in the same statement, each entry's render
-/// policy, shared-part and content digests as bytes, three a row in `$3`, its
-/// entries' rows with their render policy by digest, and a hold of each under
-/// `$4` when it names a reservation (#6242). A part an entry outlives is
-/// raised under its row lock, and a part or policy the store does not hold,
-/// or a part removed while it was raised, is refused. The entry carries no
-/// search token (#6322). Each entry's columns are gathered by `unnest`, so the
-/// cost grows with the entries alone: a subscript into a `text` or `bytea`
-/// array costs more the further it reaches (#7154).
-pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
+/// The intake statement with `$tokens`, the common table expressions that
+/// resolve the batch's search tokens into `tok (record, tokens)`.
+macro_rules! intake_statement {
+    ($tokens:literal) => {
+        concat!(
+            "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
      u AS MATERIALIZED ( \
        SELECT t.v[1] AS c1, t.v[2] AS c2, t.v[3] AS c3, t.v[4] AS c4, b.v[2] AS c5, b.v[3] AS c6, \
               t.v[5] AS c7, t.v[6] AS c8, t.v[7] AS c9, t.v[8] AS c10, t.v[9] AS c11, \
@@ -314,7 +357,9 @@ pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_curr
          LEFT JOIN (SELECT (y.i - 1) / 3 + 1 AS n, array_agg(y.v ORDER BY y.i) AS v \
                       FROM unnest($3::bytea[]) WITH ORDINALITY AS y (v, i) GROUP BY 1) b \
                 ON b.n = o.n), \
-     held AS ( \
+",
+            $tokens,
+            "     held AS ( \
        SELECT s.digest, s.retain_until FROM audit.access_log_shared s \
         WHERE s.digest IN (SELECT DISTINCT u.c5 FROM u WHERE u.c5 IS NOT NULL)), \
      needed AS ( \
@@ -340,7 +385,7 @@ pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_curr
        INSERT INTO audit.access_log_entry (record_type, uid, time_recorded, content, shared, \
          content_digest, ehr_id, party_id, retain_until, action_terminology, action_code, \
          result_terminology, result_code, event_action, event_outcome, principal, patient_id, \
-         resource_id, request_id, client_ip, classified_ehr_id, render_policy_id) \
+         resource_id, request_id, client_ip, classified_ehr_id, render_policy_id, search_tokens) \
        SELECT u.c1, u.c2::uuid, u.c3::timestamptz, u.c4, \
               CASE WHEN u.c5 IS NOT NULL \
                         AND inbatch.digest IS NULL \
@@ -355,8 +400,10 @@ pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_curr
               CASE WHEN u.c23 IS NOT NULL AND policy.digest IS NULL \
                    THEN octet_length(audit.access_log_intake_unknown( \
                             'render policy', encode(u.c23, 'hex'), false)) \
-                   ELSE policy.id END \
+                   ELSE policy.id END, \
+              CASE WHEN u.c23 IS NOT NULL THEN coalesce(tok.tokens, '{}') END \
          FROM own_xid CROSS JOIN u \
+         LEFT JOIN tok ON tok.record = u.n \
          LEFT JOIN held ON held.digest = u.c5 \
          LEFT JOIN batch inbatch ON inbatch.digest = u.c5 \
          LEFT JOIN needed need ON need.digest = u.c5 \
@@ -365,7 +412,67 @@ pub const PLAIN: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_curr
         ORDER BY u.n \
        RETURNING id) \
      INSERT INTO audit.access_log_hold (entry_id, reserved_by) \
-     SELECT w.id, $4::uuid FROM written w WHERE $4::uuid IS NOT NULL ORDER BY w.id";
+     SELECT w.id, $4::uuid FROM written w WHERE $4::uuid IS NOT NULL ORDER BY w.id"
+        )
+    };
+}
+
+/// The write of a batch, its entries' rows and shared parts in one statement.
+///
+/// Its shared parts, one the store already holds or one the batch carries
+/// (`$5`, `$6`), stored or raised in the same statement, each entry's render
+/// policy, shared-part and content digests as bytes, three a row in `$3`, its
+/// entries' rows with their render policy by digest, and a hold of each under
+/// `$4` when it names a reservation (#6242). A part an entry outlives is
+/// raised under its row lock, and a part or policy the store does not hold,
+/// or a part removed while it was raised, is refused. An indexed entry's
+/// search tokens arrive in `$7` to `$12` and are resolved into its
+/// `search_tokens` in the same statement under the writers' shared hold on
+/// the tokens, each token and shared set stored or found by `ON CONFLICT DO
+/// SELECT` (`PostgreSQL` 19, `INSERT`), so it nests no statement (#7552).
+/// Each entry's columns are gathered
+/// by `unnest`, so the cost grows with the entries alone: a subscript into a
+/// `text` or `bytea` array costs more the further it reaches (#7154).
+pub const PLAIN: &str = intake_statement!(
+    "lk AS MATERIALIZED ( \
+       SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
+        WHERE cardinality($8::text[]) > 0), \
+     tin AS ( \
+       SELECT i.rec, i.parameter, i.system, i.code, i.shared, \
+              audit.search_token_digest(i.parameter, i.system, i.code) AS digest \
+         FROM unnest($7::integer[], $8::text[], $9::text[], $10::text[], $11::boolean[]) \
+              AS i(rec, parameter, system, code, shared)), \
+     tstored AS ( \
+       INSERT INTO audit.audit_search_token (parameter, system, code, digest) \
+       SELECT DISTINCT ON (t.digest) t.parameter, t.system, t.code, t.digest \
+         FROM tin t CROSS JOIN lk ORDER BY t.digest \
+       ON CONFLICT (digest) DO SELECT RETURNING id, digest), \
+     tper AS ( \
+       SELECT i.rec, array_agg(s.id ORDER BY s.id) FILTER (WHERE i.shared) AS shared_ids, \
+              array_agg(s.id ORDER BY s.id) FILTER (WHERE NOT i.shared) AS own_ids \
+         FROM tin i JOIN tstored s ON s.digest = i.digest GROUP BY i.rec), \
+     tsets AS ( \
+       INSERT INTO audit.audit_search_set (tokens, digest) \
+       SELECT DISTINCT p.shared_ids, audit.search_set_digest(p.shared_ids) \
+         FROM tper p WHERE p.shared_ids IS NOT NULL ORDER BY 1 \
+       ON CONFLICT (tokens) DO SELECT RETURNING id, audit_search_set.tokens AS set_tokens), \
+     tok AS ( \
+       SELECT p.rec AS record, \
+              CASE WHEN p.shared_ids IS NULL THEN coalesce(p.own_ids, '{}'::integer[]) \
+                   ELSE ARRAY[-s.id] || coalesce(p.own_ids, '{}'::integer[]) END AS tokens \
+         FROM tper p LEFT JOIN tsets s ON s.set_tokens = p.shared_ids), "
+);
+
+/// [`PLAIN`] on `PostgreSQL` 18, which has no `ON CONFLICT DO SELECT`: the
+/// tokens are resolved by `audit.search_tokens_of`, called only when the
+/// batch carries a token.
+pub const PLAIN_18: &str = intake_statement!(
+    "tok AS MATERIALIZED ( \
+       SELECT t.record, t.tokens::integer[] AS tokens \
+         FROM (SELECT WHERE cardinality($8::text[]) > 0) g \
+        CROSS JOIN LATERAL audit.search_tokens_of($7::integer[], $8::text[], $9::text[], \
+                                                  $10::text[], $11::boolean[], $12::integer) t), "
+);
 
 /// Write `entries` into the intake on `conn`, in their order, in one
 /// statement ([`PLAIN`]).
@@ -393,20 +500,31 @@ pub async fn take_in(
     // concurrent statements that share some take their row locks in one order.
     let mut shared = BTreeMap::new();
     let mut columns = Columns::default();
-    for entry in entries {
+    let count = i32::try_from(entries.len()).map_err(AccessLogError::TooMany)?;
+    for (record, entry) in (1..).zip(entries) {
         if let Some(part) = &entry.shared
             && !stored.contains(part.hex.as_str())
         {
             shared.insert(part.digest.as_slice(), part.text.as_str());
         }
-        columns.push(entry);
+        columns.push(entry, record);
     }
     let (keys, texts): (Vec<&[u8]>, Vec<&str>) = shared.into_iter().unzip();
-    columns
-        .bound(sqlx::query(PLAIN))
+    let statement = match crate::db::server_version::FindOrStore::of(conn) {
+        crate::db::server_version::FindOrStore::DoSelect => PLAIN,
+        crate::db::server_version::FindOrStore::InsertThenRead => PLAIN_18,
+    };
+    let (query, tokens) = columns.bound(sqlx::query(statement));
+    query
         .bind(reserved_by)
         .bind(keys)
         .bind(texts)
+        .bind(tokens.records)
+        .bind(tokens.parameters)
+        .bind(tokens.systems)
+        .bind(tokens.codes)
+        .bind(tokens.shared)
+        .bind(count)
         .execute(&mut *conn)
         .await?;
     Ok(())

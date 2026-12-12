@@ -23,33 +23,24 @@ impl AuditStore {
     /// ITI-81 search-parameter subset ([`AuditSearchFilter`]).
     ///
     /// A criterion on a column is applied to that column. A criterion on an
-    /// element of the document (`address` and the token parameters) first
-    /// catches the access log's search index up ([`Self::catch_up`]), then keeps
-    /// the records whose `search_keys` hold a stored token it names. Only the page is rendered.
+    /// element of the document (`address` and the token parameters) keeps the
+    /// records whose `search_keys` hold a stored token it names; every record
+    /// carries its tokens from its commit (#7552). Only the page is rendered.
     ///
     /// # Errors
-    /// [`AuditError::Store`] when a query fails, the rendering errors of a
-    /// record that cannot be read back, and [`AuditError::IndexBehind`] when
-    /// the index does not catch up within its wait.
+    /// [`AuditError::Store`] when a query fails, and the rendering errors of
+    /// a record that cannot be read back.
     pub async fn search(&self, filter: &AuditSearchFilter) -> Result<AuditPage, AuditError> {
-        // NOTE: our own design (#6322), an access-log entry's search tokens are rendered by the
-        // frontier round, so a token search first moves the index past every entry before it.
-        if filter.names_tokens() {
-            self.catch_up().await?;
-        }
         let Some(resolved) =
             crate::system_log::search::resolve_criteria(&self.pool, filter).await?
         else {
             return Ok(AuditPage::empty(filter));
         };
         let mut conn = acquire(&self.pool).await?;
-        let cursor = self.cursor.bound(&mut conn).await?;
         let Statements {
             template,
             values: [count_values, values],
-        } = self
-            .page_shapes
-            .statements(Kind::Page, filter, &resolved, cursor);
+        } = self.page_shapes.statements(Kind::Page, filter, &resolved);
         // NOTE: our own design (#6005), a shape's text is a named statement that PostgreSQL may
         // plan once per connection (plan_cache_mode auto); any other text goes unnamed.
         let shaped = search_page::shaped(filter);
@@ -70,7 +61,6 @@ impl AuditStore {
         drop(conn);
         // NOTE: our own design (#5774), the page renders with no connection kept.
         crate::db::acquire::release_held();
-        self.cursor.saw(&rows)?;
         filter.carried.observe(&rows)?;
         let more = rows.len() > search_page::page_size(filter);
         rows.truncate(search_page::page_size(filter));
@@ -93,7 +83,7 @@ impl AuditStore {
         let Statements {
             template,
             values: [values, _],
-        } = self.page_shapes.statements(kind, filter, resolved, 0);
+        } = self.page_shapes.statements(kind, filter, resolved);
         (template, values)
     }
 }
@@ -127,14 +117,13 @@ impl Kind {
         self,
         filter: &AuditSearchFilter,
         resolved: &[Option<TokenMatch>],
-        cursor: i64,
         numbers: Numbers,
         carried: &CarriedRead,
     ) -> Vec<(String, SqlxValues)> {
         match self {
             Self::Page => {
                 let (count_sql, count_values, sql, values) =
-                    build(filter, resolved, cursor, numbers, carried);
+                    build(filter, resolved, numbers, carried);
                 vec![(count_sql, count_values), (sql, values)]
             }
             Self::Trail => vec![crate::system_log::withheld::trail_statement(
@@ -182,15 +171,14 @@ impl Template {
 
 impl PageShapes {
     /// The `kind` statements of a search for `filter`, its token criteria
-    /// resolved to `resolved`, bound to the index cursor `cursor`: from the
-    /// shape's template when this store has one, else built, and kept while
+    /// resolved to `resolved`: from the shape's template when this store has
+    /// one, else built, and kept while
     /// fewer than [`SHAPES_KEPT`] shapes are.
     pub(crate) fn statements(
         &self,
         kind: Kind,
         filter: &AuditSearchFilter,
         resolved: &[Option<TokenMatch>],
-        cursor: i64,
     ) -> Statements {
         let numbers = Numbers::of(filter);
         let carried = carried_of(filter);
@@ -212,7 +200,7 @@ impl PageShapes {
             }
             template
         });
-        let slots = slots(filter, resolved, cursor, numbers, &carried);
+        let slots = slots(filter, resolved, numbers, &carried);
         if slots.len() == template.slots
             && let Some(values) = bound_all(&template, &slots)
         {
@@ -224,7 +212,7 @@ impl PageShapes {
         let mut statements = Vec::new();
         for (slot, (sql, bound)) in values
             .iter_mut()
-            .zip(kind.build(filter, resolved, cursor, numbers, &carried))
+            .zip(kind.build(filter, resolved, numbers, &carried))
         {
             *slot = bound;
             statements.push((sql, Vec::new()));
@@ -314,18 +302,16 @@ fn shape_key(
 }
 
 /// The values of a search, in the order [`template_of`] gives their
-/// sentinels: the cursor, the counts, the date bounds, the door, then each
+/// sentinels: the counts, the date bounds, the door, then each
 /// criterion's values or what its token criterion resolved to.
 fn slots(
     filter: &AuditSearchFilter,
     resolved: &[Option<TokenMatch>],
-    cursor: i64,
     numbers: Numbers,
     carried: &CarriedRead,
 ) -> Vec<sea_query::Value> {
     use sea_query::Value;
     let mut slots = vec![
-        Value::from(cursor),
         Value::from(numbers.count),
         Value::from(numbers.offset),
         Value::from(numbers.served),
@@ -456,8 +442,7 @@ fn template_of(
         offset: 5_000_000_000_000,
         served: 7_000_000_000_000,
     };
-    let cursor = i64::MIN + 1;
-    let slots = slots(&probe, &probe_resolved, cursor, numbers, &probe_carried);
+    let slots = slots(&probe, &probe_resolved, numbers, &probe_carried);
     let binds_of = |values: SqlxValues| -> Vec<Bind> {
         values
             .0
@@ -472,7 +457,7 @@ fn template_of(
     Template {
         slots: slots.len(),
         statements: kind
-            .build(&probe, &probe_resolved, cursor, numbers, &probe_carried)
+            .build(&probe, &probe_resolved, numbers, &probe_carried)
             .into_iter()
             .map(|(sql, values)| (sql, binds_of(values)))
             .collect(),

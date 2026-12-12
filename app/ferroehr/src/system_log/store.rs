@@ -41,7 +41,6 @@ use sqlx::postgres::PgRow;
 use sqlx::{Connection, PgPool};
 use uuid::Uuid;
 
-pub mod access_index;
 mod access_log;
 pub(crate) mod batch;
 #[cfg(feature = "fhir")]
@@ -252,13 +251,9 @@ pub struct AuditStore {
     /// The gathered intake write of the entries, started on first use.
     #[cfg(feature = "fhir")]
     group: Arc<crate::access_log::intake::Gathered>,
-    #[cfg(feature = "fhir")]
-    cursor: search_page::IndexCursor,
     /// The ITI-81 statements of each search shape this store has run.
     #[cfg(feature = "fhir")]
     page_shapes: Arc<page_shapes::PageShapes>,
-    /// The catch-up of the access log's search index the token searches run.
-    catch_up: Arc<access_index::CatchUp>,
     /// The shared parts of the entries written so far, by the key of the
     /// facts they are written from (#7103).
     #[cfg(feature = "fhir")]
@@ -283,10 +278,7 @@ impl AuditStore {
             #[cfg(feature = "fhir")]
             group: Arc::default(),
             #[cfg(feature = "fhir")]
-            cursor: search_page::IndexCursor::default(),
-            #[cfg(feature = "fhir")]
             page_shapes: Arc::default(),
-            catch_up: Arc::default(),
             #[cfg(feature = "fhir")]
             shared_parts: Arc::default(),
         }
@@ -569,7 +561,7 @@ impl AuditStore {
         #[cfg(feature = "fhir")]
         if reserved_by.is_none() && Self::only_entries(&records) {
             let entered = self.with_entries(&writing, records).await?;
-            let (uids, intake) = self.entry_rows(&writing, entered)?;
+            let (uids, intake) = self.entry_rows(&writing, entered).await?;
             self.group().write(intake).await?;
             let wrote = intake::Chains {
                 access_log: !uids.is_empty(),

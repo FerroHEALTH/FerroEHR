@@ -85,7 +85,7 @@ about 10 KB, its `EHR_STATUS` version and its access-log entry included.
 ## Bytes per audit record
 
 Every audited request writes an entry of the openEHR access log
-(`audit.access_log_entry`, with its search index `audit.access_log_index`),
+(`audit.access_log_entry`, with its search indexes),
 reads included. An entry takes about 1.5 KB for a composition read or create
 of vital signs, and 1.3 to 1.9 KB for an International Patient Summary. For a
 read-heavy workload the access log can outgrow the clinical data: 6 000
