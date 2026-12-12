@@ -1823,3 +1823,31 @@ everything it carried. The facts added since, checked in every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-12, for 6.0.0-rc10
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc10.
+The facts added since 6.0.0-rc9, checked in every text in scope:
+
+- **The sandbox's launch set** grows to 24 demo EHRs with edge-case patients, three of them deceased, recorded in FerroEHR's own demo death template (#7502, #7511); [getting started](../getting-started.md) lists them as the changes wrote them.
+- **The hosted launcher's private CDR network** (#7522); no text in scope names it beyond `deploy/hosted/README.md`.
+- **The erase refusal:** `ferroehr db erase --confirm` refuses while another session is connected (#7509); [decommissioning](../operations-decommissioning.md) says so as the change wrote it.
+- **The idle audit runtime and the outbox load:** the chainer and the reconciler rest while the logs are idle, and a change-feed read that serves no event writes no access record (#7478); [audit](../audit.md), [EHDS logging](../ehds-logging.md), [the outbox feed](../beyond-core/outbox-feed.md) and [the records of processing](../security/records-of-processing.md) say so as the changes wrote them.
+- **ANALYZE after bulk loads** (#7488); [database operations](../database-operations.md) says so as the change wrote it.
+- **The composer identifiers in FLAT** (#7518) and the `openehr-*` crates at 0.14.1; no text in scope claimed the loss.
+- **The PROC 1.7.0 and CDS 2.0.1 generations are removed** (#7445); the `openehr-proc` and `openehr-cds` READMEs name only the drafts behind `draft`.
+- **The shipped patient `PERSON` holds more than one name** (#7503).
+- **Chart 44.1.9-rc10** carries `appVersion` 6.0.0-rc10.
+
+### Changed on 2026-12-12, for 6.0.0-rc10
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 44.1.9-rc10 and image 6.0.0-rc10.
+
+### Read and kept on 2026-12-12, for 6.0.0-rc10
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-12, for 6.0.0-rc10
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.
