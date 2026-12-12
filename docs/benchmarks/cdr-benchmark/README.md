@@ -54,6 +54,20 @@ committed and pinned at that revision:
   subcommand writes `compare.json` and prints the per-request table and
   FerroEHR's statement groups. EHRbase is the comparison point, never an
   oracle.
+- `scripts/perf/cdr-benchmark.sh targets <label> [<baseline-label>]` judges
+  a compare run against `targets-6.0.0.json`, the v6.0.0 performance targets
+  (#7559). It writes `<label>/targets.json`, prints one row per target, and
+  exits 1 when a target is missed or not measured. Two rules are worth
+  knowing:
+  - A patient-view single-EHR statement is one with 1,000 calls or more in
+    the run.
+  - The access record's cost is counted per request, since a read writes
+    about one entry.
+- `scripts/perf/cdr-benchmark.sh campaign <version> [<baseline-version>]`
+  runs the whole v6.0.0 campaign. On a quiet host (`CDR_BENCH_QUIET=1` unless
+  set otherwise), it compares the release candidate's tag and published
+  images with EHRbase, runs the baseline release candidate's FerroEHR arm for
+  the throughput ratio, and then judges the targets.
 - `scripts/perf/cdr-benchmark.sh capacity` runs the capacity harness of the
   same revision (`scripts/perf/capacity.sh`) with the ferrohealth-perf version
   `docs/VERSIONS.md` pins there; `scripts/perf/gate.sh` refuses any other

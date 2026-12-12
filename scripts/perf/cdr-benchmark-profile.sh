@@ -133,7 +133,8 @@ prof_plans() {
 # and held intakes take their transaction's xid first; the frontier reads,
 # tokenises and copies entries; an AQL statement scoped to one EHR binds
 # `"e0"."id"` and an `ehr_id` as parameters; the read selects the party
-# revisions beside a version.
+# revisions beside a version. Each statement is kept with its group and
+# counts, without its text, for the targets (#7559).
 prof_ferroehr_groups() {
   local profile="$1" plans="$2" requests="$3"
   jq -n --slurpfile p "$profile" --slurpfile pl "$plans" --argjson r "$requests" '
@@ -153,6 +154,7 @@ prof_ferroehr_groups() {
         buffers_per_request: per(map(.buffers) | add), wal_bytes_per_request: per(map(.wal_bytes) | add),
         buffers_per_call: ((map(.buffers) | add) / (map(.calls) | add) | round)}}) | from_entries) as $groups
     | {groups: $groups,
+       statements: ($s | map({group, queryid, calls, buffers, exec_ms, wal_bytes})),
        plans: ($s | map(select(.group == "read" or .group == "commit" or .group == "aql_single_ehr")) | map(. as $st
          | ($pl[0] | map(select(.query_id == $st.queryid)) | max_by(.ms)) as $plan
          | select($plan != null)
