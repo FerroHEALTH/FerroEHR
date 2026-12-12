@@ -4,13 +4,13 @@ version = "0.14.1"
 description = "openEHR Decision Modules: the FerroHEALTH CDS 3.0.0 draft, generated from the BMM FerroTASK publishes, behind the draft feature"
 edition.workspace = true
 rust-version.workspace = true
-license = "Apache-2.0"
+license = "MIT OR Apache-2.0"
 repository.workspace = true
 documentation = "https://docs.rs/openehr-cds"
 readme = "README.md"
 keywords = ["openehr", "gdl2", "decision-support", "guideline", "healthcare"]
 categories = ["data-structures", "science"]
-include = ["src/**", "README.md", "LICENSE-APACHE-2.0"]
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [dependencies]
 # Every dependency serves the draft alone, so each is optional and the

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
 //! A coded `LOCATABLE.name` keeps to the code list the template constrains it

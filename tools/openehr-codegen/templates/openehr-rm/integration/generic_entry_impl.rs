@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `GENERIC_ENTRY` invariants (RM 1.2.0
 //! `org.openehr.rm.integration.generic_entry.adoc`): the inherited

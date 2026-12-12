@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/base_types/identification/uid_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The `UID.value` accessor on the generated [`Uid`] enum (BASE 1.3.0
 //! `org.openehr.base.base_types.uid.adoc`).
 //!

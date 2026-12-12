@@ -32,9 +32,14 @@ Rust 1.98 (edition 2024).
 
 ## License
 
-Apache License 2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0)) for the whole
-package. The generated types derive their structure from the FerroHEALTH
-CDS 3.0.0 draft BMM.
+Licensed under either of the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE))
+or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from VERSION
+(SPDX `MIT OR Apache-2.0`). The `openehr-*` crates carry this dual licence so
+any Rust project can use them; the Business Source License of the FerroEHR
+application does not apply to them. The generated types derive their
+structure from the FerroHEALTH CDS 3.0.0 draft BMM.
+
+Versions up to 0.14.1 were published under Apache-2.0 and keep it.
 
 ## Part of FerroEHR
 

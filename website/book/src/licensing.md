@@ -49,16 +49,16 @@ named in
 
 ## FerroEHR's own code: the Business Source License 1.1
 
-Everything written for this project (the server and application crates, the
-code generator and tooling, the viewer, and the two hand-written
-specification engines `openehr-adl` and `openehr-sdt`) is licensed under the
+Everything written for this project apart from the published `openehr-*`
+crates (the server and application crates, the code generator and tooling,
+and the viewer) is licensed under the
 [Business Source License 1.1](https://github.com/FerroHEALTH/FerroEHR/blob/main/LICENSE),
 SPDX identifier `BUSL-1.1`. The Licensor is Cadasto B.V. The copyright
 holder is stated as *Cadasto B.V.*, identically in `LICENSE`, in
 `REUSE.toml`, and in every first-party file header; a CI gate compares those
-sources with this page and with the `README.md` of each hand-written engine
-crate, so they cannot drift apart. Ruben Talstra remains the maintainer, which
-is a credit rather than a holder statement.
+sources with this page and with the `README.md` of `openehr-adl`,
+`openehr-query` and `openehr-sdt`, so they cannot drift apart. Ruben Talstra
+remains the maintainer, which is a credit rather than a holder statement.
 
 FerroEHR is source-available. The Business Source License 1.1 is not an
 OSI-approved open-source licence, and this project does not claim that it is.
@@ -84,39 +84,39 @@ their upstream terms exactly as the table below states.
 
 ## The published `openehr-*` crates
 
-**Nine of the eleven published `openehr-*` spec crates are Apache-2.0, not
-BUSL-1.1**, so any Rust project can use them, in proprietary and hosted
-products included, with no commercial licence involved. `openehr-base`,
-`openehr-rm`, `openehr-am`, `openehr-lang`, `openehr-term`, `openehr-proc` and
-`openehr-cds` are the generated openEHR model, published on crates.io under the licence of the
-openEHR machine-readable artifacts they are generated from. They embed
-openEHR-derived material (specification documentation text in the generated doc
-comments), which is Apache-2.0 as well; their generated files name the openEHR
-Foundation as a second copyright holder. `openehr-term` also embeds the official
-openEHR terminology XML, which is CC-BY-SA 3.0 (see the table below) and is
-redistributed verbatim with attribution, so it declares
-`Apache-2.0 AND CC-BY-SA-3.0` and ships both texts. `openehr-proc` and
-`openehr-cds` carry only the FerroHEALTH Task Planning 2.0.0 and Decision
-Modules 3.0.0 drafts, generated from the BMM schemas FerroTASK publishes.
+**All eleven published `openehr-*` crates are offered under `MIT OR
+Apache-2.0`, at your option**, so any Rust project can use them, in
+proprietary and hosted products included, with no commercial licence involved
+(owner decision of 2026-12-12, from VERSION). Each crate ships `LICENSE-MIT`
+and `LICENSE-APACHE` in its package. Versions 0.14.1 and earlier keep the
+licence they were published under: `openehr-adl` and `openehr-sdt` stay
+`BUSL-1.1`, `openehr-term` stays `Apache-2.0 AND CC-BY-SA-3.0`, and the other
+eight stay `Apache-2.0`.
 
-`openehr-its`, the ITS wire layer, is the eighth. Its canonical XML codecs,
-`_type` dispatch, REST contract and archetype XML codecs are generated from the
-Apache-2.0 openEHR XSD, OpenAPI and BMM artifacts, and it embeds the vendored
-ITS-JSON schema. The hand-written runtimes, canonical JSON entry points and
-wire-validation dispatcher are Apache-2.0 with it, because the generated code
-cannot ship without them. From 0.0.69 it declares `Apache-2.0`, and every
-file names the openEHR Foundation as the second copyright holder.
+`openehr-base`, `openehr-rm`, `openehr-am`, `openehr-lang`, `openehr-term`,
+`openehr-proc` and `openehr-cds` are the generated openEHR model. They embed
+openEHR-derived material (specification documentation text in the generated
+doc comments), which openEHR publishes under Apache-2.0; their files name the
+openEHR Foundation as a second copyright holder. `openehr-term` also embeds the
+official openEHR terminology XML, which is CC-BY-SA 3.0 (see the table below)
+and is redistributed verbatim with attribution, so it declares
+`(MIT OR Apache-2.0) AND CC-BY-SA-3.0` and ships the CC-BY-SA text as well.
+`openehr-proc` and `openehr-cds` carry only the FerroHEALTH Task Planning
+2.0.0 and Decision Modules 3.0.0 drafts, generated from the BMM schemas
+FerroTASK publishes.
 
-`openehr-query`, the AQL parser hand-written from openEHR's Apache-2.0
-grammar, declares `Apache-2.0` from 0.0.116 and names the openEHR Foundation
-as the second copyright holder in every file.
+`openehr-its`, the ITS wire layer, generates its canonical XML codecs, `_type`
+dispatch, REST contract and archetype XML codecs from the Apache-2.0 openEHR
+XSD, OpenAPI and BMM artifacts, and its files name the openEHR Foundation as
+the second copyright holder. The ITS-JSON schema it embeds is openEHR's own
+file, redistributed verbatim under its Apache-2.0. `openehr-query`, the AQL
+parser hand-written from openEHR's Apache-2.0 grammar, also names the openEHR
+Foundation as the second copyright holder in every file.
 
-The two hand-written engines, `openehr-adl`
-(the ADL engine) and `openehr-sdt` (the Simplified Formats, RM-instance
-validation and the SMART scope grammar), are the project's own engineering and
-carry the Business Source License 1.1 like the application, each with its own
-`LICENSE` naming the crate as the Licensed Work and each declaring `BUSL-1.1`.
-See [Rust crates](crates.md#licensing).
+The two hand-written engines, `openehr-adl` (the ADL engine) and
+`openehr-sdt` (the Simplified Formats, RM-instance validation and the SMART
+scope grammar), embed no openEHR material and name the project as the one
+copyright holder. See [Rust crates](crates.md#licensing).
 
 ## Vendored third-party material
 
@@ -266,10 +266,9 @@ So licensing is **also** published in the machine-readable form the
 - **Every first-party source file carries the header inside itself:** an
   `SPDX-FileCopyrightText` line and an `SPDX-License-Identifier` line stating the
   same position `REUSE.toml` declares for it, so a file copied out of this
-  repository takes its licensing along. Rust files of the five generated spec
-  crates, of `openehr-its` and of `openehr-query` state `Apache-2.0`, and every
-  other first-party Rust, shell, SQL and YAML file, the `openehr-adl` and
-  `openehr-sdt` sources included, states `BUSL-1.1`. A copied migration or
+  repository takes its licensing along. The files of the eleven `openehr-*`
+  crates state `MIT OR Apache-2.0`, and every other first-party Rust, shell,
+  SQL and YAML file states `BUSL-1.1`. A copied migration or
   script arrives licensed, which is the whole point.
 
 The vendored trees are glob-declared rather than headered for a reason that is
@@ -304,8 +303,9 @@ redistributes updates this chapter in the same pull request.
 The CC-BY-SA specification text and clinical models are redistributed
 **verbatim, with attribution**: they are reference and test material, not part
 of the compiled server. The FerroEHR binary you deploy is built from this
-project's own BUSL-1.1 code, plus the Apache-2.0 machine-readable inputs the
-generated crates carry, plus the CC-BY-SA 3.0 openEHR terminology bundle
+project's own BUSL-1.1 code, plus the `openehr-*` crates under MIT OR
+Apache-2.0 with the Apache-2.0 machine-readable inputs the generated crates
+carry, plus the CC-BY-SA 3.0 openEHR terminology bundle
 `openehr-term` compiles in (five languages, the external-terminology index,
 and the property/unit data). No
 copyleft obligation beyond those attribution-and-share-alike terms on the

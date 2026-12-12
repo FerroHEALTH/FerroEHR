@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A differential path on an attribute below the root of a specialised
 //! archetype reads from its owning object (`org.openehr.am.aom2.c_attribute.adoc`),

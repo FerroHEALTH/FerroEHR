@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/quantity/dv_proportion_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `DV_PROPORTION` invariants (`org.openehr.rm.data_types.dv_proportion.adoc`
 //! §Invariants, `proportion_kind.adoc` §Constants) and arithmetic.
 

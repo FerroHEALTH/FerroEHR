@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An OPT over an ADL 1.4 specialised archetype carries its structure once,
 //! since a 1.4 archetype is authored flat (`ADL2/master07.02` §File-naming

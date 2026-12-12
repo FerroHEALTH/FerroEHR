@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An OPT2 term constraint survives print then parse, and an OPT2 over
 //! unconverted ADL 1.4 constituents carries their constraints in ADL2 form

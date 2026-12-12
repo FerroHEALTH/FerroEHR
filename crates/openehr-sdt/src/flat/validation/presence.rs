@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Whether an RM attribute is present on an instance node: the absence the
 //! existence check refuses on a mandatory attribute, and the presence the

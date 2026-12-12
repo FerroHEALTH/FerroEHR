@@ -190,7 +190,7 @@ Exactly one third-party file travels inside this package:
   `14387ce9191f228d768b6bade3308b79aaf87471` (`master` — ITS-JSON is
   DEVELOPMENT status and has no numbered release)
 - **Copyright:** openEHR Foundation; redistributed **verbatim** under
-  Apache-2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0),
+  Apache-2.0 ([`LICENSE-APACHE`](LICENSE-APACHE),
   <https://github.com/openEHR/specifications-ITS-JSON/blob/master/LICENSE>)
 - **Role here:** the consolidated ITS-JSON RM 1.1.0 JSON Schema, embedded as
   `openehr_its::json::RM_SCHEMA_JSON` under the `schema-validation` feature and
@@ -204,19 +204,25 @@ and are not packaged.
 
 ## License
 
-Apache License 2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0), SPDX
-`Apache-2.0`), for the Rust code and the embedded schema alike. The generated
-codecs and contract derive from the official openEHR machine-readable
-specification artifacts (the ITS XSD, OpenAPI and BMM files), which openEHR
-publishes under Apache-2.0, and the package embeds the official ITS-JSON RM
-schema attributed above. Every file names Cadasto B.V. and the openEHR
-Foundation as copyright holders.
+Licensed under either of the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE))
+or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from VERSION
+(SPDX `MIT OR Apache-2.0`). The `openehr-*` crates carry this dual licence so
+any Rust project can use them; the Business Source License of the FerroEHR
+application does not apply to them.
+
+The generated codecs and contract derive from the official openEHR
+machine-readable specification artifacts (the ITS XSD, OpenAPI and BMM files),
+which openEHR publishes under Apache-2.0. Every file names Cadasto B.V. and the
+openEHR Foundation as copyright holders. The embedded ITS-JSON RM schema
+attributed above is openEHR's file, redistributed verbatim under its own
+Apache-2.0.
 
 Version history: up to 0.0.59 the crate was published under Apache-2.0;
 0.0.60 to 0.0.67 were published as `BUSL-1.1 AND Apache-2.0` and keep that;
-0.0.68 was never published; from 0.0.69 it is Apache-2.0 again. The hand-written Simplified Formats,
-RM-instance validation and SMART scope grammar that carried the BUSL-1.1
-position moved to [`openehr-sdt`](https://docs.rs/openehr-sdt).
+0.0.68 was never published; 0.0.69 to 0.14.1 were published under Apache-2.0
+and keep it. The hand-written Simplified Formats, RM-instance validation and
+SMART scope grammar that carried the BUSL-1.1 position moved to
+[`openehr-sdt`](https://docs.rs/openehr-sdt).
 
 ## Part of FerroEHR
 

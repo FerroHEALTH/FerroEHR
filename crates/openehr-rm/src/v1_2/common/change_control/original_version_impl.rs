@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/common/change_control/original_version_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `ORIGINAL_VERSION.is_merged` (`org.openehr.rm.common.original_version.adoc`
 //! §Functions, §Invariants `Is_merged_validity`).
 

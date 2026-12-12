@@ -58,15 +58,19 @@ Rust 1.98 (edition 2024).
 
 ## License
 
-Apache License 2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0)) for the whole
-package. The `openehr-*` crates are Apache-2.0 so any Rust project can use
-them; the Business Source License of the FerroEHR application does not apply to
-them.
+Licensed under either of the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE))
+or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from VERSION
+(SPDX `MIT OR Apache-2.0`). The `openehr-*` crates carry this dual licence so
+any Rust project can use them; the Business Source License of the FerroEHR
+application does not apply to them.
 
-- The Rust code and hand-written parts are the project's own, under Apache-2.0.
+- The Rust code and hand-written parts are the project's own.
 - The package embeds material derived from the official openEHR
   machine-readable specification artifacts, which openEHR publishes under
-  Apache-2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0)) — the generated types and their doc text derive from the vendored BASE BMM schema.
+  Apache-2.0: the generated types and their doc text derive from the vendored BASE BMM schema. Every file names Cadasto B.V. and the openEHR Foundation
+  as copyright holders.
+
+Versions up to 0.14.1 were published under Apache-2.0 and keep it.
 
 ## Part of FerroEHR
 

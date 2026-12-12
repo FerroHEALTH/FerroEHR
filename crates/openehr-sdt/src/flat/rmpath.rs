@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! RM-path parsing and navigation for the RM ⇄ simplified walkers and the
 //! composition validator, over [`openehr_rm::v1_2::paths`] (BASE

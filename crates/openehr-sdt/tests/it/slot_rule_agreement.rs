@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The OPT 1.4 writer and the composition validator admit the same fillers
 //! into one 1.4 slot, since both decide by `openehr_its::adl14_slot::admits`.

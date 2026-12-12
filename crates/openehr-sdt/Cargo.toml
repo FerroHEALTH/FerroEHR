@@ -4,13 +4,13 @@ version = "0.14.1"
 description = "openEHR Simplified Data Template formats (FLAT / STRUCTURED / Web Template), and template-independent RM-instance validation, hand-written over the openehr-its wire layer"
 edition.workspace = true
 rust-version.workspace = true
-license = "BUSL-1.1"
+license = "MIT OR Apache-2.0"
 repository.workspace = true
 documentation = "https://docs.rs/openehr-sdt"
 readme = "README.md"
 keywords = ["openehr", "flat", "webtemplate", "healthcare", "validation"]
 categories = ["encoding", "data-structures"]
-include = ["src/**", "README.md", "LICENSE"]
+include = ["src/**", "README.md", "LICENSE", "LICENSE-APACHE", "LICENSE-MIT"]
 
 # EVERY dependency is optional and belongs to the `flat` layer or above.
 [dependencies]

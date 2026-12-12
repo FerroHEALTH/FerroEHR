@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The party-specific steps of the example generator: which root is a party
 //! class, and the identity RM demographic §PARTY requires of every party

@@ -1,7 +1,7 @@
 # Contributing
 
 FerroEHR is source-available (the Business Source License 1.1 for the
-application, Apache 2.0 for the five generated `openehr-*` model crates, and
+application, MIT OR Apache-2.0 for the eleven published `openehr-*` crates, and
 vendored third-party material under its upstream terms; see
 [Licensing & legal](licensing.md)) and welcomes contributions. This
 chapter is a short orientation for anyone who wants to file an issue, report a

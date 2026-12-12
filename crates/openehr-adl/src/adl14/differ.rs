@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Re-differentialisation of a converted specialised 1.4 child against its
 //! converted and flattened parent: inherited-unchanged nodes are stripped

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The external terms the `v2_4` Web Template front end
 //! ([`super::builder_v2_4`]) writes for a coded constraint whose at-codes the

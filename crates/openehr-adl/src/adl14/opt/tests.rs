@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_base::prelude::Interval;

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! One read-only view of an RM instance for the template-driven walks: typed RM
 //! ([`RmRef`]) for a committed document, a canonical-JSON value for a

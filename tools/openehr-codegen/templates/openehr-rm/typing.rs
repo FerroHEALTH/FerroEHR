@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Generic RM type names (`DV_INTERVAL<DV_QUANTITY>`, BASE
 //! `master04-structure_types.adoc`) and the type of an attribute

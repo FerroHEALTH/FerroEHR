@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/foundation_types/interval/proper_interval_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Proper_interval` invariants: the inherited `Lower_included_valid`,
 //! `Upper_included_valid` and `Limits_consistent`, under `INTERVAL`
 //! (`org.openehr.base.foundation_types.interval.adoc` §Invariants).

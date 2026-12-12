@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `INTERVAL_EVENT.interval_start_time` (RM 1.2.0
 //! `org.openehr.rm.data_structures.interval_event.adoc`) and the inherited

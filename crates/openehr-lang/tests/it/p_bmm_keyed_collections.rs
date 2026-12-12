@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The keyed `P_BMM` collections of SPECLANG-16: generic parameters keep their
 //! declaration order through both serialisations and the canonical JSON codec

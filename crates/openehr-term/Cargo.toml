@@ -7,8 +7,8 @@ rust-version.workspace = true
 # The packaged terminology XML under `assets/` is openEHR's, redistributed
 # verbatim under the CC-BY-SA 3.0 of its upstream repository
 # (<https://github.com/openEHR/specifications-TERM/blob/master/LICENSE>), so the
-# expression names it beside Apache-2.0 and the package ships its text.
-license = "Apache-2.0 AND CC-BY-SA-3.0"
+# expression names it beside the dual licence and the package ships its text.
+license = "(MIT OR Apache-2.0) AND CC-BY-SA-3.0"
 repository.workspace = true
 documentation = "https://docs.rs/openehr-term"
 readme = "README.md"
@@ -28,7 +28,8 @@ include = [
     "assets/*.xml",
     "assets/*/openehr_terminology.xml",
     "README.md",
-    "LICENSE-APACHE-2.0",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
     "LICENSE-CC-BY-SA-3.0",
 ]
 

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::expect_used, reason = "test assertions/diagnostics/fixtures")]
 //! **Wire-level negatives for every `1..*` model container.**

@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/ehr/ehr_access_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `EHR_ACCESS.scheme` (`org.openehr.rm.ehr.ehr_access.adoc`).
 
 use crate::v1_2::ehr::ehr_access::EhrAccess;

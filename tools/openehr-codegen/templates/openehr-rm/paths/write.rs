@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Writing at a path into a canonical-JSON instance: [`item_at_path_mut`], and
 //! [`set_at_path`], which creates the members a path names.

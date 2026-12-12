@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Artefact-level views and the parent/supplier repository — the crate-wide
 //! access layer over an assembled `openehr_am::v2_4::aom2` [`Archetype`].

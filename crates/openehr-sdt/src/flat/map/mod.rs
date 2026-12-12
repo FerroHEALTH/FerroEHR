@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Per-RM-type datum codecs for the Simplified Formats, one module per grouping
 //! of the `simplified_formats/master05-rm_mapping.adoc` tables.

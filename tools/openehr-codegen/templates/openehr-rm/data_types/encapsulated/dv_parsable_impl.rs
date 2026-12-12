@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `DV_PARSABLE` (RM 1.2.0 `org.openehr.rm.data_types.dv_parsable.adoc`):
 //! `size()` and `Formalism_valid`; `Size_valid` holds for a byte length.

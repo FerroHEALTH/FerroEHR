@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! One repository holding several versions of one archetype, each reference
 //! resolving to its own (BASE `master07-referencing.adoc` §Referencing).

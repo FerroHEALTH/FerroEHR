@@ -4,13 +4,13 @@ version = "0.14.1"
 description = "openEHR AM Archetype Model, generated from BMM: generations v1_4 (AM 1.4.0, ADL 1.4) and v2_4 (AM 2.4.0, ADL 2; current)"
 edition.workspace = true
 rust-version.workspace = true
-license = "Apache-2.0"
+license = "MIT OR Apache-2.0"
 repository.workspace = true
 documentation = "https://docs.rs/openehr-am"
 readme = "README.md"
 keywords = ["openehr", "archetype", "adl", "aom", "healthcare"]
 categories = ["data-structures", "science"]
-include = ["src/**", "README.md", "LICENSE-APACHE-2.0"]
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [dependencies]
 openehr-base = { path = "../openehr-base", version = "0.14.1" }

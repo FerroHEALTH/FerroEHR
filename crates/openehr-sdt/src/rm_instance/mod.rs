@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! RM-instance validation: the template-independent passes over a canonical-JSON
 //! RM tree, and the report shape every validation surface of this crate speaks.

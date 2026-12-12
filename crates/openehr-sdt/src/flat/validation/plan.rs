@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The archetype-conformance walk plan: the template-static constraint paths
 //! parsed once by [`prepare_walk`]. No openEHR spec governs it: our own design.

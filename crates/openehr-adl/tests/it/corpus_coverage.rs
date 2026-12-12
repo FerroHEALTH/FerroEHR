@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Whole-corpus coverage gate: every ADL file under `tests/corpus/**` is claimed
 //! by exactly one harness category, keyed on the full path (INVENTORY §10).

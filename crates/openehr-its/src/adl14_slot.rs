@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The ADL 1.4 rule for whether an archetype slot admits a filler, shared by
 //! every evaluator of a 1.4 `ARCHETYPE_SLOT`.
 //!

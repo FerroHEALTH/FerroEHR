@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An OPT 1.4 constraint node whose `xsi:type` the OPT schemas do not define is
 //! refused, and the refusal names the schemas it was read against.

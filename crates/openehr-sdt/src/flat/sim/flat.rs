@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The FLAT wire codec: `path[:i][|suffix]` key/value map ↔ [`SimNode`]
 //! (`simplified_formats/master04-basic_concepts.adoc` §Flat format, §Conversion

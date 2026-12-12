@@ -232,39 +232,34 @@ it is not an assessment of your product.
 
 ## Licensing
 
-The eleven crates fall into two groups.
+All eleven crates are offered under **`MIT OR Apache-2.0`**, at your option,
+from VERSION (owner decision of 2026-12-12), so any Rust project can use them,
+in proprietary and hosted products included. Each package ships `LICENSE-MIT`
+and `LICENSE-APACHE`; the Business Source License of the FerroEHR application
+does not apply to them.
 
 The eight generated-or-wire crates (`openehr-base`, `openehr-rm`, `openehr-am`,
-`openehr-lang`, `openehr-term`, `openehr-proc`, `openehr-cds`, `openehr-its`) and the AQL parser
-`openehr-query` are **`Apache-2.0`**, the
-licence of the openEHR machine-readable artifacts they are generated from, so
-any Rust project can use them, in proprietary and hosted products included.
-They embed material derived from those artifacts (generated types carrying
-specification documentation text, codecs and a REST contract generated from
-the XSD, OpenAPI and BMM files), which is Apache-2.0 as well, and their files
-name the openEHR Foundation as a second copyright holder. `openehr-its` also
-carries the hand-written runtimes, canonical JSON entry points and
-wire-validation dispatcher the generated code cannot ship without, and it
-packages the vendored ITS-JSON schema as bytes, so its README carries that
-file's attribution (upstream repository, the exact vendored commit, and the
-licence) inside the package, where it travels with any redistribution.
+`openehr-lang`, `openehr-term`, `openehr-proc`, `openehr-cds`, `openehr-its`)
+and the AQL parser `openehr-query` embed material derived from the openEHR
+machine-readable artifacts (generated types carrying specification
+documentation text, codecs and a REST contract generated from the XSD, OpenAPI
+and BMM files, the AQL grammar), which openEHR publishes under Apache-2.0, and
+their files name the openEHR Foundation as a second copyright holder.
+`openehr-its` also carries the hand-written runtimes, canonical JSON entry
+points and wire-validation dispatcher the generated code cannot ship without,
+and it packages the vendored ITS-JSON schema as bytes, so its README carries
+that file's attribution (upstream repository, the exact vendored commit, and
+the licence) inside the package, where it travels with any redistribution.
 
-`openehr-query` is hand-written from openEHR's Apache-2.0 AQL grammar and
-ships only its Rust sources, the README and `LICENSE-APACHE-2.0`.
-
-The two hand-written engines, `openehr-adl` and `openehr-sdt`, are under the **Business Source License 1.1**, the licence of
-the FerroEHR application. Each declares **`BUSL-1.1`** and ships only its own
-Rust sources, the README and its `LICENSE` with the parameters. Non-production
-use of these two is free, production use is free for Non-Commercial
-Purposes, and any other production use, hosting for third parties or
-distribution for a fee needs a commercial licence, exactly as for the
-application.
+The two hand-written engines, `openehr-adl` and `openehr-sdt`, embed no
+openEHR material and name Cadasto B.V. as their one copyright holder.
 
 `openehr-term` carries a third term, because it embeds a different kind of
 openEHR material: the official terminology XML (the five language bundles, the
 external-terminology index, and the property/unit data) is **CC-BY-SA 3.0**,
 redistributed verbatim with attribution. Its manifest declares
-**`Apache-2.0 AND CC-BY-SA-3.0`** and the package ships both license texts, so the declaration a consumer reads names every license the
+**`(MIT OR Apache-2.0) AND CC-BY-SA-3.0`** and the package ships the three
+license texts, so the declaration a consumer reads names every license the
 crate's own bytes are under. If you redistribute the crate, the terminology data
 travels under CC-BY-SA 3.0.
 
@@ -278,8 +273,8 @@ Apache-2.0 again. Its hand-written Simplified Formats, RM-instance validation
 and scope grammar moved into the new `openehr-sdt`, first published alone at
 0.0.68 under BUSL-1.1 against the 0.0.67 siblings and in lockstep from 0.0.69.
 `openehr-query` is Apache-2.0 again from 0.0.116; its 0.0.60 to 0.0.115 keep
-BUSL-1.1.
-Published
+BUSL-1.1. Up to 0.14.1, `openehr-adl` and `openehr-sdt` are BUSL-1.1 and the
+other nine Apache-2.0 (`openehr-term` with CC-BY-SA-3.0). Published
 versions keep the licence they were published with. The full picture, including
 the vendored material that never reaches a published package, is in
 [Licensing](licensing.md).

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `DV_QUANTITY` invariants: the inherited `DV_AMOUNT`, `DV_QUANTIFIED` and
 //! `Normal_range_and_status_consistency`; `Normal_status_validity` is
