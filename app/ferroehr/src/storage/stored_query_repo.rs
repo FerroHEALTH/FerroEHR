@@ -197,25 +197,79 @@ const INSERT_DOOR: &str = concat!(
     "(SELECT count(*) FROM written) AS written"
 );
 
-/// A `stored_query` read: its columns, with `$beside` the policy and
-/// definition revisions of `request_revisions` after them (#6837), and the
-/// `WHERE` and order `$tail`.
+/// A `stored_query` read: `$extra` before its columns, with `beside` the
+/// policy and definition revisions of `request_revisions` after them (#6837),
+/// and the `WHERE` and order `$tail`.
 macro_rules! stored_query_select {
-    (beside; $tail:expr) => {
+    ($extra:expr, beside; $tail:expr) => {
         concat!(
-            "SELECT reverse_domain_name, semantic_id, semver, query_type, query_text, \
+            "SELECT ",
+            $extra,
+            "reverse_domain_name, semantic_id, semver, query_type, query_text, \
              created_at, rr.policy AS policy_revision, rr.definitions AS definition_revision \
              FROM stored_query CROSS JOIN request_revisions rr ",
             $tail
         )
     };
-    (alone; $tail:expr) => {
+    ($extra:expr, alone; $tail:expr) => {
         concat!(
-            "SELECT reverse_domain_name, semantic_id, semver, query_type, query_text, \
+            "SELECT ",
+            $extra,
+            "reverse_domain_name, semantic_id, semver, query_type, query_text, \
              created_at FROM stored_query ",
             $tail
         )
     };
+}
+
+/// The four forms of one `stored_query` read with the `WHERE` and order
+/// `$tail`: alone, with the policy and definition revisions, with the party
+/// store's revisions of a ride bound at `$held` (#7212), and with both.
+macro_rules! stored_query_forms {
+    ($held:literal; $tail:expr) => {
+        Forms {
+            alone: stored_query_select!("", alone; $tail),
+            beside: stored_query_select!("", beside; $tail),
+            ride: stored_query_select!(party_revisions!($held), alone; $tail),
+            ride_beside: stored_query_select!(party_revisions!($held), beside; $tail),
+        }
+    };
+}
+
+/// The forms of one `stored_query` read ([`stored_query_forms!`]).
+struct Forms {
+    alone: &'static str,
+    beside: &'static str,
+    ride: &'static str,
+    ride_beside: &'static str,
+}
+
+impl Forms {
+    /// The form that reads the party store's revisions when `ride`, and the
+    /// policy and definition revisions when `beside`.
+    const fn chosen(&self, ride: bool, beside: bool) -> &'static str {
+        match (ride, beside) {
+            (false, false) => self.alone,
+            (false, true) => self.beside,
+            (true, false) => self.ride,
+            (true, true) => self.ride_beside,
+        }
+    }
+}
+
+/// Notes what a read of [`Forms`] read beside its rows: the policy and
+/// definition revisions when `beside`, else the party store's revisions when
+/// `ride`.
+///
+/// # Errors
+/// [`StorageError`] when a column does not decode.
+fn observe(row: &sqlx::postgres::PgRow, ride: bool, beside: bool) -> Result<(), StorageError> {
+    if beside {
+        crate::storage::access_projection::observe_revisions(row)?;
+    } else if ride {
+        crate::storage::access_projection::observe_party_revisions(row)?;
+    }
+    Ok(())
 }
 
 /// The `WHERE` of a read of one version of one name.
@@ -265,6 +319,21 @@ macro_rules! list_prefix {
     };
 }
 
+/// The forms of a read of one version of one name.
+const FIND_EXACT: Forms = stored_query_forms!("$4"; find_exact!());
+
+/// The forms of a read of the highest version under a prefix.
+const FIND_PREFIX: Forms = stored_query_forms!("$4"; find_prefix!());
+
+/// The forms of a read of the highest version of a name.
+const FIND_LATEST: Forms = stored_query_forms!("$3"; find_latest!());
+
+/// The forms of a list under a qualified pattern.
+const LIST_QUALIFIED: Forms = stored_query_forms!("$3"; list_qualified!());
+
+/// The forms of a list under a name prefix, or of every query.
+const LIST_PREFIX: Forms = stored_query_forms!("$3"; list_prefix!());
+
 /// The stored query of `name` at the highest version `version` selects, or
 /// at the highest stored version when `version` is `None`.
 ///
@@ -283,38 +352,25 @@ pub async fn find(
 ) -> Result<Option<StoredQueryRow>, StorageError> {
     let (reverse_domain_name, semantic_id) = key(name);
     let beside = confirm && crate::policy_register::observed::confirming_after();
-    let (statement, third) = match (version, beside) {
-        (Some(VersionPattern::Exact(exact)), true) => (
-            stored_query_select!(beside; find_exact!()),
-            Some(exact.to_string()),
-        ),
-        (Some(VersionPattern::Exact(exact)), false) => (
-            stored_query_select!(alone; find_exact!()),
-            Some(exact.to_string()),
-        ),
-        (Some(prefix), true) => (
-            stored_query_select!(beside; find_prefix!()),
-            Some(format!("{prefix}.")),
-        ),
-        (Some(prefix), false) => (
-            stored_query_select!(alone; find_prefix!()),
-            Some(format!("{prefix}.")),
-        ),
-        (None, true) => (stored_query_select!(beside; find_latest!()), None),
-        (None, false) => (stored_query_select!(alone; find_latest!()), None),
+    let ride = crate::party_binding::request::reads_door();
+    let (forms, third) = match version {
+        Some(VersionPattern::Exact(exact)) => (&FIND_EXACT, Some(exact.to_string())),
+        Some(prefix) => (&FIND_PREFIX, Some(format!("{prefix}."))),
+        None => (&FIND_LATEST, None),
     };
-    let mut query = sqlx::query(statement)
+    let mut query = sqlx::query(forms.chosen(ride, beside))
         .bind(reverse_domain_name)
         .bind(semantic_id);
     if let Some(third) = third {
         query = query.bind(third);
     }
+    if ride {
+        query = query.bind(crate::party_binding::request::door().as_deref());
+    }
     let Some(row) = query.fetch_optional(&mut *acquire(pool).await?).await? else {
         return Ok(None);
     };
-    if beside {
-        crate::storage::access_projection::observe_revisions(&row)?;
-    }
+    observe(&row, ride, beside)?;
     stored_query_row(&row).map(Some)
 }
 
@@ -339,12 +395,12 @@ pub async fn list(
     // NOTE: PostgreSQL 18 §9.4 `left`, each part is compared as a bound value, so `%` and `_`
     // in a pattern match themselves, as no `LIKE` reads them.
     let beside = crate::policy_register::observed::confirming_after();
+    let ride = crate::party_binding::request::reads_door();
     let qualified = pattern.filter(|pattern| pattern.is_qualified());
-    let statement = match (qualified.is_some(), beside) {
-        (true, true) => stored_query_select!(beside; list_qualified!()),
-        (true, false) => stored_query_select!(alone; list_qualified!()),
-        (false, true) => stored_query_select!(beside; list_prefix!()),
-        (false, false) => stored_query_select!(alone; list_prefix!()),
+    let forms = if qualified.is_some() {
+        &LIST_QUALIFIED
+    } else {
+        &LIST_PREFIX
     };
     let (first, second) = match qualified {
         Some(pattern) => (
@@ -361,13 +417,15 @@ pub async fn list(
             pattern.map(|pattern| format!("{DEFAULT_NAMESPACE}::{}", pattern.name())),
         ),
     };
-    let rows = sqlx::query(statement)
+    let mut query = sqlx::query(forms.chosen(ride, beside))
         .bind(first)
-        .bind(second)
-        .fetch_all(&mut *acquire(pool).await?)
-        .await?;
-    if beside && let Some(row) = rows.first() {
-        crate::storage::access_projection::observe_revisions(row)?;
+        .bind(second);
+    if ride {
+        query = query.bind(crate::party_binding::request::door().as_deref());
+    }
+    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
+    if let Some(row) = rows.first() {
+        observe(row, ride, beside)?;
     }
     rows.iter().map(stored_query_row).collect()
 }

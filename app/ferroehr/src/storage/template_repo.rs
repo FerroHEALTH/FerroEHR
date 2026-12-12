@@ -100,32 +100,67 @@ pub async fn template_xml(
     .await?)
 }
 
+/// The statements of [`template_exists`]: `present`, with `$extra` the
+/// columns a request reads beside it, and `$from` what they are read from.
+macro_rules! template_exists_select {
+    ($extra:expr, $from:expr) => {
+        concat!(
+            "SELECT ",
+            $extra,
+            "EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1)) AS present",
+            $from
+        )
+    };
+}
+
+/// The policy and definition revisions [`template_exists`] reads beside the
+/// template (#6837).
+macro_rules! beside_revisions {
+    () => {
+        ", rr.policy AS policy_revision, rr.definitions AS definition_revision \
+         FROM request_revisions rr"
+    };
+}
+
+/// The four forms of [`template_exists`]: alone, with the policy and
+/// definition revisions, with the party store's revisions of a ride (#7212),
+/// and with both.
+const TEMPLATE_EXISTS: [&str; 4] = [
+    template_exists_select!("", ""),
+    template_exists_select!("", beside_revisions!()),
+    template_exists_select!(party_revisions!("$2"), ""),
+    template_exists_select!(party_revisions!("$2"), beside_revisions!()),
+];
+
 /// Whether an OPT 1.4 template with this id is stored, without moving its XML.
 ///
 /// Inside a request that confirms its policy copies after it ran, the
 /// statement also reads the policy and definition revisions, which that
-/// request then needs no read of its own for (#6837).
+/// request then needs no read of its own for (#6837). In a ride that has not
+/// read the party store's revisions yet, it reads them through the clinical
+/// door, so the ride sends no party read of its own (#7212).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn template_exists(pool: &PgPool, template_id: &str) -> Result<bool, StorageError> {
-    if !crate::policy_register::observed::confirming_after() {
-        return Ok(sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1))",
-        )
-        .bind(template_id)
-        .fetch_one(&mut *acquire(pool).await?)
-        .await?);
+    let beside = crate::policy_register::observed::confirming_after();
+    let ride = crate::party_binding::request::reads_door();
+    let statement = match (ride, beside) {
+        (false, false) => TEMPLATE_EXISTS[0],
+        (false, true) => TEMPLATE_EXISTS[1],
+        (true, false) => TEMPLATE_EXISTS[2],
+        (true, true) => TEMPLATE_EXISTS[3],
+    };
+    let mut query = sqlx::query(statement).bind(template_id);
+    if ride {
+        query = query.bind(crate::party_binding::request::door().as_deref());
     }
-    let row = sqlx::query(
-        "SELECT EXISTS(SELECT 1 FROM template_store WHERE lower(template_id) = lower($1)) \
-         AS present, rr.policy AS policy_revision, rr.definitions AS definition_revision \
-         FROM request_revisions rr",
-    )
-    .bind(template_id)
-    .fetch_one(&mut *acquire(pool).await?)
-    .await?;
-    crate::storage::access_projection::observe_revisions(&row)?;
+    let row = query.fetch_one(&mut *acquire(pool).await?).await?;
+    if beside {
+        crate::storage::access_projection::observe_revisions(&row)?;
+    } else if ride {
+        crate::storage::access_projection::observe_party_revisions(&row)?;
+    }
     Ok(row.try_get("present")?)
 }
 
