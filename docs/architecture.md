@@ -138,7 +138,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   planner statistics: our own design.
   None of the columns a commit changes appears in an index, which is the
   condition PostgreSQL 18 §"Heap-Only Tuples (HOT)" states for a heap-only
-  update; `fillfactor = 90` reserves the same-page room. `episodes` holds the
+  update; `fillfactor = 90` reserves the same-page room. `origins` and
+  `root_archetype` are the trunk head's originating systems and root
+  archetype, written by the commit that moves the trunk head and by the
+  import, so the judged read of a COMPOSITION reads the head row and the
+  version row by key and no other row of either: the head's facts come off
+  the head, a version that is the trunk head takes its root archetype from
+  it, and the read selects the version's `content_digest`, the policy and
+  definition revisions once and the settings revision (#7556). `episodes` holds the
   episodes of care a COMPOSITION trunk head is placed in (#6413): the
   `DV_IDENTIFIER` of each `openehr_access::episode` `ELEMENT` in
   `context.other_context`, kept as SHA-256 of its issuer, `0x00` and id,

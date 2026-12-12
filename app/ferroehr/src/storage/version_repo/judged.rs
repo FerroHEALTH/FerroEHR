@@ -24,7 +24,8 @@ use crate::versioning::object_version_id::TreeId;
 /// selects, `NULL` columns of the version when it holds none; the settings
 /// revision is the version's (the head's EHR is the version's). The head's
 /// ordinal and the version's content digest are what a copy of the version
-/// is confirmed against later ([`read_marks`], #5778).
+/// is confirmed against later ([`read_marks`], #5778). The head row is read
+/// once (#7556).
 macro_rules! judged_select {
     ($tail:literal) => {
         judged_select!(""; $tail)
@@ -34,11 +35,9 @@ macro_rules! judged_select {
             "SELECT ",
             $head,
             head_object_facts!(),
-            "h.head_sys_version AS held_head, ",
-            "(SELECT d.content_digest FROM version d WHERE d.tier = h.tier AND d.vo_id = r.vo_id ",
-            "AND d.sys_version = r.sys_version) AS held_digest, ",
+            "h.head_sys_version AS held_head, r.content_digest AS held_digest, ",
             "r.* FROM vo_head h LEFT JOIN LATERAL (",
-            version_select!($tail),
+            version_beside_head!($tail),
             ") r ON true WHERE h.vo_id = $1"
         )
     };

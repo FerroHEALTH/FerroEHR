@@ -166,9 +166,7 @@ macro_rules! head_object_facts {
     () => {
         concat!(
             "h.ehr_id AS access_ehr_id, h.template_id AS access_template, ",
-            "h.committed_at AS access_recorded, ",
-            "(SELECT t.origins FROM version t WHERE t.tier = h.tier AND t.vo_id = h.vo_id ",
-            "AND t.sys_version = h.trunk_head_sys_version) AS access_origins, ",
+            "h.committed_at AS access_recorded, h.origins AS access_origins, ",
             "h.root_archetype AS access_archetype, "
         )
     };
