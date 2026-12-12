@@ -518,7 +518,7 @@ impl Builder<'_> {
     /// along the path (a column cannot honor one), or a coercion mismatch. No
     /// openEHR spec governs the lowering — our own design
     /// (`crate::storage::promoted`).
-    fn promoted_leaf_expr(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Expr> {
+    pub(super) fn promoted_leaf_expr(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Expr> {
         let ValueMode::Value(coercion) = mode else {
             return None;
         };

@@ -16,7 +16,7 @@
 //! type and archetype conditions on the same rows, and adds none, since the
 //! source keeps all of its own conditions. The archetype is read off each row
 //! the index gives, never through an index of its own: over the store, an
-//! archetype keeps the rows of every EHR. No openEHR spec governs access
+//! archetype keeps the rows of every EHR (#4487). No openEHR spec governs access
 //! paths: our own design.
 
 use sea_query::{Alias, Expr, ExprTrait as _, Query};
