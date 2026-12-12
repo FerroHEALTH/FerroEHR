@@ -25,7 +25,8 @@ use crate::versioning::object_version_id::TreeId;
 /// revision is the version's (the head's EHR is the version's). The head's
 /// ordinal and the version's content digest are what a copy of the version
 /// is confirmed against later ([`read_marks`], #5778). The head row is read
-/// once (#7556).
+/// once, and a version that is the trunk head gives the head's origins
+/// itself (#7556).
 macro_rules! judged_select {
     ($tail:literal) => {
         judged_select!(""; $tail)
@@ -34,7 +35,12 @@ macro_rules! judged_select {
         concat!(
             "SELECT ",
             $head,
-            head_object_facts!(),
+            "h.ehr_id AS access_ehr_id, h.template_id AS access_template, ",
+            "h.committed_at AS access_recorded, ",
+            "CASE WHEN r.sys_version = h.trunk_head_sys_version THEN r.origins ELSE ",
+            "(SELECT t.origins FROM version t WHERE t.tier = h.tier AND t.vo_id = h.vo_id ",
+            "AND t.sys_version = h.trunk_head_sys_version) END AS access_origins, ",
+            "h.root_archetype AS access_archetype, ",
             "h.head_sys_version AS held_head, r.content_digest AS held_digest, ",
             "r.* FROM vo_head h LEFT JOIN LATERAL (",
             version_beside_head!($tail),

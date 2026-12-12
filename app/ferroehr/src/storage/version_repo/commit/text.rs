@@ -51,7 +51,6 @@ pub(in crate::storage::version_repo) fn version_ctes(
         lifecycle: p(6),
         template: p(9),
         archetype: p(19),
-        origins: p(15),
         episodes: match placement {
             Placement::Untouched => HeadEpisodes::Untouched,
             Placement::Cleared => HeadEpisodes::Cleared,

@@ -68,7 +68,7 @@ impl Placement {
 /// is greater than the recorded one, so a replayed statement never walks the
 /// head backwards.
 ///
-/// The branch, ordinal, lifecycle, template, archetype, origins and the episodes of
+/// The branch, ordinal, lifecycle, template, archetype and the episodes of
 /// [`HeadEpisodes::Placed`] are the caller's parameter placeholders; `FROM`
 /// the version CTE orders each CTE after the version insert.
 #[derive(Debug, Clone, Copy)]
@@ -89,9 +89,6 @@ pub(crate) struct HeadUpsert {
     pub(crate) template: Token,
     /// The root archetype of the new version's content.
     pub(crate) archetype: Token,
-    /// The originating systems of the new version's body, as its row keeps
-    /// them (#7556).
-    pub(crate) origins: Token,
     /// What the upsert does with the head row's episodes.
     pub(crate) episodes: HeadEpisodes,
     /// The commit instant.
@@ -133,12 +130,7 @@ impl HeadUpsert {
              root_archetype = CASE WHEN ",
         )
         .token(branch)
-        .push(
-            " = 0 THEN EXCLUDED.root_archetype ELSE vo_head.root_archetype END, \
-             origins = CASE WHEN ",
-        )
-        .token(branch)
-        .push(" = 0 THEN EXCLUDED.origins ELSE vo_head.origins END");
+        .push(" = 0 THEN EXCLUDED.root_archetype ELSE vo_head.root_archetype END");
         match self.episodes {
             HeadEpisodes::Untouched => {}
             HeadEpisodes::Cleared | HeadEpisodes::Placed(_) => {
@@ -167,7 +159,6 @@ impl HeadUpsert {
             lifecycle,
             template,
             archetype,
-            origins,
             episodes,
             committed_at,
             version,
@@ -175,7 +166,7 @@ impl HeadUpsert {
         sql.push(
             "INSERT INTO vo_head (vo_id, kind, ehr_id, head_sys_version, \
              trunk_head_sys_version, trunk_head_content_key, lifecycle_state, template_id, \
-             root_archetype, origins",
+             root_archetype",
         );
         if let HeadEpisodes::Placed(_) = episodes {
             sql.push(", episodes");
@@ -201,12 +192,7 @@ impl HeadUpsert {
             .push(", ")
             .token(template)
             .push(", ")
-            .token(archetype)
-            .push(", CASE WHEN ")
-            .token(branch)
-            .push(" = 0 THEN ")
-            .token(origins)
-            .push("::jsonb ELSE NULL END");
+            .token(archetype);
         if let HeadEpisodes::Placed(at) = episodes {
             sql.push(", ").param(at).push("::bytea[]");
         }

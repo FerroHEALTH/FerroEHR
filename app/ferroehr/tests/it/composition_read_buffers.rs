@@ -9,7 +9,8 @@
 //! revisions, are explained three times each on one connection, and the last
 //! count is held to [`CEILING`]: the head row and the version row by key, the
 //! commit audit, the attestations and the revisions the read confirms. The
-//! read of an earlier version also reads its own root node, and is held to
+//! read of an earlier version also reads its own root node and the trunk
+//! head's origins, and is held to
 //! [`EARLIER_CEILING`]. No openEHR spec governs the cost of a read: our own
 //! design.
 
@@ -34,7 +35,7 @@ const COMPOSITIONS: usize = 60;
 const CEILING: u64 = 15;
 
 /// The most shared buffers the judged read of an earlier version may read.
-const EARLIER_CEILING: u64 = 18;
+const EARLIER_CEILING: u64 = 19;
 
 /// The store, analyzed; returns one updated composition.
 async fn seeded(svc: &FerroEhrService, pool: &PgPool) -> VoId {

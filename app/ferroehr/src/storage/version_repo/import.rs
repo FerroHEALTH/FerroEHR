@@ -452,14 +452,13 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
     sqlx::query(
         "INSERT INTO vo_head (vo_id, kind, ehr_id, tier, head_sys_version, \
              trunk_head_sys_version, trunk_head_content_key, lifecycle_state, template_id, \
-             root_archetype, origins, episodes, committed_at) \
+             root_archetype, episodes, committed_at) \
          SELECT a.vo_id, t.kind, t.ehr_id, t.tier, a.head_sys_version, t.sys_version, \
                 t.content_key, t.lifecycle_state, t.template_id, \
                 (SELECT COALESCE(n.data ->> 'archetype_node_id', \
                                  ext.node_archetype_node_id(n.archetype, n.rm_version)) \
                  FROM node n WHERE n.tier = t.tier AND n.vo_id = a.vo_id \
                    AND n.sys_version = t.content_key AND n.num = 0), \
-                t.origins, \
                 CASE WHEN t.kind = 'COMPOSITION' THEN ( \
                     SELECT array_agg(k ORDER BY k) FROM (SELECT DISTINCT \
                         sha256(convert_to(e ->> 'issuer', 'UTF8') || '\\x00'::bytea \
@@ -473,7 +472,7 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
          FROM (SELECT vo_id, max(sys_version) AS head_sys_version \
                FROM version WHERE vo_id = ANY($1) GROUP BY vo_id) a \
          JOIN LATERAL (SELECT kind, ehr_id, tier, sys_version, content_key, lifecycle_state, \
-                              template_id, committed_at, body, origins \
+                              template_id, committed_at, body \
                        FROM version \
                        WHERE vo_id = a.vo_id AND branch_number = 0 \
                        ORDER BY sys_version DESC LIMIT 1) t ON true \
@@ -487,7 +486,6 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
              lifecycle_state = EXCLUDED.lifecycle_state, \
              template_id = EXCLUDED.template_id, \
              root_archetype = EXCLUDED.root_archetype, \
-             origins = EXCLUDED.origins, \
              episodes = EXCLUDED.episodes, \
              committed_at = EXCLUDED.committed_at",
     )
