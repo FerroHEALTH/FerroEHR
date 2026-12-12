@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The RM → simplified-tree emitters, read from any [`Instance`]: the
 //! `DATA_VALUE` leaves of the `master05-rm_mapping.adoc` DV tables (the mirror

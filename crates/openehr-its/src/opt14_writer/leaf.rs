@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Leaf redefinition: a template's leaf constraint admits no value the
 //! archetype's leaf does not (`AM/docs/AOM2/master08-validation.adoc` §Phase
 //! 2, VPOV; `AM/docs/ADL2/master09.05-spec_object_redef.adoc` §Primitive

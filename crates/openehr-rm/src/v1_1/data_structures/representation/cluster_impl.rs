@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_structures/representation/cluster_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `CLUSTER` invariants: the inherited `Archetype_node_id_valid`; `items` is
 //! `1..*`, carried as `NonEmptyVec<Item>`.
 

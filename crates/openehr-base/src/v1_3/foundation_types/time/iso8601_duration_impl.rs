@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/foundation_types/time/iso8601_duration_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Iso8601_duration` accessors, arithmetic and a `PartialOrd` by total seconds.
 //!
 //! `org.openehr.base.foundation_types.iso8601_duration.adoc`,

@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/overrides/v1_2/base_types/identification/archetype_id_impl.rs (per-generation override) — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Accessors for `ARCHETYPE_ID` (BASE
 //! `org.openehr.base.base_types.archetype_id.adoc`), e.g.
 //! `openEHR-EHR-OBSERVATION.blood_pressure-cuff.v1`.

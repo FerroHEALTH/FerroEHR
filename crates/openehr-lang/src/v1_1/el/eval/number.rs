@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The four numeric Foundation Types at run time, at the sizes BASE
 //! `foundation_types` gives them (`master03-primitive_types.adoc` §Overview):

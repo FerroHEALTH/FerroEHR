@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! PROC 2.0.0 draft Task Planning archetypes against [`TASK_PLANNING_RM`],
 //! the RM 1.2.0 extended by the generated draft class table as the

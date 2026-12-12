@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The #679 reproduction: the CNF corpus fixture uses the ANONYMOUS
 //! archetype-slot form ADL1.4 master05-cadl.adoc §Archetype Slots itself

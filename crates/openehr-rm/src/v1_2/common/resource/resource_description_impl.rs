@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/common/resource/resource_description_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `RESOURCE_DESCRIPTION` invariants.
 //!
 //! RM 1.2.0 `org.openehr.rm.common.resource_description.adoc`: the non-empty

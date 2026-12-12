@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Hand-written phase-1 cases for each catalogue code the vendored corpus does
 //! not cover (INVENTORY §3b), each citing its rule (`AM/docs/AOM2/`). A state the

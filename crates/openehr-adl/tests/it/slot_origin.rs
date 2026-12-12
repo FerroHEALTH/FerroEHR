@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An ADL 1.4 slot with a lone list enters the ADL 2 model in ADL 2's hard
 //! form, the open opposite list beside it (`ADL2/master04.3-cadl_complex_types.adoc`

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Reading an `openehr_lang::v1_1::odin` value tree into AOM and BASE types,
 //! plus the `master03` literal and regex handling ODIN and cADL share

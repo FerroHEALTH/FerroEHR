@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The archetype roots an instance records by the complete identifier an OPT2
 //! inlined (BASE `master07-referencing.adoc` §Reconstitutability), read under

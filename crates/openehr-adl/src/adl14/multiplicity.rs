@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Occurrences and cardinality reconciliation for the 1.4→2 conversion: the 1.4
 //! default `occurrences` is materialised, then RM-default multiplicity elided,

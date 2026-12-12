@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A `use_archetype` reference with a constraint body (SPECPR-217, SPECAM-87;
 //! `cadl2.g4` `c_archetype_root`; `ADL2/master10-templates.adoc`).

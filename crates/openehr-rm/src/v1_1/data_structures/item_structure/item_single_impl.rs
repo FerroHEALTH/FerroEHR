@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_structures/item_structure/item_single_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `ITEM_SINGLE.as_hierarchy` (`org.openehr.rm.data_structures.item_single.adoc`).
 
 use crate::v1_1::data_structures::item_structure::item_single::ItemSingle;

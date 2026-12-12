@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Basic-integrity structure: the definition-tree walk and the rules decidable
 //! from the archetype's own constraint structure (`AOM2/master04.5` §Validity

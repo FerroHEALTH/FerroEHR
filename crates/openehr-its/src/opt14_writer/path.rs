@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! ADL 1.4 paths over the `Template.xsd` constraint tree.
 //!
 //! A path is a sequence of `/attribute[node_id]` steps from the archetype

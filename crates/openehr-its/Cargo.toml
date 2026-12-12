@@ -1,16 +1,16 @@
 [package]
 name = "openehr-its"
-version = "0.14.1"
+version = "0.14.2"
 description = "openEHR ITS (Implementation Technology Specifications): canonical JSON + canonical XML serialization of the RM, the generated ITS-REST 1.1.0 API contract, and the OPT 1.4 and AOM2 archetype XML codecs"
 edition.workspace = true
 rust-version.workspace = true
-license = "Apache-2.0"
+license = "MIT OR Apache-2.0"
 repository.workspace = true
 documentation = "https://docs.rs/openehr-its"
 readme = "README.md"
 keywords = ["openehr", "serialization", "rest", "healthcare", "json"]
 categories = ["encoding", "web-programming"]
-include = ["src/**", "schemas/json/openehr_rm_1.1.0_all.json", "README.md", "LICENSE-APACHE-2.0"]
+include = ["src/**", "schemas/json/openehr_rm_1.1.0_all.json", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 
 # EVERY dependency is optional and belongs to exactly one layer of the [features]
 # graph below, so a browser consumer adds only the layers it reads.
@@ -52,14 +52,14 @@ secrecy = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 # The generated XML (de)serializers impl the crate's ToXml/FromXml traits for the
 # RM/BASE spec types, so these are real (non-dev) deps.
-openehr-base = { path = "../openehr-base", version = "0.14.1", optional = true }
-openehr-rm = { path = "../openehr-rm", version = "0.14.1", optional = true }
+openehr-base = { path = "../openehr-base", version = "0.14.2", optional = true }
+openehr-rm = { path = "../openehr-rm", version = "0.14.2", optional = true }
 # The native canonical-JSON codec (`json_codec/generated`, emit-json) implements
 # `ToJson` for EVERY generated spec type the `OpenEhrType` derive covers, so it
 # spans all five spec crates (not just the RM/BASE the XML codec needs).
-openehr-lang = { path = "../openehr-lang", version = "0.14.1", optional = true }
-openehr-am = { path = "../openehr-am", version = "0.14.1", optional = true }
-openehr-term = { path = "../openehr-term", version = "0.14.1", optional = true }
+openehr-lang = { path = "../openehr-lang", version = "0.14.2", optional = true }
+openehr-am = { path = "../openehr-am", version = "0.14.2", optional = true }
+openehr-term = { path = "../openehr-term", version = "0.14.2", optional = true }
 
 # The graph is layered so a consumer takes only the surfaces it reads, and so
 # the openEHR content layers stay free of anything that needs a native platform.

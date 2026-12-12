@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/quantity/dv_amount_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The `DV_AMOUNT` accuracy rule and arithmetic, shared by its descendants.
 
 use crate::v1_2::data_types::quantity::dv_amount::DvAmount;

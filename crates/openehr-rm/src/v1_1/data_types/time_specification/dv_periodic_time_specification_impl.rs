@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/time_specification/dv_periodic_time_specification_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `DV_PERIODIC_TIME_SPECIFICATION` (RM 1.2.0
 //! `org.openehr.rm.data_types.dv_periodic_time_specification.adoc`):
 //! `Value_valid` (`HL7:PIVL` or `HL7:EIVL`) and the extraction functions.

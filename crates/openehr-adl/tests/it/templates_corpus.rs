@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `validity/templates` corpus: VTPL and VARXR over the flattened fillers
 //! (`AOM2/master03` §Validity Rules; `master08` §Phase 2), each file against its

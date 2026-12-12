@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/foundation_types/time/iso8601_date_time_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Iso8601_date_time` behaviour: accessors, definite and nominal arithmetic,
 //! and a range-semantics `PartialOrd`
 //! (`org.openehr.base.foundation_types.iso8601_date_time.adoc`,

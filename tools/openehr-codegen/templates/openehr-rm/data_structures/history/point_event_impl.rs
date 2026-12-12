@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `POINT_EVENT` invariants: the inherited `Archetype_node_id_valid`;
 //! `Offset_validity1` holds by construction of [`Event::offset_from`](crate::v1_2::data_structures::history::event::Event).

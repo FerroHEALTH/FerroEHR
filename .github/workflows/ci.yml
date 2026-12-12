@@ -1123,19 +1123,22 @@ jobs:
       - name: licensing / The declarations, the texts and the chapter agree
         if: ${{ !cancelled() }}
         run: bash scripts/checks/licensing-declarations.sh
-      # The six Apache-2.0 crates publish so any project can take them; a
-      # normal or build dependency on one of the three BUSL-1.1 crates would
-      # make every consumer compile BUSL code. The self-test runs first, so a
+      # The eleven openehr-* crates publish under MIT OR Apache-2.0 so any
+      # project can take them; a normal or build dependency on a BUSL-1.1 crate
+      # would make every consumer compile BUSL code. The self-test runs first, so a
       # detector that stopped matching fails here instead of passing vacuously.
       - name: licensing / The licence-boundary detector refuses every crossing
         if: ${{ !cancelled() }}
         run: bash scripts/checks/licence-boundary.sh --self-test
-      - name: licensing / No Apache-2.0 crate depends on a BUSL-1.1 crate
+      - name: licensing / No open crate depends on a BUSL-1.1 crate or carries another licence
         if: ${{ !cancelled() }}
         run: bash scripts/checks/licence-boundary.sh
       # `reuse lint` is satisfied by the glob declaration alone, so it cannot
       # see a first-party file losing the header that makes its licensing
       # travel. This is the check that can.
+      - name: licensing / The SPDX header detector holds the dual licence to the open crates
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/spdx-headers.sh --self-test
       - name: licensing / First-party Rust source carries its SPDX header
         if: ${{ !cancelled() }}
         run: bash scripts/checks/spdx-headers.sh

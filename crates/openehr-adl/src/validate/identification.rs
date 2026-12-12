@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Phase-1 identification / header topic: the archetype identifier, the
 //! definition root typename and concept code, the ADL/RM version metadata, the

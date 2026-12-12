@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Two `use_archetype` overlays of one archetype told apart by a fixed name get
 //! their own name-qualified paths (BASE `master11-paths.adoc` §"Using a

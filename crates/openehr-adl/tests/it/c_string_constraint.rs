@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `C_STRING.constraint` is a list of fixed strings or one regex, never both
 //! (`ADL2/master04.5-cadl_primitive_types.adoc` §Constraints on String).

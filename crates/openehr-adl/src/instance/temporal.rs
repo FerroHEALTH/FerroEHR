@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `valid_value` of the `C_TEMPORAL` descendants: the ISO 8601 lexical
 //! form, the pattern constraint and the interval list (`ADL2/master04.5`

@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/foundation_types/interval/multiplicity_interval_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The BASE `Multiplicity_interval` functions and invariants.
 //!
 //! `org.openehr.base.foundation_types.multiplicity_interval.adoc`, `interval.adoc`.

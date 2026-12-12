@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The cADL structure productions (`cadl2.g4`), with the second-order tuples of
 //! `ADL2/master04.4-cadl_second_order.adoc`, over the `Parser` of

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `unique` cardinality modifier: no two container members may be equal by
 //! value (ADL 1.4 `master05-cadl.adoc`, ADL2 `master04.3` §Container attributes,

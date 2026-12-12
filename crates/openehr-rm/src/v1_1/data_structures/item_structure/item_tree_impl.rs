@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_structures/item_structure/item_tree_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The `ITEM_TREE` functions (`org.openehr.rm.data_structures.item_tree.adoc`)
 //! through [`crate::v1_1::paths`]; an absent list reads as empty.
 

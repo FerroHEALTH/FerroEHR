@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `PARTY_REF` checks: the released `Type_validity` invariant (BASE
 //! `org.openehr.base.base_types.party_ref.adoc` §Invariants) and the inherited

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Accessors for `ARCHETYPE_ID` (BASE
 //! `org.openehr.base.base_types.archetype_id.adoc`), e.g.

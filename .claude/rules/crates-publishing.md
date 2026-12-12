@@ -176,19 +176,16 @@ every member is verified together.
   added to that crate's `include` list in the same PR — a missing entry
   builds locally and fails only at `cargo package`. Verify with
   `cargo publish --workspace --dry-run --locked`.
-- New vendored/embedded material changes the license adjudication: openEHR
-  machine-readable artifacts are Apache-2.0, so a crate that first embeds
-  the crate keeps `Apache-2.0` in its `license` expression (nine crates are
-  `Apache-2.0`: the seven generated model crates plus `openehr-its`, whose
-  hand-written runtimes, entry points and wire-validation dispatcher ship
-  with the generated code they carry, and `openehr-query` from 0.0.116, #4405;
-  the two hand-written engines `openehr-adl` and `openehr-sdt` are `BUSL-1.1`
-  — owner decisions 2026-09-03, 2026-09-04 and 2026-09-24, #3482; each BUSL crate
-  ships its own `LICENSE` naming the crate as the Licensed Work) and ships
-  `LICENSE-APACHE-2.0`.
-- No Apache-2.0 crate takes a normal or build dependency on a BUSL-1.1 crate
+- Every crate publishes under `MIT OR Apache-2.0` and ships `LICENSE-MIT` and
+  `LICENSE-APACHE` (owner decision 2026-12-12). New vendored or embedded
+  material changes the licence adjudication: openEHR machine-readable
+  artifacts are Apache-2.0, which the dual licence keeps available, while
+  embedded data under another licence joins the expression with `AND`, as
+  the terminology XML of `openehr-term` does
+  (`(MIT OR Apache-2.0) AND CC-BY-SA-3.0`, shipping `LICENSE-CC-BY-SA-3.0`).
+- No crate here takes a normal or build dependency on a BUSL-1.1 crate
   (dev-dependencies are exempt); `scripts/checks/licence-boundary.sh` in the
-  `licensing` CI job refuses a crossing and a `license` that changes side.
+  `licensing` CI job refuses a crossing and any other `license`.
 - Internal dev-dependencies stay **path-only** (no `version =`) — cargo
   strips them at packaging, which is what keeps the dev-only dependency
   cycles (`openehr-rm` ⇢ `openehr-its`, `openehr-sdt` ⇢ `openehr-adl`)

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Schema inclusion resolution: one `P_BMM_SCHEMA` plus the schemas it includes
 //! (transitively) merged into a single self-contained schema.

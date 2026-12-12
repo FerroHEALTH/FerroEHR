@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `ITEM_TREE` functions (`org.openehr.rm.data_structures.item_tree.adoc`)
 //! through [`crate::v1_2::paths`]; an absent list reads as empty.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The archetype-conformance pass over an ADL 2 operational template, driven by
 //! the Veredictum ADL 2 content cases (`corpus/veredictum/adl2-content/`): `201`

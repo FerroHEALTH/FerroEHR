@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `_default` forms of `cadl2.g4` (SPECPR-146), against the id-coded
 //! examples of `ADL2/master06-default_values.adoc` restated without the term

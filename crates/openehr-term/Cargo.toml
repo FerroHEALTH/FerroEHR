@@ -1,14 +1,14 @@
 [package]
 name = "openehr-term"
-version = "0.14.1"
+version = "0.14.2"
 description = "openEHR TERM terminology data model, generated from BMM (generation v3_1 = TERM 3.1.0), plus the embedded official terminology XML bundle"
 edition.workspace = true
 rust-version.workspace = true
 # The packaged terminology XML under `assets/` is openEHR's, redistributed
 # verbatim under the CC-BY-SA 3.0 of its upstream repository
 # (<https://github.com/openEHR/specifications-TERM/blob/master/LICENSE>), so the
-# expression names it beside Apache-2.0 and the package ships its text.
-license = "Apache-2.0 AND CC-BY-SA-3.0"
+# expression names it beside the dual licence and the package ships its text.
+license = "(MIT OR Apache-2.0) AND CC-BY-SA-3.0"
 repository.workspace = true
 documentation = "https://docs.rs/openehr-term"
 readme = "README.md"
@@ -28,12 +28,13 @@ include = [
     "assets/*.xml",
     "assets/*/openehr_terminology.xml",
     "README.md",
-    "LICENSE-APACHE-2.0",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
     "LICENSE-CC-BY-SA-3.0",
 ]
 
 [dependencies]
-openehr-base = { path = "../openehr-base", version = "0.14.1" }
+openehr-base = { path = "../openehr-base", version = "0.14.2" }
 # Canonical-JSON (de)serialization is EMITTED manual `serde` impls on the spec
 # types (`openehr-codegen -- emit-json`, into `src/json_serde.rs`) — never a
 # derive.

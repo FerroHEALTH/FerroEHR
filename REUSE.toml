@@ -45,14 +45,15 @@ precedence = "closest"
 SPDX-FileCopyrightText = "Cadasto B.V."
 SPDX-License-Identifier = "BUSL-1.1"
 
-# ── The five generated model crates and openehr-query: Apache-2.0 ──────────
-# Owner decision 2026-09-03: the crates generated from openEHR's own
-# machine-readable artifacts stay Apache-2.0, the licence of those inputs, so
-# any Rust project can consume the model. They embed openEHR specification
-# text, terminology XML or JSON Schema and name the openEHR Foundation as a
-# second holder. openehr-query, the AQL parser hand-written from openEHR's
-# Apache-2.0 grammar, joined them by owner decision 2026-10-29 (#4405). The
-# vendored inputs and assets INSIDE these crates are narrowed further below.
+# ── The published openehr-* crates: MIT OR Apache-2.0 ──────────────────────
+# Owner decision 2026-12-12: every published openehr-* crate is offered under
+# the dual licence MIT OR Apache-2.0 from its next version, so any Rust
+# project can take the model and the engines (earlier versions keep the
+# licence they were published under). The generated model crates, the
+# openehr-its wire layer and the openehr-query AQL parser embed openEHR
+# specification text, terminology XML or JSON Schema and name the openEHR
+# Foundation as a second holder. The vendored inputs and assets INSIDE these
+# crates are narrowed further below.
 [[annotations]]
 path = [
   "crates/openehr-base/**",
@@ -67,16 +68,10 @@ path = [
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = ["Cadasto B.V.", "openEHR Foundation"]
-SPDX-License-Identifier = "Apache-2.0"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
 
-# ── The two hand-written spec engines: BUSL-1.1 ────────────────────────────
-# Owner decisions 2026-09-04 and 2026-09-24 (#3482): the ADL engine and the
-# Simplified Data Template engine are the project's own
-# engineering and carry the Business Source License like the application (the
-# parameters are in each crate's LICENSE). None of them embeds openEHR
-# material, so each has one holder. openehr-its, the ITS wire layer generated
-# from the Apache-2.0 XSD/OpenAPI/BMM artifacts with the ITS-JSON schema
-# embedded, is Apache-2.0 with the generated model crates above.
+# The two hand-written spec engines, the ADL engine and the Simplified Data
+# Template engine, embed no openEHR material, so each has one holder.
 [[annotations]]
 path = [
   "crates/openehr-adl/**",
@@ -84,7 +79,7 @@ path = [
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Cadasto B.V."
-SPDX-License-Identifier = "BUSL-1.1"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 # ── openEHR machine-readable artifacts — Apache-2.0 ─────────────────────────
 # The BMM meta-models, XML Schemas, OpenAPI documents, JSON Schemas and ANTLR

@@ -24,8 +24,8 @@ question (#3386, closed): FerroEHR serves no FHIR face.
 Licences: every product is Business Source License 1.1. FerroTERM and
 FerroBRIDGE were Apache-2.0 at creation and the owner moved both to BUSL-1.1
 on 2026-09-04 (stated in the FerroEHR session; check a sibling's `LICENSE`
-first-hand before quoting it). Only the five generated `openehr-*` model
-crates are Apache-2.0, see [[license-busl]].
+first-hand before quoting it). The eleven published `openehr-*` crates are
+MIT OR Apache-2.0 since 2026-12-12, see [[license-busl]].
 
 There is no central authorisation service (owner, 2026-10-19): each product
 is its own SMART resource server over the shared `ferrohealth-smart` crate,

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The canonical-JSON codec of the AOM 1.4 `C_QUANTITY_ITEM` at BMM schema
 //! revision `1.4.0.3`, which adds the optional `units_system` and

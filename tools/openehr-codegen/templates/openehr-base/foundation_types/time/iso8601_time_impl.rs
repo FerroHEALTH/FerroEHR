@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `Iso8601_time` behaviour: accessors, definite `add`/`subtract`/`diff`, and
 //! a range-semantics `PartialOrd`

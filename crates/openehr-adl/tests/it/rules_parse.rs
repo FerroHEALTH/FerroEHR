@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Structure tests for the AOM rules / slot-assertion composition
 //! (`openehr_adl::rules`). Deep-structure assertions hand-derived from the

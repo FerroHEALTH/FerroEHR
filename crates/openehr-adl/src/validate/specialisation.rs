@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A differential child archetype against its flat parent, plus the header
 //! checks that need the parent (VACSD, VASID, VALC).
