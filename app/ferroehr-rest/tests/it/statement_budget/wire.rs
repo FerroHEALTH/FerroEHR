@@ -20,8 +20,10 @@
 //!
 //! What a request moves depends on the connection the pool hands it, so what
 //! a connection does once is kept apart too: the preparation of a named
-//! statement and the close of one its cache evicts, and the probe of a
-//! connection that sat idle (the lone `Sync` of `PgPoolOptions::before_acquire`).
+//! statement and the close of one its cache evicts, and the lone `Sync` of
+//! the probe of a connection that sat idle (`PgPoolOptions::before_acquire`)
+//! or of the ping sqlx sends as a connection goes back to its pool, which
+//! [`super::paths`] counts as the release pings (#7533).
 //! An instant is counted at its full microsecond width: the server writes
 //! its fraction without the trailing zeros, so its width moves with the
 //! clock. A `pg_snapshot` is counted at the width of `1:1:`: its text moves
@@ -78,8 +80,8 @@ const CLOSE: &str = "(close)";
 const SYNC: &str = "(sync)";
 
 /// The line a unit of lone `Sync` messages, the pool's probe of an idle
-/// connection, is charged to.
-const PROBE: &str = "(idle probe)";
+/// connection or its ping on a release, is charged to.
+const PROBE: &str = "(idle probe or release ping)";
 
 /// The openings of the statements a request does not send: a new
 /// connection's startup and session setup, the chainer's frontier round,
