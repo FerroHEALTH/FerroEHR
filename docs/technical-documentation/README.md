@@ -30,7 +30,7 @@ The EHR system Cadasto B.V. declares is FerroEHR and FerroBRIDGE together
 
 - the European logging software component (EHDS Art. 2(2)(o), Annex II 3),
   which in the code is the FerroHEALTH products' shared logging crate
-  `ehds-logging` and audit crate `ihe-atna`, both 0.45.0 from FerroAUDIT
+  `ehds-logging` and audit crate `ihe-atna`, both 0.48.0 from FerroAUDIT
   (<https://github.com/FerroHEALTH/FerroAUDIT>, pinned exactly in the root
   `Cargo.toml`), and `ferroehr::system_log` (with
   `system_log::chain_check`, the scheduled verification of the hash chain),
@@ -209,3 +209,4 @@ source of every release is public at its tag.
 | 2026-12-08 | 6.0.0-rc7 | 6.0.0-rc5 and 6.0.0-rc6 were tagged and not published, so 6.0.0-rc7 carries the rows above. The logging component's modules are unchanged since then. |
 | 2026-12-10 | 6.0.0-rc8 | The logging component moves to FerroAUDIT 0.45.0 (`ehds-logging` and `ihe-atna`), which 1(a) names (#7335). Since 6.0.0-rc7: the access record names the RFC 8693 actor chain of every token that carries `act` (#7364); a strong system client's record names its assurance exemption (#7366); audit migration 0012 runs the search-token function on PostgreSQL 18 (#7435). |
 | 2026-12-10 | 6.0.0-rc9 | 6.0.0-rc8 was tagged and not published, so 6.0.0-rc9 carries its row above. The logging component's modules are unchanged since then. |
+| 2026-12-12 | 6.0.0-rc10 | The logging component moves to FerroAUDIT 0.48.0 (`ehds-logging` and `ihe-atna`), so 1(a) names that pin in place of 0.45.0 (#7524, #7526). Since 6.0.0-rc9: the chainer and the reservation reconciler rest while the logs are idle and wake on this replica's writes, and a stopped replica's held records are resolved within two and a half minutes of their write (#7478); a change-feed read that serves no event discloses no personal electronic health data and writes no access record, while a read that serves an event and a refused read are recorded as before (#7478). |
