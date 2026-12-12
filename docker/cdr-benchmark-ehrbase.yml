@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# The EHRbase arm of the cdr-benchmark campaign (#7551): EHRbase 2.40.0 and
+# its PostgreSQL image, from the FerroTASK mirror of docker.io/ehrbase, under
+# the limits the campaign gives FerroEHR's quickstart: the server and
+# PostgreSQL 4 CPUs and 4 GiB each, `shared_buffers` 1GB, `work_mem` 16MB,
+# `max_connections` 100, `max_wal_size` 4GB, `wal_compression` lz4.
+# `scripts/perf/cdr-benchmark.sh compare` runs it; nothing else does.
+# EHRbase is prior art and the comparison point, never an oracle.
+# No openEHR spec governs this: our own measurement procedure.
+services:
+  ehrdb:
+    image: ghcr.io/ferrohealth/ferrotask-mirror/ehrbase/ehrbase-v2-postgres:16.2@sha256:abe14e8f9ba33cabc9946c6c17c5aa95b64b35387f266cd20a894149203196d7
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - max_connections=100
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - wal_compression=lz4
+    shm_size: 1gb
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    deploy:
+      resources:
+        limits: {cpus: "4", memory: 4G}
+  ehrbase:
+    image: ghcr.io/ferrohealth/ferrotask-mirror/ehrbase/ehrbase:2.40.0@sha256:d2c1452b3456a3f3c8bb99db5b6b2c203388246a9b6667376033b9ed365ca732
+    depends_on:
+      ehrdb: {condition: service_healthy}
+    environment:
+      DB_URL: jdbc:postgresql://ehrdb:5432/ehrbase
+      DB_USER: ehrbase_restricted
+      DB_PASS: ehrbase_restricted
+      DB_USER_ADMIN: ehrbase
+      DB_PASS_ADMIN: ehrbase
+      SERVER_NODENAME: local.ehrbase.org
+      SECURITY_AUTHTYPE: BASIC
+      SECURITY_AUTHUSER: ehrbase-user
+      SECURITY_AUTHPASSWORD: SuperSecretPassword
+      SECURITY_AUTHADMINUSER: ehrbase-admin
+      SECURITY_AUTHADMINPASSWORD: EIGHT_CHARS_PASSWORD
+      ADMINAPI_ACTIVE: "true"
+      MANAGEMENT_ENDPOINTS_WEB_ACCESS: PRIVATE
+      MANAGEMENT_ENDPOINT_HEALTH_ACCESS: read_only
+      MANAGEMENT_ENDPOINT_INFO_ACCESS: read_only
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports: ["127.0.0.1:8080:8080"]
+    deploy:
+      resources:
+        limits: {cpus: "4", memory: 4G}
