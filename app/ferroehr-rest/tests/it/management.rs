@@ -740,7 +740,7 @@ async fn flamegraph_over_cap_is_400() {
 #[tokio::test]
 async fn flamegraph_past_the_shared_request_timeout_is_400() {
     let mut config = admin_config(&["ADMIN"]);
-    config.server.request_timeout = ferrohealth_config::units::Duration::from_secs(11);
+    config.server.request_timeout = ferrohealth_config::units::Duration::from_secs(21);
     let observability = Observability {
         management: ManagementConfig {
             enabled: true,

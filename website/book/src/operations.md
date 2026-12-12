@@ -425,10 +425,12 @@ curl -u admin:… -o flamegraph.svg \
 - The window and the render must fit the request timeout of the listener that
   serves the endpoint. On its own listener (`management.listen`) the management
   surface's request timeout is `server.request_timeout`, raised to
-  `max_duration` plus 10 s to render, so every window up to the cap is served.
+  `max_duration` plus 20 s to render, so every window up to the cap is served.
   On the main listener the longest window is `server.request_timeout` less
-  10 s: 20 s with the default 30 s timeout. A longer window is refused with a
-  `400` that names the timeout.
+  20 s: 10 s with the default 30 s timeout. A longer window is refused with a
+  `400` that names the timeout. The render resolves every sampled frame against
+  the debug file when one is mounted, which takes about as long as a 12 s
+  window under load, so a long window belongs on management's own listener.
 - **One sample window at a time**: a second request while one runs answers
   `409`; retry when the window completes.
 - Sampling is low-overhead but not free; profile under the real load you are

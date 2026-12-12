@@ -50,7 +50,10 @@ pub struct FlamegraphParams {
 
 /// The time a sample takes past its window: building the report, resolving
 /// its frames and rendering the SVG.
-pub const RENDER_ALLOWANCE: Duration = Duration::from_secs(10);
+///
+/// Resolving the frames of a 12 s window at 499 Hz against the image's
+/// debug file took 10 to 12 s under load (#7569).
+pub const RENDER_ALLOWANCE: Duration = Duration::from_secs(20);
 
 /// The request timeout of a listener that serves the management surface on
 /// its own: the server's, raised so the longest configured window and its
@@ -326,7 +329,7 @@ mod tests {
         let profiling = ProfilingConfig::default();
         let server = ferrohealth_config::units::Duration::from_secs(30);
         let own = own_listener_timeout(server, profiling);
-        assert_eq!(40, own.as_secs(), "30 s of window and 10 s to render");
+        assert_eq!(50, own.as_secs(), "30 s of window and 20 s to render");
         assert_eq!(30, SampleLimits::new(profiling, own.get()).longest_window());
         let longer = ferrohealth_config::units::Duration::from_secs(60);
         assert_eq!(
@@ -349,7 +352,7 @@ mod tests {
     #[test]
     fn on_the_shared_listener_a_window_past_the_request_timeout_is_refused() {
         let shared = SampleLimits::new(ProfilingConfig::default(), Duration::from_secs(30));
-        assert_eq!(20, shared.longest_window());
+        assert_eq!(10, shared.longest_window());
         let full = FlamegraphParams {
             seconds: Some(30),
             frequency: None,
@@ -357,7 +360,7 @@ mod tests {
         let Err(ApiError::BadRequest(detail)) = plan(&full, shared) else {
             panic!("a 30 s window under a 30 s request timeout must be refused");
         };
-        assert!(detail.contains("between 1 and 20"), "{detail}");
+        assert!(detail.contains("between 1 and 10"), "{detail}");
         assert!(detail.contains("server.request_timeout"), "{detail}");
         assert!(detail.contains("management.listen"), "{detail}");
         let none_fits = SampleLimits::new(ProfilingConfig::default(), Duration::from_secs(5));
