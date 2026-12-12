@@ -339,7 +339,8 @@ const LIST_PREFIX: Forms = stored_query_forms!("$3"; list_prefix!());
 ///
 /// With `confirm`, inside a request that confirms its policy copies after it
 /// ran, the statement also reads the policy and definition revisions, which
-/// that request then needs no read of its own for (#6837).
+/// that request then needs no read of its own for (#6837), and in a ride that
+/// has not read the party store's revisions yet, those too (#7212).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure or a column that does not
@@ -352,7 +353,8 @@ pub async fn find(
 ) -> Result<Option<StoredQueryRow>, StorageError> {
     let (reverse_domain_name, semantic_id) = key(name);
     let beside = confirm && crate::policy_register::observed::confirming_after();
-    let ride = crate::party_binding::request::reads_door();
+    // NOTE: our own design (#7212), a run's AQL statement reads the party revisions itself.
+    let ride = confirm && crate::party_binding::request::reads_door();
     let (forms, third) = match version {
         Some(VersionPattern::Exact(exact)) => (&FIND_EXACT, Some(exact.to_string())),
         Some(prefix) => (&FIND_PREFIX, Some(format!("{prefix}."))),
