@@ -421,9 +421,12 @@ pub const GATHER_WINDOW_MAX: std::time::Duration = std::time::Duration::from_mil
 ///
 /// Requests hand their entries to one writer, which writes every entry
 /// waiting when its previous write returned in one statement that commits on
-/// its own, and answers each request once that commit is durable. Under load one commit, and one flush of the
-/// write-ahead log, serves many requests; alone, a request waits for its own
-/// statement only. No specification governs it: our own design.
+/// its own, and answers each request once that commit is durable. A writer
+/// that takes a request while the other writer's statement is in flight
+/// gathers until that statement returns, for at most `gather::HOLD`, so
+/// under load one commit, and one flush of the write-ahead log, serves many
+/// requests; alone, a request waits for its own statement only (#7545). No
+/// specification governs it: our own design.
 #[derive(Debug, Clone)]
 pub struct GroupWriter {
     jobs: tokio::sync::mpsc::Sender<Job>,
@@ -446,12 +449,15 @@ impl GroupWriter {
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
         let queue = Arc::new(tokio::sync::Mutex::new(queue));
         let known = Arc::new(Known::default());
+        let flight = Arc::new(tokio::sync::watch::Sender::new(0));
         for _ in 0..WRITERS {
             tokio::spawn(gather(
                 pool.clone(),
                 Arc::clone(&queue),
                 Arc::clone(&known),
                 window,
+                gather::HOLD,
+                Arc::clone(&flight),
             ));
         }
         Self { jobs, known }

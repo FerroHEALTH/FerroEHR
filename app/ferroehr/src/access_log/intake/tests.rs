@@ -425,3 +425,103 @@ proptest::proptest! {
         }
     }
 }
+
+/// One gathering writer over `pool`, with the statements in flight `flight`
+/// counts and the hold `hold`, and the sender its requests go to (#7545).
+fn writer(
+    pool: &sqlx::PgPool,
+    flight: &super::gather::Flight,
+    hold: std::time::Duration,
+) -> tokio::sync::mpsc::Sender<Job> {
+    let (jobs, queue) = tokio::sync::mpsc::channel(8);
+    tokio::spawn(super::gather::gather(
+        pool.clone(),
+        std::sync::Arc::new(tokio::sync::Mutex::new(queue)),
+        std::sync::Arc::new(super::gather::Known::default()),
+        std::time::Duration::ZERO,
+        hold,
+        std::sync::Arc::clone(flight),
+    ));
+    jobs
+}
+
+/// The transactions the entries in the log were written in.
+async fn statements(pool: &sqlx::PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(DISTINCT e.xmin::text) FROM audit.access_log_entry e")
+        .fetch_one(pool)
+        .await
+        .expect("the intake reads")
+}
+
+/// While the other writer's statement is in flight, a request that arrives
+/// after the writer took the first one rides the same statement, which is
+/// written once the other returns.
+#[tokio::test]
+async fn a_request_waits_for_the_statement_in_flight_and_rides_the_next() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let flight: super::gather::Flight = std::sync::Arc::new(tokio::sync::watch::Sender::new(1));
+    let jobs = writer(&pool, &flight, std::time::Duration::from_secs(30));
+    let (first, first_answer) = job(vec![intake("7d44b88c-4199-4bad-97dc-0000000000a1")]);
+    jobs.send(first).await.expect("the writer runs");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let (second, second_answer) = job(vec![intake("7d44b88c-4199-4bad-97dc-0000000000a2")]);
+    jobs.send(second).await.expect("the writer runs");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(
+        statements(&pool).await,
+        0,
+        "nothing is written while the other is in flight"
+    );
+    flight.send_replace(0);
+    assert!(first_answer.await.expect("an answer").is_ok());
+    assert!(second_answer.await.expect("an answer").is_ok());
+    assert_eq!(
+        statements(&pool).await,
+        1,
+        "both requests ride one statement"
+    );
+}
+
+/// A statement in flight that does not return holds a request no longer
+/// than the hold: the request is written and answered on its own.
+#[tokio::test]
+async fn a_statement_that_does_not_return_holds_a_request_only_for_the_hold() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let flight: super::gather::Flight = std::sync::Arc::new(tokio::sync::watch::Sender::new(1));
+    let jobs = writer(&pool, &flight, std::time::Duration::from_millis(50));
+    let (only, answer) = job(vec![intake("7d44b88c-4199-4bad-97dc-0000000000b1")]);
+    jobs.send(only).await.expect("the writer runs");
+    let answered = tokio::time::timeout(std::time::Duration::from_secs(20), answer)
+        .await
+        .expect("the request is answered past the hold");
+    assert!(answered.expect("an answer").is_ok());
+    assert_eq!(
+        flight.borrow().to_owned(),
+        1,
+        "the other statement is still in flight"
+    );
+}
+
+/// With no other statement in flight, a request is written at once, so two
+/// requests sent apart take two statements.
+#[tokio::test]
+async fn with_no_statement_in_flight_a_request_is_written_at_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let flight: super::gather::Flight = std::sync::Arc::new(tokio::sync::watch::Sender::new(0));
+    let jobs = writer(&pool, &flight, std::time::Duration::from_secs(30));
+    for ehr in [
+        "7d44b88c-4199-4bad-97dc-0000000000c1",
+        "7d44b88c-4199-4bad-97dc-0000000000c2",
+    ] {
+        let (request, answer) = job(vec![intake(ehr)]);
+        jobs.send(request).await.expect("the writer runs");
+        let answered = tokio::time::timeout(std::time::Duration::from_secs(20), answer)
+            .await
+            .expect("the request is answered without waiting for the hold");
+        assert!(answered.expect("an answer").is_ok());
+    }
+    assert_eq!(statements(&pool).await, 2);
+}

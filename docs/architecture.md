@@ -641,7 +641,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   #6322). A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
-  statement (#6242). A write that fails refuses the request with
+  statement (#6242), and a writer that takes a request while the other
+  writer's statement is in flight gathers until that statement returns, for
+  at most 3 ms, so the requests that arrive during one flush share the next
+  (#7545). A write that fails refuses the request with
   `503`, so back-pressure replaces loss; there is no queue in memory and no
   fail mode. The records carry no foreign keys (#5887): the intake statement
   refuses a render policy or shared part the store does not hold in the

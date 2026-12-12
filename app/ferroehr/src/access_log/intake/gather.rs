@@ -176,21 +176,55 @@ pub(super) struct Known {
     parts: StoredParts,
 }
 
+/// How long a writer that takes its first job while the other writer's
+/// statement is in flight keeps gathering, at most, for that statement to
+/// return (#7545).
+///
+/// The request waits for its statement's commit to be flushed either way, and
+/// a commit that starts while another is flushed waits for that flush first,
+/// so the entries that arrive meanwhile ride one statement and one commit.
+/// The bound keeps one slow statement from holding every request (#6058).
+pub(super) const HOLD: std::time::Duration = std::time::Duration::from_millis(3);
+
+/// The writers' statements in flight, which a gathering writer waits on.
+pub(super) type Flight = std::sync::Arc<tokio::sync::watch::Sender<usize>>;
+
+/// One writer's statement counted in [`Flight`] until it is dropped.
+struct Flying<'f>(&'f tokio::sync::watch::Sender<usize>);
+
+impl<'f> Flying<'f> {
+    fn start(flight: &'f tokio::sync::watch::Sender<usize>) -> Self {
+        flight.send_modify(|flying| *flying = flying.saturating_add(1));
+        Self(flight)
+    }
+}
+
+impl Drop for Flying<'_> {
+    fn drop(&mut self) {
+        self.0
+            .send_modify(|flying| *flying = flying.saturating_sub(1));
+    }
+}
+
 /// One writer's loop, until every sender is gone: it takes what waits, and
-/// what arrives within `window` of the first, lets the next writer take what
-/// arrives meanwhile, and writes.
+/// what arrives within `window` of the first or, while the other writer's
+/// statement is in flight, until it returns or `hold` passes; lets the next
+/// writer take what arrives meanwhile, and writes.
 pub(super) async fn gather(
     pool: sqlx::PgPool,
     queue: std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Job>>>,
     known: std::sync::Arc<Known>,
     window: std::time::Duration,
+    hold: std::time::Duration,
+    flight: Flight,
 ) {
     loop {
         let mut waiting = queue.lock().await;
         let Some(first) = waiting.recv().await else {
             return;
         };
-        let until = tokio::time::Instant::now() + window;
+        let taken = tokio::time::Instant::now();
+        let until = taken + window;
         let mut jobs = vec![first];
         let mut count = jobs.iter().map(|job| job.entries.len()).sum::<usize>();
         while count < GATHER_MAX {
@@ -205,7 +239,26 @@ pub(super) async fn gather(
             count = count.saturating_add(job.entries.len());
             jobs.push(job);
         }
+        let mut free = flight.subscribe();
+        let hold = taken + hold;
+        while count < GATHER_MAX
+            && *free.borrow_and_update() > 0
+            && tokio::time::Instant::now() < hold
+        {
+            let job = tokio::select! {
+                biased;
+                job = waiting.recv() => job,
+                _ = free.changed() => continue,
+                () = tokio::time::sleep_until(hold) => None,
+            };
+            let Some(job) = job else {
+                break;
+            };
+            count = count.saturating_add(job.entries.len());
+            jobs.push(job);
+        }
         drop(waiting);
+        let _flying = Flying::start(&flight);
         write_jobs(&pool, &known, jobs, count).await;
     }
 }
