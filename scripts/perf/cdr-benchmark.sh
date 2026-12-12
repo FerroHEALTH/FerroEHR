@@ -34,7 +34,9 @@
 # anon, the memory the processes themselves hold (#7156). After the run it
 # reads each cgroup's memory.peak and the anonymous and shared resident set
 # of every PostgreSQL process, and the memory contexts of every client
-# backend.
+# backend. scripts/perf/cdr-benchmark-profile.sh adds what PostgreSQL did per
+# request over the window and the plans of a short sampled run after it
+# (#7551).
 #
 # Usage:
 #   scripts/perf/cdr-benchmark.sh install
@@ -48,6 +50,10 @@
 #       the capacity harness's campaign sequence against one image: up, seed,
 #       snapshot, then every rate CAPACITY_REPEAT times (default 2) from the
 #       snapshot, under CAPACITY_GENERATOR (default network)
+#   scripts/perf/cdr-benchmark.sh compare <label> <git-ref> <image> <pg-image> [<workers>]
+#       one FerroEHR run (as `arm`, named ferroehr) and one EHRbase run
+#       (docker/cdr-benchmark-ehrbase.yml, named ehrbase) at <workers>
+#       (default 24), then <label>/compare.json and its table
 #
 # Environment:
 #   CDR_BENCH_OUT     the output directory (default target/cdr-benchmark)
@@ -67,7 +73,7 @@ readonly OUT
 readonly TOOLS="$ROOT/target/tools/cdr-benchmark"
 readonly BIN="${CDR_BENCH_BIN:-$TOOLS/bin/cdr-benchmark}"
 readonly PROJECT="${CDR_BENCH_PROJECT:-ferroehr-cdrbench}"
-readonly URL=http://127.0.0.1:8080/ferroehr/rest/openehr/v1
+readonly EHRBASE_COMPOSE="$ROOT/docker/cdr-benchmark-ehrbase.yml"
 readonly SAMPLER_APP=cdrbench-sampler
 
 die() {
@@ -79,6 +85,29 @@ cap_die() { die "$@"; }
 # kernel_sh and KERNEL_CG: the containers' kernel and a container's cgroup.
 # shellcheck source=scripts/perf/capacity-measure.sh
 source "$ROOT/scripts/perf/capacity-measure.sh"
+# shellcheck source=scripts/perf/cdr-benchmark-profile.sh
+source "$ROOT/scripts/perf/cdr-benchmark-profile.sh"
+
+# The CDR a run measures: its containers, its database and cdr-benchmark's
+# arguments for it, set by use_ferroehr or use_ehrbase.
+PG_SVC="" PG_CTR="" SRV_CTR="" PG_DB="" BENCH_ARGS=() COMPOSE=()
+
+# use_ferroehr <dir>: FerroEHR on the quickstart written into <dir>.
+use_ferroehr() {
+  PG_SVC=ferroehr-postgres PG_CTR="$PROJECT-ferroehr-postgres-1" SRV_CTR="$PROJECT-ferroehr-1" PG_DB=ferroehr
+  BENCH_ARGS=(--url http://127.0.0.1:8080/ferroehr/rest/openehr/v1 --target ferroehr)
+  COMPOSE=(docker compose -p "$PROJECT" -f "$1/docker-compose.yml" -f "$1/override.yml")
+}
+
+# use_ehrbase: EHRbase on docker/cdr-benchmark-ehrbase.yml, with the Basic
+# and admin users that file configures.
+use_ehrbase() {
+  PG_SVC=ehrdb PG_CTR="$PROJECT-ehrdb-1" SRV_CTR="$PROJECT-ehrbase-1" PG_DB=ehrbase
+  BENCH_ARGS=(--url http://127.0.0.1:8080/ehrbase/rest/openehr/v1 --target ehrbase
+    --basic-user ehrbase-user --basic-password SuperSecretPassword
+    --admin-user ehrbase-admin --admin-password EIGHT_CHARS_PASSWORD)
+  COMPOSE=(docker compose -p "$PROJECT" -f "$EHRBASE_COMPOSE")
+}
 
 # pin: the tag and commit of cdr-benchmark docs/VERSIONS.md pins.
 pin() {
@@ -141,7 +170,7 @@ has_key() {
 }
 
 pg_sql() {
-  docker exec "$PROJECT-ferroehr-postgres-1" psql -U postgres -d ferroehr -qAtX -c "$1"
+  prof_sql "$PG_CTR" "$PG_DB" "$1"
 }
 
 # sample_cgroups <out> <server-id> <pg-id>: every 2 s, one line per container:
@@ -169,11 +198,18 @@ peaks() {
 # resident set (RssAnon, RssShmem of /proc/<pid>/status), as JSON.
 pg_processes() {
   # shellcheck disable=SC2016 # the script runs in the container, which expands it
-  docker exec "$PROJECT-ferroehr-postgres-1" sh -c 'for s in /proc/[0-9]*/status; do
+  docker exec "$PG_CTR" sh -c 'for s in /proc/[0-9]*/status; do
       awk '\''$1 == "RssAnon:" { a = $2 } $1 == "RssShmem:" { h = $2 } END { if (a != "") print a * 1024, h * 1024 }'\'' "$s"; done' \
     | jq -Rs 'split("\n") | map(select(length > 0) | split(" ") | map(tonumber))
         | {processes: length, rss_anon_bytes_sum: (map(.[0]) | add), rss_anon_bytes_max: (map(.[0]) | max),
            rss_shmem_bytes_max: (map(.[1]) | max)}'
+}
+
+# pg_log: the lines of PostgreSQL's jsonlog files (prof_prepare turns the
+# collector on), oldest first.
+pg_log() {
+  # shellcheck disable=SC2016 # the script runs in the container, which expands it
+  docker exec "$PG_CTR" sh -c 'cat "$PGDATA"/log/cdrbench-*.json 2>/dev/null' || true
 }
 
 # pg_contexts: every client backend's memory contexts, which
@@ -182,17 +218,17 @@ pg_processes() {
 # grand total and the bytes of the ten largest contexts by name over them all,
 # as JSON.
 pg_contexts() {
-  local since asked logged i
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  local mark asked logged i
+  mark=$(pg_log | wc -l)
   asked=$(pg_sql "SELECT count(*) FILTER (WHERE pg_log_backend_memory_contexts(pid)) FROM pg_stat_activity
       WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()")
   # Each backend writes its contexts when it next handles an interrupt.
   for ((i = 0; i < 30; i++)); do
     sleep 1
-    logged=$(docker logs --since "$since" "$PROJECT-ferroehr-postgres-1" 2>&1 | grep -c 'Grand total: ' || true)
+    logged=$(pg_log | tail -n "+$((mark + 1))" | grep -c 'Grand total: ' || true)
     ((logged < asked)) || break
   done
-  docker logs --since "$since" "$PROJECT-ferroehr-postgres-1" 2>&1 \
+  pg_log | tail -n "+$((mark + 1))" \
     | awk '/Grand total: [0-9]+ bytes/ { for (i = 1; i < NF; i++) if ($i == "total:") print "total", $(i + 1) }
         /level: [0-9]+; / && match($0, /: [0-9]+ total in/) { b = substr($0, RSTART + 2, RLENGTH - 11); n = substr($0, 1, RSTART - 1)
           sub(/.*level: [0-9]+; /, "", n); gsub(/ /, "_", n); print "ctx", n, b }
@@ -204,61 +240,90 @@ pg_contexts() {
              | map({name: .[0][1], bytes: (map(.[2] | tonumber) | add)}) | sort_by(-.bytes) | .[:10])}'
 }
 
-# run_one <dir> <name> <workers> <server-env-json>: one warm-store run and
-# its record, <dir>/<name>.record.json.
+# up_cdr <dir> <name>: the CDR use_ferroehr or use_ehrbase chose, from an
+# empty store: PostgreSQL first, prof_prepare and its restart, then the rest,
+# so the server never sees the restart, and the server answering.
+up_cdr() {
+  local dir="$1" name="$2" i
+  "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+  if "${COMPOSE[@]}" up -d --wait --wait-timeout 300 "$PG_SVC" >"$dir/$name.up.log" 2>&1 \
+    && prof_prepare "$PG_CTR" "$PG_DB" \
+    && "${COMPOSE[@]}" up -d --wait --wait-timeout 300 >>"$dir/$name.up.log" 2>&1; then
+    for ((i = 0; i < 150; i++)); do
+      "$(binary)" health "${BENCH_ARGS[@]}" >>"$dir/$name.up.log" 2>&1 && return 0
+      sleep 2
+    done
+  fi
+  "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+  echo "cdr-benchmark: $name: the CDR did not come up ($dir/$name.up.log)" >&2
+  return 1
+}
+
+# run_one <dir> <name> <workers> <server-env-json> <meta>: one warm-store run
+# of the CDR use_ferroehr or use_ehrbase chose, and its record,
+# <dir>/<name>.record.json, with what PostgreSQL did per request
+# (<name>.pg-profile.json) and, from a short sampled run after it, the plans
+# (<name>.plans.json); a FerroEHR run also groups its statements and keeps
+# the plans the targets name (<name>.groups.json).
 run_one() {
-  local dir="$1" name="$2" workers="$3" server_env="$4" bin srv pg sampler waits start end rc=0
-  local -a compose=(docker compose -p "$PROJECT" -f "$dir/docker-compose.yml" -f "$dir/override.yml")
+  local dir="$1" name="$2" workers="$3" server_env="$4" meta="$5" bin srv pg sampler waits start end requests rc=0
   bin=$(binary)
-  "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-  "${compose[@]}" up -d --wait --wait-timeout 300 >"$dir/$name.up.log" 2>&1 || {
-    "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-    echo "cdr-benchmark: $name: the quickstart did not come up ($dir/$name.up.log)" >&2
-    return 1
-  }
-  "$bin" --url "$URL" --target ferroehr --ehrs 100 --seed 1 --workers "$workers" --skip-db-stats \
+  up_cdr "$dir" "$name" || return 1
+  "$bin" "${BENCH_ARGS[@]}" --ehrs 100 --seed 1 --workers "$workers" --skip-db-stats \
     >"$dir/$name.warm.txt" 2>&1 || echo "cdr-benchmark: $name: the warm-up exited non-zero" >&2
   pg_sql 'ANALYZE' >/dev/null 2>&1
   pg_sql 'CHECKPOINT'
   pg_sql "SELECT json_object_agg(name, current_setting(name)) FROM pg_settings
       WHERE name IN ('server_version', 'shared_buffers', 'work_mem', 'maintenance_work_mem', 'max_connections',
                      'huge_pages', 'io_method', 'ssl', 'effective_cache_size')" >"$dir/$name.pg-settings.json"
-  if [[ "${CDR_BENCH_QUIET:-0}" == 1 ]]; then wait_quiet || { "${compose[@]}" down -v >/dev/null 2>&1; return 1; }; fi
-  srv=$(docker inspect -f '{{.Id}}' "$PROJECT-ferroehr-1")
-  pg=$(docker inspect -f '{{.Id}}' "$PROJECT-ferroehr-postgres-1")
+  if [[ "${CDR_BENCH_QUIET:-0}" == 1 ]]; then wait_quiet || { "${COMPOSE[@]}" down -v >/dev/null 2>&1; return 1; }; fi
+  srv=$(docker inspect -f '{{.Id}}' "$SRV_CTR")
+  pg=$(docker inspect -f '{{.Id}}' "$PG_CTR")
   : >"$dir/$name.cgroups"
   sample_cgroups "$dir/$name.cgroups" "$srv" "$pg" &
   sampler=$!
-  docker exec -i -e PGAPPNAME="$SAMPLER_APP" "$PROJECT-ferroehr-postgres-1" \
-    psql -U postgres -d ferroehr -qAtX -F' ' >"$dir/$name.waits" 2>/dev/null <<'SQL' &
+  docker exec -i -e PGAPPNAME="$SAMPLER_APP" "$PG_CTR" \
+    psql -U postgres -d "$PG_DB" -qAtX -F' ' >"$dir/$name.waits" 2>/dev/null <<'SQL' &
 SELECT extract(epoch FROM now())::numeric(16, 3), state,
        coalesce(wait_event_type || ':' || wait_event, 'CPU')
   FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()
 \watch 0.1
 SQL
   waits=$!
+  prof_start "$PG_CTR" "$PG_DB" "$dir/$name"
   start=$(date +%s)
   echo "$(date +%T) $name workers=$workers load $(load_averages)"
-  "$bin" --url "$URL" --target ferroehr --ehrs 200 --seed 17112026 --workers "$workers" --skip-db-stats \
+  "$bin" "${BENCH_ARGS[@]}" --ehrs 200 --seed 17112026 --workers "$workers" --skip-db-stats \
     --json "$dir/$name.json" >"$dir/$name.txt" 2>"$dir/$name.err" || rc=$?
   end=$(date +%s)
   kill "$sampler"
   wait "$sampler" 2>/dev/null || true
   pg_sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '$SAMPLER_APP'" >/dev/null
   wait "$waits" 2>/dev/null || true
+  prof_finish "$PG_CTR" "$PG_DB" "$dir/$name"
   peaks "$srv" "$pg" >"$dir/$name.peaks"
   pg_processes >"$dir/$name.pg-processes.json"
   pg_contexts >"$dir/$name.pg-contexts.json"
-  "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-  record "$dir" "$name" "$workers" "$start" "$end" "$server_env" >"$dir/$name.record.json"
-  jq -r '"\(.run): validity \(.validity), \(.ops_per_s) op/s, PostgreSQL anon max \(.memory.postgres.anon_max_bytes / 1048576 | floor) MiB"' "$dir/$name.record.json"
+  prof_plans "$PG_CTR" "$PG_DB" "$dir/$name" "$bin" "${BENCH_ARGS[@]}" --ehrs 12 --seed 4242 --workers 4 \
+    --skip-db-stats >"$dir/$name.sampled.txt" 2>&1 || echo "cdr-benchmark: $name: the sampled run exited non-zero" >&2
+  "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+  requests=$(jq '[.stats[].count] | add' "$dir/$name.json" 2>/dev/null || echo 0)
+  if [[ "$PG_DB" == ferroehr ]]; then
+    prof_ferroehr_groups "$dir/$name.pg-profile.json" "$dir/$name.plans.json" "$requests" >"$dir/$name.groups.json"
+  else
+    echo '{}' >"$dir/$name.groups.json"
+  fi
+  record "$dir" "$name" "$workers" "$start" "$end" "$server_env" "$meta" "$requests" >"$dir/$name.record.json"
+  jq -r '"\(.run): validity \(.validity), \(.ops_per_s) op/s, \(.postgres_per_request.statement_ms) ms and \(.postgres_per_request.buffers) buffers of PostgreSQL a request"' "$dir/$name.record.json"
   return "$rc"
 }
 
-# record <dir> <name> <workers> <start> <end> <server-env-json>: one run's
-# figures as JSON, the samplers read over the measured window alone.
+# record <dir> <name> <workers> <start> <end> <server-env-json> <meta> <requests>:
+# one run's figures as JSON, the samplers read over the measured window
+# alone, with PostgreSQL's work per request and FerroEHR's statement groups.
 record() {
-  local dir="$1" name="$2" workers="$3" start="$4" end="$5" server_env="$6" ops cgroups waits
+  local dir="$1" name="$2" workers="$3" start="$4" end="$5" server_env="$6" meta="$7" requests="$8" ops cgroups waits per_request
+  per_request=$(prof_per_request "$dir/$name.pg-profile.json" "$requests")
   ops=$(awk '/──── total ────/ { for (i = 1; i < NF; i++) if ($(i + 1) == "op/s") print $i }' "$dir/$name.txt")
   cgroups=$(awk -v s="$start" -v e="$end" '
       NF == 7 && $1 >= s && $1 <= e {
@@ -284,7 +349,8 @@ record() {
   jq -n --slurpfile bench "$dir/$name.json" --slurpfile settings "$dir/$name.pg-settings.json" \
     --slurpfile procs "$dir/$name.pg-processes.json" --slurpfile contexts "$dir/$name.pg-contexts.json" \
     --argjson cgroups "$cgroups" --argjson waits "$waits" --argjson server_env "$server_env" \
-    --rawfile peaks "$dir/$name.peaks" --rawfile meta "$dir/arm.meta" \
+    --rawfile peaks "$dir/$name.peaks" --rawfile meta "$meta" --argjson per_request "$per_request" \
+    --slurpfile groups "$dir/$name.groups.json" \
     --arg run "$name" --argjson workers "$workers" --arg ops "$ops" '
     ($meta | split("\n") | map(select(length > 0) | capture("^(?<key>[a-z_]+) (?<value>.*)$")) | from_entries) as $m
     | ($peaks | split("\n") | map(select(length > 0) | split(" ") | {key: .[0], value: (.[1] | tonumber? // null)}) | from_entries) as $p
@@ -294,7 +360,8 @@ record() {
        cdr_benchmark: $m.cdr_benchmark, server_env: $server_env, postgres_settings: $settings[0],
        validity: $b.run.validity, jobs_failed: $b.workload.jobs.failed, ops_per_s: ($ops | tonumber? // null),
        memory: {server: ($cgroups.server + {peak_bytes: $p.server}), postgres: ($cgroups.postgres + {peak_bytes: $p.postgres})},
-       postgres_processes: $procs[0], postgres_memory_contexts: $contexts[0], postgres_backends: $waits}'
+       postgres_processes: $procs[0], postgres_memory_contexts: $contexts[0], postgres_backends: $waits,
+       postgres_per_request: $per_request, statement_groups: ($groups[0].groups // null)}'
 }
 
 arm() {
@@ -340,9 +407,68 @@ arm() {
   } >"$dir/arm.meta"
   for spec in "$@"; do
     [[ "$spec" =~ ^([A-Za-z0-9._-]+):([1-9][0-9]*)$ ]] || die "a run is <name>:<workers>, not $spec"
-    run_one "$dir" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$server_env" || rc=1
+    use_ferroehr "$dir"
+    run_one "$dir" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$server_env" "$dir/arm.meta" || rc=1
   done
   return "$rc"
+}
+
+# ehrbase_meta <dir> <label>: the EHRbase arm's images, as arm.meta names
+# FerroEHR's, in <dir>/ehrbase.meta.
+ehrbase_meta() {
+  local dir="$1" label="$2" image pg_image spec
+  image=$(awk '$1 == "image:" && $2 ~ /\/ehrbase\/ehrbase:/ { print $2 }' "$EHRBASE_COMPOSE")
+  pg_image=$(awk '$1 == "image:" && $2 ~ /\/ehrbase\/ehrbase-v2-postgres:/ { print $2 }' "$EHRBASE_COMPOSE")
+  for spec in "$image" "$pg_image"; do
+    docker image inspect "$spec" >/dev/null 2>&1 || docker pull -q "$spec" >/dev/null || die "cannot pull $spec"
+  done
+  {
+    echo "label $label"
+    echo "git_ref none"
+    echo "harness_revision $(git -C "$ROOT" rev-parse HEAD)"
+    echo "image $image"
+    echo "image_id $(docker image inspect -f '{{.Id}}' "$image")"
+    echo "pg_image $pg_image"
+    echo "pg_image_id $(docker image inspect -f '{{.Id}}' "$pg_image")"
+    echo "cdr_benchmark $(pin)"
+  } >"$dir/ehrbase.meta"
+}
+
+# compare <label> <git-ref> <image> <pg-image> [<workers>]: the FerroEHR arm
+# and the EHRbase arm back to back, one warm-store run each at <workers>
+# (default 24), then <label>/compare.json and its table.
+compare() {
+  (($# == 4 || $# == 5)) || die "usage: compare <label> <git-ref> <image> <pg-image> [<workers>]"
+  local label="$1" workers="${5:-24}" dir rc=0
+  [[ "$workers" =~ ^[1-9][0-9]*$ ]] || die "workers is a positive count, not $workers"
+  arm "$1" "$2" "$3" "$4" "ferroehr:$workers" || rc=1
+  dir="$OUT/$label"
+  ehrbase_meta "$dir" "$label"
+  use_ehrbase
+  run_one "$dir" ehrbase "$workers" '{}' "$dir/ehrbase.meta" || rc=1
+  jq -n --slurpfile f "$dir/ferroehr.record.json" --slurpfile e "$dir/ehrbase.record.json" '
+    def arm: {image: .image, image_id: .image_id, pg_image: .pg_image, validity: .validity, ops_per_s: .ops_per_s,
+              cores: {server: .memory.server.cores, postgres: .memory.postgres.cores},
+              postgres_per_request: .postgres_per_request, statement_groups: .statement_groups};
+    {label: $f[0].label, harness_revision: $f[0].harness_revision, cdr_benchmark: $f[0].cdr_benchmark,
+     workers: $f[0].workers, ferroehr: ($f[0] | arm), ehrbase: ($e[0] | arm)}' >"$dir/compare.json"
+  compare_table "$dir/compare.json"
+  return "$rc"
+}
+
+# compare_table <compare.json>: the comparison as Markdown, per request.
+compare_table() {
+  jq -r '
+    def row(name; f): "| \(name) | \(.ferroehr.postgres_per_request | f) | \(.ehrbase.postgres_per_request | f) |";
+    "| per request | FerroEHR | EHRbase |", "|---|---:|---:|",
+    row("PostgreSQL statement time, ms"; .statement_ms), row("statements"; .statements),
+    row("shared buffers"; .buffers), row("WAL commit records"; .wal_commit_records),
+    row("transactions committed"; .transactions_committed), row("WAL, B"; .wal_bytes),
+    row("server to PostgreSQL, B"; .to_postgres_bytes), row("PostgreSQL to server, B"; .from_postgres_bytes),
+    "| throughput, op/s | \(.ferroehr.ops_per_s) | \(.ehrbase.ops_per_s) |",
+    "", "| FerroEHR group | statements | ms | buffers | buffers a call | WAL, B |", "|---|---:|---:|---:|---:|---:|",
+    (.ferroehr.statement_groups // {} | to_entries[]
+      | "| \(.key) | \(.value.statements_per_request) | \(.value.exec_ms_per_request) | \(.value.buffers_per_request) | \(.value.buffers_per_call) | \(.value.wal_bytes_per_request) |")' "$1"
 }
 
 summary() {
@@ -388,5 +514,6 @@ install) install ;;
 arm) arm "${@:2}" ;;
 summary) summary "${@:2}" ;;
 capacity) capacity "${@:2}" ;;
-*) die "usage: $0 install | arm <label> <git-ref> <image> <pg-image> <name>:<workers>... | summary <label>... | capacity <label> <image> <pg-image> [<rate>...]" ;;
+compare) compare "${@:2}" ;;
+*) die "usage: $0 install | arm <label> <git-ref> <image> <pg-image> <name>:<workers>... | summary <label>... | capacity <label> <image> <pg-image> [<rate>...] | compare <label> <git-ref> <image> <pg-image> [<workers>]" ;;
 esac
