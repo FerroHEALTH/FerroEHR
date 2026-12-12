@@ -1,6 +1,6 @@
 [package]
 name = "openehr-proc"
-version = "0.14.0"
+version = "0.14.1"
 description = "openEHR Task Planning: the FerroHEALTH PROC 2.0.0 draft, generated from the BMM FerroTASK publishes, behind the draft feature"
 edition.workspace = true
 rust-version.workspace = true
@@ -15,11 +15,11 @@ include = ["src/**", "README.md", "LICENSE-APACHE-2.0"]
 [dependencies]
 # Every dependency serves the draft alone, so each is optional and the
 # `draft` feature turns it on.
-openehr-base = { path = "../openehr-base", version = "0.14.0", optional = true }
-openehr-rm = { path = "../openehr-rm", version = "0.14.0", optional = true }
+openehr-base = { path = "../openehr-base", version = "0.14.1", optional = true }
+openehr-rm = { path = "../openehr-rm", version = "0.14.1", optional = true }
 # The CDS 3.0.0 draft classes the PROC 2.0.0 draft names (`MODULE_ID`,
 # `DATA_REQUIREMENT`).
-openehr-cds = { path = "../openehr-cds", version = "0.14.0", optional = true }
+openehr-cds = { path = "../openehr-cds", version = "0.14.1", optional = true }
 # Canonical-JSON (de)serialization is EMITTED manual `serde` impls on the draft
 # types (`openehr-codegen -- emit-drafts`), never a derive. `serde_json`
 # carries the untyped `Value` the generator emits for the `Any` slots.
