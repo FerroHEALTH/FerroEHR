@@ -28,10 +28,11 @@ committed and pinned at that revision:
   containers and PostgreSQL's connections and waits, and `cdr-benchmark.sh
   summary` renders the runs as a table.
 - Every `arm` run also records what PostgreSQL did per request
-  (`scripts/perf/cdr-benchmark-profile.sh`, #7551). Before the warm-up it
-  loads `pg_stat_statements`, `pg_walinspect` and `auto_explain` into every
-  session and turns on PostgreSQL's own `jsonlog` collector, then restarts
-  PostgreSQL in the unmeasured phase. Over the measured window it reads
+  (`scripts/perf/cdr-benchmark-profile.sh`, #7551). It brings PostgreSQL up
+  alone, loads `pg_stat_statements`, `pg_walinspect` and `auto_explain` into
+  every session, turns on PostgreSQL's own `jsonlog` collector and restarts
+  PostgreSQL, all before the CDR's server starts, so the server never sees
+  the restart. Over the measured window it reads
   `pg_stat_statements` with full statement text, `pg_stat_database`, the
   WAL by record type and by relation over the window's LSN range, the bytes
   on PostgreSQL's network interface, and the relation sizes
