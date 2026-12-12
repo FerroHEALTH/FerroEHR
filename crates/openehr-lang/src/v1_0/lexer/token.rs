@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The shared token superset: one `logos` DFA, read in this generation under
 //! the single Release-1.0.0 ODIN lexical layer.

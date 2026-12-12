@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/common/generic/audit_details_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `AUDIT_DETAILS` invariants (`org.openehr.rm.common.audit_details.adoc`):
 //! `System_id_valid` here, `Change_type_valid` in
 //! `crate::v1_1::validate::terminology`.

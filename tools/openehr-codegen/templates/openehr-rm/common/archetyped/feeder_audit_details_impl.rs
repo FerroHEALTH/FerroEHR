@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `FEEDER_AUDIT_DETAILS.System_id_valid`
 //! (`org.openehr.rm.common.feeder_audit_details.adoc` §Invariants).

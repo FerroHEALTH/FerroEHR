@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The serialization of a Web Template's root node against the stricter
 //! `Tree` schema of ITS-REST `schemas/web_template/Tree.yaml`.

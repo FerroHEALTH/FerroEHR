@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! OPT2 acceptance against the `ADL2/master10-templates.adoc` worked example,
 //! authored inline because the listing is elided, and every `OPT2/master02`

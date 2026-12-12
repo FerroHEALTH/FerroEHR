@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The Web Template of a template over an ADL 1.4 specialised archetype holds
 //! one `/context` (ADL2 `master07.02-adl_conventions.adoc` §File-naming).

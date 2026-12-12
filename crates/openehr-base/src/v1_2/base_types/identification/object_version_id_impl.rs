@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/base_types/identification/object_version_id_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Accessors and the lexical check for `OBJECT_VERSION_ID` (BASE 1.3.0
 //! `org.openehr.base.base_types.object_version_id.adoc`):
 //! `object_id '::' creating_system_id '::' version_tree_id`.

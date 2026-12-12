@@ -12,7 +12,7 @@
 # machine-readable declarations, so a compliance reviewer reading the site and
 # a scanner reading `REUSE.toml` are told different things.
 #
-# Four assertions, all mechanical:
+# Five assertions, all mechanical:
 #   1. every SPDX identifier used in REUSE.toml has its text in LICENSES/;
 #   2. every text in LICENSES/ is used by REUSE.toml (no orphan);
 #   3. every SPDX identifier used in REUSE.toml is named in the licensing
@@ -24,6 +24,9 @@
 #      survives that sweep, or comes back with a copied template, is a stale
 #      statement about the project's own code. Third-party files keep their
 #      own licences and are excluded, not exempted.
+#   5. each published openehr-* crate ships a `LICENSE-MIT` text, and no other
+#      first-party directory carries one (owner decision 2026-12-12: those
+#      crates alone are offered under MIT OR Apache-2.0).
 #
 # What it deliberately does NOT check: whether the chapter's PROSE about a
 # licence is correct. No tool can judge that, and a check that pretended to
@@ -89,9 +92,14 @@ done < <(echo "$declared")
 # OCI label, a licence-file name), never the bare word: MIT stays a legitimate
 # word for KaTeX, for dependencies, and for the history the changelog records.
 # The pattern quotes the tag syntax it hunts for, so reuse lint must skip it.
+# The published openehr-* crates carry `MIT OR Apache-2.0` since the owner
+# decision of 2026-12-12, so a dual claim is no stale MIT claim;
+# `licence-boundary.sh` and `spdx-headers.sh` hold that claim to them.
 # REUSE-IgnoreStart
-readonly STALE='SPDX-License-Identifier: MIT( AND| -->|$)|LICENSE-MIT|^license = "MIT|^license: MIT|licenses="?MIT|artifacthub\.io/license: MIT|badge/[Ll]icense-MIT|MIT-licensed|"license": "mit"'
+readonly STALE='SPDX-License-Identifier: MIT( AND| -->|$)|^license = "MIT( AND[^"]*)?"|^license: MIT|licenses="?MIT|artifacthub\.io/license: MIT|badge/[Ll]icense-MIT|MIT-licensed|"license": "mit"'
 # REUSE-IgnoreEnd
+# The crates whose directory carries a `LICENSE-MIT` text.
+readonly -a MIT_TEXT_CRATES=(openehr-adl openehr-am openehr-base openehr-cds openehr-its openehr-lang openehr-proc openehr-query openehr-rm openehr-sdt openehr-term)
 readonly -a STALE_EXCLUDED=(
   ':(exclude)docs/specs/**'
   ':(exclude)corpus/**'
@@ -111,6 +119,25 @@ if stale=$(git grep -InE "$STALE" -- . "${STALE_EXCLUDED[@]}"); then
   note "a first-party file still claims the MIT licence the project left on 2026-09-03:"
   echo "$stale" >&2
 fi
+
+# 5. An MIT licence text sits in each published openehr-* crate and nowhere
+# else in first-party territory.
+while IFS= read -r text; do
+  [[ -n "$text" ]] || continue
+  crate="${text#crates/}"
+  crate="${crate%/LICENSE-MIT}"
+  allowed=0
+  if [[ "$text" == "crates/$crate/LICENSE-MIT" ]]; then
+    for c in "${MIT_TEXT_CRATES[@]}"; do
+      [[ "$crate" == "$c" ]] && allowed=1
+    done
+  fi
+  [[ "$allowed" -eq 1 ]] ||
+    note "$text claims MIT outside the published openehr-* crates, whose code is BUSL-1.1"
+done < <(git ls-files -- 'LICENSE-MIT' '**/LICENSE-MIT' "${STALE_EXCLUDED[@]}")
+for c in "${MIT_TEXT_CRATES[@]}"; do
+  [[ -f "crates/$c/LICENSE-MIT" ]] || note "crates/$c/LICENSE-MIT is missing; the crate is offered under MIT OR Apache-2.0"
+done
 
 [[ "$fail" -eq 0 ]] || {
   echo >&2

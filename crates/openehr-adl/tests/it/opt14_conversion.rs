@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! OPT 1.4 → ADL 2 conversion through `convert_opt_to_adl2` over the vendored
 //! OPT corpus.

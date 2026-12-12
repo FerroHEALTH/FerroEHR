@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Dialect-neutral Web-Template tree shaping over a built [`WebTemplateNode`]
 //! tree, shared by [`super::builder`] and [`super::builder_v2_4`]

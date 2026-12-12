@@ -58,12 +58,18 @@ Rust 1.98 (edition 2024).
 
 ## License
 
-Apache License 2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0), SPDX
-`Apache-2.0`) from 0.0.116. The crate is hand-written from the openEHR AQL
-grammar, which openEHR publishes under Apache-2.0; every file names
-Cadasto B.V. and the openEHR Foundation as copyright holders. Versions 0.0.60 to
-0.0.115 were published under the Business Source License 1.1 and keep it;
-versions up to 0.0.59 were published under Apache-2.0.
+Licensed under either of the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE))
+or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from 0.14.2
+(SPDX `MIT OR Apache-2.0`). The `openehr-*` crates carry this dual licence so
+any Rust project can use them; the Business Source License of the FerroEHR
+application does not apply to them.
+
+The crate is hand-written from the openEHR AQL grammar, which openEHR publishes
+under Apache-2.0; every file names Cadasto B.V. and the openEHR Foundation as
+copyright holders. Versions 0.0.116 to 0.14.1 were published under Apache-2.0
+and keep it; versions 0.0.60 to 0.0.115 were published under the Business
+Source License 1.1 and keep it; versions up to 0.0.59 were published under
+Apache-2.0.
 
 ## Part of FerroEHR
 

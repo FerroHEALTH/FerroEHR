@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Every file of the vendored archetype packs parses in its own dialect: the
 //! live CKM in ADL 1.4 (`corpus/archetypes/ckm/adl14/`) and the 2013 export in

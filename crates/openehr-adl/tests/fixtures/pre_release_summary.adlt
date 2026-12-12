@@ -1,5 +1,5 @@
 -- SPDX-FileCopyrightText: Cadasto B.V.
--- SPDX-License-Identifier: BUSL-1.1
+-- SPDX-License-Identifier: MIT OR Apache-2.0
 -- An at-coded ADL 2.4 template over CKM ADL 1.4 archetypes, two of them
 -- pre-releases referenced by their full identifiers: the health summary
 -- COMPOSITION holding the vaccination list SECTION

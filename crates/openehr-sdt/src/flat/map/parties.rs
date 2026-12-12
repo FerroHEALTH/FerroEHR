@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Party, reference, participation and identifier codecs (the
 //! `simplified_formats/master05-rm_mapping.adoc` tables for the `PARTY_PROXY`

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The BASE `Cardinality` functions `is_bag`, `is_list` and `is_set`
 //! (`org.openehr.base.foundation_types.cardinality.adoc`).

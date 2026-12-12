@@ -33,10 +33,10 @@ packaged() {
 self_test() {
   local failures=0 path
   for path in \
-    crates/openehr-sdt/LICENSE \
-    crates/openehr-query/LICENSE-APACHE-2.0 \
+    crates/openehr-sdt/LICENSE-MIT \
+    crates/openehr-query/LICENSE-APACHE \
     crates/openehr-adl/LICENSE \
-    crates/openehr-rm/LICENSE-APACHE-2.0 \
+    crates/openehr-rm/LICENSE-APACHE \
     crates/openehr-term/LICENSE-CC-BY-SA-3.0 \
     crates/openehr-base/src/lib.rs \
     crates/openehr-term/assets/openehr_terminology.xml \

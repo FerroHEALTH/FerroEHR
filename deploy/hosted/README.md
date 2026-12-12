@@ -252,13 +252,26 @@ version check finds the release's `server_version`.
 During the v6 candidates the box runs each candidate instead (owner decision,
 2026-11-26, #6717):
 
-1. **When a candidate is cut** (`v6.0.0-rcN`), whoever cuts it moves both
-   lines in the box's `.env` to that candidate's tag and keeps the previous
-   file as `.env.prev`. In the same visit they install the candidate's
-   `deploy.sh` (`sandbox-ferropix-rollout.sh --step 3`, run from the
-   candidate's tag), so the box offers the `release` verb the next release
-   needs. Then they run the full reseed on it (`sandbox-reseed.yml`, #6694).
-   A prerelease moves no `:latest`, so no release leg does this step.
+1. **When a candidate is cut** (`v6.0.0-rcN`), whoever cuts it rolls it on
+   in this order. A prerelease moves no `:latest`, so no release leg does
+   this step.
+   1. Move both lines in the box's `.env` to that candidate's tag and index
+      digest, and keep the previous file as `.env.prev`.
+   2. Bring the box up on the candidate by hand, through the operator's
+      manual reseed key: the `wipe` verb, then the `deploy` verb. Wait for
+      `/health/readiness` to answer 200 and for `/ferroehr/rest/status` to
+      name the candidate in `server_version`.
+   3. Install the candidate's `deploy.sh` (`sandbox-ferropix-rollout.sh
+      --step 3`, run from the candidate's tag), so the box offers the
+      `release` verb the next release needs. The script refuses to run while
+      the box serves another release, so this comes after the bring-up.
+   4. Run the full reseed (`sandbox-reseed.yml`, #6694).
+
+   The reseed cannot be the bring-up (#7541). It reads the version the box
+   serves before its wipe and requires that version back after its deploy,
+   so a reseed run straight after the `.env` edit reads the old candidate,
+   boots the new one, fails its verification and leaves the box wiped and
+   unseeded.
 2. **The release moves the lines back.** The `sandbox` leg of the v6.0.0
    release, and of every release after it, deploys with the `release` verb:
    `deploy.sh` moves both lines to the `:latest` pointer of the repository

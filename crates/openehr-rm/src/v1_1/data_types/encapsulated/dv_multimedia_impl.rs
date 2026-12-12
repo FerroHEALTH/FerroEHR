@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/encapsulated/dv_multimedia_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `DV_MULTIMEDIA` invariants (`org.openehr.rm.data_types.dv_multimedia.adoc`):
 //! `Not_empty`, `Integrity_check_validity` and `Size_valid` here; the five
 //! code-set invariants in `validate::terminology`.

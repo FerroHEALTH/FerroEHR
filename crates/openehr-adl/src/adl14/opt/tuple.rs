@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The domain-type attribute tuples (`DV_ORDINAL`, `DV_QUANTITY`) and the
 //! single-valued occurrences cap.

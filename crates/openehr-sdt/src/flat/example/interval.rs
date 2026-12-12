@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The example of a `DV_INTERVAL<DV_QUANTITY>`: both limits in one unit the
 //! constraints on both admit, with one magnitude inside every range, so the

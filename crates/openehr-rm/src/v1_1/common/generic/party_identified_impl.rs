@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/common/generic/party_identified_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `PARTY_IDENTIFIED` invariants (`org.openehr.rm.common.party_identified.adoc`):
 //! `Basic_validity` and `Name_valid` through `party_identified_core`;
 //! `Identifiers_valid` by the `NonEmptyVec` type.

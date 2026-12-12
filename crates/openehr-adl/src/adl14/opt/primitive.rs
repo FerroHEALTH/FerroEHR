@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The 1.4-shaped `v2_4` object constructors and the primitive, code-phrase and
 //! code-reference constraint mappings.

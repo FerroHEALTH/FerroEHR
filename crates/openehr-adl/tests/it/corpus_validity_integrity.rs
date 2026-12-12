@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Phase-1 validation over the vendored ADL2 conformance corpus against each
 //! file's `regression` tag (`tests/corpus/INVENTORY.md`), never the filename.

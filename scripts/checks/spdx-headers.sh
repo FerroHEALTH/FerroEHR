@@ -17,9 +17,9 @@
 # (shell, SQL, YAML) are outside this gate.
 #
 # THE EXPECTED HEADER is derived from `REUSE.toml`, so the two can never
-# disagree: every published spec crate is Apache-2.0 (the licence of the openEHR
-# inputs it is generated from; the six that embed specification text also name
-# the openEHR Foundation as a holder), and everything else is BUSL-1.1. A
+# disagree: every published spec crate is `MIT OR Apache-2.0` (owner decision
+# 2026-12-12; the nine that carry openEHR-derived material also name the
+# openEHR Foundation as a holder), and everything else is BUSL-1.1. A
 # generation-twin template under `tools/openehr-codegen/templates/<crate>/`
 # follows the crate it is stamped INTO, because its content is that crate's
 # content.
@@ -29,13 +29,14 @@
 # the next `emit` and fails `codegen-drift`.
 #
 # Usage:
-#   scripts/checks/spdx-headers.sh          # verify (exit 1 on any violation)
-#   scripts/checks/spdx-headers.sh --fix    # insert missing headers (hand-written only)
+#   scripts/checks/spdx-headers.sh              # verify (exit 1 on any violation)
+#   scripts/checks/spdx-headers.sh --fix        # insert missing headers (hand-written only)
+#   scripts/checks/spdx-headers.sh --self-test  # prove the header each path is held to
 set -euo pipefail
 
 # shellcheck source=scripts/lib/guard-args.sh
 . "$(dirname "$0")/../lib/guard-args.sh"
-guard_known_flags "[--fix]" "--fix" "$@"
+guard_known_flags "[--fix | --self-test]" "--fix --self-test" "$@"
 
 cd "$(dirname "$0")/../.."
 
@@ -48,14 +49,20 @@ readonly PROJECT_COPYRIGHT='// SPDX-FileCopyrightText: Cadasto B.V.'
 readonly OPENEHR_COPYRIGHT='// SPDX-FileCopyrightText: openEHR Foundation'
 readonly BUSL_HEADER="$PROJECT_COPYRIGHT
 // SPDX-License-Identifier: BUSL-1.1"
-# The five generated model crates, the openehr-its wire layer and the
-# openehr-query AQL parser: the project's code and the openEHR-derived
-# material it carries, both Apache-2.0 (owner decisions 2026-09-03, 2026-09-24
-# and 2026-10-29). The two hand-written engines, openehr-adl and openehr-sdt,
-# embed nothing and carry the plain BUSL header like the application.
+# The generated model crates, the openehr-its wire layer and the openehr-query
+# AQL parser: the project's code and the openEHR-derived material it carries,
+# both `MIT OR Apache-2.0` (owner decision 2026-12-12). The two hand-written
+# engines, openehr-adl and openehr-sdt, embed nothing of openEHR's and name the
+# project alone.
 readonly DUAL_HEADER="$PROJECT_COPYRIGHT
 $OPENEHR_COPYRIGHT
-// SPDX-License-Identifier: Apache-2.0"
+// SPDX-License-Identifier: MIT OR Apache-2.0"
+readonly OPEN_HEADER="$PROJECT_COPYRIGHT
+// SPDX-License-Identifier: MIT OR Apache-2.0"
+readonly -a OPEN_CRATES=(
+  openehr-adl
+  openehr-sdt
+)
 readonly -a DUAL_CRATES=(
   openehr-am
   openehr-its
@@ -74,9 +81,9 @@ readonly HEAD_LINES=8
 
 mode="${1:-}"
 case "$mode" in
-'' | --fix) ;;
+'' | --fix | --self-test) ;;
 *)
-  echo "usage: $0 [--fix]" >&2
+  echo "usage: $0 [--fix | --self-test]" >&2
   exit 2
   ;;
 esac
@@ -106,8 +113,69 @@ expected_header() {
       return
     fi
   done
+  for open in "${OPEN_CRATES[@]}"; do
+    if [[ "$krate" = "$open" ]]; then
+      printf '%s' "$OPEN_HEADER"
+      return
+    fi
+  done
   printf '%s' "$BUSL_HEADER"
 }
+
+# The SPDX tags in the header window of file $1.
+found_header() {
+  head -n "$HEAD_LINES" "$1" | grep -E '^// SPDX-(FileCopyrightText|License-Identifier): ' || true
+}
+
+# Proves the header each kind of path is held to, in both directions: the dual
+# licence is accepted inside the published crates and refused everywhere else.
+self_test() {
+  local tmp failures=0 row path rest header want got
+  tmp="$(mktemp -d)"
+  # shellcheck disable=SC2064 # expand $tmp now, while it is still in scope
+  trap "rm -rf '$tmp'" RETURN
+  local apache_only="$PROJECT_COPYRIGHT
+$OPENEHR_COPYRIGHT
+// SPDX-License-Identifier: Apache-2.0"
+  # path|verdict|header written into the file
+  local -a rows=(
+    "crates/openehr-rm/src/a.rs|accepted|$DUAL_HEADER"
+    "crates/openehr-query/src/a.rs|accepted|$DUAL_HEADER"
+    "crates/openehr-adl/src/a.rs|accepted|$OPEN_HEADER"
+    "crates/openehr-sdt/tests/a.rs|accepted|$OPEN_HEADER"
+    "tools/openehr-codegen/templates/openehr-rm/a.rs|accepted|$DUAL_HEADER"
+    "app/ferroehr/src/a.rs|accepted|$BUSL_HEADER"
+    "tools/openehr-codegen/src/a.rs|accepted|$BUSL_HEADER"
+    "app/ferroehr/src/a.rs|refused|$OPEN_HEADER"
+    "app/ferroehr/src/a.rs|refused|$DUAL_HEADER"
+    "tools/testkit/src/a.rs|refused|$OPEN_HEADER"
+    "crates/openehr-new/src/a.rs|refused|$OPEN_HEADER"
+    "crates/openehr-adl/src/a.rs|refused|$BUSL_HEADER"
+    "crates/openehr-adl/src/a.rs|refused|$DUAL_HEADER"
+    "crates/openehr-rm/src/a.rs|refused|$OPEN_HEADER"
+    "crates/openehr-rm/src/a.rs|refused|$apache_only"
+  )
+  for row in "${rows[@]}"; do
+    path="${row%%|*}"
+    rest="${row#*|}"
+    want="${rest%%|*}"
+    header="${rest#*|}"
+    printf '%s\n\npub fn a() {}\n' "$header" >"$tmp/a.rs"
+    got=refused
+    [[ "$(found_header "$tmp/a.rs")" = "$(expected_header "$path")" ]] && got=accepted
+    if [[ "$got" != "$want" ]]; then
+      echo "self-test: $path with ${header//$'\n'/ | } was $got, wanted $want" >&2
+      failures=1
+    fi
+  done
+  [[ "$failures" -eq 0 ]] || return 1
+  echo "spdx-headers: self-test OK (${#rows[@]} cases; the dual licence is held to the published crates)."
+}
+
+if [[ "$mode" = --self-test ]]; then
+  self_test
+  exit
+fi
 
 is_generated() {
   local file="$1"
@@ -121,7 +189,7 @@ while IFS= read -r f; do
   [[ -f "$f" ]] || continue
   checked=$((checked + 1))
   expected=$(expected_header "$f")
-  found=$(head -n "$HEAD_LINES" "$f" | grep -E '^// SPDX-(FileCopyrightText|License-Identifier): ' || true)
+  found=$(found_header "$f")
 
   if [[ "$found" = "$expected" ]]; then
     continue

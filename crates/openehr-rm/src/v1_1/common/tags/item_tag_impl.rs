@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/overrides/v1_1/common/tags/item_tag_impl.rs (per-generation override) — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Validating construction and invariants for `ITEM_TAG`.
 //!
 //! RM 1.1.0 `org.openehr.rm.common.item_tag.adoc`: `Inv_key_valid` and

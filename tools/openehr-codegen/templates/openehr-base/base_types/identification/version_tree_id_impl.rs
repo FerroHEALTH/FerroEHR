@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Invariants and accessors for `VERSION_TREE_ID` (BASE 1.3.0
 //! `org.openehr.base.base_types.version_tree_id.adoc`):

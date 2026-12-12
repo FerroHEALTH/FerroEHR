@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Phase-2 specialisation validation over `validity/specialisation/**` and the
 //! slot-specialisation fixtures, against each file's `regression` tag, through

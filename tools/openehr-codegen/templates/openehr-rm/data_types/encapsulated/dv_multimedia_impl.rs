@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `DV_MULTIMEDIA` invariants (`org.openehr.rm.data_types.dv_multimedia.adoc`):
 //! `Not_empty`, `Integrity_check_validity` and `Size_valid` here; the five

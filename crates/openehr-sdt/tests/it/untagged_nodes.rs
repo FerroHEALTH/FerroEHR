@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Untagged canonical-JSON nodes run the full validation walk: an untagged
 //! node's type is its parent attribute's declared type

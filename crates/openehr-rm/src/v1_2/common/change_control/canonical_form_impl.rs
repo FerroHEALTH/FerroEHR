@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/common/change_control/canonical_form_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The RFC 8785 JSON Canonicalization Scheme over a JSON value, the form
 //! `VERSION.canonical_form()` signs, in one pass; `serde_json_canonicalizer`
 //! is its test oracle.

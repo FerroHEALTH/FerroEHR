@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Corpus gate: every ADL2 corpus source with a `rules` section must parse that
 //! section cleanly into the AM-level statement set. Sources with no `rules`

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The PROC 2.0.0 draft's generated types (`draft::proc_2_0`, the `draft`
 //! feature): the draft's worked example, a work plan whose decision task calls

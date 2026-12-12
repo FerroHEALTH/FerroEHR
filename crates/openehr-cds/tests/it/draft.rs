@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The CDS 3.0.0 draft's generated types (`draft::cds_3_0`, the `draft`
 //! feature): the draft's worked examples, the CHA2DS2-VASc and sepsis screen

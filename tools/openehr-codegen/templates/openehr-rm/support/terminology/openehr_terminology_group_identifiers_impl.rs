@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS`
 //! (`org.openehr.rm.support.openehr_terminology_group_identifiers.adoc`).

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `valid_value` of each `C_PRIMITIVE_OBJECT` descendant over a canonical-JSON
 //! value (`AOM2/master04.2` §Primitive Types; `ADL2/master04.5`).

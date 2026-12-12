@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The AOM2 validation engine: the five public entry points and the phase
 //! drivers over the topic modules ([`catalogue`], [`bindings`], [`slots`],

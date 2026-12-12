@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Public-API tests for the pure-BEL parser (`openehr_lang::v1_1::bel`, the
 //! [`BeomBuilder`] path). Structural assertions over the generated `beom` tree;

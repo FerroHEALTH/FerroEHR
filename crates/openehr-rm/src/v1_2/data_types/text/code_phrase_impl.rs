@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/text/code_phrase_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `CODE_PHRASE.Code_string_valid` (`org.openehr.rm.data_types.code_phrase.adoc`).
 
 use crate::v1_2::data_types::text::code_phrase::CodePhrase;

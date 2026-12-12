@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The ADL 1.4 → ADL 2 meta-data rules of `AOM2/master01-preface.adoc` §Release
 //! 2.3 changes (SPECAM-107): translator lines, copyright and the conversion

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Specialisation-flattener conformance against hand-authored expectations
 //! (`AOM2/master08` §Flattening; `ADL2/master09.02` to `master09.10`), with the
