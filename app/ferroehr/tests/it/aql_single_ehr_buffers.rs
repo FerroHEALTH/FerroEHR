@@ -12,7 +12,8 @@
 //! over the vendored CKM examples: one EHR holds as many compositions as a
 //! benchmark EHR, a third of them updated, beside other EHRs of the same
 //! content. Each query is explained twice and the second count is held to its
-//! ceiling, the measured figure plus a small margin. No openEHR spec governs
+//! ceiling; the store's page layout moves a count by up to a tenth from one
+//! seed to the next. No openEHR spec governs
 //! the cost of a query: our own design.
 
 use std::fmt::Write as _;
@@ -56,7 +57,7 @@ struct Shape {
     ceiling: u64,
 }
 
-// NOTE: our own design (#7543), each ceiling is the figure measured on this store plus 10%.
+// NOTE: our own design (#7543), each ceiling is the highest of four runs on this store plus 15%.
 const SHAPES: [Shape; 6] = [
     Shape {
         name: "chart",
@@ -65,7 +66,7 @@ const SHAPES: [Shape; 6] = [
               FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(20),
-        ceiling: 735,
+        ceiling: 810,
     },
     Shape {
         name: "latest blood pressure",
@@ -76,7 +77,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
               ORDER BY o/data[at0001]/events[at0006]/time/value DESC",
         fetch: Some(5),
-        ceiling: 777,
+        ceiling: 850,
     },
     Shape {
         name: "temperature trend",
@@ -86,7 +87,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(50),
-        ceiling: 745,
+        ceiling: 855,
     },
     Shape {
         name: "problem list",
@@ -96,7 +97,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS EVALUATION ev[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(50),
-        ceiling: 850,
+        ceiling: 960,
     },
     Shape {
         name: "latest pulse",
@@ -106,13 +107,13 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(1),
-        ceiling: 673,
+        ceiling: 755,
     },
     Shape {
         name: "count",
         aql: "SELECT count(c) FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c",
         fetch: None,
-        ceiling: 136,
+        ceiling: 167,
     },
 ];
 
