@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(c.telemetry.format, Format::Auto);
         assert_eq!(
             c.telemetry.filter.as_str(),
-            crate::config::default_console_filter()
+            "info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn"
         );
         assert!(c.management.flame_file.is_none());
     }

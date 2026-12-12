@@ -106,9 +106,9 @@ impl From<ConfigError> for ConfigErrors {
 /// The loader of the `FERROEHR` namespace.
 ///
 /// FerroEHR's `[server]` defaults (every interface, port 8080, a 64 MiB body
-/// ceiling) and `[telemetry]` defaults (the console filter of
-/// [`super::default_console_filter`]) sit under every source, so a partial
-/// table keeps the product's value for each key it does not name.
+/// ceiling) and `[telemetry]` defaults (the console filter with the request
+/// log at `warn`) sit under every source, so a partial table keeps the
+/// product's value for each key it does not name.
 ///
 /// The fallbacks sit below the canonical `FERROEHR__` form of their key, and
 /// a later fallback of the same key wins over an earlier one: for `database.url`

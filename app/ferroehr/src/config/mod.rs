@@ -117,42 +117,21 @@ pub struct FerroEhrConfig {
     pub pix: Option<crate::service::demographic::identity_feed::config::PixConfig>,
 }
 
-/// The console filter FerroEHR ships: the family default, with the request
-/// log at `warn`, so a request writes its line only when it is refused or
-/// fails.
-///
-/// A successful request's line costs about 0.086 ms of CPU per request in a
-/// container log path that stores it in journald (#7546). Set
-/// `[telemetry] filter` to `info` for every line.
-#[must_use]
-pub fn default_console_filter() -> String {
-    format!(
-        "{},{}=warn",
-        ferrohealth_telemetry::section::DEFAULT_FILTER,
-        ferrohealth_telemetry::request_log::TARGET
-    )
-}
-
-/// [`default_console_filter`] as the section's filter.
-#[expect(
-    clippy::expect_used,
-    reason = "the directive is the family default, which parses, and one more `<target>=warn` \
-              directive; the defaults test parses it on every run"
-)]
-fn shipped_filter() -> ferrohealth_telemetry::section::Filter {
-    ferrohealth_telemetry::section::Filter::new(default_console_filter())
-        .expect("the shipped console filter should parse")
-}
-
 impl Default for FerroEhrConfig {
     /// Every section's own default, except FerroEHR's `[server]` and
     /// `[telemetry] filter`. The listener binds every interface at port 8080,
     /// the port the images expose, under a 64 MiB body ceiling above the
     /// largest operational template of the vendored CKM corpus (5.4 MB), and
-    /// decodes gzip and Brotli request bodies. The console filter is
-    /// [`default_console_filter`]. The loader layers both sections under the
-    /// file ([`loader::loader`]), so a partial table keeps them. No openEHR spec
-    /// governs configuration: our own design.
+    /// decodes gzip and Brotli request bodies. The console filter is the
+    /// family's with the request log at `warn`, so only a refused or failed
+    /// request writes its line (#7546). The loader layers both sections under
+    /// the file ([`loader::loader`]), so a partial table keeps them. No openEHR
+    /// spec governs configuration: our own design.
+    #[expect(
+        clippy::expect_used,
+        reason = "the filter is the family default, which parses, and one more `<target>=warn` \
+                  directive; the defaults tests parse it on every run"
+    )]
     fn default() -> Self {
         Self {
             deployment: profile::DeploymentConfig::default(),
@@ -166,7 +145,12 @@ impl Default for FerroEhrConfig {
                 public_base_url: None,
             },
             telemetry: ferrohealth_telemetry::section::TelemetrySection {
-                filter: shipped_filter(),
+                filter: ferrohealth_telemetry::section::Filter::new(format!(
+                    "{},{}=warn",
+                    ferrohealth_telemetry::section::DEFAULT_FILTER,
+                    ferrohealth_telemetry::request_log::TARGET
+                ))
+                .expect("the shipped console filter should parse"),
                 ..ferrohealth_telemetry::section::TelemetrySection::default()
             },
             usage_report: ferrohealth_usage_report::section::UsageReportSection::default(),
