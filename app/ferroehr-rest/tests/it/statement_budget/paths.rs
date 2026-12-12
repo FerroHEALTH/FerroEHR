@@ -307,6 +307,9 @@ struct Budget {
     allocations: u64,
     peak_bytes: u64,
     round_trips: u64,
+    /// The connections the path checks out of a pool, each given back with
+    /// sqlx's release ping, a round trip no `sqlx::query` event counts (#7533).
+    pings: u64,
     nested: u64,
     /// The `pg_notify` calls, top-level or nested.
     notifies: u64,
@@ -341,6 +344,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 13_991,
         peak_bytes: 1_283_072,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 163_129,
@@ -353,6 +357,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 35_000,
         peak_bytes: 1_283_072,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 163_145,
@@ -365,6 +370,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 26_682,
         peak_bytes: 1_284_096,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 163_047,
@@ -378,6 +384,7 @@ const BUDGETS: [Budget; 44] = [
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 364_544,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 775,
@@ -391,6 +398,7 @@ const BUDGETS: [Budget; 44] = [
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 808_960,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 775,
@@ -404,6 +412,7 @@ const BUDGETS: [Budget; 44] = [
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 1_378_304,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 775,
@@ -416,6 +425,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 727,
         peak_bytes: 79_269,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 575,
@@ -429,6 +439,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1715,
         peak_bytes: 118_273,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 1758,
@@ -441,6 +452,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 2291,
         peak_bytes: 158_823,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 4762,
@@ -453,6 +465,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 6744,
         peak_bytes: 577_536,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 567,
@@ -465,6 +478,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 960,
         peak_bytes: 78_848,
         round_trips: 3,
+        pings: 0,
         nested: 3,
         notifies: 0,
         wal: 1035,
@@ -477,6 +491,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 14_255,
         peak_bytes: 1_411_072,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 163_536,
@@ -491,6 +506,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 876,
         peak_bytes: 331_776,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 775,
@@ -503,6 +519,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1135,
         peak_bytes: 147_242,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 1,
         wal: 3738,
@@ -515,6 +532,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 785,
         peak_bytes: 80_973,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 703,
@@ -528,6 +546,7 @@ const BUDGETS: [Budget; 44] = [
         peak_bytes: 125_972,
         // NOTE: our own design (#6252, #6633), 2 policy reads, 3 binding triggers, 2 token calls.
         round_trips: 7,
+        pings: 0,
         nested: 7,
         notifies: 1,
         wal: 5231,
@@ -540,6 +559,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 3736,
         peak_bytes: 192_267,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 5274,
@@ -552,6 +572,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 2520,
         peak_bytes: 107_199,
         round_trips: 3,
+        pings: 0,
         nested: 3,
         notifies: 0,
         wal: 1027,
@@ -564,6 +585,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1959,
         peak_bytes: 140_901,
         round_trips: 7,
+        pings: 0,
         nested: 7,
         notifies: 1,
         wal: 7758,
@@ -576,6 +598,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 891,
         peak_bytes: 162_800,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 775,
@@ -588,6 +611,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 14_023,
         peak_bytes: 1_280_000,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 162_969,
@@ -600,6 +624,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1102,
         peak_bytes: 135_002,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 3613,
@@ -612,6 +637,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1203,
         peak_bytes: 150_606,
         round_trips: 3,
+        pings: 0,
         nested: 2,
         notifies: 0,
         wal: 4693,
@@ -624,6 +650,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1161,
         peak_bytes: 152_696,
         round_trips: 3,
+        pings: 0,
         nested: 2,
         notifies: 0,
         wal: 3635,
@@ -636,6 +663,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1050,
         peak_bytes: 144_129,
         round_trips: 3,
+        pings: 0,
         nested: 2,
         notifies: 0,
         wal: 3569,
@@ -648,6 +676,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1819,
         peak_bytes: 129_641,
         round_trips: 7,
+        pings: 0,
         nested: 7,
         notifies: 1,
         wal: 5135,
@@ -660,6 +689,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1448,
         peak_bytes: 112_950,
         round_trips: 7,
+        pings: 0,
         nested: 7,
         notifies: 1,
         wal: 3751,
@@ -672,6 +702,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1486,
         peak_bytes: 126_183,
         round_trips: 6,
+        pings: 0,
         nested: 4,
         notifies: 0,
         wal: 5379,
@@ -684,6 +715,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1481,
         peak_bytes: 125_084,
         round_trips: 6,
+        pings: 0,
         nested: 4,
         notifies: 0,
         wal: 5223,
@@ -696,6 +728,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1989,
         peak_bytes: 126_256,
         round_trips: 14,
+        pings: 0,
         nested: 9,
         notifies: 0,
         wal: 5396,
@@ -708,6 +741,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1472,
         peak_bytes: 126_026,
         round_trips: 6,
+        pings: 0,
         nested: 4,
         notifies: 0,
         wal: 5223,
@@ -720,6 +754,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1599,
         peak_bytes: 126_000,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 7254,
@@ -732,6 +767,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 789,
         peak_bytes: 103_000,
         round_trips: 8,
+        pings: 0,
         nested: 23,
         notifies: 0,
         // NOTE: owner-delegated decision of 2026-12-09 (#7367), the deletion register row and its
@@ -746,6 +782,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 800,
         peak_bytes: 2_000_000,
         round_trips: 3,
+        pings: 0,
         nested: 2,
         notifies: 0,
         wal: 1051,
@@ -758,6 +795,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 3700,
         peak_bytes: 154_000,
         round_trips: 3,
+        pings: 0,
         nested: 2,
         notifies: 0,
         wal: 1059,
@@ -770,6 +808,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1549,
         peak_bytes: 110_000,
         round_trips: 5,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 1322,
@@ -782,6 +821,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 749,
         peak_bytes: 72_000,
         round_trips: 2,
+        pings: 0,
         nested: 0,
         notifies: 0,
         wal: 767,
@@ -794,6 +834,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 719,
         peak_bytes: 72_000,
         round_trips: 2,
+        pings: 0,
         nested: 0,
         notifies: 0,
         wal: 535,
@@ -806,6 +847,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1890,
         peak_bytes: 107_000,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 1974,
@@ -818,6 +860,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 32_074,
         peak_bytes: 1_288_192,
         round_trips: 3,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 163_119,
@@ -830,6 +873,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 13_922,
         peak_bytes: 1_229_824,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 775,
@@ -842,6 +886,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1072,
         peak_bytes: 132_096,
         round_trips: 2,
+        pings: 0,
         nested: 0,
         notifies: 0,
         wal: 855,
@@ -854,6 +899,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 784,
         peak_bytes: 126_976,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 703,
@@ -866,6 +912,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 753,
         peak_bytes: 125_952,
         round_trips: 1,
+        pings: 0,
         nested: 1,
         notifies: 0,
         wal: 711,
@@ -880,7 +927,8 @@ pub(super) fn order() -> impl Iterator<Item = Path> {
 }
 
 /// Counts, inside a [`PATH_SPAN`] span, the `sqlx::query` events (the round
-/// trips) and the conversion events by their `op`.
+/// trips), the `taken` events of [`ferroehr::db::acquire::HOLD`] (the release
+/// pings) and the conversion events by their `op`.
 #[derive(Clone, Default)]
 struct Counter(Arc<Mutex<Counts>>);
 
@@ -888,6 +936,8 @@ struct Counter(Arc<Mutex<Counts>>);
 #[derive(Default)]
 struct Counts {
     round_trips: u64,
+    /// The connections taken from a pool, each given back with a release ping.
+    pings: u64,
     conversions: BTreeMap<String, u64>,
     /// The round trips by the opening words of their statement.
     sent: BTreeMap<String, u64>,
@@ -914,6 +964,31 @@ impl Visit for Op {
         if field.name() == "op" && self.0.is_empty() {
             self.0 = format!("{value:?}");
         }
+    }
+}
+
+/// Whether a [`ferroehr::db::acquire::HOLD`] event marks a connection taken
+/// from its pool, read without allocating on the measured thread.
+#[derive(Default)]
+struct Taken(bool);
+
+impl Visit for Taken {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            let mut rest = Rest(Some("taken"));
+            self.0 = write!(rest, "{value:?}").is_ok() && rest.0 == Some("");
+        }
+    }
+}
+
+/// What is left of an expected text as a message is written into it; `None`
+/// once the message departs from it.
+struct Rest<'a>(Option<&'a str>);
+
+impl std::fmt::Write for Rest<'_> {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.0 = self.0.and_then(|rest| rest.strip_prefix(s));
+        self.0.map(|_| ()).ok_or(std::fmt::Error)
     }
 }
 
@@ -946,7 +1021,8 @@ where
     fn on_event(&self, event: &tracing::Event<'_>, ctx: Context<'_, S>) {
         let target = event.metadata().target();
         let conversion = target == openehr_its::conversion::TARGET;
-        if !conversion && target != "sqlx::query" {
+        let hold = target == ferroehr::db::acquire::HOLD;
+        if !conversion && !hold && target != "sqlx::query" {
             return;
         }
         let Some(scope) = ctx.event_scope(event) else {
@@ -957,7 +1033,13 @@ where
             return;
         }
         let mut counts = self.0.lock().unwrap();
-        if conversion {
+        if hold {
+            let mut taken = Taken::default();
+            event.record(&mut taken);
+            if taken.0 {
+                counts.pings += 1;
+            }
+        } else if conversion {
             let mut op = Op::default();
             event.record(&mut op);
             *counts.conversions.entry(op.0).or_default() += 1;
@@ -1922,6 +2004,7 @@ struct Measure {
     /// The allocations, the bytes allocated and the peak of each request.
     each: Vec<Allocated>,
     round_trips: u64,
+    pings: u64,
     nested: u64,
     notifies: u64,
     /// The row records of the lower-quartile request.
@@ -2211,6 +2294,7 @@ async fn measure(
     let background = background(&statements, counts.resolves);
     out.conversions = counts.conversions;
     out.round_trips = counts.round_trips.div_euclid(requests);
+    out.pings = counts.pings.div_euclid(requests);
     out.nested = nested.saturating_sub(background).div_euclid(requests);
     out.notifies = notifies.div_euclid(requests);
     out.statements =
@@ -2358,7 +2442,7 @@ async fn every_hot_path_stays_within_its_budget() {
     let (_db, pool, svc, app, pools) = Box::pin(super::steady()).await;
     let measured = Box::pin(measure_all(&app, &pool, &pools, &svc, None, &counter)).await;
     let mut report = String::from(
-        "path | conversions | audit renders | least allocations | allocations | alloc KiB | peak KiB | round trips | nested | notifies | WAL B\n",
+        "path | conversions | audit renders | least allocations | allocations | alloc KiB | peak KiB | round trips | nested | notifies | WAL B | release pings\n",
     );
     let mut ledger = String::new();
     let mut statements = String::new();
@@ -2381,6 +2465,7 @@ async fn every_hot_path_stays_within_its_budget() {
             ("nested statements", judged(m.nested, budget.nested)),
             ("notifies", judged(m.notifies, budget.notifies)),
             ("WAL bytes", judged(m.wal, budget.wal)),
+            ("release pings", judged(m.pings, budget.pings)),
         ];
         for (what, (ok, cell)) in &cells {
             if !ok {
@@ -2389,7 +2474,7 @@ async fn every_hot_path_stays_within_its_budget() {
         }
         writeln!(
             report,
-            "{} | {} | {} | {} | {} | {kib} | {} | {} | {} | {} | {}",
+            "{} | {} | {} | {} | {} | {kib} | {} | {} | {} | {} | {} | {}",
             path.name(),
             cells[0].1.1,
             m.audit(),
@@ -2400,6 +2485,7 @@ async fn every_hot_path_stays_within_its_budget() {
             cells[5].1.1,
             cells[6].1.1,
             cells[7].1.1,
+            cells[8].1.1,
         )
         .unwrap();
         let ops: Vec<String> = m
