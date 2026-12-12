@@ -11,6 +11,8 @@
 //! `idx_node_hot_ehr_type`, one item row per row, and leads the spine with them:
 //! the version of each row is reached by its key, and the contained source binds
 //! that one row by its number. A version that holds no such row is never read.
+//! The item stands behind an `OFFSET 0` fence, so it is read once: a generic
+//! plan would otherwise probe it once for every version of the EHR.
 //!
 //! The item keeps every row the source binds, since it states the source's own
 //! type and archetype conditions on the same rows, and adds none, since the
@@ -100,7 +102,8 @@ impl Builder<'_> {
             .column((Alias::new(node.as_str()), Node::Num))
             .from_as(Node::Table, Alias::new(node.as_str()))
             .and_where(hot(&node, Node::Tier))
-            .and_where(owned);
+            .and_where(owned)
+            .offset(0);
         if let Some(cond) = type_cond(&node, &r.rm_type)? {
             select.and_where(cond);
         }
