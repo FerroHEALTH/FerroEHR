@@ -1704,12 +1704,12 @@ fn limit_without_order_by_streams() {
     // reads nothing from the COMPOSITION root's node row (`c/uid/value` is
     // synthesized from the spine) and pins no root condition beyond the RM
     // type the spine's `kind` already filters — so NO root lateral is
-    // emitted, and the OBSERVATION lateral binds directly on the spine's
-    // `(vo_id, sys_version)`.
+    // emitted. The OBSERVATION's archetype is the entry over the range on an
+    // at-code node, and the source binds the entry's rows (#7554).
     assert_eq!(
         sql.matches("JOIN LATERAL").count(),
-        2,
-        "one lateral for the observation source plus the correlated predicate probe (no dead root lateral)"
+        1,
+        "the correlated predicate probe only (no dead root lateral, no observation lateral)"
     );
     assert!(
         !sql.contains(r#""num" = "#),
@@ -1719,9 +1719,9 @@ fn limit_without_order_by_streams() {
     // syntactic (an OFFSET clause of any value), so the fence holds.
     assert_eq!(
         sql.matches("OFFSET $").count(),
-        3 + sql.matches("LATERAL((").count(),
+        1 + sql.matches("LATERAL((").count(),
         "every lateral carries the pull-up fence, the predicate probe's step \
-         bindings included, and so does the anchor's earlier-row probe"
+         bindings included, and so does the probe's hosted EXISTS"
     );
     // The multi-valued-path predicate stays a CORRELATED probe: the EXISTS
     // lives inside a lateral (never a bare WHERE sublink the planner could
@@ -1757,8 +1757,9 @@ fn referenced_streaming_root_keeps_its_lateral() {
     let sql = crate::served_q::query_text(&sql).to_owned();
     assert_eq!(
         sql.matches("JOIN LATERAL").count(),
-        3,
-        "an archetype-constrained root keeps its lateral"
+        2,
+        "an archetype-constrained root keeps its lateral, beside the predicate probe; the \
+         OBSERVATION binds the entry's rows (#7554)"
     );
     // A projected data path from the root pins the root node row too.
     let sql = build_sql_limited(

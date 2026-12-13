@@ -28,8 +28,8 @@ use sqlx::PgPool;
 
 use crate::fixtures::{ckm_example, composition, create_ehr, uv};
 use crate::storage_plans::{
-    EXPLAIN, WIDE_ARCHETYPE, analyze_as_autovacuum, aql_sql, aql_sql_with, explain_aql, on, render,
-    scans, wide_leaf, wide_observation_composition,
+    EXPLAIN, analyze_as_autovacuum, aql_sql, aql_sql_with, explain_aql, on, render, scans,
+    wide_leaf, wide_observation_composition,
 };
 
 /// The archetype of the OBSERVATION the equality store commits.
@@ -44,6 +44,10 @@ const ORIGIN_LEAF: &str = "o/data[at0001]/origin/value";
 /// `FROM` an OBSERVATION of [`TIMED`].
 pub(crate) const FROM_OBSERVATION: &str =
     "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1]";
+
+/// `FROM` an OBSERVATION that names no archetype: a range on its leaves is the
+/// statement's entry, where an archetype would be (#7554).
+const FROM_ANY_OBSERVATION: &str = "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o";
 
 /// The magnitude of the one ELEMENT of an event under the OBSERVATION `o`.
 const MAGNITUDE_LEAF: &str =
@@ -100,7 +104,7 @@ fn a_comparison_of_an_events_time_is_anchored() {
             format!("{EVENT_LEAF} {op} $t"),
         ] {
             let sql = lowered(
-                &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
+                &format!("SELECT c/uid/value {FROM_ANY_OBSERVATION} WHERE {filter}"),
                 &params,
             );
             assert_eq!(time_anchors(&sql), 1, "{filter}: one anchor\n{sql}");
@@ -124,7 +128,7 @@ fn an_origin_and_a_timed_source_are_anchored() {
     let params = Params::default();
     let origin = lowered(
         &format!(
-            "SELECT c/uid/value {FROM_OBSERVATION} WHERE {ORIGIN_LEAF} >= '2026-03-01T10:00:00Z'"
+            "SELECT c/uid/value {FROM_ANY_OBSERVATION} WHERE {ORIGIN_LEAF} >= '2026-03-01T10:00:00Z'"
         ),
         &params,
     );
@@ -164,7 +168,7 @@ fn only_a_top_level_comparison_of_an_event_time_is_anchored() {
         ),
     ] {
         let sql = lowered(
-            &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
+            &format!("SELECT c/uid/value {FROM_ANY_OBSERVATION} WHERE {filter}"),
             &Params::default(),
         );
         assert_eq!(time_anchors(&sql), 0, "{name} is not anchored\n{sql}");
@@ -181,7 +185,7 @@ fn only_a_top_level_comparison_of_an_event_time_is_anchored() {
     );
     let both = lowered(
         &format!(
-            "SELECT c/uid/value {FROM_OBSERVATION} \
+            "SELECT c/uid/value {FROM_ANY_OBSERVATION} \
              WHERE {EVENT_LEAF} >= '2026-03-01' AND {EVENT_LEAF} < '2026-04-01' \
              AND {ORIGIN_LEAF} >= '2026'"
         ),
@@ -202,7 +206,7 @@ fn an_ordering_comparison_of_a_magnitude_is_anchored() {
             format!("{MAGNITUDE_LEAF} {op} $x"),
         ] {
             let sql = lowered(
-                &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
+                &format!("SELECT c/uid/value {FROM_ANY_OBSERVATION} WHERE {filter}"),
                 &params,
             );
             assert_eq!(magnitude_anchors(&sql), 1, "{filter}: one anchor\n{sql}");
@@ -221,6 +225,17 @@ fn an_ordering_comparison_of_a_magnitude_is_anchored() {
         &params,
     );
     assert_eq!(magnitude_anchors(&element), 1, "{element}");
+    // NOTE: our own design (#7554), an archetype source is the entry over a range on an
+    // at-code node, which every archetype shares; the comparison itself stays.
+    let archetyped = lowered(
+        &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {MAGNITUDE_LEAF} > 7"),
+        &params,
+    );
+    assert_eq!(magnitude_anchors(&archetyped), 0, "{archetyped}");
+    assert!(
+        archetyped.contains(r#""arch_entity" = $"#),
+        "the OBSERVATION enters through its archetype\n{archetyped}"
+    );
 }
 
 /// An equality, an inequality, a conjunct under `OR` or `NOT`, a comparison
@@ -248,7 +263,7 @@ fn only_a_top_level_ordering_of_a_magnitude_is_anchored() {
         ),
     ] {
         let sql = lowered(
-            &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
+            &format!("SELECT c/uid/value {FROM_ANY_OBSERVATION} WHERE {filter}"),
             &Params::default(),
         );
         assert_eq!(magnitude_anchors(&sql), 0, "{name} is not anchored\n{sql}");
@@ -261,7 +276,7 @@ fn only_a_top_level_ordering_of_a_magnitude_is_anchored() {
 fn the_bounds_of_one_leaf_share_one_anchor() {
     let sql = lowered(
         &format!(
-            "SELECT c/uid/value {FROM_OBSERVATION} \
+            "SELECT c/uid/value {FROM_ANY_OBSERVATION} \
              WHERE {EVENT_LEAF} >= '2026-03-01' AND {EVENT_LEAF} < '2026-04-01' \
              AND {MAGNITUDE_LEAF} > 7 AND {MAGNITUDE_LEAF} <= 9"
         ),
@@ -288,7 +303,7 @@ fn the_bounds_of_one_leaf_share_one_anchor() {
 #[test]
 fn a_streaming_statement_takes_a_range_anchor_only_over_the_population() {
     let aql = format!(
-        "SELECT c/uid/value {FROM_OBSERVATION} \
+        "SELECT c/uid/value {FROM_ANY_OBSERVATION} \
          WHERE {EVENT_LEAF} >= '2026-03-01' AND {MAGNITUDE_LEAF} > 7"
     );
     let population = lowered_limited(&aql, false);
@@ -331,7 +346,7 @@ fn a_streaming_statement_takes_a_range_anchor_only_over_the_population() {
     // An equality is the entry of a streaming statement that has one.
     let text = lowered_limited(
         &format!(
-            "SELECT c/uid/value {FROM_OBSERVATION} WHERE {EVENT_LEAF} >= '2026-03-01' \
+            "SELECT c/uid/value {FROM_ANY_OBSERVATION} WHERE {EVENT_LEAF} >= '2026-03-01' \
              AND o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/value = 'x'"
         ),
         false,
@@ -674,8 +689,8 @@ async fn an_anchored_comparison_answers_the_rows_the_unanchored_one_does() {
     );
 
     let sources = [
-        (FROM_OBSERVATION.to_owned(), EVENT_LEAF),
-        (FROM_OBSERVATION.to_owned(), ORIGIN_LEAF),
+        (FROM_ANY_OBSERVATION.to_owned(), EVENT_LEAF),
+        (FROM_ANY_OBSERVATION.to_owned(), ORIGIN_LEAF),
         (
             "FROM EHR e CONTAINS COMPOSITION c CONTAINS POINT_EVENT s".to_owned(),
             "s/time/value",
@@ -838,7 +853,7 @@ async fn an_anchored_magnitude_comparison_answers_the_rows_the_unanchored_one_do
     );
 
     let sources = [
-        (FROM_OBSERVATION.to_owned(), MAGNITUDE_LEAF),
+        (FROM_ANY_OBSERVATION.to_owned(), MAGNITUDE_LEAF),
         (
             "FROM EHR e CONTAINS COMPOSITION c CONTAINS ELEMENT s[at0004]".to_owned(),
             "s/value/magnitude",
@@ -915,7 +930,7 @@ const LAB_AQL: &str = "SELECT o/data[at0001]/events[at0002]/time/value, \
      o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value/value, c/composer/name, \
      a/items[at0024]/value, a/items[at0001]/value, c/uid/value, e/ehr_id/value \
      FROM EHR e CONTAINS COMPOSITION c \
-     CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] \
+     CONTAINS OBSERVATION o \
      CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] \
      WHERE c/archetype_details/template_id/value = 'Generic lab test result example simple' \
      AND o/data[at0001]/events[at0002]/time/value >= $since";
@@ -1098,7 +1113,7 @@ async fn a_population_filter_on_a_magnitude_starts_from_the_magnitude_index() {
     let leaf = wide_leaf("at0004");
     let aql = format!(
         "SELECT c/uid/value, {leaf}, e/ehr_id/value FROM EHR e CONTAINS COMPOSITION c \
-         CONTAINS OBSERVATION o[{WIDE_ARCHETYPE}] WHERE {leaf} > $over"
+         CONTAINS OBSERVATION o WHERE {leaf} > $over"
     );
     let params = Params::default().with("over", ParamValue::Int(900));
     for (name, limit) in [("the filter", None), ("the filter with a limit", Some(501))] {

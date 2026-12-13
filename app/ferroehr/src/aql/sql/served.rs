@@ -26,16 +26,32 @@ use crate::storage::version_repo::served::{
     SERVED_CONTENT_COL, SERVED_ORIGINS_COL, SERVED_TOTAL_COL,
 };
 
+/// Every served version's origins as one flat array, expanded by one call: an
+/// expansion per served version is estimated at a hundred rows a version
+/// (PostgreSQL 18, "CREATE FUNCTION", `ROWS`), where one call is estimated
+/// at a hundred in all (#7554).
+macro_rules! served_origins {
+    () => {
+        "jsonb_array_elements_text(JSON_QUERY((SELECT \
+         jsonb_agg(coalesce(s.origins, jsonb_build_array(s.creating_system_id))) \
+         FROM \"served_s\" s), '$[*][*]' WITH UNCONDITIONAL ARRAY WRAPPER)) AS o(origin)"
+    };
+}
+
 /// The true distinct count of the served origins.
-const TOTAL: &str = "(SELECT count(DISTINCT o.origin) FROM \"served_s\" s, \
-     jsonb_array_elements_text(coalesce(s.origins, jsonb_build_array(s.creating_system_id))) \
-     AS o(origin))";
+const TOTAL: &str = concat!(
+    "(SELECT count(DISTINCT o.origin) FROM ",
+    served_origins!(),
+    ")"
+);
 
 /// The served origins, sorted and capped at the record cap.
-const ORIGINS: &str = "(SELECT coalesce(jsonb_agg(x.origin ORDER BY x.origin), '[]'::jsonb) \
-     FROM (SELECT DISTINCT o.origin FROM \"served_s\" s, \
-     jsonb_array_elements_text(coalesce(s.origins, jsonb_build_array(s.creating_system_id))) \
-     AS o(origin) ORDER BY o.origin LIMIT 32) x)";
+const ORIGINS: &str = concat!(
+    "(SELECT coalesce(jsonb_agg(x.origin ORDER BY x.origin), '[]'::jsonb) \
+     FROM (SELECT DISTINCT o.origin FROM ",
+    served_origins!(),
+    " ORDER BY o.origin LIMIT 32) x)"
+);
 
 // NOTE: EHDS Annex II 3.2(e), the literal cap in `ORIGINS` is the record cap.
 const _: () = assert!(
