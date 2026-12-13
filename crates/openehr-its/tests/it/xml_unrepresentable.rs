@@ -66,3 +66,22 @@ fn a_tab_or_line_feed_in_an_attribute_is_written_as_a_reference() {
     let back: Element = from_xml_rooted(&xml, "items").expect("the document reads back");
     assert_eq!(back, element);
 }
+
+#[test]
+fn a_character_outside_xml_char_in_an_attribute_is_refused() {
+    for character in ['\u{1}', '\u{1F}', '\u{FFFE}'] {
+        let json = serde_json::json!({
+            "_type": "ELEMENT",
+            "name": { "_type": "DV_TEXT", "value": "n" },
+            "archetype_node_id": format!("at{character}0001")
+        })
+        .to_string();
+        let element: Element = from_canonical_json(&json).expect("an ELEMENT");
+        match to_xml(&element, "items", Namespace::V2) {
+            Err(XmlError::Unrepresentable { character: found }) => {
+                assert_eq!(found, character);
+            }
+            other => panic!("U+{:04X}: {other:?}", u32::from(character)),
+        }
+    }
+}

@@ -73,15 +73,11 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Archetype {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "ARCHETYPE" {
-                __attrs.push(("xsi:type", "ARCHETYPE".to_string()));
+                __e.push_attribute(("xsi:type", "ARCHETYPE"));
             }
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
         }
         w.write_start(__e)?;
         self.archetype_id
@@ -340,36 +336,32 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ArchetypeHrid {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "ARCHETYPE_HRID" {
-                __attrs.push(("xsi:type", "ARCHETYPE_HRID".to_string()));
+                __e.push_attribute(("xsi:type", "ARCHETYPE_HRID"));
             }
         }
         if let Some(v) = &self.namespace {
-            __attrs.push(("namespace", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "namespace", v)?;
         }
         if let Some(v) = &self.rm_publisher {
-            __attrs.push(("rm_publisher", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_publisher", v)?;
         }
         if let Some(v) = &self.rm_package {
-            __attrs.push(("rm_package", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_package", v)?;
         }
         if let Some(v) = &self.rm_class {
-            __attrs.push(("rm_class", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_class", v)?;
         }
         if let Some(v) = &self.release_version {
-            __attrs.push(("release_version", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "release_version", v)?;
         }
         if let Some(v) = &self.version_status {
-            __attrs.push(("version_status", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "version_status", v)?;
         }
         if let Some(v) = &self.build_count {
-            __attrs.push(("build_count", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "build_count", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.concept_id {
@@ -432,24 +424,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ArchetypeSlot {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "ARCHETYPE_SLOT" {
-                __attrs.push(("xsi:type", "ARCHETYPE_SLOT".to_string()));
+                __e.push_attribute(("xsi:type", "ARCHETYPE_SLOT"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -538,17 +526,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ArchetypeTerm {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "ARCHETYPE_TERM" {
-                __attrs.push(("xsi:type", "ARCHETYPE_TERM".to_string()));
+                __e.push_attribute(("xsi:type", "ARCHETYPE_TERM"));
             }
         }
-        __attrs.push(("id", self.id.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", &self.id)?;
         w.write_start(__e)?;
         self.text.write_xml(w, "text", Some(""))?;
         if let Some(v) = &self.description {
@@ -613,15 +597,11 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ArchetypeTerminolo
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "ARCHETYPE_TERMINOLOGY" {
-                __attrs.push(("xsi:type", "ARCHETYPE_TERMINOLOGY".to_string()));
+                __e.push_attribute(("xsi:type", "ARCHETYPE_TERMINOLOGY"));
             }
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
         }
         w.write_start(__e)?;
         for v in &self.term_definitions {
@@ -694,21 +674,17 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Assertion {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "ASSERTION" {
-                __attrs.push(("xsi:type", "ASSERTION".to_string()));
+                __e.push_attribute(("xsi:type", "ASSERTION"));
             }
         }
         if let Some(v) = &self.r#type {
-            __attrs.push(("type", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "type", v)?;
         }
         if let Some(v) = &self.tag {
-            __attrs.push(("tag", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "tag", v)?;
         }
         w.write_start(__e)?;
         self.expression
@@ -766,18 +742,14 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::AssertionVariable 
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "ASSERTION_VARIABLE" {
-                __attrs.push(("xsi:type", "ASSERTION_VARIABLE".to_string()));
+                __e.push_attribute(("xsi:type", "ASSERTION_VARIABLE"));
             }
         }
         if let Some(v) = &self.name {
-            __attrs.push(("name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "name", v)?;
         }
         w.write_start(__e)?;
         self.definition.write_xml(w, "definition", Some(""))?;
@@ -833,15 +805,11 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::AuthoredArchetype 
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "AUTHORED_ARCHETYPE" {
-                __attrs.push(("xsi:type", "AUTHORED_ARCHETYPE".to_string()));
+                __e.push_attribute(("xsi:type", "AUTHORED_ARCHETYPE"));
             }
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
         }
         w.write_start(__e)?;
         self.original_language
@@ -1077,17 +1045,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Annotationlangset 
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "AnnotationLangSet" {
-                __attrs.push(("xsi:type", "AnnotationLangSet".to_string()));
+                __e.push_attribute(("xsi:type", "AnnotationLangSet"));
             }
         }
-        __attrs.push(("id", self.id.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", &self.id)?;
         w.write_start(__e)?;
         for v in &self.items {
             v.write_xml(w, "items", Some("AnnotationPathSet"))?;
@@ -1146,17 +1110,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Annotationpathset 
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "AnnotationPathSet" {
-                __attrs.push(("xsi:type", "AnnotationPathSet".to_string()));
+                __e.push_attribute(("xsi:type", "AnnotationPathSet"));
             }
         }
-        __attrs.push(("id", self.id.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", &self.id)?;
         w.write_start(__e)?;
         if let Some(m) = &self.items {
             for (k, v) in m {
@@ -1228,15 +1188,11 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Cardinality {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "CARDINALITY" {
-                __attrs.push(("xsi:type", "CARDINALITY".to_string()));
+                __e.push_attribute(("xsi:type", "CARDINALITY"));
             }
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
         }
         w.write_start(__e)?;
         self.is_ordered.write_xml(w, "is_ordered", Some(""))?;
@@ -1303,24 +1259,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CArchetypeRoot {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_ARCHETYPE_ROOT" {
-                __attrs.push(("xsi:type", "C_ARCHETYPE_ROOT".to_string()));
+                __e.push_attribute(("xsi:type", "C_ARCHETYPE_ROOT"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -1412,17 +1364,17 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CAttribute {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_ATTRIBUTE" {
-                __attrs.push(("xsi:type", "C_ATTRIBUTE".to_string()));
+                __e.push_attribute(("xsi:type", "C_ATTRIBUTE"));
             }
         }
-        __attrs.push(("rm_attribute_name", self.rm_attribute_name.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(
+            &mut __e,
+            "rm_attribute_name",
+            &self.rm_attribute_name,
+        )?;
         w.write_start(__e)?;
         self.existence
             .write_xml(w, "existence", Some("MultiplicityInterval"))?;
@@ -1512,24 +1464,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CBoolean {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_BOOLEAN" {
-                __attrs.push(("xsi:type", "C_BOOLEAN".to_string()));
+                __e.push_attribute(("xsi:type", "C_BOOLEAN"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -1628,24 +1576,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CComplexObject {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_COMPLEX_OBJECT" {
-                __attrs.push(("xsi:type", "C_COMPLEX_OBJECT".to_string()));
+                __e.push_attribute(("xsi:type", "C_COMPLEX_OBJECT"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -1728,24 +1672,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CComplexObjectProx
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_COMPLEX_OBJECT_PROXY" {
-                __attrs.push(("xsi:type", "C_COMPLEX_OBJECT_PROXY".to_string()));
+                __e.push_attribute(("xsi:type", "C_COMPLEX_OBJECT_PROXY"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -1819,24 +1759,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CDate {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_DATE" {
-                __attrs.push(("xsi:type", "C_DATE".to_string()));
+                __e.push_attribute(("xsi:type", "C_DATE"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -1911,24 +1847,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CDateTime {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_DATE_TIME" {
-                __attrs.push(("xsi:type", "C_DATE_TIME".to_string()));
+                __e.push_attribute(("xsi:type", "C_DATE_TIME"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2012,24 +1944,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CDefinedObject {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_DEFINED_OBJECT" {
-                __attrs.push(("xsi:type", "C_DEFINED_OBJECT".to_string()));
+                __e.push_attribute(("xsi:type", "C_DEFINED_OBJECT"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2104,24 +2032,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CDuration {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_DURATION" {
-                __attrs.push(("xsi:type", "C_DURATION".to_string()));
+                __e.push_attribute(("xsi:type", "C_DURATION"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2205,24 +2129,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CInteger {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_INTEGER" {
-                __attrs.push(("xsi:type", "C_INTEGER".to_string()));
+                __e.push_attribute(("xsi:type", "C_INTEGER"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2439,24 +2359,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CPrimitiveObject {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_PRIMITIVE_OBJECT" {
-                __attrs.push(("xsi:type", "C_PRIMITIVE_OBJECT".to_string()));
+                __e.push_attribute(("xsi:type", "C_PRIMITIVE_OBJECT"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2531,24 +2447,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CReal {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_REAL" {
-                __attrs.push(("xsi:type", "C_REAL".to_string()));
+                __e.push_attribute(("xsi:type", "C_REAL"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2648,24 +2560,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CString {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_STRING" {
-                __attrs.push(("xsi:type", "C_STRING".to_string()));
+                __e.push_attribute(("xsi:type", "C_STRING"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2765,24 +2673,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CTemporal {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_TEMPORAL" {
-                __attrs.push(("xsi:type", "C_TEMPORAL".to_string()));
+                __e.push_attribute(("xsi:type", "C_TEMPORAL"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2857,24 +2761,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CTerminologyCode {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_TERMINOLOGY_CODE" {
-                __attrs.push(("xsi:type", "C_TERMINOLOGY_CODE".to_string()));
+                __e.push_attribute(("xsi:type", "C_TERMINOLOGY_CODE"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -2974,24 +2874,20 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::CTime {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "C_TIME" {
-                __attrs.push(("xsi:type", "C_TIME".to_string()));
+                __e.push_attribute(("xsi:type", "C_TIME"));
             }
         }
         if let Some(v) = &self.is_deprecated {
-            __attrs.push(("is_deprecated", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_deprecated", v)?;
         }
         if let Some(v) = &self.node_id {
-            __attrs.push(("node_id", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "node_id", v)?;
         }
         if let Some(v) = &self.rm_type_name {
-            __attrs.push(("rm_type_name", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "rm_type_name", v)?;
         }
         w.write_start(__e)?;
         for v in &self.sibling_order {
@@ -3075,17 +2971,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Codedefinitionset 
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "CodeDefinitionSet" {
-                __attrs.push(("xsi:type", "CodeDefinitionSet".to_string()));
+                __e.push_attribute(("xsi:type", "CodeDefinitionSet"));
             }
         }
-        __attrs.push(("id", self.id.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", &self.id)?;
         w.write_start(__e)?;
         for v in &self.items {
             v.write_xml(w, "items", Some("ARCHETYPE_TERM"))?;
@@ -3144,21 +3036,21 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ExprBinaryOperator
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "EXPR_BINARY_OPERATOR" {
-                __attrs.push(("xsi:type", "EXPR_BINARY_OPERATOR".to_string()));
+                __e.push_attribute(("xsi:type", "EXPR_BINARY_OPERATOR"));
             }
         }
         if let Some(v) = &self.r#type {
-            __attrs.push(("type", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "type", v)?;
         }
         if let Some(v) = &self.precedence_overridden {
-            __attrs.push(("precedence_overridden", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(
+                &mut __e,
+                "precedence_overridden",
+                v,
+            )?;
         }
         w.write_start(__e)?;
         self.operator
@@ -3289,21 +3181,17 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ExprLeaf {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "EXPR_LEAF" {
-                __attrs.push(("xsi:type", "EXPR_LEAF".to_string()));
+                __e.push_attribute(("xsi:type", "EXPR_LEAF"));
             }
         }
         if let Some(v) = &self.r#type {
-            __attrs.push(("type", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "type", v)?;
         }
         if let Some(v) = &self.reference_type {
-            __attrs.push(("reference_type", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "reference_type", v)?;
         }
         w.write_start(__e)?;
         self.item.write_xml(w, "item", Some(""))?;
@@ -3409,21 +3297,21 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ExprUnaryOperator 
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "EXPR_UNARY_OPERATOR" {
-                __attrs.push(("xsi:type", "EXPR_UNARY_OPERATOR".to_string()));
+                __e.push_attribute(("xsi:type", "EXPR_UNARY_OPERATOR"));
             }
         }
         if let Some(v) = &self.r#type {
-            __attrs.push(("type", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "type", v)?;
         }
         if let Some(v) = &self.precedence_overridden {
-            __attrs.push(("precedence_overridden", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(
+                &mut __e,
+                "precedence_overridden",
+                v,
+            )?;
         }
         w.write_start(__e)?;
         self.operator
@@ -3488,27 +3376,23 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Intervalofdate {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "IntervalOfDate" {
-                __attrs.push(("xsi:type", "IntervalOfDate".to_string()));
+                __e.push_attribute(("xsi:type", "IntervalOfDate"));
             }
         }
         if let Some(v) = &self.lower_included {
-            __attrs.push(("lower_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_included", v)?;
         }
         if let Some(v) = &self.upper_included {
-            __attrs.push(("upper_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_included", v)?;
         }
         if let Some(v) = &self.lower_unbounded {
-            __attrs.push(("lower_unbounded", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_unbounded", v)?;
         }
         if let Some(v) = &self.upper_unbounded {
-            __attrs.push(("upper_unbounded", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_unbounded", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.lower {
@@ -3576,27 +3460,23 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Intervalofdatetime
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "IntervalOfDateTime" {
-                __attrs.push(("xsi:type", "IntervalOfDateTime".to_string()));
+                __e.push_attribute(("xsi:type", "IntervalOfDateTime"));
             }
         }
         if let Some(v) = &self.lower_included {
-            __attrs.push(("lower_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_included", v)?;
         }
         if let Some(v) = &self.upper_included {
-            __attrs.push(("upper_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_included", v)?;
         }
         if let Some(v) = &self.lower_unbounded {
-            __attrs.push(("lower_unbounded", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_unbounded", v)?;
         }
         if let Some(v) = &self.upper_unbounded {
-            __attrs.push(("upper_unbounded", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_unbounded", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.lower {
@@ -3664,27 +3544,23 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Intervalofduration
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "IntervalOfDuration" {
-                __attrs.push(("xsi:type", "IntervalOfDuration".to_string()));
+                __e.push_attribute(("xsi:type", "IntervalOfDuration"));
             }
         }
         if let Some(v) = &self.lower_included {
-            __attrs.push(("lower_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_included", v)?;
         }
         if let Some(v) = &self.upper_included {
-            __attrs.push(("upper_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_included", v)?;
         }
         if let Some(v) = &self.lower_unbounded {
-            __attrs.push(("lower_unbounded", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_unbounded", v)?;
         }
         if let Some(v) = &self.upper_unbounded {
-            __attrs.push(("upper_unbounded", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_unbounded", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.lower {
@@ -3752,27 +3628,23 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Intervalofinteger 
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "IntervalOfInteger" {
-                __attrs.push(("xsi:type", "IntervalOfInteger".to_string()));
+                __e.push_attribute(("xsi:type", "IntervalOfInteger"));
             }
         }
         if let Some(v) = &self.lower_included {
-            __attrs.push(("lower_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_included", v)?;
         }
         if let Some(v) = &self.upper_included {
-            __attrs.push(("upper_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_included", v)?;
         }
         if let Some(v) = &self.lower_unbounded {
-            __attrs.push(("lower_unbounded", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_unbounded", v)?;
         }
         if let Some(v) = &self.upper_unbounded {
-            __attrs.push(("upper_unbounded", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_unbounded", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.lower {
@@ -3840,27 +3712,23 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Intervalofreal {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "IntervalOfReal" {
-                __attrs.push(("xsi:type", "IntervalOfReal".to_string()));
+                __e.push_attribute(("xsi:type", "IntervalOfReal"));
             }
         }
         if let Some(v) = &self.lower_included {
-            __attrs.push(("lower_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_included", v)?;
         }
         if let Some(v) = &self.upper_included {
-            __attrs.push(("upper_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_included", v)?;
         }
         if let Some(v) = &self.lower_unbounded {
-            __attrs.push(("lower_unbounded", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_unbounded", v)?;
         }
         if let Some(v) = &self.upper_unbounded {
-            __attrs.push(("upper_unbounded", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_unbounded", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.lower {
@@ -3928,27 +3796,23 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Intervaloftime {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "IntervalOfTime" {
-                __attrs.push(("xsi:type", "IntervalOfTime".to_string()));
+                __e.push_attribute(("xsi:type", "IntervalOfTime"));
             }
         }
         if let Some(v) = &self.lower_included {
-            __attrs.push(("lower_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_included", v)?;
         }
         if let Some(v) = &self.upper_included {
-            __attrs.push(("upper_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_included", v)?;
         }
         if let Some(v) = &self.lower_unbounded {
-            __attrs.push(("lower_unbounded", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_unbounded", v)?;
         }
         if let Some(v) = &self.upper_unbounded {
-            __attrs.push(("upper_unbounded", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_unbounded", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.lower {
@@ -4016,27 +3880,23 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Multiplicityinterv
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "MultiplicityInterval" {
-                __attrs.push(("xsi:type", "MultiplicityInterval".to_string()));
+                __e.push_attribute(("xsi:type", "MultiplicityInterval"));
             }
         }
         if let Some(v) = &self.lower_included {
-            __attrs.push(("lower_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_included", v)?;
         }
         if let Some(v) = &self.upper_included {
-            __attrs.push(("upper_included", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_included", v)?;
         }
         if let Some(v) = &self.lower_unbounded {
-            __attrs.push(("lower_unbounded", v.to_string()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "lower_unbounded", v)?;
         }
         if let Some(v) = &self.upper_unbounded {
-            __attrs.push(("upper_unbounded", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "upper_unbounded", v)?;
         }
         w.write_start(__e)?;
         if let Some(v) = &self.lower {
@@ -4104,17 +3964,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::OperatorKind {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "OPERATOR_KIND" {
-                __attrs.push(("xsi:type", "OPERATOR_KIND".to_string()));
+                __e.push_attribute(("xsi:type", "OPERATOR_KIND"));
             }
         }
-        __attrs.push(("value", self.value.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "value", &self.value)?;
         w.write_start(__e)?;
         w.write_end(tag)?;
         Ok(())
@@ -4165,15 +4021,11 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ResourceDescriptio
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "RESOURCE_DESCRIPTION" {
-                __attrs.push(("xsi:type", "RESOURCE_DESCRIPTION".to_string()));
+                __e.push_attribute(("xsi:type", "RESOURCE_DESCRIPTION"));
             }
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
         }
         w.write_start(__e)?;
         self.lifecycle_state
@@ -4386,18 +4238,14 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ResourceDescriptio
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "RESOURCE_DESCRIPTION_ITEM" {
-                __attrs.push(("xsi:type", "RESOURCE_DESCRIPTION_ITEM".to_string()));
+                __e.push_attribute(("xsi:type", "RESOURCE_DESCRIPTION_ITEM"));
             }
         }
         if let Some(v) = &self.id {
-            __attrs.push(("id", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", v)?;
         }
         w.write_start(__e)?;
         self.language.write_xml(w, "language", Some(""))?;
@@ -4592,18 +4440,14 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::RuleStatement {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "RULE_STATEMENT" {
-                __attrs.push(("xsi:type", "RULE_STATEMENT".to_string()));
+                __e.push_attribute(("xsi:type", "RULE_STATEMENT"));
             }
         }
         if let Some(v) = &self.r#type {
-            __attrs.push(("type", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "type", v)?;
         }
         w.write_start(__e)?;
         w.write_end(tag)?;
@@ -4652,18 +4496,14 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::SiblingOrder {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "SIBLING_ORDER" {
-                __attrs.push(("xsi:type", "SIBLING_ORDER".to_string()));
+                __e.push_attribute(("xsi:type", "SIBLING_ORDER"));
             }
         }
         if let Some(v) = &self.is_before {
-            __attrs.push(("is_before", v.to_string()));
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
+            crate::xml::runtime::chars::push_checked_attribute(&mut __e, "is_before", v)?;
         }
         w.write_start(__e)?;
         self.sibling_node_id
@@ -4721,15 +4561,11 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::TerminologyCode {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "TERMINOLOGY_CODE" {
-                __attrs.push(("xsi:type", "TERMINOLOGY_CODE".to_string()));
+                __e.push_attribute(("xsi:type", "TERMINOLOGY_CODE"));
             }
-        }
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
         }
         w.write_start(__e)?;
         self.terminology_id
@@ -4793,17 +4629,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::TranslationDetails
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "TRANSLATION_DETAILS" {
-                __attrs.push(("xsi:type", "TRANSLATION_DETAILS".to_string()));
+                __e.push_attribute(("xsi:type", "TRANSLATION_DETAILS"));
             }
         }
-        __attrs.push(("id", self.id.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", &self.id)?;
         w.write_start(__e)?;
         self.language.write_xml(w, "language", Some(""))?;
         for (k, v) in &self.author {
@@ -4915,17 +4747,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::Termbindingset {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "TermBindingSet" {
-                __attrs.push(("xsi:type", "TermBindingSet".to_string()));
+                __e.push_attribute(("xsi:type", "TermBindingSet"));
             }
         }
-        __attrs.push(("id", self.id.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", &self.id)?;
         w.write_start(__e)?;
         if let Some(m) = &self.items {
             for (k, v) in m {
@@ -4997,17 +4825,13 @@ impl crate::xml::runtime::ToXml for crate::aom2_model::types::ValueSet {
         tag: &str,
         declared: Option<&str>,
     ) -> Result<(), crate::xml::runtime::XmlError> {
-        let mut __attrs: Vec<(&str, String)> = Vec::new();
+        let mut __e = quick_xml::events::BytesStart::new(tag);
         if let Some(d) = declared {
             if d != "VALUE_SET" {
-                __attrs.push(("xsi:type", "VALUE_SET".to_string()));
+                __e.push_attribute(("xsi:type", "VALUE_SET"));
             }
         }
-        __attrs.push(("id", self.id.to_string()));
-        let mut __e = quick_xml::events::BytesStart::new(tag);
-        for (k, v) in &__attrs {
-            __e.push_attribute((*k, v.as_str()));
-        }
+        crate::xml::runtime::chars::push_checked_attribute(&mut __e, "id", &self.id)?;
         w.write_start(__e)?;
         for v in &self.members {
             v.write_xml(w, "members", Some(""))?;
