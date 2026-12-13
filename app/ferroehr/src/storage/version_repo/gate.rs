@@ -254,19 +254,19 @@ fn statement(form: Form, door: bool) -> String {
     let update_join = if shape.updates() {
         concat!(
             " LEFT JOIN LATERAL ( ",
-            "    SELECT (b.body)::jsonb #>> '{archetype_details,template_id,value}' ",
-            "           AS stored_template ",
-            "    FROM version b WHERE b.vo_id = t.vo_id AND b.sys_version = tip.sys_version ",
-            "    LIMIT 1 ",
+            "    SELECT CASE WHEN tip.has_body THEN tip.template_id END AS stored_template ",
             ") tb ON true ",
-            // The ORDER BY and LIMIT sit inside the subquery and the jsonb
-            // extractions outside it, so they run for one row only.
+            // The first version with content, read off its root row, which holds
+            // the root's own members: no statement inflates a stored body.
             "LEFT JOIN LATERAL ( ",
-            "    SELECT true AS found, (b.body)::jsonb ->> 'archetype_node_id' AS ani, ",
-            "           (b.body)::jsonb #>> '{category,defining_code,code_string}' AS category ",
-            "    FROM (SELECT f.body FROM version f ",
+            "    SELECT true AS found, COALESCE(n.data->>'archetype_node_id', ",
+            "             ext.node_archetype_node_id(n.archetype, n.rm_version)) AS ani, ",
+            "           n.data #>> '{category,defining_code,code_string}' AS category ",
+            "    FROM (SELECT f.tier, f.content_key FROM version f ",
             "          WHERE f.vo_id = t.vo_id AND f.body IS NOT NULL ",
             "          ORDER BY f.sys_version LIMIT 1) b ",
+            "    JOIN node n ON n.tier = b.tier AND n.vo_id = t.vo_id ",
+            "     AND n.sys_version = b.content_key AND n.num = 0 ",
             ") fv ON true"
         )
     } else {
@@ -294,9 +294,11 @@ fn statement(form: Form, door: bool) -> String {
             "EXISTS (SELECT 1 FROM version pv ",
             "    JOIN vo_head ph ON ph.vo_id = pv.vo_id ",
             "                   AND ph.trunk_head_sys_version = pv.sys_version ",
+            "    JOIN node pn ON pn.tier = pv.tier AND pn.vo_id = pv.vo_id ",
+            "                AND pn.sys_version = pv.content_key AND pn.num = 0 ",
             "    WHERE pv.ehr_id = $1 AND pv.kind = 'COMPOSITION' AND pv.lifecycle_state <> $5 ",
             "      AND pv.template_id = $3 ",
-            "      AND (pv.body)::jsonb #>> '{category,defining_code,code_string}' = $4)"
+            "      AND pn.data #>> '{category,defining_code,code_string}' = $4)"
         )
     } else {
         "false"

@@ -1523,3 +1523,30 @@ pub(crate) fn canonical_entry(document: &str) -> String {
     openehr_rm::v1_2::common::change_control::canonical_form_impl::canonical_json(&read)
         .expect("the canonical form")
 }
+
+/// Sets `settings.default_access` to `value` in every stored `EHR_ACCESS`
+/// version of `ehr_id`, rewriting each gzip member the clinical schema holds.
+pub(crate) async fn store_default_access(pool: &PgPool, ehr_id: EhrId, value: &str) {
+    let rows: Vec<(uuid::Uuid, i32, Vec<u8>)> = sqlx::query_as(
+        "SELECT vo_id, sys_version, body FROM version \
+         WHERE kind = 'EHR_ACCESS' AND ehr_id = $1 AND body IS NOT NULL",
+    )
+    .bind(ehr_id)
+    .fetch_all(pool)
+    .await
+    .expect("the stored EHR_ACCESS bodies read");
+    assert!(!rows.is_empty(), "the EHR holds an EHR_ACCESS version");
+    for (vo_id, sys_version, member) in rows {
+        let text = ferroehr::storage::gzip::inflate(&member).expect("the body inflates");
+        let mut body: Value = serde_json::from_slice(&text).expect("the body is JSON");
+        body["settings"]["default_access"] = Value::from(value);
+        let member = ferroehr::storage::gzip::deflate(body.to_string().as_bytes());
+        sqlx::query("UPDATE version SET body = $3 WHERE vo_id = $1 AND sys_version = $2")
+            .bind(vo_id)
+            .bind(sys_version)
+            .bind(member)
+            .execute(pool)
+            .await
+            .expect("store settings that do not parse");
+    }
+}

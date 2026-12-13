@@ -159,6 +159,10 @@ jobs:
           # artefact, a few lines at most.
           - target: el_expression
             max_len: 4096
+          # A stored body: the server writes the input as its gzip member and
+          # reads it back, past the 32 KiB DEFLATE window and one stored block.
+          - target: gzip_member
+            max_len: 131072
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

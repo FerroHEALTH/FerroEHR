@@ -227,6 +227,19 @@ seed_el_expression() {
   echo "  el_expression: 11 written"
 }
 
+# A stored body is any byte string, so the gzip writer's seeds are WRITTEN:
+# an empty text, a compact canonical JSON body, one long run and bytes that do
+# not compress, which hand libFuzzer the matched, literal and stored shapes.
+seed_gzip_member() {
+  local dir="$seeds_root/gzip_member"
+  mkdir -p "$dir"
+  : > "$dir/empty"
+  printf '%s' '{"_type":"EHR_STATUS","name":{"_type":"DV_TEXT","value":"EHR Status"},"archetype_node_id":"openEHR-EHR-EHR_STATUS.generic.v1","is_queryable":true,"is_modifiable":true}' > "$dir/ehr-status"
+  head -c 40000 /dev/zero | tr '\0' 'a' > "$dir/run"
+  printf '%s' "$(seq 1 3000 | tr '\n' ',')" > "$dir/numbers"
+  echo "  gzip_member: 4 written"
+}
+
 # Recorded finding artifacts: the exact inputs that reproduced a crash, leak or
 # timeout. They live in fuzz/regressions/<target>/, which is TRACKED — unlike
 # fuzz/seeds, which is generated and ignored — so every run re-checks every
@@ -252,7 +265,7 @@ link_regressions() {
 
 targets=("$@")
 if [[ ${#targets[@]} -eq 0 ]]; then
-  targets=(canonical_json canonical_xml aql_query simplified_formats adl2_source opt14_template identifiers el_expression)
+  targets=(canonical_json canonical_xml aql_query simplified_formats adl2_source opt14_template identifiers el_expression gzip_member)
 fi
 
 for target in "${targets[@]}"; do

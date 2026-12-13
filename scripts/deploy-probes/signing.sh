@@ -56,14 +56,15 @@ probes_signing() {
   # them through the channel that does see them.
   probe "P-SIGN-TAMPER" "$PROBE_BROKEN" "server" "-" \
     "a tampered stored version is REFUSED on read, not served"
-  local before after rows
+  local before after rows hex
   before="$(http_code -u "$BASIC" "$API/ehr/$ehr/versioned_ehr_status/version")"
-  rows="$(probe_psql "UPDATE clinical.version
-                         SET body = (jsonb_set((body)::jsonb, '{name,value}', '\"tampered\"'))::text
+  hex="$(tampered_status "$ehr")"
+  rows="$([[ -n "$hex" ]] && probe_psql "UPDATE clinical.version
+                         SET body = decode('$hex', 'hex')
                        WHERE ehr_id = '$ehr'::uuid AND kind = 'EHR_STATUS';" \
           && probe_psql "SELECT count(*) FROM clinical.version
                           WHERE ehr_id = '$ehr'::uuid
-                            AND (body)::jsonb #>> '{name,value}' = 'tampered';")"
+                            AND body = decode('$hex', 'hex');")"
   if [[ "${rows:-0}" = "0" ]]; then
     probe_fail "a tampered stored row" "the UPDATE matched nothing" \
       "the probe could not reach the stored content, so detection was never tested"
