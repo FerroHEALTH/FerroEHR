@@ -147,9 +147,7 @@ impl Builder<'_> {
         if !population {
             let rows = self.materialized(select);
             select = Query::select();
-            select
-                .column(Asterisk)
-                .from(Alias::new(rows.as_str()));
+            select.column(Asterisk).from(Alias::new(rows.as_str()));
         }
         let key = self.node_key_of(v);
         Ok(Some((
