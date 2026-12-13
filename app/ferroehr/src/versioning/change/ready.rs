@@ -10,8 +10,8 @@
 //! (#5762). No openEHR spec governs how a commit is run against the
 //! database: our own design.
 
+use crate::system_log::reservation::Recording;
 use sqlx::PgConnection;
-use uuid::Uuid;
 
 use super::prepared::{Prepared, prepare};
 use super::{
@@ -191,12 +191,15 @@ impl Ready {
         self,
         conn: &mut PgConnection,
         ctx: &SigningCtx<'_>,
-        reservation: Option<Uuid>,
+        recording: Recording,
     ) -> Result<Committed, ServiceError> {
         let (prepared, access, party_facts, references) = match self.form {
             Form::Skipped(existing) => {
-                if let Some(reservation) = reservation {
+                if let Some(reservation) = recording.reservation {
                     crate::system_log::reservation::reserve(conn, reservation).await?;
+                }
+                if let Some(intake) = recording.intake {
+                    intake.write_alone(conn).await?;
                 }
                 return Ok(existing);
             }
@@ -213,7 +216,8 @@ impl Ready {
             prepared.trunk_lifecycle(),
         );
         let guard = Guard {
-            reservation,
+            reservation: recording.reservation,
+            intake: recording.intake,
             ..self.guard
         };
         let statement = folded_shape(

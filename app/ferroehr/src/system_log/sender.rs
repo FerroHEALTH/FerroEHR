@@ -51,6 +51,7 @@ use crate::telemetry::stage::{self, Stage};
 mod background;
 mod categories;
 mod chainer;
+pub(crate) mod inline;
 mod live;
 pub mod reconciler;
 mod records;
@@ -329,33 +330,9 @@ impl AuditSender {
         .await
     }
 
-    /// [`Self::record`] held under `reservation`, written on `conn`, a
-    /// connection of the audit pool the write took before its own (#5964),
-    /// naming the subject of the EHR the write creates as `created` says.
-    ///
-    /// # Errors
-    /// As [`Self::record`].
-    pub(crate) async fn record_on(
-        &self,
-        conn: &mut sqlx::PgConnection,
-        (events, created): (Vec<AuditEvent>, Option<&super::reservation::Created>),
-        reservation: uuid::Uuid,
-    ) -> Result<(), AuditError> {
-        let rendered = stage::instrument(Stage::Entry, self.rendered(events, created));
-        let Some((records, ends, count)) = rendered.await else {
-            return Ok(());
-        };
-        let write = self
-            .inner
-            .store
-            .write_held_on(conn, records, &ends, reservation);
-        self.wrote(count, true, stage::instrument(Stage::Entry, write))
-            .await
-    }
-
     /// `events` stamped and rendered as the store writes them, with their
     /// retention ends and their count; `None` when there are none.
-    async fn rendered(
+    pub(super) async fn rendered(
         &self,
         mut events: Vec<AuditEvent>,
         created: Option<&super::reservation::Created>,
@@ -386,7 +363,7 @@ impl AuditSender {
 
     /// Runs `write`, the write of `count` records, metering it, and wakes the
     /// chainer once it succeeded, and the reconciler when it `held` them.
-    async fn wrote(
+    pub(super) async fn wrote(
         &self,
         count: u64,
         held: bool,
@@ -394,12 +371,30 @@ impl AuditSender {
     ) -> Result<(), AuditError> {
         let started = std::time::Instant::now();
         let written = write.await;
+        self.settled(
+            count,
+            held,
+            Some(crate::telemetry::access_path::seconds_since(started)),
+            written,
+        )
+    }
+
+    /// Meters `written`, the write of `count` records that took `seconds`
+    /// when it ran a statement of its own, and wakes the chainer once it
+    /// succeeded, and the reconciler when it `held` them.
+    pub(super) fn settled(
+        &self,
+        count: u64,
+        held: bool,
+        seconds: Option<f64>,
+        written: Result<(), AuditError>,
+    ) -> Result<(), AuditError> {
         let path = crate::telemetry::access_path::metrics();
         let outcome = crate::telemetry::access_path::outcome(&written);
-        path.log_append_duration.record(
-            crate::telemetry::access_path::seconds_since(started),
-            std::slice::from_ref(&outcome),
-        );
+        if let Some(seconds) = seconds {
+            path.log_append_duration
+                .record(seconds, std::slice::from_ref(&outcome));
+        }
         path.log_entries.add(count, &[outcome]);
         let metrics = crate::telemetry::metrics::metrics();
         match written {

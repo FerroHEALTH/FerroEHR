@@ -224,7 +224,7 @@ pub enum Folded<'a> {
         /// The version, its head upsert and its node rows.
         version: FoldedVersion<'a>,
         /// What the gate read judged.
-        guard: super::guarded::Guard,
+        guard: Box<super::guarded::Guard>,
     },
 }
 
@@ -376,21 +376,36 @@ pub(super) fn bind_episodes<'q>(
 type ByPart<T> = [T; 3];
 
 /// The texts of one guarded shape `beside`, by part and placement, checking
-/// the access fences when `fence` (#6851).
-fn guarded_texts(beside: super::guarded::Beside, fence: bool) -> ByPart<[String; 3]> {
+/// the access fences when `fence` (#6851) and carrying the intake of
+/// `intake`'s form (#7557).
+fn guarded_texts(
+    beside: super::guarded::Beside,
+    shape: (bool, Option<FindOrStore>),
+) -> ByPart<[String; 3]> {
     SinglePart::ALL.map(|part| {
         Placement::ALL
-            .map(|p| super::guarded::text::statement(beside, p, &SharedPlan::single(part), fence))
+            .map(|p| super::guarded::text::statement(beside, p, &SharedPlan::single(part), shape))
     })
 }
 
+/// The texts of one guarded shape `beside` with no intake and with the
+/// intake of each server form.
+type ByIntake = [ByPart<[String; 3]>; 3];
+
 /// The texts of one guarded shape `beside` without and with the check of the
 /// access fences (#6851).
-type ByFence = [ByPart<[String; 3]>; 2];
+type ByFence = [ByIntake; 2];
 
-/// [`guarded_texts`] of `beside` both ways.
+/// The intake a guarded statement carries, in [`ByIntake`] order.
+const INTAKES: [Option<FindOrStore>; 3] = [
+    None,
+    Some(FindOrStore::DoSelect),
+    Some(FindOrStore::InsertThenRead),
+];
+
+/// [`guarded_texts`] of `beside` every way.
 fn guarded_both(beside: super::guarded::Beside) -> ByFence {
-    [false, true].map(|fence| guarded_texts(beside, fence))
+    [false, true].map(|fence| INTAKES.map(|intake| guarded_texts(beside, (fence, intake))))
 }
 
 /// The texts of one folded shape, by part and placement.
@@ -402,7 +417,7 @@ fn folded_texts(shape: Shape) -> ByPart<[String; 3]> {
 /// The statement text `folded` runs: its shape, what it writes beside the
 /// version, what the version does with its object's episodes, and whether
 /// how the statement names its audit's shared part (`part`).
-fn folded_text(folded: &Folded<'_>, part: SinglePart) -> &'static str {
+fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<FindOrStore>) -> &'static str {
     use super::guarded::Beside;
     static CONTRIBUTION: LazyLock<ByPart<String>> = LazyLock::new(|| {
         SinglePart::ALL.map(|part| {
@@ -420,22 +435,27 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart) -> &'static str {
     static STATUS: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Status));
     static FOLDER: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Folder));
     static PARTY: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: false }, false));
+        LazyLock::new(|| guarded_texts(Beside::Party { door: false }, (false, None)));
     static PARTY_DOOR: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: true }, false));
-    let pick = |both: &'static ByFence, fence: bool| -> &'static ByPart<[String; 3]> {
+        LazyLock::new(|| guarded_texts(Beside::Party { door: true }, (false, None)));
+    let pick = |both: &'static ByFence, guard: &super::guarded::Guard| {
         let [plain, fenced] = both;
-        if fence { fenced } else { plain }
+        let [none, select, insert] = if guard.fence.is_some() { fenced } else { plain };
+        match intake {
+            None => none,
+            Some(FindOrStore::DoSelect) => select,
+            Some(FindOrStore::InsertThenRead) => insert,
+        }
     };
     let (texts, version): (&'static ByPart<[String; 3]>, _) = match folded {
         Folded::Contribution { .. } => return part.pick(&CONTRIBUTION).as_str(),
         Folded::Standalone { version, .. } => (&*STANDALONE, version),
         Folded::Into { version, .. } => (&*INTO, version),
         Folded::Guarded { version, guard, .. } if guard.status.is_some() => {
-            (pick(&STATUS, guard.fence.is_some()), version)
+            (pick(&STATUS, guard), version)
         }
         Folded::Guarded { version, guard, .. } if guard.directory.is_some() => {
-            (pick(&FOLDER, guard.fence.is_some()), version)
+            (pick(&FOLDER, guard), version)
         }
         Folded::Guarded { version, guard, .. } if guard.party.is_some() => {
             // NOTE: our own design (#6252), a party gate read returns the revisions only through
@@ -443,7 +463,7 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart) -> &'static str {
             let door = guard.policy.is_some() && guard.definitions.is_some();
             (if door { &*PARTY_DOOR } else { &*PARTY }, version)
         }
-        Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard.fence.is_some()), version),
+        Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard), version),
     };
     Placement::of(version).pick(part.pick(texts))
 }
@@ -474,7 +494,11 @@ pub async fn commit_folded(
         .map_or(SharedRef::New(0), SharedRef::Known);
     let new = shared == SharedRef::New(0);
     let form = FindOrStore::of(tx);
-    let sql = folded_text(&folded, SinglePart::of(shared, form));
+    let intake = match &folded {
+        Folded::Guarded { guard, .. } => guard.intake.as_ref().map(|_| form),
+        _ => None,
+    };
+    let sql = folded_text(&folded, SinglePart::of(shared, form), intake);
     if new && form == FindOrStore::InsertThenRead {
         store_parts(tx, &[audit.shared.content()]).await?;
     }
@@ -485,14 +509,12 @@ pub async fn commit_folded(
         }
         Folded::Guarded { id, version, guard } => (id, version.ehr_id, Some(version), Some(guard)),
     };
-    let fence = guard.as_ref().and_then(|guard| guard.fence.as_deref());
-    let query = bind_audit(
-        super::fence::bind(sqlx::query(sqlx::AssertSqlSafe(sql)), fence),
-        audit,
-        shared,
-    )
-    .bind(id)
-    .bind(ehr_id);
+    let statement = sqlx::query(sqlx::AssertSqlSafe(sql));
+    let leading = match &guard {
+        Some(guard) => guard.bind_leading(statement),
+        None => statement,
+    };
+    let query = bind_audit(leading, audit, shared).bind(id).bind(ehr_id);
     let (row, blobs) = match version {
         None => (
             query
@@ -516,7 +538,7 @@ pub async fn commit_folded(
                 query,
                 &v.rows.iter().collect::<Vec<_>>(),
             );
-            let row = fetch_beside(tx, query, guard.as_ref(), &v)
+            let row = fetch_beside(tx, query, guard.as_deref(), &v)
                 .await
                 .map_err(|e| uid_in_use(e, id))?;
             (row, Some((v.vo_id, v.sys_version, v.blob_uris)))
@@ -529,8 +551,11 @@ pub async fn commit_folded(
     {
         known.remember(*audit.shared.digest(), *id);
     }
-    if guard.is_some() {
+    if let Some(guard) = &guard {
         super::guarded::GuardFlags::read(&row)?.require()?;
+        if let Some(intake) = &guard.intake {
+            intake.read(&row)?;
+        }
     }
     let rows = FoldedRows {
         contribution_id: row

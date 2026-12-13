@@ -22,6 +22,7 @@ use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::storage::version_repo::guarded::Guard;
 use crate::system_log::categories::{AccessedContent, ContentIds};
 use crate::system_log::recorder::WriteFacts;
+use crate::system_log::reservation::{Held, Recording};
 use crate::versioning::Kind;
 use crate::versioning::SigningCtx;
 use crate::versioning::audit::AuditInput;
@@ -173,12 +174,14 @@ impl FerroEhrService {
             // statement that makes the set visible inserts their reservation beside it.
             let held = self.hold_records(&mut conn, (&facts, None)).await?;
             crate::policy_register::observed::wrote();
-            let reservation = held.as_ref().map(|held| held.reservation);
             let outcome = self
                 .commit_ready_set(
                     &mut conn,
                     ready,
-                    (&signing_ctx, reservation),
+                    (
+                        &signing_ctx,
+                        held.as_ref().map(Held::recording).unwrap_or_default(),
+                    ),
                     fence.as_deref(),
                 )
                 .await;
@@ -189,9 +192,9 @@ impl FerroEhrService {
         Err(ServiceError::overloaded(MOVED, Contended))
     }
 
-    /// Write `ready` with `reservation`, the reservation of the records the
-    /// caller holds, in its one guarded statement, and in a transaction when
-    /// a member writes rows after it, whose last statement checks `fence`.
+    /// Write `ready` with `recording`, how its one guarded statement takes
+    /// the records the caller holds, and in a transaction when a member
+    /// writes rows after it, whose last statement checks `fence`.
     ///
     /// # Errors
     /// The [`ReadySet::commit`] errors, `access-refreshing` when the fences
@@ -200,21 +203,21 @@ impl FerroEhrService {
         &self,
         conn: &mut sqlx::PgConnection,
         ready: ReadySet<'_>,
-        (signing_ctx, reservation): (&SigningCtx<'_>, Option<Uuid>),
+        (signing_ctx, recording): (&SigningCtx<'_>, Recording),
         fence: Option<&FenceHeld>,
     ) -> Result<CommittedContribution, ServiceError> {
         if !ready.needs_transaction(signing_ctx) {
-            return Box::pin(ready.commit(conn, signing_ctx, reservation)).await;
+            return Box::pin(ready.commit(conn, signing_ctx, recording)).await;
         }
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        // NOTE: our own design (#5762), the records are held (#6256) before this commit,
-        // and its statement inserts their reservation, so they commit with it.
-        let written = Box::pin(ready.commit(&mut tx, signing_ctx, reservation)).await;
+        // NOTE: our own design (#5762, #7557), the records are held (#6256) before this commit
+        // and its statement inserts their reservation, or writes them itself.
+        let written = Box::pin(ready.commit(&mut tx, signing_ctx, recording)).await;
         self.seams.before_commit_check().await;
         let outcome = written?;
         self.fence_hold(&mut tx, fence).await?;
-        // NOTE: our own design (#5762), the reservation commits here, after a last
-        // statement read the fences (#6851) past any lock the write waited on.
+        // NOTE: our own design (#5762), the records commit here, after a last statement read
+        // the fences (#6851) past any lock the write waited on.
         tx.commit().await?;
         Ok(outcome)
     }

@@ -10,6 +10,7 @@
 //! master06 §Committal and Audits). No openEHR spec governs statement
 //! batching: our own design.
 
+use crate::system_log::reservation::Recording;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -153,7 +154,7 @@ impl ReadySet<'_> {
         self,
         conn: &mut PgConnection,
         ctx: &SigningCtx<'_>,
-        reservation: Option<Uuid>,
+        recording: Recording,
     ) -> Result<CommittedContribution, ServiceError> {
         let Self {
             uid,
@@ -189,7 +190,8 @@ impl ReadySet<'_> {
         };
         let guard = Guard {
             outbox,
-            reservation,
+            reservation: recording.reservation,
+            intake: recording.intake,
             ..set.guard
         };
         let time_committed = commit_set(conn, head, &rows, &guard).await?;

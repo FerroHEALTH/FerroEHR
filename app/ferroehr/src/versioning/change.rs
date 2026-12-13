@@ -899,7 +899,7 @@ fn folded_shape<'a>(
     match contribution {
         ContributionCtx::New(Some(guard)) => Folded::Guarded {
             id: contribution_id,
-            guard: Guard {
+            guard: Box::new(Guard {
                 outbox: ctx.outbox_enabled.then(|| {
                     let entry = [committed.envelope_entry()];
                     outbox_envelope(
@@ -910,7 +910,7 @@ fn folded_shape<'a>(
                     )
                 }),
                 ..guard
-            },
+            }),
             version,
         },
         ContributionCtx::New(None) => Folded::Standalone {

@@ -594,7 +594,7 @@ impl AuditStore {
     /// The gathered intake writer over this store's pool, started on the
     /// running runtime on first use.
     #[cfg(feature = "fhir")]
-    fn group(&self) -> &crate::access_log::intake::GroupWriter {
+    pub(crate) fn group(&self) -> &crate::access_log::intake::GroupWriter {
         self.group.writer(&self.pool)
     }
 

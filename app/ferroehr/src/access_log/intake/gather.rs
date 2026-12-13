@@ -108,6 +108,11 @@ impl StoredParts {
         }
     }
 
+    /// Forgets every part.
+    pub(super) fn forget_all(&self) {
+        self.known().clear();
+    }
+
     /// Forgets the parts `digests` names.
     pub(super) fn forget(&self, digests: &BTreeSet<&str>) {
         let mut known = self.known();
@@ -173,7 +178,7 @@ impl std::fmt::Debug for Job {
 /// What the gathered writers learned the store holds: the shared parts.
 #[derive(Debug, Default)]
 pub(super) struct Known {
-    parts: StoredParts,
+    pub(super) parts: StoredParts,
     pub(super) tokens: super::tokens::KnownTokens,
 }
 
