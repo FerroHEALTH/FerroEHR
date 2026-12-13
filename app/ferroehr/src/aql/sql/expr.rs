@@ -382,6 +382,15 @@ pub(super) fn type_cond(node: &str, types: &TypeSet) -> Result<Option<Expr>, Aql
     if types.is_empty() {
         return Ok(None);
     }
+    let members = type_literals(types)?;
+    Ok(Some(col(node, Node::RmType).is_in(members)))
+}
+
+/// The names of `types` as the SQL literals [`type_cond`] writes.
+///
+/// # Errors
+/// As [`type_cond`].
+pub(super) fn type_literals(types: &TypeSet) -> Result<Vec<Expr>, AqlError> {
     let mut members = Vec::with_capacity(types.names().len());
     for name in types.names() {
         let spelled = !name.is_empty()
@@ -393,7 +402,7 @@ pub(super) fn type_cond(node: &str, types: &TypeSet) -> Result<Option<Expr>, Aql
         }
         members.push(Expr::cust(format!("'{name}'")));
     }
-    Ok(Some(col(node, Node::RmType).is_in(members)))
+    Ok(members)
 }
 
 /// The coercion an ORDER BY key uses (QUERY master03 §ORDER BY — Ordered types

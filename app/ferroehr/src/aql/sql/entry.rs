@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The entry of a statement over named EHRs through the content it contains
-//! (#7543).
+//! The entry of a streaming statement through the content it contains (#7543,
+//! #7554).
 //!
 //! A streaming statement reads the versions of the EHRs it names, and a source
 //! its root contains is a `LATERAL` over the root's subtree: one probe of every
@@ -17,17 +17,24 @@
 //! The item keeps every row the source binds, since it states the source's own
 //! type and archetype conditions on the same rows, and adds none, since the
 //! source keeps all of its own conditions. The archetype's parts are keys of
-//! the same index, so the range holds the EHR's rows of the archetype alone,
-//! and the scan is index-only (#7553). No openEHR spec governs access paths:
-//! our own design.
+//! `idx_node_hot_ehr_entry`, so within named EHRs the range holds the EHR's
+//! rows of the archetype alone, read index-only (#7553).
+//!
+//! A clinical statement over the population that streams toward its LIMIT
+//! reads the source's rows themselves: the item is those rows, unfenced, and the source
+//! binds them with no `LATERAL` of its own. The planner then takes the rows of a
+//! rare type first, by a skip scan of `idx_node_hot_ehr_entry` over the EHRs,
+//! and probes the rows of a common type from the versions it walks
+//! (PostgreSQL 18, "Multicolumn Indexes"). No openEHR spec governs access
+//! paths: our own design.
 
-use sea_query::{Alias, Expr, ExprTrait as _, Query};
+use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, Query};
 
 use crate::aql::error::AqlError;
-use crate::aql::ir::{RmSource, Source};
+use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet};
 use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node};
 
-use super::anchor::ValueAnchor;
+use super::anchor::{RangeEntry, ValueAnchor};
 use super::expr::{cast, col, hot, type_cond};
 use super::stream::StreamPlan;
 use super::{Builder, pinned_ehr};
@@ -51,6 +58,9 @@ pub(super) struct Entry {
     source: usize,
     /// The item's alias.
     alias: String,
+    /// Whether the item holds the source's whole rows, which the source binds
+    /// in place of a `LATERAL` of its own.
+    rows: bool,
 }
 
 impl Entry {
@@ -58,13 +68,21 @@ impl Entry {
     /// `inner`, to the one node row the item names, when the item names that
     /// source's rows.
     pub(super) fn bound(&self, sid: usize, inner: &str) -> Option<Expr> {
-        (self.source == sid).then(|| col(inner, Node::Num).eq(col(&self.alias, Node::Num)))
+        (self.source == sid && !self.rows)
+            .then(|| col(inner, Node::Num).eq(col(&self.alias, Node::Num)))
+    }
+
+    /// The alias of the item when it holds the whole rows of the contained
+    /// source `sid`.
+    pub(super) fn rows_of(&self, sid: usize) -> Option<&str> {
+        (self.source == sid && self.rows).then_some(self.alias.as_str())
     }
 }
 
 impl Builder<'_> {
     /// The entry of the streaming `plan` over the version alias `v`, or `None`
-    /// when the statement names no EHR or contains no source the index serves.
+    /// when the statement neither names an EHR nor streams over the population,
+    /// or contains no source the index serves.
     ///
     /// The source is the first contained one, in pre-order, that carries an
     /// archetype, or else the first with a type: every type it binds must be one
@@ -78,13 +96,7 @@ impl Builder<'_> {
         plan: &StreamPlan,
         v: &str,
     ) -> Result<Option<(Entry, ValueAnchor)>, AqlError> {
-        let indexed = |r: &RmSource| {
-            !r.rm_type.is_empty()
-                && r.rm_type
-                    .names()
-                    .iter()
-                    .all(|t| !NODE_EHR_TYPE_UNINDEXED.contains(&t.as_str()))
-        };
+        let indexed = |r: &RmSource| ehr_type_indexed(&r.rm_type);
         let candidates: Vec<(usize, RmSource)> = plan
             .contained()
             .iter()
@@ -103,33 +115,48 @@ impl Builder<'_> {
         };
         let alias = format!("ea{}", self.next_ctr());
         let node = format!("{alias}_n");
-        let Some(owned) = self.entry_ehrs(&node) else {
+        let owned = self.entry_ehrs(&node);
+        let population = owned.is_none()
+            && self.range_entry == RangeEntry::Leading
+            && self.ir.domain == QueryDomain::Clinical;
+        if owned.is_none() && !population {
             return Ok(None);
-        };
+        }
         let mut select = Query::select();
+        if population {
+            select.column((Alias::new(node.as_str()), Asterisk));
+        } else {
+            select
+                .column((Alias::new(node.as_str()), Node::VoId))
+                .column((Alias::new(node.as_str()), Node::SysVersion))
+                .column((Alias::new(node.as_str()), Node::Num))
+                .offset(0);
+        }
         select
-            .column((Alias::new(node.as_str()), Node::VoId))
-            .column((Alias::new(node.as_str()), Node::SysVersion))
-            .column((Alias::new(node.as_str()), Node::Num))
             .from_as(Node::Table, Alias::new(node.as_str()))
-            .and_where(hot(&node, Node::Tier))
-            .and_where(owned);
+            .and_where(hot(&node, Node::Tier));
+        if let Some(owned) = owned {
+            select.and_where(owned);
+        }
         if let Some(cond) = type_cond(&node, &r.rm_type)? {
             select.and_where(cond);
         }
         if let Some(archetype) = &r.archetype {
             select.and_where(self.archetype_cond(&node, archetype)?);
         }
-        let rows = self.materialized(select);
-        let mut select = Query::select();
-        select
-            .column(sea_query::Asterisk)
-            .from(Alias::new(rows.as_str()));
+        if !population {
+            let rows = self.materialized(select);
+            select = Query::select();
+            select
+                .column(Asterisk)
+                .from(Alias::new(rows.as_str()));
+        }
         let key = self.node_key_of(v);
         Ok(Some((
             Entry {
                 source,
                 alias: alias.clone(),
+                rows: population,
             },
             ValueAnchor::new(alias, v.to_owned(), key, select),
         )))
@@ -165,12 +192,12 @@ impl Builder<'_> {
         table: impl sea_query::IntoIden + Copy,
         owner: impl sea_query::IntoIden + Copy,
         partitioned: bool,
-        root: Option<&crate::aql::ir::TypeSet>,
+        root: Option<&TypeSet>,
     ) -> Option<String> {
         let alias = "named";
         let cond = self.named_owner(&col(alias, owner))?;
         let mut rows = Query::select();
-        rows.column((Alias::new(alias), sea_query::Asterisk))
+        rows.column((Alias::new(alias), Asterisk))
             .from_as(table, Alias::new(alias))
             .and_where(cond);
         if partitioned {
@@ -199,4 +226,14 @@ impl Builder<'_> {
         self.named.ctes.push(cte);
         name
     }
+}
+
+/// Whether `types` names rows `idx_node_hot_ehr_entry` holds: at least one type,
+/// and none the index leaves out.
+pub(super) fn ehr_type_indexed(types: &TypeSet) -> bool {
+    !types.is_empty()
+        && types
+            .names()
+            .iter()
+            .all(|t| !NODE_EHR_TYPE_UNINDEXED.contains(&t.as_str()))
 }

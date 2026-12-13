@@ -50,6 +50,7 @@ mod scope;
 mod select;
 mod served;
 pub mod shape;
+mod shared_walk;
 mod stream;
 mod value;
 
@@ -374,7 +375,7 @@ struct VoGroup {
 }
 
 /// The extraction/coercion mode of a value expression.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum ValueMode {
     /// Raw jsonb value for a `RESULT_SET` cell.
     Projection,
@@ -472,6 +473,9 @@ struct Builder<'a> {
     /// The rows of the EHRs the statement names, read once each
     /// ([`Builder::named_table`]).
     named: entry::Named,
+    /// The walks two or more aggregates read alike, each one `LATERAL` the
+    /// aggregates share (`select::SharedWalk`).
+    shared_walks: Vec<shared_walk::SharedWalk>,
 }
 
 /// One bound structure-step prefix: the steps from `source` down, and the
@@ -522,6 +526,7 @@ impl<'a> Builder<'a> {
             references: false,
             deferred: None,
             named: entry::Named::default(),
+            shared_walks: Vec::new(),
         }
     }
 

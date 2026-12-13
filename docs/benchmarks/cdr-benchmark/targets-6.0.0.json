@@ -1,0 +1,22 @@
+{
+  "version": "6.0.0",
+  "issue": "https://github.com/FerroHEALTH/FerroEHR/issues/7559",
+  "note": "Each target bounds one measure scripts/perf/cdr-benchmark.sh targets computes from a compare run; the measures are defined in that script. Per request is per request of the cdr-benchmark v0.24.0 mix, 24 workers. The access record is required (Regulation (EU) 2025/327, Annex II 3.2), so its share is bounded rather than held to EHRbase's zero.",
+  "targets": [
+    {"measure": "statement_ms", "op": "<=", "value": 1.8, "text": "PostgreSQL statement time a request, ms"},
+    {"measure": "buffers", "op": "<=", "value": 300, "text": "shared buffers a request"},
+    {"measure": "wal_commit_records", "op": "<=", "value": 0.35, "text": "WAL commit records a request"},
+    {"measure": "wal_bytes", "op": "<=", "value": 6300, "text": "WAL a request, bytes"},
+    {"measure": "postgres_bytes", "op": "<=", "value": 10000, "text": "bytes between the server and PostgreSQL a request, both ways"},
+    {"measure": "throughput_ratio", "op": ">=", "value": 2, "text": "throughput against the baseline release candidate on the same host and limits"},
+    {"measure": "read_buffers_per_call", "op": "<=", "value": 15, "text": "buffers of the composition read"},
+    {"measure": "read_ms_per_call", "op": "<=", "value": 0.25, "text": "PostgreSQL time of the composition read, ms"},
+    {"measure": "record_ms_per_request", "op": "<=", "value": 0.35, "text": "PostgreSQL time of the access record a request (intakes and frontier), ms"},
+    {"measure": "record_wal_per_request", "op": "<=", "value": 2400, "text": "WAL of the access record a request (intakes and frontier), bytes"},
+    {"measure": "held_intake_per_commit", "op": "<=", "value": 0, "text": "held access-log statements a guarded commit (one flush per write)"},
+    {"measure": "commit_buffers_per_call", "op": "<=", "value": 450, "text": "buffers of the guarded commit statement, all forms"},
+    {"measure": "single_ehr_max_buffers", "op": "<=", "value": 450, "text": "buffers of the heaviest single-EHR AQL statement of the patient view"},
+    {"measure": "single_ehr_over_150", "op": "<=", "value": 2, "text": "single-EHR AQL statements of the patient view over 150 buffers"},
+    {"measure": "population_max_vs_ehrbase", "op": "<=", "value": 1, "text": "heaviest population AQL statement against EHRbase's heaviest statement, buffers"}
+  ]
+}

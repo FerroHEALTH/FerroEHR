@@ -183,10 +183,17 @@ pub async fn execute(
         crate::versioning::profile::gate_result_bodies(pool, profile, &anchors)
             .await
             .map_err(ExecError::Profile)?;
-        let subtrees = crate::storage::node_repo::read_subtrees_canonical(pool, &anchors)
+        // A whole version is served as the text it was stored as; only a
+        // subtree below the root is reassembled from its node rows.
+        let (roots, inner): (Vec<SubtreeAnchor>, Vec<SubtreeAnchor>) =
+            anchors.iter().partition(|anchor| anchor.num == 0);
+        let bodies = crate::storage::node_repo::read_root_texts(pool, &roots)
             .await
             .map_err(ExecError::from)?;
-        fill_whole_object_cells(&mut out_rows, pending, &subtrees);
+        let subtrees = crate::storage::node_repo::read_subtrees_canonical(pool, &inner)
+            .await
+            .map_err(ExecError::from)?;
+        fill_whole_object_cells(&mut out_rows, pending, &bodies, &subtrees);
     }
     // NOTE: draft access control, Reading and Writing the Settings, only the subject and the
     // controller read the marking.
@@ -378,16 +385,19 @@ fn scan_rows(rows: &[PgRow], layout: &Layout) -> Result<Scan, AqlError> {
 fn fill_whole_object_cells(
     out_rows: &mut [Vec<Cell>],
     pending: Vec<(usize, usize, SubtreeAnchor)>,
+    bodies: &std::collections::HashMap<SubtreeAnchor, String>,
     subtrees: &std::collections::HashMap<SubtreeAnchor, Value>,
 ) {
     for (ri, ci, anchor) in pending {
         // `(ri, ci)` was recorded while building `out_rows`, so the cell
         // exists; fetched rather than indexed so a future refactor cannot turn
         // a bookkeeping slip into a panic on a request path.
-        if let (Some(value), Some(cell)) = (
-            subtrees.get(&anchor),
-            out_rows.get_mut(ri).and_then(|row| row.get_mut(ci)),
-        ) {
+        let Some(cell) = out_rows.get_mut(ri).and_then(|row| row.get_mut(ci)) else {
+            continue;
+        };
+        if let Some(text) = bodies.get(&anchor) {
+            *cell = Cell::of_text(text.clone());
+        } else if let Some(value) = subtrees.get(&anchor) {
             *cell = Cell::of_value(value);
         }
     }

@@ -12,6 +12,7 @@ use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, QueryDomain,
 
 use super::Builder;
 use super::anchor::{RangeEntry, Ranged, leaf_step, ranged, text_leaf};
+use super::entry::ehr_type_indexed;
 
 /// A top-level conjunct of the WHERE clause an index serves
 /// ([`Builder::anchorable`]).
@@ -27,6 +28,10 @@ pub(super) enum Anchorable<'q> {
         ranged: Ranged,
         bounds: Vec<(CompOp, &'q Operand)>,
     },
+    /// An `EXISTS` of a path whose last node step binds only types
+    /// `idx_node_hot_ehr_entry` holds, in a clinical statement that streams
+    /// toward its LIMIT over the population.
+    Exists { leaf: &'q LeafPath },
 }
 
 impl<'a> Builder<'a> {
@@ -137,6 +142,14 @@ impl<'a> Builder<'a> {
                             bounds: vec![(*op, bound)],
                         }),
                     }
+                }
+                ir::Expr::Exists(PathTarget::Data(leaf))
+                    if self.range_entry == RangeEntry::Leading
+                        && self.ir.domain == QueryDomain::Clinical
+                        && leaf_step(self.ir, leaf)
+                            .is_some_and(|(types, _)| ehr_type_indexed(types)) =>
+                {
+                    found.push(Anchorable::Exists { leaf });
                 }
                 _ => {}
             }

@@ -375,6 +375,10 @@ impl Builder<'_> {
                 )
                 .into());
             };
+            if let Some(rows) = entry.as_ref().and_then(|entry| entry.rows_of(*sid)) {
+                self.bind_entry_rows(*sid, &r, rows.to_owned(), parent_alias.as_deref())?;
+                continue;
+            }
             let alias = format!("n{sid}");
             let inner = format!("{alias}_s");
             let mut sub = Query::select();
@@ -406,6 +410,30 @@ impl Builder<'_> {
             }
             self.node_alias.insert(*sid, alias);
         }
+        Ok(())
+    }
+
+    /// Binds the contained source `sid` to `rows`, the entry's item that holds
+    /// its rows of the spine's version, inside `parent`'s subtree or, under a
+    /// dead root, anywhere below the root.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the source's condition lowerings.
+    fn bind_entry_rows(
+        &mut self,
+        sid: usize,
+        source: &RmSource,
+        rows: String,
+        parent: Option<&str>,
+    ) -> Result<(), AqlError> {
+        match parent {
+            Some(p) => self.q.and_where(strict_descendant(&rows, p)),
+            None => self.q.and_where(col(&rows, Node::Num).gt(0)),
+        };
+        for cond in self.rm_conds(&rows, source)? {
+            self.q.and_where(cond);
+        }
+        self.node_alias.insert(sid, rows);
         Ok(())
     }
 

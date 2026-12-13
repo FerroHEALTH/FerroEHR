@@ -29,6 +29,10 @@
 //!   (`uq_party_relationship_target_open`), which hold the party each trunk
 //!   head's relationships name (#6090).
 //!
+//! In a clinical statement that streams over the population, a top-level
+//! `EXISTS` of a path whose last node step binds types `idx_node_hot_ehr_entry`
+//! holds has one too: the versions holding a row of that type (#7554).
+//!
 //! The conjunct itself stays in the statement and each anchor reads the
 //! value the conjunct reads, so an anchor removes work and no row. A conjunct
 //! under `OR` or `NOT` implies nothing on its own and gets none.
@@ -165,7 +169,8 @@ struct Range<'a> {
 
 impl<'a> Builder<'a> {
     /// The anchors of the WHERE clause, in the order the statement takes
-    /// them: the equalities, then the ranges [`Builder::range_entry`] admits.
+    /// them: the equalities, then the ranges [`Builder::range_entry`] admits,
+    /// then, when neither gives one, the first `EXISTS` that has one.
     ///
     /// # Errors
     /// [`AqlError`] from the leaf steps' predicate lowering and from a bound
@@ -177,11 +182,13 @@ impl<'a> Builder<'a> {
         };
         let mut anchors = Vec::new();
         let mut ranges: Vec<Range<'_>> = Vec::new();
+        let mut present = Vec::new();
         for conjunct in self.anchorable(filter) {
             match conjunct {
                 Anchorable::Equality { leaf, texts } => {
                     anchors.extend(self.equality_anchor(leaf, &texts)?);
                 }
+                Anchorable::Exists { leaf } => present.push(leaf),
                 Anchorable::Range {
                     leaf,
                     ranged,
@@ -213,7 +220,38 @@ impl<'a> Builder<'a> {
                 break;
             }
         }
+        if anchors.is_empty() {
+            for leaf in present {
+                if let Some(anchor) = self.exists_anchor(leaf)? {
+                    anchors.push(anchor);
+                    break;
+                }
+            }
+        }
         Ok(anchors)
+    }
+
+    /// The anchor of a top-level `EXISTS` of `leaf` in a statement that streams
+    /// over the population: the first row of each version that holds a node row
+    /// of the type, under the predicate, of the path's last node step, which
+    /// `idx_node_hot_ehr_entry` gives by a skip scan of its leading `ehr_id`
+    /// (PostgreSQL 18, "Multicolumn Indexes"). The path exists only in such a
+    /// version, so the statement reads the rows of that type in place of every
+    /// version of the store.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the type names and the step's predicate lowering.
+    fn exists_anchor(&mut self, leaf: &LeafPath) -> Result<Option<ValueAnchor>, AqlError> {
+        let Some((types, predicate)) = leaf_step(self.ir, leaf) else {
+            return Ok(None);
+        };
+        let members = super::expr::type_literals(types)?;
+        self.row_anchor(leaf, predicate, true, |node| {
+            (
+                col(node, Node::RmType).is_in(members.clone()),
+                Expr::val(true),
+            )
+        })
     }
 
     /// The string a bound value compares as, a string literal or a string

@@ -96,7 +96,7 @@ pub const OPERATION_SYSTEM: &str = "urn:openehr:its-rest:operation";
 
 /// The concrete kind of event within its `EventID` family — rendered as the
 /// DICOM `EventTypeCode` (DICOM PS3.15 §A.5 `EventIdentification`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EventType {
     /// DCM 110122 "Login" — a user-authentication attempt (success or failure).
     Login,

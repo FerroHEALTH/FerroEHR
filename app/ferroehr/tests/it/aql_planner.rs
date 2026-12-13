@@ -2816,9 +2816,9 @@ fn aggregate_items_are_filtered_by_a_shared_where() {
     );
     assert_eq!(
         sql.matches(" < ").count(),
-        4,
-        "the test applies once per row and once per item walk of each per-row aggregate \
-         (COUNT, and SUM and COUNT inside AVG)"
+        3,
+        "the test applies once per row and once per item walk: COUNT's, and the one walk \
+         the SUM and COUNT inside AVG share (#7554)"
     );
 }
 
