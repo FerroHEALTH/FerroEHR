@@ -2225,10 +2225,10 @@ dependencies = [
  "opendal",
  "openehr-adl",
  "openehr-am",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "openehr-sdt",
  "openehr-term",
  "opentelemetry",
@@ -2282,9 +2282,9 @@ dependencies = [
  "opendal",
  "opendal-core",
  "opendal-http-transport-reqwest",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-its",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "reqwest",
  "secrecy",
  "serde_json",
@@ -2329,11 +2329,11 @@ dependencies = [
  "jsonwebtoken",
  "nix 0.32.0",
  "openehr-adl",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-its",
  "openehr-lang",
  "openehr-query",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "openehr-sdt",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -2418,10 +2418,10 @@ dependencies = [
  "jiff 1.1.1",
  "jsonwebtoken",
  "openehr-am",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "openehr-sdt",
  "rcgen",
  "reqwest",
@@ -4749,17 +4749,17 @@ dependencies = [
 
 [[package]]
 name = "openehr-adl"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "indexmap 2.14.2",
  "jiff 1.1.1",
  "openehr-am",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-cds",
  "openehr-its",
  "openehr-lang",
  "openehr-proc",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "openehr-term",
  "regex",
  "serde_json",
@@ -4769,10 +4769,10 @@ dependencies = [
 
 [[package]]
 name = "openehr-am"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "indexmap 2.14.2",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-lang",
  "serde",
  "serde_json",
@@ -4792,7 +4792,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-base"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4802,10 +4802,10 @@ dependencies = [
 
 [[package]]
 name = "openehr-cds"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
- "openehr-base 0.15.0",
- "openehr-rm 0.15.0",
+ "openehr-base 0.16.0",
+ "openehr-rm 0.16.0",
  "serde",
  "serde_json",
 ]
@@ -4822,7 +4822,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-its"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -4834,9 +4834,9 @@ dependencies = [
  "insta",
  "jsonschema",
  "openehr-am",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-lang",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "openehr-term",
  "quick-xml 0.42.0",
  "regex",
@@ -4859,14 +4859,14 @@ dependencies = [
 
 [[package]]
 name = "openehr-lang"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "assert_fs",
  "chumsky",
  "indexmap 2.14.2",
  "libm",
  "logos",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "regex",
  "serde",
  "serde_json",
@@ -4875,18 +4875,18 @@ dependencies = [
 
 [[package]]
 name = "openehr-proc"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-cds",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "openehr-query"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "chumsky",
  "logos",
@@ -4911,11 +4911,11 @@ dependencies = [
 
 [[package]]
 name = "openehr-rm"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "insta",
  "jsonschema",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-its",
  "openehr-term",
  "proptest",
@@ -4931,7 +4931,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-sdt"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "fancy-regex 0.21.0",
  "http",
@@ -4940,10 +4940,10 @@ dependencies = [
  "moka",
  "openehr-adl",
  "openehr-am",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-its",
  "openehr-lang",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "openehr-term",
  "regex",
  "serde",
@@ -4956,9 +4956,9 @@ dependencies = [
 
 [[package]]
 name = "openehr-term"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "roxmltree",
  "serde",
  "thiserror",
@@ -6450,7 +6450,7 @@ dependencies = [
  "jiff 1.1.1",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.15.0",
+ "openehr-rm 0.16.0",
  "serde",
  "serde_json",
  "sqlx",
@@ -6602,7 +6602,7 @@ version = "6.0.0-rc10"
 dependencies = [
  "anyhow",
  "indexmap 2.14.2",
- "openehr-base 0.15.0",
+ "openehr-base 0.16.0",
  "openehr-its",
 ]
 
