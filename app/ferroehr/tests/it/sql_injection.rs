@@ -589,6 +589,9 @@ const IDENTIFIERS: &[&str] = &[
     "served_a",
     "served_v",
     "served_n",
+    "served_c",
+    "served_h",
+    "served_p",
     "origins",
     // the columns of the walk aggregates share (`aql::sql::select`)
     "min",

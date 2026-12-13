@@ -255,7 +255,7 @@ async fn the_served_facts_are_those_of_each_version_read_by_key() {
 /// in one `EXISTS`; a statement over named EHRs keeps its reads.
 #[test]
 fn a_population_statement_reads_each_version_once() {
-    let held = r#""served_s" AS (SELECT CASE WHEN c.vo_id IS NULL"#;
+    let held = r#"AS "served_c""#;
     let root_row = r#"(SELECT * FROM "node" WHERE"#;
     for shape in &SHAPES {
         let sql = lowered(shape.aql, Some(FETCH)).sql.to_string();

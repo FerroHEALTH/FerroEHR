@@ -16,15 +16,18 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use sea_query::{Asterisk, Expr, PostgresQueryBuilder, Query, Value, Values};
+use sea_query::{
+    Asterisk, CaseStatement, Expr, ExprTrait as _, JoinType, PostgresQueryBuilder, Query,
+    SelectStatement, UnionType, Value, Values,
+};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::POLICY_REVISION_COL;
-use super::expr::{col, iden};
+use super::expr::{col, hot, iden};
 use super::head::head_alias;
 use super::{Builder, CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
 use crate::aql::error::SqlError;
-use crate::db::iden::{VersionRow, VoHead};
+use crate::db::iden::{Node, VersionRow, VoHead};
 use crate::storage::access_projection;
 use crate::storage::sql_text::SqlText;
 use crate::storage::version_repo::served::{
@@ -220,7 +223,7 @@ fn wrap(
             "{ctes}, \"served_s\" AS ({served}) SELECT \"q\".*{selected} FROM \"q\"{tail}"
         );
     } else if !reads.held.is_empty() {
-        let served = read_held(&union, reads.held);
+        let served = read_held(locators, reads.held);
         let _ = write!(
             sql,
             "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served}) \
@@ -247,7 +250,7 @@ fn wrap(
 /// rendering rules out.
 pub(super) fn render(
     ctes: Vec<sea_query::CommonTableExpression>,
-    statement: sea_query::SelectStatement,
+    statement: SelectStatement,
     served: Option<Served<'_>>,
     reads: &Reads<'_>,
 ) -> Result<(String, SqlxValues), SqlError> {
@@ -270,7 +273,7 @@ pub(super) fn render(
 /// `statement` after `ctes`, rendered.
 fn with(
     ctes: Vec<sea_query::CommonTableExpression>,
-    statement: sea_query::SelectStatement,
+    statement: SelectStatement,
 ) -> (String, SqlxValues) {
     if ctes.is_empty() {
         return statement.build_sqlx(PostgresQueryBuilder);
@@ -312,7 +315,7 @@ const HOISTED_TAIL: &str = " SELECT * FROM \"q\"";
 /// served versions [`wrap`] writes after `q` read the CTEs `q` reads.
 fn hoisted(
     ctes: Vec<sea_query::CommonTableExpression>,
-    statement: sea_query::SelectStatement,
+    statement: SelectStatement,
 ) -> (String, SqlxValues) {
     let mut with = sea_query::WithClause::new();
     for cte in ctes {
@@ -331,89 +334,154 @@ fn hoisted(
 /// root node rows `roots`; a version or root they do not hold is read by key
 /// as [`SERVED_VERSIONS`] reads it (#7553).
 fn read_served(union: &str, versions: &str, roots: Option<&str>) -> String {
+    let root = |n: &str, of: &str| {
+        format!(
+            "(SELECT COALESCE(n.data->>'archetype_node_id', \
+             ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM {n} n \
+             WHERE n.vo_id = {of}.vo_id AND n.sys_version = {of}.content_key\
+             {})",
+            if n == "node" {
+                " AND n.tier = 'hot' AND n.num = 0"
+            } else {
+                ""
+            }
+        )
+    };
     let archetype = match roots {
         Some(roots) => format!(
             "COALESCE({}, {})",
-            root_archetype(&format!("\"{roots}\""), "c"),
-            root_archetype("node", "c")
+            root(&format!("\"{roots}\""), "c"),
+            root("node", "c")
         ),
-        None => root_archetype("node", "c"),
+        None => root("node", "c"),
     };
-    let held = FACTS
-        .iter()
-        .take(FACTS.len().saturating_sub(1))
-        .map(|fact| format!("COALESCE(c.{fact}, p.{fact}) AS {fact}"))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let held = [
+        "ehr_id",
+        "kind",
+        "template_id",
+        "origins",
+        "creating_system_id",
+    ]
+    .iter()
+    .map(|fact| format!("COALESCE(c.{fact}, p.{fact}) AS {fact}"))
+    .collect::<Vec<_>>()
+    .join(", ");
     format!(
         "SELECT {held}, CASE WHEN c.vo_id IS NULL THEN p.archetype ELSE {archetype} END \
          AS archetype FROM ({union}) AS served_a(vo_id, sys_version) \
          LEFT JOIN \"{versions}\" c ON c.vo_id = served_a.vo_id \
-         AND c.sys_version = served_a.sys_version {}",
-        unheld()
-    )
-}
-
-/// The served versions of the locator `union` read from the facts the rows
-/// of `q` carry under the column prefixes `held`; a version no row carries
-/// is read by key as [`SERVED_VERSIONS`] reads it (#7554).
-fn read_held(union: &str, held: &[String]) -> String {
-    let rows = held
-        .iter()
-        .map(|prefix| {
-            let facts = FACTS
-                .iter()
-                .map(|fact| format!("q.\"{prefix}{fact}\" AS {fact}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!(
-                "SELECT q.\"{prefix}vo_id\" AS vo_id, q.\"{prefix}sys_version\" AS sys_version, \
-                 {facts} FROM q"
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" UNION ALL ");
-    let picked = FACTS
-        .iter()
-        .map(|fact| format!("CASE WHEN c.vo_id IS NULL THEN p.{fact} ELSE c.{fact} END AS {fact}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "SELECT {picked} FROM ({union}) AS served_a(vo_id, sys_version) \
-         LEFT JOIN (SELECT DISTINCT * FROM ({rows}) h) c ON c.vo_id = served_a.vo_id \
-         AND c.sys_version = served_a.sys_version {}",
-        unheld()
-    )
-}
-
-/// The tail of a served-versions read after its join `c` of the held facts:
-/// the version of a locator `c` does not hold, read by key, and the
-/// condition that keeps a locator only when one of the two holds it.
-fn unheld() -> String {
-    format!(
-        "LEFT JOIN LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, \
+         AND c.sys_version = served_a.sys_version \
+         LEFT JOIN LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, \
          v.creating_system_id, {} AS archetype FROM version v WHERE c.vo_id IS NULL \
          AND v.tier = 'hot' AND v.vo_id = served_a.vo_id \
          AND v.sys_version = served_a.sys_version OFFSET 0) p ON true \
          WHERE c.vo_id IS NOT NULL OR p.ehr_id IS NOT NULL",
-        root_archetype("node", "v")
+        root("node", "v")
     )
 }
 
-/// The root archetype of the version `of`, read from the node rows `n` of
-/// the table or CTE `table`: the `archetype_node_id` of its root node.
-fn root_archetype(table: &str, of: &str) -> String {
-    format!(
-        "(SELECT COALESCE(n.data->>'archetype_node_id', \
-         ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM {table} n \
-         WHERE n.vo_id = {of}.vo_id AND n.sys_version = {of}.content_key{})",
-        if table == "node" {
-            " AND n.tier = 'hot' AND n.num = 0"
-        } else {
-            ""
+/// The served versions of the `locators` read from the facts the rows of
+/// `q` carry under the column prefixes `held`; a version no row carries is
+/// read by key as [`SERVED_VERSIONS`] reads it (#7554). Built with
+/// `sea-query` from the builder's aliases and this module's constants.
+fn read_held(locators: &[(String, String)], held: &[String]) -> String {
+    let column = |table: &str, name: &str| col(table, iden(name));
+    let mut pairs: Option<SelectStatement> = None;
+    for (vo, sv) in locators {
+        let mut pair = Query::select();
+        pair.expr_as(column("q", vo), iden("vo_id"))
+            .expr_as(column("q", sv), iden("sys_version"))
+            .from(iden("q"));
+        match pairs.as_mut() {
+            Some(first) => {
+                first.union(UnionType::Distinct, pair);
+            }
+            None => pairs = Some(pair),
         }
-    )
+    }
+    let mut rows: Option<SelectStatement> = None;
+    for prefix in held {
+        let mut row = Query::select();
+        for fact in ["vo_id", "sys_version"].iter().chain(FACTS.iter()) {
+            row.expr_as(column("q", &format!("{prefix}{fact}")), iden(fact));
+        }
+        row.from(iden("q"));
+        match rows.as_mut() {
+            Some(first) => {
+                first.union(UnionType::All, row);
+            }
+            None => rows = Some(row),
+        }
+    }
+    let (Some(pairs), Some(rows)) = (pairs, rows) else {
+        return String::new();
+    };
+    let mut distinct = Query::select();
+    distinct
+        .distinct()
+        .column(Asterisk)
+        .from_subquery(rows, iden("served_h"));
+    let mut root = Query::select();
+    root.expr(Expr::cust(ROOT_ARCHETYPE))
+        .from_as(Node::Table, iden("served_n"))
+        .and_where(hot("served_n", Node::Tier))
+        .and_where(column("served_n", "vo_id").eq(column("served_v", "vo_id")))
+        .and_where(column("served_n", "sys_version").eq(column("served_v", "content_key")))
+        .and_where(column("served_n", "num").eq(Expr::val(0)));
+    let mut by_key = Query::select();
+    for fact in FACTS.iter().take(FACTS.len().saturating_sub(1)) {
+        by_key.expr(column("served_v", fact));
+    }
+    by_key
+        .expr_as(
+            Expr::SubQuery(None, Box::new(root.into())),
+            iden("archetype"),
+        )
+        .from_as(VersionRow::Table, iden("served_v"))
+        .and_where(column("served_c", "vo_id").is_null())
+        .and_where(hot("served_v", VersionRow::Tier))
+        .and_where(column("served_v", "vo_id").eq(column("served_a", "vo_id")))
+        .and_where(column("served_v", "sys_version").eq(column("served_a", "sys_version")))
+        .offset(0);
+    let mut served = Query::select();
+    for fact in FACTS {
+        served.expr_as(
+            CaseStatement::new()
+                .case(
+                    column("served_c", "vo_id").is_null(),
+                    column("served_p", fact),
+                )
+                .finally(column("served_c", fact)),
+            iden(fact),
+        );
+    }
+    served
+        .from_subquery(pairs, iden("served_a"))
+        .join_subquery(
+            JoinType::LeftJoin,
+            distinct,
+            iden("served_c"),
+            column("served_c", "vo_id")
+                .eq(column("served_a", "vo_id"))
+                .and(column("served_c", "sys_version").eq(column("served_a", "sys_version"))),
+        )
+        .join_lateral(
+            JoinType::LeftJoin,
+            by_key,
+            iden("served_p"),
+            Expr::val(true),
+        )
+        .and_where(
+            column("served_c", "vo_id")
+                .is_not_null()
+                .or(column("served_p", "ehr_id").is_not_null()),
+        );
+    served.to_string(PostgresQueryBuilder)
 }
+
+/// The root archetype a served version's root node row `n` names.
+const ROOT_ARCHETYPE: &str = "COALESCE(\"served_n\".data->>'archetype_node_id', \
+     ext.node_archetype_node_id(\"served_n\".archetype, \"served_n\".rm_version))";
 
 impl Builder<'_> {
     /// Appends, after every other column, the served facts of the version
