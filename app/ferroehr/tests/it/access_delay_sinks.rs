@@ -121,7 +121,11 @@ async fn assert_held(svc: &FerroEhrService, vo: &str) {
 /// the object its FHIR form names.
 #[tokio::test]
 async fn the_syslog_feed_carries_a_record_about_a_held_composition() {
-    let db = testkit::db().await.expect("testkit database");
+    // NOTE: our own design (#7198, #7613), the delivery reads up to the frontier, which waits
+    // for every transaction on the cluster, so no other test's transaction may hold it back.
+    let db = testkit::isolated::db()
+        .await
+        .expect("an isolated testkit database");
     let pool = db.pool();
     let mut listener = SyslogTlsListener::bind(0).await.expect("listener");
     let (svc, sender, handle) = service(&pool, Some(&listener), None).await;
@@ -164,7 +168,11 @@ async fn the_syslog_feed_carries_a_record_about_a_held_composition() {
 /// hold, which names the held composition, while the hold is in force.
 #[tokio::test]
 async fn the_fhir_feed_carries_a_record_about_a_held_composition() {
-    let db = testkit::db().await.expect("testkit database");
+    // NOTE: our own design (#7198, #7613), the delivery reads up to the frontier, which waits
+    // for every transaction on the cluster, so no other test's transaction may hold it back.
+    let db = testkit::isolated::db()
+        .await
+        .expect("an isolated testkit database");
     let pool = db.pool();
     let arr = MockServer::start().await;
     Mock::given(method("POST"))
