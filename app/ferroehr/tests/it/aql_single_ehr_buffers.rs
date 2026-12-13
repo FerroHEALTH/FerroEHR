@@ -217,7 +217,7 @@ async fn buffers(svc: &FerroEhrService, pool: &PgPool, shape: &Shape, ehr: EhrId
                  COALESCE(sum(calls), 0)::bigint \
              FROM pg_stat_statements \
              WHERE toplevel AND (query LIKE 'WITH \"q\" AS MATERIALIZED%' OR query LIKE 'SELECT COUNT(%' \
-               OR query LIKE 'WITH \"ehr_rows_%') \
+               OR query LIKE 'WITH \"ehr_pin\"%') \
                AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())",
         )
         .fetch_one(pool)

@@ -28,7 +28,7 @@
 //! (PostgreSQL 18, "Multicolumn Indexes"). No openEHR spec governs access
 //! paths: our own design.
 
-use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, Query};
+use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, PgFunc, Query};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet};
@@ -39,6 +39,12 @@ use super::expr::{cast, col, hot, type_cond};
 use super::stream::StreamPlan;
 use super::{Builder, pinned_ehr};
 
+/// The CTE that binds the ids of the EHRs a statement names, once.
+const PIN: &str = "ehr_pin";
+
+/// The one column of [`PIN`].
+const PIN_IDS: &str = "ids";
+
 /// The rows of the EHRs a statement names that it reads once each, as
 /// materialized CTEs ([`Builder::named_table`]).
 #[derive(Debug, Default)]
@@ -48,6 +54,8 @@ pub(super) struct Named {
     /// Whether the spine reads its version rows from one, its heads and roots
     /// then joined the same way.
     pub(super) spine: bool,
+    /// Whether [`PIN`] binds the named ids.
+    pub(super) pinned: bool,
 }
 
 /// The entry of a streaming statement: the contained source whose node rows
@@ -162,22 +170,46 @@ impl Builder<'_> {
 
     /// The condition that a row of `node` belongs to an EHR the statement
     /// names: the `ehr_ids` scope, or the one EHR its text pins, or `None`.
-    fn entry_ehrs(&self, node: &str) -> Option<Expr> {
+    fn entry_ehrs(&mut self, node: &str) -> Option<Expr> {
         self.named_owner(&col(node, Node::EhrId))
     }
 
     /// The condition that the EHR id `owner` is one the statement names: the
     /// `ehr_ids` scope, or the one EHR its text pins, or `None`.
-    pub(super) fn named_owner(&self, owner: &Expr) -> Option<Expr> {
-        let owner = || owner.clone();
-        if let Some(scoped) = self.ehr_ids_cond(owner()) {
-            return Some(scoped);
+    ///
+    /// The ids are bound once, in the CTE [`PIN`] every reader names, so a
+    /// statement that reads several relations of the EHRs binds them once:
+    /// the scope as one `uuid[]`, the pinned EHR as one `uuid`.
+    pub(super) fn named_owner(&mut self, owner: &Expr) -> Option<Expr> {
+        let scoped = !self.ctx.ehr_ids.is_empty();
+        if !self.named.pinned {
+            let ids = if scoped {
+                let ids: Vec<uuid::Uuid> = self.ctx.ehr_ids.iter().map(|id| id.0).collect();
+                Expr::val(ids)
+            } else {
+                let pinned = pinned_ehr(self.ir, self.params)?;
+                // NOTE: our own design (#7543), an id that is no UUID names no EHR, so the
+                // statement answers nothing whatever its entry, and keeps its spine.
+                let id = pinned.parse::<uuid::Uuid>().ok()?;
+                cast(Expr::val(id.to_string()), "uuid")
+            };
+            let mut row = Query::select();
+            row.expr_as(ids, Alias::new(PIN_IDS));
+            let mut cte = sea_query::CommonTableExpression::new();
+            cte.query(row).table_name(Alias::new(PIN));
+            self.named.ctes.push(cte);
+            self.named.pinned = true;
         }
-        let pinned = pinned_ehr(self.ir, self.params)?;
-        // NOTE: our own design (#7543), an id that is no UUID names no EHR, so the statement
-        // answers nothing whatever its entry, and keeps its spine.
-        let id = pinned.parse::<uuid::Uuid>().ok()?;
-        Some(owner().eq(cast(Expr::val(id.to_string()), "uuid")))
+        let mut pin = Query::select();
+        pin.column(Alias::new(PIN_IDS)).from(Alias::new(PIN));
+        let pin = Expr::SubQuery(None, Box::new(pin.into()));
+        Some(if scoped {
+            owner
+                .clone()
+                .eq(Expr::from(PgFunc::any(cast(pin, "uuid[]"))))
+        } else {
+            owner.clone().eq(pin)
+        })
     }
 
     /// The name of a CTE of the rows of `table` whose `ehr_id` the statement

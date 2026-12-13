@@ -331,7 +331,7 @@ impl Builder<'_> {
         // The `ehr_ids` scope also binds the spine itself: on the root node
         // alone it would filter behind the lateral fence, after a walk of
         // every version in the store.
-        if let Some(scoped) = self.ehr_ids_cond(col(&v, VersionRow::EhrId)) {
+        if let Some(scoped) = self.ehr_ids_cond(&col(&v, VersionRow::EhrId)) {
             self.q.and_where(scoped);
         }
 

@@ -546,7 +546,7 @@ impl Builder<'_> {
             on.extend(siblings);
             on.extend(b.nested_condition(inner, r, contained)?);
             if ehr.is_none() {
-                on.extend(b.root_scope_conds(col(inner, Node::EhrId)));
+                on.extend(b.root_scope_conds(&col(inner, Node::EhrId)));
                 on.extend(b.population_cond(inner));
             }
             Ok(on)
