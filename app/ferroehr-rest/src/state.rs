@@ -78,6 +78,12 @@ impl AppState {
         &self.inner.config
     }
 
+    /// When a read serves the gzip member its body was stored as, by the
+    /// response compression `[server]` configures.
+    pub(crate) fn precompressed(&self) -> crate::overview::negotiate::coding::Precompressed {
+        crate::overview::negotiate::coding::Precompressed::of(&self.inner.config.server)
+    }
+
     /// The service the operation handlers call into.
     pub(crate) fn backend(&self) -> &FerroEhrService {
         &self.inner.backend

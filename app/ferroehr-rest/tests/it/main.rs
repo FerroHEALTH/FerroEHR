@@ -153,6 +153,7 @@ mod policy_grants_http;
 mod policy_registers_http;
 mod portal_callers_http;
 mod portal_representatives_http;
+mod precompressed_read_http;
 mod protocol_tail;
 mod query_caseload_http;
 mod query_ehr_id_header;
