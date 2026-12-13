@@ -143,8 +143,23 @@ async fn seeded(svc: &FerroEhrService, pool: &PgPool) -> EhrId {
         }
         ehrs.push(ehr);
     }
-    crate::storage_plans::analyze_as_autovacuum(pool).await;
+    settle(pool).await;
     ehrs.first().copied().expect("a seeded EHR")
+}
+
+/// Settles the store a query is measured over: every page of the clinical
+/// relations vacuumed, so the visibility map is set and no hint bit is left
+/// for a measured read to write, and the statistics analyzed, so each run
+/// plans on the same figures (#7579).
+async fn settle(pool: &PgPool) {
+    sqlx::raw_sql(
+        "VACUUM (ANALYZE) clinical.version_hot, clinical.vo_head, clinical.node_hot, \
+         clinical.ehr",
+    )
+    .execute(pool)
+    .await
+    .expect("the store settles");
+    crate::storage_plans::analyze_as_autovacuum(pool).await;
 }
 
 /// `body` started at its own minute, the `index`th of the day, when it has a
@@ -171,7 +186,8 @@ const RUNS: usize = 8;
 
 /// The shared buffers one execution of `shape` over `ehr` reads in its AQL
 /// statement, found or read in, executed through the service as a request
-/// runs it, from `pg_stat_statements`.
+/// runs it, from `pg_stat_statements`: the median of [`RUNS`] executions, each
+/// counted alone (#7579).
 async fn buffers(svc: &FerroEhrService, pool: &PgPool, shape: &Shape, ehr: EhrId) -> u64 {
     let request = AqlQueryRequest {
         fetch: shape.fetch,
@@ -186,35 +202,32 @@ async fn buffers(svc: &FerroEhrService, pool: &PgPool, shape: &Shape, ehr: EhrId
     for _ in 0..WARM {
         run().await;
     }
-    sqlx::query(
-        "SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database \
-         WHERE datname = current_database()), 0)",
-    )
-    .execute(pool)
-    .await
-    .expect("the statement statistics reset");
+    let mut each = Vec::with_capacity(RUNS);
     for _ in 0..RUNS {
+        sqlx::query(
+            "SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database \
+             WHERE datname = current_database()), 0)",
+        )
+        .execute(pool)
+        .await
+        .expect("the statement statistics reset");
         run().await;
+        let (read, calls): (i64, i64) = sqlx::query_as(
+            "SELECT COALESCE(sum(shared_blks_hit + shared_blks_read), 0)::bigint, \
+                 COALESCE(sum(calls), 0)::bigint \
+             FROM pg_stat_statements \
+             WHERE toplevel AND (query LIKE 'WITH \"q\" AS MATERIALIZED%' OR query LIKE 'SELECT COUNT(%' \
+               OR query LIKE 'WITH \"ehr_rows_%') \
+               AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())",
+        )
+        .fetch_one(pool)
+        .await
+        .expect("the statement statistics read");
+        assert_eq!(calls, 1, "{}: one AQL statement an execution", shape.name);
+        each.push(u64::try_from(read).unwrap_or_default());
     }
-    let (read, calls): (i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(sum(shared_blks_hit + shared_blks_read), 0)::bigint, \
-             COALESCE(sum(calls), 0)::bigint \
-         FROM pg_stat_statements \
-         WHERE toplevel AND (query LIKE 'WITH \"q\" AS MATERIALIZED%' OR query LIKE 'SELECT COUNT(%') \
-           AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())",
-    )
-    .fetch_one(pool)
-    .await
-    .expect("the statement statistics read");
-    assert_eq!(
-        usize::try_from(calls).ok(),
-        Some(RUNS),
-        "{}: one AQL statement an execution",
-        shape.name
-    );
-    u64::try_from(read)
-        .unwrap_or_default()
-        .div_euclid(u64::try_from(RUNS).unwrap_or(1))
+    each.sort_unstable();
+    each.get(RUNS.div_euclid(2)).copied().unwrap_or_default()
 }
 
 /// Each single-EHR query of the benchmark's shape reads at most its ceiling.

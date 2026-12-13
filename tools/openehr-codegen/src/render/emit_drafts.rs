@@ -493,11 +493,12 @@ mod tests {
         for (root, own) in [
             (
                 "crates/openehr-proc/src/draft/proc_2_0",
-                &["definition", "execution", "history"][..],
+                &["binding", "definition", "execution", "history"][..],
             ),
             (
                 "crates/openehr-cds/src/draft/cds_3_0",
                 &[
+                    "binding",
                     "context",
                     "data",
                     "logic",

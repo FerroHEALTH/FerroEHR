@@ -54,6 +54,10 @@
 #       one FerroEHR run (as `arm`, named ferroehr) and one EHRbase run
 #       (docker/cdr-benchmark-ehrbase.yml, named ehrbase) at <workers>
 #       (default 24), then <label>/compare.json and its table
+#   scripts/perf/cdr-benchmark.sh targets <label> [<baseline-label>]
+#       the compare run under <label> against docs/benchmarks/cdr-benchmark/targets-6.0.0.json
+#   scripts/perf/cdr-benchmark.sh campaign <version> [<baseline-version>]
+#       the v6.0.0 campaign: compare on a quiet host, the baseline arm, the targets
 #
 # Environment:
 #   CDR_BENCH_OUT     the output directory (default target/cdr-benchmark)
@@ -471,6 +475,79 @@ compare_table() {
       | "| \(.key) | \(.value.statements_per_request) | \(.value.exec_ms_per_request) | \(.value.buffers_per_request) | \(.value.buffers_per_call) | \(.value.wal_bytes_per_request) |")' "$1"
 }
 
+# measures <dir> [<baseline-record>]: the measures targets-<version>.json
+# bounds, from a compare run's files in <dir> and, for the throughput ratio,
+# the record of a baseline run. A patient-view single-EHR statement is one
+# with 1,000 calls or more in the run, which leaves out the engine section's
+# EHR-scoped queries; the access record's cost is per request, since a read
+# writes about one entry.
+measures() {
+  local dir="$1" baseline="${2:-}" base_json=null
+  [[ -z "$baseline" ]] || base_json=$(cat "$baseline")
+  jq -n --slurpfile f "$dir/ferroehr.record.json" --slurpfile g "$dir/ferroehr.groups.json" \
+    --slurpfile e "$dir/ehrbase.pg-profile.json" --argjson b "$base_json" '
+    def sum(f): map(f) | add // 0;
+    def per_call: .buffers / .calls;
+    $f[0].postgres_per_request as $p | ($p.requests) as $r | $g[0].statements as $s
+    | ($s | map(select(.group == "read")) | max_by(.calls)) as $read
+    | ($s | map(select(.group == "intake" or .group == "intake_held" or .group == "frontier"))) as $record
+    | ($s | map(select(.group == "commit"))) as $commit
+    | ($s | map(select(.group == "aql_single_ehr" and .calls >= 1000) | per_call)) as $single
+    | {statement_ms: $p.statement_ms, buffers: $p.buffers, wal_commit_records: $p.wal_commit_records,
+       wal_bytes: $p.wal_bytes, postgres_bytes: ($p.to_postgres_bytes + $p.from_postgres_bytes),
+       throughput_ratio: (if $b == null then null else $f[0].ops_per_s / $b.ops_per_s end),
+       read_buffers_per_call: ($read | per_call), read_ms_per_call: ($read.exec_ms / $read.calls),
+       record_ms_per_request: ($record | sum(.exec_ms) / $r), record_wal_per_request: ($record | sum(.wal_bytes) / $r),
+       held_intake_per_commit: (($s | map(select(.group == "intake_held")) | sum(.calls)) / ($commit | sum(.calls))),
+       commit_buffers_per_call: (($commit | sum(.buffers)) / ($commit | sum(.calls))),
+       single_ehr_max_buffers: ($single | max), single_ehr_over_150: ($single | map(select(. > 150)) | length),
+       population_max_vs_ehrbase: (($s | map(select(.group == "aql_population") | per_call) | max)
+         / ($e[0].statements | map(.buffers / .calls) | max))}'
+}
+
+# targets <label> [<baseline-label>]: every target of
+# docs/benchmarks/cdr-benchmark/targets-6.0.0.json against the compare run
+# under <label> (and the baseline arm under <baseline-label>), as a Markdown
+# table, with <label>/targets.json; exits 1 when a target is missed or
+# unmeasured.
+targets() {
+  (($# == 1 || $# == 2)) || die "usage: targets <label> [<baseline-label>]"
+  local dir="$OUT/$1" baseline="" spec="$ROOT/docs/benchmarks/cdr-benchmark/targets-6.0.0.json"
+  [[ -f "$dir/compare.json" ]] || die "no compare run under $dir"
+  if (($# == 2)); then
+    baseline="$OUT/$2/baseline.record.json"
+    [[ -f "$baseline" ]] || die "no baseline run under $OUT/$2"
+  fi
+  measures "$dir" "$baseline" \
+    | jq --slurpfile t "$spec" '. as $m | $t[0].targets | map(. + {measured: $m[.measure]}
+        | . + {met: (if .measured == null then false elif .op == "<=" then .measured <= .value else .measured >= .value end)})' \
+      >"$dir/targets.json"
+  jq -r '"| target | bound | measured | met |", "|---|---:|---:|---|",
+    (.[] | "| \(.text) | \(.op) \(.value) | \(.measured | if . == null then "not measured" else (. * 1000 | round / 1000 | tostring) end) | \(if .met then "yes" else "no" end) |")' \
+    "$dir/targets.json"
+  jq -e 'all(.met)' "$dir/targets.json" >/dev/null
+}
+
+# campaign <version> [<baseline-version>]: the v6.0.0 campaign (#7559) in
+# one command: on a quiet host, the compare run of the release candidate
+# <version> (its tag v<version>, its published images) beside EHRbase, the
+# baseline release candidate's FerroEHR arm when given, then the targets.
+campaign() {
+  (($# == 1 || $# == 2)) || die "usage: campaign <version> [<baseline-version>]"
+  local version="$1" baseline="${2:-}" rc=0 label="campaign-$1"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "a version is X.Y.Z or X.Y.Z-pre, not $version"
+  export CDR_BENCH_QUIET="${CDR_BENCH_QUIET:-1}"
+  compare "$label" "v$version" "ghcr.io/ferrohealth/ferroehr:$version" "ghcr.io/ferrohealth/ferroehr-postgres:$version" 24 || rc=1
+  if [[ -n "$baseline" ]]; then
+    arm "$label-baseline" "v$baseline" "ghcr.io/ferrohealth/ferroehr:$baseline" \
+      "ghcr.io/ferrohealth/ferroehr-postgres:$baseline" baseline:24 || rc=1
+    targets "$label" "$label-baseline" || rc=1
+  else
+    targets "$label" || rc=1
+  fi
+  return "$rc"
+}
+
 summary() {
   (($# >= 1)) || die "usage: summary <label>..."
   local label
@@ -515,5 +592,7 @@ arm) arm "${@:2}" ;;
 summary) summary "${@:2}" ;;
 capacity) capacity "${@:2}" ;;
 compare) compare "${@:2}" ;;
-*) die "usage: $0 install | arm <label> <git-ref> <image> <pg-image> <name>:<workers>... | summary <label>... | capacity <label> <image> <pg-image> [<rate>...] | compare <label> <git-ref> <image> <pg-image> [<workers>]" ;;
+targets) targets "${@:2}" ;;
+campaign) campaign "${@:2}" ;;
+*) die "usage: $0 install | arm <label> <git-ref> <image> <pg-image> <name>:<workers>... | summary <label>... | capacity <label> <image> <pg-image> [<rate>...] | compare <label> <git-ref> <image> <pg-image> [<workers>] | targets <label> [<baseline-label>] | campaign <version> [<baseline-version>]" ;;
 esac

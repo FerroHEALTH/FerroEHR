@@ -10,6 +10,7 @@ use crate::draft::cds_3_0::module::content_digest::ContentDigest;
 use crate::draft::cds_3_0::module::module_id::ModuleId;
 use crate::draft::cds_3_0::result::condition_outcome::ConditionOutcome;
 use crate::draft::cds_3_0::result::emitted_item::EmittedItem;
+use crate::draft::cds_3_0::result::evaluation_context::EvaluationContext;
 use crate::draft::cds_3_0::result::evaluation_message::EvaluationMessage;
 use crate::draft::cds_3_0::result::evaluation_status::EvaluationStatus;
 use crate::draft::cds_3_0::result::exclusion_record::ExclusionRecord;
@@ -79,4 +80,6 @@ pub struct EvaluationResult {
     pub terminology: Option<Vec<TerminologyAnswer>>,
     /// `EVALUATION_RESULT.messages`: Coded messages: overflow, undefined arithmetic, review date passed, failures.
     pub messages: Option<Vec<EvaluationMessage>>,
+    /// `EVALUATION_RESULT.context`: The request's context without its `draft_compositions`: the inputs' digests stand for them.
+    pub context: Option<Box<EvaluationContext>>,
 }
