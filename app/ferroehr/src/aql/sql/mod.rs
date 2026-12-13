@@ -740,6 +740,9 @@ impl Builder<'_> {
             b.q.distinct();
         }
         let served_facts = !locators.is_empty();
+        let visible = (served_facts && b.named.versions.is_none() && b.deferred.is_none())
+            .then(|| b.held_facts())
+            .flatten();
         let statement = match b.deferred.take() {
             Some(deferred) => deferred.wrap(b.q, &keys),
             None => b.q,
@@ -756,6 +759,7 @@ impl Builder<'_> {
         let reads = served::Reads {
             versions: named.versions,
             roots: named.roots,
+            visible: visible.as_deref(),
         };
         let (sql, values) = served::render(ctes, statement, served, &reads)?;
         Ok(PreparedQuery {

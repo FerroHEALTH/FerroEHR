@@ -16,12 +16,15 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use sea_query::{Asterisk, PostgresQueryBuilder, Query, Value, Values};
+use sea_query::{Asterisk, Expr, PostgresQueryBuilder, Query, Value, Values};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::POLICY_REVISION_COL;
-use super::{CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
+use super::expr::{col, iden};
+use super::head::head_alias;
+use super::{Builder, CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
 use crate::aql::error::SqlError;
+use crate::db::iden::{VersionRow, VoHead};
 use crate::storage::access_projection;
 use crate::storage::sql_text::SqlText;
 use crate::storage::version_repo::served::{
@@ -128,6 +131,48 @@ const SERVED_VERSIONS: [&str; 2] = [
      AND v.sys_version = served_a.sys_version OFFSET 0) served_v",
 ];
 
+/// The served versions of the locator pairs of `q`, read from the facts its
+/// rows carry ([`HELD`]) where they hold the version, and otherwise as
+/// [`SERVED_VERSIONS`] reads it, by key (#7554); written before and after the
+/// union of the locator pairs.
+const HELD_VERSIONS: [&str; 2] = [
+    "SELECT CASE WHEN c.vo_id IS NULL THEN p.ehr_id ELSE c.ehr_id END AS ehr_id, \
+     CASE WHEN c.vo_id IS NULL THEN p.kind ELSE c.kind END AS kind, \
+     CASE WHEN c.vo_id IS NULL THEN p.template_id ELSE c.template_id END AS template_id, \
+     CASE WHEN c.vo_id IS NULL THEN p.origins ELSE c.origins END AS origins, \
+     CASE WHEN c.vo_id IS NULL THEN p.creating_system_id ELSE c.creating_system_id END \
+     AS creating_system_id, \
+     CASE WHEN c.vo_id IS NULL THEN p.archetype ELSE c.archetype END AS archetype FROM (",
+    ") AS served_a(vo_id, sys_version) \
+     LEFT JOIN (SELECT DISTINCT q.served_vo AS vo_id, q.served_sv AS sys_version, \
+     q.served_ehr AS ehr_id, q.served_kind AS kind, q.served_template AS template_id, \
+     q.served_origins AS origins, q.served_creating AS creating_system_id, \
+     q.served_archetype AS archetype FROM q) c \
+     ON c.vo_id = served_a.vo_id AND c.sys_version = served_a.sys_version \
+     LEFT JOIN LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, \
+     v.creating_system_id, (SELECT COALESCE(n.data->>'archetype_node_id', \
+     ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM node n \
+     WHERE n.tier = 'hot' AND n.vo_id = v.vo_id AND n.sys_version = v.content_key \
+     AND n.num = 0) AS archetype FROM version v WHERE c.vo_id IS NULL \
+     AND v.tier = 'hot' AND v.vo_id = served_a.vo_id \
+     AND v.sys_version = served_a.sys_version OFFSET 0) p ON true \
+     WHERE c.vo_id IS NOT NULL OR p.ehr_id IS NOT NULL",
+];
+
+/// The hidden columns of `q` that carry the served facts of the version its
+/// first versioned-object root binds, in the order [`HELD_VERSIONS`] reads
+/// them ([`Builder::build_held_facts`]).
+const HELD: [&str; 8] = [
+    "served_vo",
+    "served_sv",
+    "served_ehr",
+    "served_kind",
+    "served_template",
+    "served_origins",
+    "served_creating",
+    "served_archetype",
+];
+
 /// `inner`, the rendered statement with its `values`, wrapped as `q`,
 /// selecting the facts of the versions `locators` name on its first served
 /// row in the order of `keys`, each a hidden key column and whether it
@@ -184,7 +229,11 @@ fn wrap(
     } else {
         format!(" ORDER BY {order}")
     };
-    let [served_head, served_tail] = SERVED_VERSIONS;
+    let [served_head, served_tail] = if reads.visible.is_some() {
+        HELD_VERSIONS
+    } else {
+        SERVED_VERSIONS
+    };
     let mut sql = String::with_capacity(
         [inner, served_head, &union, served_tail, &selected, &tail]
             .iter()
@@ -200,6 +249,21 @@ fn wrap(
         let _ = write!(
             sql,
             "{ctes}, \"served_s\" AS ({served}) SELECT \"q\".*{selected} FROM \"q\"{tail}"
+        );
+    } else if let Some(visible) = reads.visible {
+        // NOTE: our own design (#7554), the held facts stay in `q`: the rows name its own columns.
+        let mut columns = String::with_capacity(SELECTED_TEXT);
+        for (at, name) in visible.iter().enumerate() {
+            let _ = write!(
+                columns,
+                "{}\"q\".\"{name}\"",
+                if at == 0 { "" } else { ", " }
+            );
+        }
+        let _ = write!(
+            sql,
+            "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
+             SELECT {columns}{selected} FROM \"q\"{tail}"
         );
     } else {
         let _ = write!(
@@ -237,6 +301,7 @@ pub(super) fn render(
     let unread = Reads {
         versions: None,
         roots: None,
+        visible: reads.visible,
     };
     wrap(&sql, values, locators, keys, &unread)
 }
@@ -273,6 +338,9 @@ pub(super) struct Reads<'a> {
     pub(super) versions: Option<&'a str>,
     /// The CTE of the root node rows the spine joins.
     pub(super) roots: Option<&'a str>,
+    /// The columns of `q` its rows return, when `q` also carries the served
+    /// facts of its first root's versions ([`Builder::held_facts`]).
+    pub(super) visible: Option<&'a [Cow<'static, str>]>,
 }
 
 /// The main query [`hoisted`] renders after its CTEs, which [`wrap`] replaces.
@@ -346,6 +414,58 @@ fn read_served(union: &str, versions: &str, roots: Option<&str>) -> String {
          WHERE c.vo_id IS NOT NULL OR p.ehr_id IS NOT NULL",
         root("node", "v")
     )
+}
+
+impl Builder<'_> {
+    /// The columns of the statement, when every one is named and the served
+    /// facts of its first versioned-object root's version are appended after
+    /// them ([`Self::build_held_facts`]); `None` leaves the statement as it is.
+    pub(super) fn held_facts(&mut self) -> Option<Vec<Cow<'static, str>>> {
+        let mut names = Vec::new();
+        let mut named = true;
+        self.q.exprs_mut_for_each(|expr| match &expr.alias {
+            Some(alias) => names.push(alias.inner()),
+            None => named = false,
+        });
+        (named && self.build_held_facts()).then_some(names)
+    }
+
+    /// Appends the served facts of the version row the first
+    /// versioned-object root binds as the [`HELD`] columns: its version
+    /// row's, and its root archetype off the root's node row or, for a trunk
+    /// head whose root the statement does not bind, off its head row, which
+    /// holds the same `archetype_node_id` (#7556). `false` when it binds no
+    /// root or neither row.
+    fn build_held_facts(&mut self) -> bool {
+        let (Some(root), Some(v)) = (self.group_roots.first(), self.group_vos.first()) else {
+            return false;
+        };
+        let (root, v) = (root.clone(), v.clone());
+        let archetype = if root != v {
+            Expr::cust(format!(
+                "COALESCE(\"{root}\".data->>'archetype_node_id', \
+                 ext.node_archetype_node_id(\"{root}\".archetype, \"{root}\".rm_version))"
+            ))
+        } else if self.reads_trunk_head(&v) {
+            col(&head_alias(&v), VoHead::RootArchetype)
+        } else {
+            return false;
+        };
+        let facts = [
+            col(&v, VersionRow::VoId),
+            col(&v, VersionRow::SysVersion),
+            col(&v, VersionRow::EhrId),
+            col(&v, VersionRow::Kind),
+            col(&v, VersionRow::TemplateId),
+            col(&v, VersionRow::Origins),
+            col(&v, VersionRow::CreatingSystemId),
+            archetype,
+        ];
+        for (name, fact) in HELD.into_iter().zip(facts) {
+            self.q.expr_as(fact, iden(name));
+        }
+        true
+    }
 }
 
 /// The facts the first served row carries, by column: the revisions, read

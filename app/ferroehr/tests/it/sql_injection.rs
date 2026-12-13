@@ -556,6 +556,7 @@ const IDENTIFIERS: &[&str] = &[
     // vo_head
     "trunk_head_sys_version",
     "trunk_head_content_key",
+    "root_archetype",
     "restricted_at",
     "research_objected_at",
     "research_objection_ground",
@@ -588,6 +589,14 @@ const IDENTIFIERS: &[&str] = &[
     "served_a",
     "served_v",
     "served_n",
+    "served_vo",
+    "served_sv",
+    "served_ehr",
+    "served_kind",
+    "served_template",
+    "served_origins",
+    "served_creating",
+    "served_archetype",
     "origins",
     // the columns of the walk aggregates share (`aql::sql::select`)
     "min",

@@ -2370,7 +2370,9 @@ fn streaming_binds_projected_steps_as_left_laterals() {
          FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o",
     );
     assert_eq!(
-        sql.matches("LEFT JOIN LATERAL").count(),
+        crate::served_q::query_text(&sql)
+            .matches("LEFT JOIN LATERAL")
+            .count(),
         4,
         "data, events (shared), then data and items below the event"
     );

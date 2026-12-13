@@ -6,8 +6,8 @@
 //! The four shapes are cdr-benchmark v0.24.0's population queries that read
 //! more than EHRbase: the whole composition of a template and of an
 //! archetype, the compositions holding one of two classes, and an ACTION with
-//! its state. A statement over the population reads a whole root object off
-//! its version, a template id off its version row, a root archetype through
+//! its state. A statement over the population reads the served facts of its
+//! versions off its own rows, a whole root object off its version, a template id off its version row, a root archetype through
 //! `idx_node_hot_ehr_entry` alone, and an `OR` of classes no path reads as
 //! one `EXISTS`. Each test holds that the statement answers what it answered:
 //! a `LIMIT` larger than the answer streams the rows of the unlimited
@@ -44,24 +44,24 @@ const SHAPES: [Shape; 4] = [
         name: "composition by template",
         aql: "SELECT c FROM EHR e CONTAINS COMPOSITION c \
               WHERE c/archetype_details/template_id/value = $template_id",
-        ceiling: 869,
+        ceiling: 388,
     },
     Shape {
         name: "composition by archetype",
         aql: "SELECT c FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]",
-        ceiling: 1137,
+        ceiling: 653,
     },
     Shape {
         name: "observation or instruction",
         aql: "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
               CONTAINS (OBSERVATION o OR INSTRUCTION i)",
-        ceiling: 1598,
+        ceiling: 1021,
     },
     Shape {
         name: "action state",
         aql: "SELECT c/uid/value, a/name/value, a/ism_transition/current_state/value \
               FROM EHR e CONTAINS COMPOSITION c CONTAINS ACTION a",
-        ceiling: 5473,
+        ceiling: 4955,
     },
 ];
 
@@ -248,15 +248,23 @@ async fn the_served_facts_are_those_of_each_version_read_by_key() {
     }
 }
 
-/// A population statement reads no root node row for a whole root object or
-/// a template id, enters through the root's archetype, and tests an `OR` of
-/// classes no path reads in one `EXISTS`.
+/// A population statement carries the served facts of its versions on its
+/// own rows and returns only its own columns, reads no root node row for a
+/// whole root object or a template id, enters through the root's archetype,
+/// and tests an `OR` of classes no path reads in one `EXISTS`; a statement
+/// over named EHRs keeps its reads.
 #[test]
 fn a_population_statement_reads_each_version_once() {
     let root_row = r#"(SELECT * FROM "node" WHERE"#;
+    let held = r#"AS "served_vo""#;
     for shape in &SHAPES {
         let sql = lowered(shape.aql, Some(FETCH)).sql.to_string();
         let q = crate::served_q::query_text(&sql);
+        assert!(
+            q.contains(held) && sql.contains("FROM q) c") && !sql.contains(r#"SELECT "q".*"#),
+            "{}: the facts stay in q: {sql}",
+            shape.name
+        );
         match shape.name {
             "composition by template" => {
                 assert!(!q.contains(root_row), "no root row: {q}");
@@ -273,4 +281,16 @@ fn a_population_statement_reads_each_version_once() {
             _ => {}
         }
     }
+    let named = aql_sql_with(
+        SHAPES[0].aql,
+        &Params::default().with("template_id", ParamValue::Str("t".to_owned())),
+        vec![crate::fixtures::ehr("0190d5a8-2f4e-7c52-9a1e-4f6b2c3d4e5f")],
+        Some(FETCH),
+    )
+    .sql
+    .to_string();
+    assert!(
+        !named.contains(held),
+        "named EHRs keep their reads: {named}"
+    );
 }
