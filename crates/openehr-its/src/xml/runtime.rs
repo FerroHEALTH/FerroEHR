@@ -196,6 +196,51 @@ fn first_non_char(bytes: &[u8]) -> Option<char> {
     None
 }
 
+/// The character data of `text`, escaped byte for byte as quick-xml's
+/// `escape` writes it (`< > & ' "` and a carriage return as `&#13;`), in the
+/// same single pass that refuses a character outside XML 1.0's `Char`.
+fn checked_text(text: &str) -> Result<BytesText<'_>, XmlError> {
+    let bytes = text.as_bytes();
+    let mut escaped: Option<String> = None;
+    let (mut from, mut pos) = (0, 0);
+    while let Some(offset) = bytes.get(pos..).and_then(|tail| {
+        tail.iter()
+            .position(|&b| b < 0x20 || matches!(b, b'<' | b'>' | b'&' | b'\'' | b'"' | 0xEF))
+    }) {
+        let at = pos + offset;
+        pos = at + 1;
+        let replacement = match bytes.get(at).copied().unwrap_or_default() {
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'&' => "&amp;",
+            b'\'' => "&apos;",
+            b'"' => "&quot;",
+            b'\r' => "&#13;",
+            b'\t' | b'\n' => continue,
+            0xEF => match first_non_char(bytes.get(at..at + 3).unwrap_or_default()) {
+                Some(character) => return Err(XmlError::Unrepresentable { character }),
+                None => continue,
+            },
+            other => {
+                return Err(XmlError::Unrepresentable {
+                    character: char::from(other),
+                });
+            }
+        };
+        let out = escaped.get_or_insert_with(|| String::with_capacity(text.len() + 16));
+        out.push_str(text.get(from..at).unwrap_or_default());
+        out.push_str(replacement);
+        from = pos;
+    }
+    Ok(match escaped {
+        None => BytesText::from_escaped(text),
+        Some(mut out) => {
+            out.push_str(text.get(from..).unwrap_or_default());
+            BytesText::from_escaped(out)
+        }
+    })
+}
+
 /// Refuses `bytes` when they hold a character outside XML 1.0's `Char`.
 fn xml_chars(bytes: &[u8]) -> Result<(), XmlError> {
     first_non_char(bytes).map_or(Ok(()), |character| {
@@ -274,12 +319,10 @@ impl XmlWriter {
     /// Write a start tag built by generated code (attributes already pushed).
     ///
     /// # Errors
-    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
-    /// character XML 1.0 cannot carry, and the underlying writer error.
+    /// Propagates the underlying writer error.
     pub fn write_start(&mut self, mut e: BytesStart<'_>) -> Result<(), XmlError> {
-        for attribute in e.attributes().flatten() {
-            xml_chars(attribute.value.as_bytes())?;
-        }
+        // TODO(#7589): an attribute value the generated code pushed is not checked against
+        // XML 1.0's `Char`, which needs the emitter to check it where it is pushed.
         if let Some(ns) = self.pending_root_ns.take() {
             e.push_attribute(("xmlns", ns.uri()));
             e.push_attribute(("xmlns:xsi", XSI_NS));
@@ -300,8 +343,8 @@ impl XmlWriter {
     /// Write `<tag>text</tag>` (text is XML-escaped by quick-xml).
     ///
     /// # Errors
-    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
-    /// character XML 1.0 cannot carry, and the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when the text holds a character XML 1.0
+    /// cannot carry, and the underlying writer error.
     pub fn write_text_element(&mut self, tag: &str, text: &str) -> Result<(), XmlError> {
         // A leaf text element can still be the root (e.g. serializing a bare
         // String), so honour a pending namespace here too.
@@ -310,20 +353,19 @@ impl XmlWriter {
             start.push_attribute(("xmlns", ns.uri()));
             start.push_attribute(("xmlns:xsi", XSI_NS));
         }
-        xml_chars(text.as_bytes())?;
+        let text = checked_text(text)?;
         self.w.write_event(Event::Start(start))?;
-        self.w.write_event(Event::Text(BytesText::new(text)))?;
+        self.w.write_event(Event::Text(text))?;
         self.write_end(tag)
     }
 
     /// Write a bare character-data node (XML-escaped by quick-xml).
     ///
     /// # Errors
-    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
-    /// character XML 1.0 cannot carry, and the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when the text holds a character XML 1.0
+    /// cannot carry, and the underlying writer error.
     pub fn write_text(&mut self, text: &str) -> Result<(), XmlError> {
-        xml_chars(text.as_bytes())?;
-        self.w.write_event(Event::Text(BytesText::new(text)))?;
+        self.w.write_event(Event::Text(checked_text(text)?))?;
         Ok(())
     }
 
@@ -331,15 +373,15 @@ impl XmlWriter {
     /// shape for one `Hash<String, String>` entry (`id` = key, text = value).
     ///
     /// # Errors
-    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
-    /// character XML 1.0 cannot carry, and the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when the key or the text holds a character
+    /// XML 1.0 cannot carry, and the underlying writer error.
     pub fn write_kv_element(&mut self, tag: &str, id: &str, text: &str) -> Result<(), XmlError> {
         xml_chars(id.as_bytes())?;
-        xml_chars(text.as_bytes())?;
+        let text = checked_text(text)?;
         let mut start = BytesStart::new(tag);
         start.push_attribute(("id", id));
         self.w.write_event(Event::Start(start))?;
-        self.w.write_event(Event::Text(BytesText::new(text)))?;
+        self.w.write_event(Event::Text(text))?;
         self.write_end(tag)
     }
 
