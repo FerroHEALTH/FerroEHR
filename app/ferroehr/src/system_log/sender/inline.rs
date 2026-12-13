@@ -5,6 +5,7 @@
 //! in place of a reservation, where the audit store shares the clinical
 //! database (#7557). No specification governs it: our own design.
 
+#[cfg(feature = "fhir")]
 use std::sync::Arc;
 
 use super::AuditSender;

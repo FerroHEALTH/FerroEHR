@@ -68,7 +68,7 @@ impl BesideIntake {
     pub const PARAMS: usize = 8;
 
     /// The values that write `entries`, leaving out the parts `stored` names
-    /// and naming the token ids `known` holds, as [`take_in`] sends them.
+    /// and naming the token ids `known` holds, as [`super::take_in`] sends them.
     ///
     /// # Errors
     /// [`AccessLogError::TooMany`] when the batch holds more entries or units
