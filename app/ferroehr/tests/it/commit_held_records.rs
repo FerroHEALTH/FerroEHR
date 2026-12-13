@@ -694,17 +694,13 @@ async fn a_held_write_after_the_token_generation_moved_is_indexed_with_its_token
     .execute(&pool)
     .await
     .expect("the committed writes' holds are released");
-    ferroehr::system_log::store::AuditStore::new(pool.clone())
-        .catch_up()
-        .await
-        .expect("the index catches up");
     let tokens: Option<i32> = sqlx::query_scalar(
-        "SELECT cardinality(i.search_tokens) FROM audit.access_log_index i WHERE i.entry_id = $1",
+        "SELECT cardinality(e.search_tokens) FROM audit.access_log_entry e WHERE e.id = $1",
     )
     .bind(newest)
     .fetch_optional(&pool)
     .await
-    .expect("the newest entry's index row")
+    .expect("the newest entry's row")
     .flatten();
     assert!(
         tokens.is_some_and(|count| count > 0),

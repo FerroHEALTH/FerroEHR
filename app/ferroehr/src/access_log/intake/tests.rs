@@ -13,8 +13,9 @@ use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, Object
 use crate::system_log::retention::LogRetention;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 
-/// The intake form of a granted read of the EHR `ehr`.
-fn intake(ehr: &str) -> IntakeEntry {
+/// The access-log entry of alice's granted read of the EHR `ehr`, naming
+/// it as the read's object when `object` holds.
+fn read_entry(ehr: &str, object: bool) -> AccessLogEntry {
     let mut event = AuditEvent::new(
         EventActionCode::Read,
         ObjectClass::Ehr,
@@ -22,14 +23,19 @@ fn intake(ehr: &str) -> IntakeEntry {
     );
     event.user_id = "alice".to_owned();
     event.ehr_id = Some(ehr.to_owned());
-    event.object_id = Some(ehr.to_owned());
+    if object {
+        event.object_id = Some(ehr.to_owned());
+    }
     let retention = stated(
         Some(jiff::civil::date(2031, 11, 8)),
         &LogRetention::default(),
     );
-    let mut entry =
-        entry_of(&event, None, "cdr-intake-writer.example.org", retention).expect("an entry");
-    IntakeEntry::of(&mut entry, None).expect("the intake form")
+    entry_of(&event, None, "cdr-intake-writer.example.org", retention).expect("an entry")
+}
+
+/// The intake form of a granted read of the EHR `ehr`.
+fn intake(ehr: &str) -> IntakeEntry {
+    IntakeEntry::of(&mut read_entry(ehr, true), None).expect("the intake form")
 }
 
 /// A request of `entries`, with the receiver of its answer.
@@ -424,4 +430,283 @@ proptest::proptest! {
             proptest::prop_assert_eq!(hit, fresh);
         }
     }
+}
+
+/// An indexed read of the EHR `ehr` under the render policy `policy`, with
+/// a shared search token and the caller's token `caller`.
+fn indexed(ehr: &str, policy: &[u8], caller: &str) -> IntakeEntry {
+    let mut entry = read_entry(ehr, false);
+    let index = super::IndexRow {
+        action: "R",
+        outcome: 0,
+        principal: Some("alice".to_owned()),
+        patient_id: None,
+        resource_id: None,
+        request_id: None,
+        client_ip: None,
+        ehr_id: None,
+        render_policy: policy.to_vec(),
+    };
+    IntakeEntry::of(&mut entry, Some(index))
+        .expect("the intake form")
+        .with_tokens(vec![
+            super::EntryToken {
+                parameter: "type",
+                system: Some("http://terminology.hl7.org/CodeSystem/audit-event-type".into()),
+                code: Some("rest".into()),
+                shared: true,
+            },
+            super::EntryToken {
+                parameter: "agent.identifier",
+                system: None,
+                code: Some(caller.to_owned().into()),
+                shared: false,
+            },
+        ])
+}
+
+/// A render policy the store holds, by its digest.
+async fn policy(pool: &sqlx::PgPool) -> Vec<u8> {
+    sqlx::query_scalar("SELECT audit.register_render_policy('{\"intake_tokens\": true}'::jsonb)")
+        .fetch_one(pool)
+        .await
+        .expect("the render policy")
+}
+
+/// The search tokens of the entry of the EHR `ehr`, as the store keeps them.
+async fn tokens_of(pool: &sqlx::PgPool, ehr: &str) -> Vec<i32> {
+    sqlx::query_scalar(
+        "SELECT e.search_tokens FROM audit.access_log_entry e WHERE e.ehr_id = $1::uuid",
+    )
+    .bind(ehr)
+    .fetch_one(pool)
+    .await
+    .expect("the entry")
+}
+
+/// The render policy, the writers' learned ids and a connection of a test
+/// that writes indexed entries on `pool`.
+async fn writer(
+    pool: &sqlx::PgPool,
+) -> (Vec<u8>, super::gather::Known, crate::db::acquire::Checkout) {
+    let policy = policy(pool).await;
+    let conn = crate::db::acquire::acquire(pool)
+        .await
+        .expect("a connection");
+    (policy, super::gather::Known::default(), conn)
+}
+
+/// Asserts the caller's token `own` an entry names is stored and is not
+/// `gone`, the id retention deleted.
+async fn assert_stored(pool: &sqlx::PgPool, own: i32, gone: i32) {
+    assert_ne!(own, gone, "the deleted id is not named");
+    let stored: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM audit.audit_search_token t WHERE t.id = $1)",
+    )
+    .bind(own)
+    .fetch_one(pool)
+    .await
+    .expect("the token reads");
+    assert!(stored, "the entry names a stored token");
+}
+
+/// A statement that names the ids the writers learned stores the same search
+/// tokens as the statement that resolved their text (#7552).
+#[tokio::test]
+async fn learned_token_ids_store_the_tokens_their_text_resolved_to() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (policy, known, mut conn) = writer(&pool).await;
+    let first = "7d44b88c-4199-4bad-97dc-0000000000d1";
+    let second = "7d44b88c-4199-4bad-97dc-0000000000d2";
+    super::gather::write_known(&mut conn, &known, &[indexed(first, &policy, "nurse")], None)
+        .await
+        .expect("the first write");
+    assert!(known.tokens.held(), "the writer learned the ids");
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(second, &policy, "nurse")],
+        None,
+    )
+    .await
+    .expect("the second write, by the learned ids");
+    let tokens = tokens_of(&pool, first).await;
+    assert_eq!(
+        tokens.len(),
+        2,
+        "a shared set and the caller's token: {tokens:?}"
+    );
+    assert!(tokens.first().is_some_and(|set| *set < 0), "{tokens:?}");
+    assert_eq!(tokens_of(&pool, second).await, tokens);
+}
+
+/// A token retention deleted while a writer still knew its id is never
+/// named by that id: the generation moved, the statement is refused, and the
+/// writer writes it again from the text, under a stored token (#7552).
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test releases a token as retention does, on a raw pool connection"
+)]
+async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (policy, known, mut conn) = writer(&pool).await;
+    let first = "7d44b88c-4199-4bad-97dc-0000000000e1";
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(first, &policy, "leaving")],
+        None,
+    )
+    .await
+    .expect("the first write");
+    let gone = *tokens_of(&pool, first)
+        .await
+        .last()
+        .expect("the caller's token");
+    let mut tx = pool.begin().await.expect("begin");
+    for statement in [
+        "ALTER TABLE audit.access_log_entry DISABLE TRIGGER USER",
+        "UPDATE audit.access_log_entry SET search_tokens = '{}'",
+        "ALTER TABLE audit.access_log_entry ENABLE TRIGGER USER",
+        "SELECT audit.lock_search_tokens()",
+        "SELECT set_config('ferroehr.audit_reaping', 'on', true)",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *tx)
+            .await
+            .expect("retention's setting");
+    }
+    let released: i64 = sqlx::query_scalar("SELECT audit.release_search_tokens(ARRAY[$1])")
+        .bind(gone)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("retention releases the token no record names");
+    // NOTE: our own design (#5762), a test commit of retention that no request makes.
+    tx.commit().await.expect("commit");
+    assert!(released >= 1, "the caller's token is deleted");
+    assert!(known.tokens.held(), "the writer still knows the deleted id");
+    let second = "7d44b88c-4199-4bad-97dc-0000000000e2";
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(second, &policy, "leaving")],
+        None,
+    )
+    .await
+    .expect("the write, refused once and written again from the text");
+    let own = *tokens_of(&pool, second)
+        .await
+        .last()
+        .expect("the caller's token");
+    assert_stored(&pool, own, gone).await;
+}
+
+/// Retention that deletes a token a writer knows the id of, and commits
+/// while that writer's statement waits for the writers' hold on the tokens,
+/// after the statement took its snapshot: the statement reads the moved
+/// generation under its row lock, is refused, and the writer writes the
+/// entry again under a stored token (#7552).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test runs retention on a raw pool connection beside a waiting writer"
+)]
+async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let policy = policy(&pool).await;
+    let known = std::sync::Arc::new(super::gather::Known::default());
+    let first = "7d44b88c-4199-4bad-97dc-0000000000f7";
+    {
+        let mut conn = crate::db::acquire::acquire(&pool)
+            .await
+            .expect("a connection");
+        super::gather::write_known(
+            &mut conn,
+            &known,
+            &[indexed(first, &policy, "racing")],
+            None,
+        )
+        .await
+        .expect("the first write");
+    }
+    let gone = *tokens_of(&pool, first)
+        .await
+        .last()
+        .expect("the caller's token");
+    let mut unnamed = pool.begin().await.expect("begin");
+    for statement in [
+        "ALTER TABLE audit.access_log_entry DISABLE TRIGGER USER",
+        "UPDATE audit.access_log_entry SET search_tokens = '{}'",
+        "ALTER TABLE audit.access_log_entry ENABLE TRIGGER USER",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *unnamed)
+            .await
+            .expect("no record names the token");
+    }
+    // NOTE: our own design (#5762), a test commit that unnames tokens, which no request makes.
+    unnamed.commit().await.expect("commit");
+    let mut retention = pool.begin().await.expect("begin");
+    for statement in [
+        "SELECT audit.lock_search_tokens()",
+        "SELECT set_config('ferroehr.audit_reaping', 'on', true)",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *retention)
+            .await
+            .expect("retention's setting");
+    }
+    let released: i64 = sqlx::query_scalar("SELECT audit.release_search_tokens(ARRAY[$1])")
+        .bind(gone)
+        .fetch_one(&mut *retention)
+        .await
+        .expect("retention releases the token no record names");
+    assert!(released >= 1, "the caller's token is deleted");
+    let second = "7d44b88c-4199-4bad-97dc-0000000000f8";
+    let writer = tokio::spawn({
+        let (pool, known, policy) = (pool.clone(), std::sync::Arc::clone(&known), policy.clone());
+        async move {
+            let mut conn = crate::db::acquire::acquire(&pool)
+                .await
+                .expect("a connection");
+            super::gather::write_known(
+                &mut conn,
+                &known,
+                &[indexed(second, &policy, "racing")],
+                None,
+            )
+            .await
+        }
+    });
+    let mut waited = false;
+    for _ in 0..200 {
+        waited = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_locks l WHERE l.locktype = 'advisory' \
+             AND NOT l.granted AND l.classid::int = hashtext('audit.audit_search_token') \
+             AND l.objid = 0 AND l.objsubid = 2)",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the lock table reads");
+        if waited {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(waited, "the writer's statement waits for the writers' hold");
+    // NOTE: our own design (#5762), a test commit of retention that no request makes.
+    retention.commit().await.expect("retention commits");
+    writer
+        .await
+        .expect("the writer task")
+        .expect("the write, refused once and written again from the text");
+    let own = *tokens_of(&pool, second)
+        .await
+        .last()
+        .expect("the caller's token");
+    assert_stored(&pool, own, gone).await;
 }

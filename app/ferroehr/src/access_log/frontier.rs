@@ -97,8 +97,22 @@ pub struct Frontier {
     pace: Option<Pace>,
     marked_at: Option<std::time::Instant>,
     settled: bool,
-    indexed: i64,
+    cleaned: i64,
+    cleaned_at: Option<std::time::Instant>,
 }
+
+/// The entries the frontier passes between two merges of the search index's
+/// pending list under load.
+///
+/// About 1.5 MB of pending entries, below the index's
+/// `gin_pending_list_limit` of 16 MB, so no intake statement merges the list
+/// (audit migration 0013).
+pub const CLEAN_AFTER: i64 = 10_000;
+
+/// The least time between two merges of the search index's pending list
+/// while the logs are at rest, so a quiet log's few entries are merged in one
+/// batch rather than each round.
+pub const CLEAN_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// When a round that found a log moved takes a mark: once `every` passed
 /// since the last, or at once when the access log moved `after` ids or more.
@@ -147,7 +161,7 @@ impl Frontier {
     }
 
     /// How far the newest mark's access-log id lies past the frontier: the
-    /// entries a round found that the next one indexes.
+    /// entries a round found that a later one passes.
     #[must_use]
     pub fn behind(&self) -> i64 {
         self.marked
@@ -164,23 +178,33 @@ impl Frontier {
     }
 
     /// Whether the last round found both logs where the last mark left them
-    /// and every mark passed, and the search index reached the frontier: a
-    /// round now finds nothing to do until a log moves (#7307).
+    /// and every mark passed, and no merge of the search index's pending
+    /// list is due: a round now finds nothing to do until a log moves
+    /// (#7307).
     #[must_use]
     pub fn at_rest(&self) -> bool {
-        self.settled && !self.index_due()
+        self.settled && !self.clean_due()
     }
 
-    /// Whether the access log's frontier moved past the search index's
-    /// cursor the last index pass returned.
+    /// Whether the search index's pending list is due a merge: the frontier
+    /// passed [`CLEAN_AFTER`] entries since the last merge, or passed any
+    /// while the logs are at rest and [`CLEAN_IDLE`] has gone by since the
+    /// last merge (#7552).
+    ///
+    /// A merge of many entries writes each posting page once for all of
+    /// them, where a merge each round writes it again each round.
     #[must_use]
-    pub fn index_due(&self) -> bool {
-        self.reached.access_log > self.indexed
+    pub fn clean_due(&self) -> bool {
+        let passed = self.reached.access_log.saturating_sub(self.cleaned);
+        let idle = self.cleaned_at.is_none_or(|at| at.elapsed() >= CLEAN_IDLE);
+        passed >= CLEAN_AFTER || (self.settled && passed > 0 && idle)
     }
 
-    /// Notes the search index's cursor an index pass returned.
-    pub fn indexed(&mut self, cursor: i64) {
-        self.indexed = self.indexed.max(cursor);
+    /// Notes that a merge of the pending list covered the entries up to
+    /// `upto`.
+    pub fn cleaned(&mut self, upto: i64) {
+        self.cleaned = self.cleaned.max(upto);
+        self.cleaned_at = Some(std::time::Instant::now());
     }
 
     /// Whether the frontier of `chain` moved past the records already owed

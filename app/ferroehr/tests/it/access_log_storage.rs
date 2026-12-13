@@ -78,12 +78,11 @@ fn read(n: u32) -> AuditEvent {
     event
 }
 
-/// The relations an entry takes room in: its row, its search index row, its
+/// The relations an entry takes room in: its row and its search indexes, its
 /// shared part, its search tokens and their sets, and the seals of its
 /// windows.
-const RELATIONS: [&str; 6] = [
+const RELATIONS: [&str; 5] = [
     "access_log_entry",
-    "access_log_index",
     "access_log_shared",
     "audit_search_token",
     "audit_search_set",
@@ -183,22 +182,11 @@ async fn seed_on(pool: &sqlx::PgPool, entries: u32) -> (AuditHandle, AuditSender
 }
 
 /// The log the plan tests read, seeded once per test binary build (#6352):
-/// [`ENTRIES`] reads, indexed up to all but the newest four requests' entries,
-/// as between two frontier rounds, and vacuumed. Each test reads its own
-/// clone of it.
+/// [`ENTRIES`] reads, vacuumed. Each test reads its own clone of it.
 async fn plan_log() -> testkit::TestDb {
     testkit::seeded::seeded_db("access_log_storage plan log", async |db| {
         let pool = db.pool();
-        let (drain, sender, _checkpoints) = seed_on(&pool, ENTRIES).await;
-        let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-            .fetch_one(&pool)
-            .await
-            .expect("the last entry id reads");
-        sender
-            .store()
-            .index_access_log(last - i64::from(PER_REQUEST) * 4)
-            .await
-            .expect("the index moves");
+        let (drain, _sender, _checkpoints) = seed_on(&pool, ENTRIES).await;
         vacuum(&pool).await;
         let runtime = drain.runtime_pool();
         drain.shutdown(Duration::from_secs(10)).await;
@@ -206,14 +194,6 @@ async fn plan_log() -> testkit::TestDb {
     })
     .await
     .expect("the seeded plan log")
-}
-
-/// The search index's cursor in the log of `pool`.
-async fn index_cursor(pool: &sqlx::PgPool) -> i64 {
-    sqlx::query_scalar("SELECT last_id FROM audit.access_log_index_state WHERE singleton")
-        .fetch_one(pool)
-        .await
-        .expect("the index cursor reads")
 }
 
 /// Vacuum and analyse every relation of [`RELATIONS`], as autovacuum leaves
@@ -241,109 +221,88 @@ async fn plan(pool: &sqlx::PgPool, count: &str) -> String {
 }
 
 /// The ITI-81 total of the access log, the whole log and a date window,
-/// reads no indexed entry's row: each is counted from the search index's time
-/// index alone, which carries whether an entry is indexed, or from the
-/// index's own narrow rows. The entries
-/// past the index's cursor are read by a key range of their rows, and the
-/// entries a write holds are left out by their key (#5784, #5968, #6242,
-/// #6319).
+/// reads no entry's row: each is counted from the entries' time index alone,
+/// which carries whether an entry is indexed and its key, so the entries a
+/// write holds are left out by their key (#5784, #5968, #6242, #7552).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_iti81_total_is_counted_from_the_time_index() {
     let db = plan_log().await;
     let pool = db.pool();
-    let cursor = index_cursor(&pool).await;
-    // NOTE: our own design (#6319), where the count takes most of the index the planner may read
-    // its narrow rows in place of its time index; neither reads an entry's row.
     for count in [
-        format!("SELECT count(*) FROM audit.access_log_search({cursor})"),
-        format!(
-            "SELECT count(*) FROM audit.access_log_search({cursor}) \
-             WHERE recorded_at >= now() - interval '1 hour' AND recorded_at < now()"
-        ),
+        "SELECT count(*) FROM audit.access_log_search()",
+        "SELECT count(*) FROM audit.access_log_search() \
+         WHERE recorded_at >= now() - interval '1 hour' AND recorded_at < now()",
     ] {
-        let plan = plan(&pool, &count).await;
+        let plan = plan(&pool, count).await;
         let nodes = plan_nodes(&serde_json::from_str(&plan).expect("a plan"));
-        let indexed = |kind: &str, index: &str| {
-            (kind == "Index Only Scan" && index == "ix_access_log_index_time") || kind == "Seq Scan"
-        };
-        assert!(
+        let entries = || {
             nodes
                 .iter()
-                .any(|(kind, read, index)| read == "access_log_index" && indexed(kind, index))
-                && nodes
-                    .iter()
-                    .all(|(kind, read, index)| read != "access_log_index" || indexed(kind, index))
-                && nodes
-                    .iter()
-                    .all(|(kind, read, index)| read != "access_log_entry"
-                        || (kind.starts_with("Index") && index == "pk_access_log_entry")),
-            "`{count}` reads no indexed entry's row, and past the cursor reads by key: {plan}"
+                .filter(|(_, read, _)| read == "access_log_entry")
+        };
+        assert!(
+            entries().count() > 0
+                && entries().all(|(kind, _, index)| kind == "Index Only Scan"
+                    && index == "ix_access_log_entry_time"),
+            "`{count}` reads no entry's row: {plan}"
         );
     }
 }
 
 /// The newest entries of the ITI-81 search, the person's trail and a page of
-/// the log are read through the search index, merged with the few past its
-/// cursor, never by a sort of the whole index (#6319).
+/// the log are read through the entries' indexes in their order, never by a
+/// sort of the whole log (#6319, #7552).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_newest_page_reads_the_index_in_its_order() {
     let db = plan_log().await;
     let pool = db.pool();
-    let cursor = index_cursor(&pool).await;
     for (page, index) in [
         (
-            format!(
-                "SELECT chain_seq FROM audit.access_log_search({cursor}) \
-                 ORDER BY recorded_at DESC LIMIT 21"
-            ),
-            "ix_access_log_index_time",
+            "SELECT chain_seq FROM audit.access_log_search() ORDER BY recorded_at DESC LIMIT 21",
+            "ix_access_log_entry_time",
         ),
         (
             "SELECT chain_seq, content FROM audit.access_log_record \
-             ORDER BY time_recorded DESC LIMIT 21"
-                .to_owned(),
-            "ix_access_log_index_time",
+             ORDER BY time_recorded DESC LIMIT 21",
+            "ix_access_log_entry_time",
         ),
         (
-            format!(
-                "SELECT chain_seq FROM audit.access_log_search({cursor}) \
-                 WHERE patient_id = 'patient-000000000007' ORDER BY recorded_at DESC LIMIT 21"
-            ),
-            "ix_access_log_index_patient",
+            "SELECT chain_seq FROM audit.access_log_search() \
+             WHERE patient_id = 'patient-000000000007' ORDER BY recorded_at DESC LIMIT 21",
+            "ix_access_log_entry_patient",
         ),
     ] {
-        let plan = plan(&pool, &page).await;
+        let plan = plan(&pool, page).await;
         let nodes = plan_nodes(&serde_json::from_str(&plan).expect("a plan"));
         // NOTE: our own design (#6373), a filter the planner knows to match a few rows may read
         // them through its index as a bitmap and sort those few.
         assert!(
             nodes.iter().any(|(kind, read, used)| used == index
                 && (kind == "Bitmap Index Scan"
-                    || (read == "access_log_index" && kind.starts_with("Index"))))
+                    || (read == "access_log_entry" && kind.starts_with("Index"))))
                 && nodes
                     .iter()
-                    .all(|(kind, read, _)| read != "access_log_index" || kind != "Seq Scan"),
-            "`{page}` reads {index}, never the whole index: {plan}"
+                    .all(|(kind, read, _)| read != "access_log_entry" || kind != "Seq Scan"),
+            "`{page}` reads {index}, never the whole log: {plan}"
         );
     }
 }
 
-/// An ITI-81 page reads each access-log record it serves by one primary-key
-/// read of its row, with entries past the search index's cursor (#6320).
+/// An ITI-81 page finds its records through the entries' time index once and
+/// reads each access-log record it serves by one primary-key read of its row
+/// (#6320).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_iti81_page_reads_each_record_it_serves_by_its_key() {
     let db = plan_log().await;
     let pool = db.pool();
-    let cursor = index_cursor(&pool).await;
     let filter = AuditSearchFilter {
         count: 20,
         ..AuditSearchFilter::default()
     };
-    let (sql, values) =
-        ferroehr::system_log::store::search_page::page_statement(&pool, &filter, cursor)
-            .await
-            .expect("the criteria resolve")
-            .expect("a page");
+    let (sql, values) = ferroehr::system_log::store::search_page::page_statement(&pool, &filter)
+        .await
+        .expect("the criteria resolve")
+        .expect("a page");
     let plan: serde_json::Value = sqlx::query_scalar_with(
         sqlx::AssertSqlSafe(format!("EXPLAIN (ANALYZE, FORMAT JSON) {sql}")),
         values,
@@ -356,19 +315,16 @@ async fn an_iti81_page_reads_each_record_it_serves_by_its_key() {
     assert!(
         loops
             .iter()
-            .filter(|(_, read, ..)| {
-                ["access_log_index", "access_log_index_state"].contains(&read.as_str())
-            })
+            .filter(|(_, _, index, _)| index == "ix_access_log_entry_time")
             .all(|(.., n)| *n <= 1),
-        "the search index and its cursor are read for the page's keys, never once a record: \
-         {plan}"
+        "the time index is read for the page's keys, never once a record: {plan}"
     );
     assert!(
         loops
             .iter()
             .filter(|(_, read, ..)| read == "access_log_entry")
-            .all(|(kind, _, index, _)| kind.starts_with("Index") && index == "pk_access_log_entry"),
-        "an entry's row is read by its key: {plan}"
+            .all(|(kind, ..)| kind.starts_with("Index")),
+        "an entry's row is read through an index: {plan}"
     );
     assert!(
         loops
@@ -472,36 +428,20 @@ async fn found(seeded: &Seeded, criteria: Vec<AuditCriterion>) -> i64 {
     found_in(seeded.sender.store(), criteria).await
 }
 
-/// The ITI-81 total of the records `criteria` match in `store`, asked again
-/// while it is refused as behind until [`SETTLED`] passes.
-///
-/// The frontier follows the `xmin` of the whole server, so a transaction
-/// another test holds open can keep the index behind for longer than one
-/// search waits (#6475).
+/// The ITI-81 total of the records `criteria` match in `store`.
 async fn found_in(store: &AuditStore, criteria: Vec<AuditCriterion>) -> i64 {
-    let filter = AuditSearchFilter {
-        criteria,
-        count: 1,
-        total: true,
-        ..AuditSearchFilter::default()
-    };
-    let deadline = std::time::Instant::now() + SETTLED;
-    let answered = loop {
-        match store.search(&filter).await {
-            Err(ferroehr::system_log::AuditError::IndexBehind(_))
-                if std::time::Instant::now() < deadline => {}
-            answered => break answered,
-        }
-    };
-    answered
+    store
+        .search(&AuditSearchFilter {
+            criteria,
+            count: 1,
+            total: true,
+            ..AuditSearchFilter::default()
+        })
+        .await
         .expect("the ITI-81 search answers")
         .total
         .expect("the search counts")
 }
-
-/// How long [`found_in`] asks again while other tests' transactions hold
-/// the server's `xmin` back.
-const SETTLED: Duration = Duration::from_secs(120);
 
 /// The reads of the seed `0..entries` that `keep` keeps, counted.
 fn reads(entries: u32, keep: impl Fn(&AuditEvent) -> bool) -> i64 {
@@ -627,244 +567,16 @@ async fn the_seeded_log_verifies_searches_reads_and_erases() {
     );
 }
 
-/// What the readers of the seeded log answer: [`column_answers`] and
-/// [`token_answer`] of its store.
-async fn answers(seeded: &Seeded) -> String {
-    let store = seeded.sender.store();
-    format!(
-        "{}\n{}",
-        column_answers(seeded, store).await,
-        token_answer(store).await
-    )
-}
-
-/// The ITI-81 totals of a patient, an agent and the whole log and its newest
-/// page from `store`, one EHR's log and one entry read by its uid.
-async fn column_answers(seeded: &Seeded, store: &AuditStore) -> String {
-    let mut answers = Vec::new();
-    for criteria in [
-        vec![AuditCriterion::Patient(vec![
-            "patient-000000000007".to_owned(),
-        ])],
-        vec![AuditCriterion::Agent(vec!["user-3".to_owned()])],
-        Vec::new(),
-    ] {
-        answers.push(found_in(store, criteria).await.to_string());
-    }
-    let page = store
-        .search(&AuditSearchFilter {
-            count: 50,
-            total: true,
-            ..AuditSearchFilter::default()
-        })
-        .await
-        .expect("the ITI-81 page answers");
-    answers.push(format!(
-        "{:?} {} {:?}",
-        page.total, page.more, page.documents
-    ));
-    let log = seeded.checkpoints.store();
-    let own = log
-        .search(&LogQuery {
-            ehr_id: Some(ehr(7)),
-            ..LogQuery::default()
-        })
-        .await
-        .expect("the EHR's log is read");
-    answers.push(format!("{own:?}"));
-    let Some(AccessLogRecord::AccessLogEntry(first)) = own.first() else {
-        panic!("the EHR's log holds entries: {own:?}");
-    };
-    let read = log.read(first.uid.value()).await.expect("the entry reads");
-    answers.push(format!("{read:?}"));
-    answers.join("\n")
-}
-
-/// The ITI-81 total of an address from `store`, which moves the index past
-/// every entry first (#6322).
-async fn token_answer(store: &AuditStore) -> String {
-    found_in(
-        store,
-        vec![AuditCriterion::Address(vec!["10.0.2.9".to_owned()])],
-    )
-    .await
-    .to_string()
-}
-
-/// The rows of the search index, as text, in entry order.
-async fn index_rows(pool: &sqlx::PgPool) -> String {
-    sqlx::query_scalar(
-        "SELECT coalesce(string_agg(i::text, E'\\n' ORDER BY i.entry_id), '') \
-         FROM audit.access_log_index i",
-    )
-    .fetch_one(pool)
-    .await
-    .expect("the index is read")
-}
-
-/// The search index lags the entries by up to a frontier round (#6319): with
-/// rounds held while entries stand past the cursor, with the cursor an ITI-81
-/// page binds behind the stored one (#6373), and with the cursor behind after
-/// a crash, every reader answers as with every entry indexed. A token reader
-/// moves the index past every entry first (#6322), and the next round renders
-/// and copies the same rows again, search tokens included, even after the
-/// store's token generation moved on.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test moves the token generation on a raw pool connection, as only the owner can"
-)]
-async fn every_entry_is_found_wherever_the_index_cursor_stands() {
-    const SEEDED: u32 = 400;
-    const PAST: u32 = PER_REQUEST * 2;
-    let mut seeded = seed(SEEDED).await;
-    let pool = seeded.db.pool();
-    let store = seeded.sender.store().clone();
-
-    // No round commits while the lock is held, as when each one fails before its commit.
-    let mut held = pool.acquire().await.expect("a connection");
-    sqlx::query("SELECT pg_advisory_lock(hashtext('audit.access_log_index'), 0)")
-        .execute(&mut *held)
-        .await
-        .expect("the indexing lock is held");
-    for first in (SEEDED..SEEDED + PAST).step_by(usize::try_from(PER_REQUEST).expect("a step")) {
-        let events = (first..first + PER_REQUEST).map(read).collect();
-        seeded
-            .sender
-            .record(events, None)
-            .await
-            .expect("the reads are recorded");
-    }
-    let deadline = std::time::Instant::now() + Duration::from_secs(120);
-    while sqlx::query_scalar::<_, i64>("SELECT count(*) FROM audit.access_log_record")
-        .fetch_one(&pool)
-        .await
-        .expect("the access log is counted")
-        < i64::from(SEEDED + PAST)
-    {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the reads are chained"
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-        .fetch_one(&pool)
-        .await
-        .expect("the last entry id reads");
-    let stored: i64 =
-        sqlx::query_scalar("SELECT last_id FROM audit.access_log_index_state WHERE singleton")
-            .fetch_one(&pool)
-            .await
-            .expect("the cursor reads");
-    assert!(
-        stored < last,
-        "entries stand past the cursor: {stored} of {last}"
-    );
-    // The token reader would wait on the held rounds, so it is left out here.
-    let behind = column_answers(&seeded, &store).await;
-    sqlx::query("SELECT pg_advisory_unlock(hashtext('audit.access_log_index'), 0)")
-        .execute(&mut *held)
-        .await
-        .expect("the indexing lock is released");
-    drop(held);
-
-    assert_eq!(
-        store.index_access_log(last).await.expect("the index moves"),
-        last,
-        "every entry is indexed"
-    );
-    let rows = index_rows(&pool).await;
-    assert_eq!(
-        i64::try_from(rows.lines().count()).expect("a count"),
-        i64::from(SEEDED + PAST),
-        "one index row per entry"
-    );
-    // The store's first page after the round binds the cursor it saw before the round.
-    assert_eq!(
-        column_answers(&seeded, &store).await,
-        behind,
-        "the readers answer the same with the page's cursor behind the stored one"
-    );
-    assert_eq!(
-        column_answers(&seeded, &store).await,
-        behind,
-        "and with every entry indexed"
-    );
-    let indexed = answers(&seeded).await;
-    let tokenless: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit.access_log_index \
-          WHERE render_policy_id IS NOT NULL AND coalesce(cardinality(search_tokens), 0) = 0",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("the index is read");
-    assert_eq!(
-        tokenless, 0,
-        "every indexed entry carries its search tokens"
-    );
-
-    // The frontier round stops, as by a crash, while the cursor stands behind; the
-    // readers are those of a restarted store, which has seen no cursor.
-    seeded
-        .drain
-        .take()
-        .expect("the drain runs")
-        .shutdown(Duration::from_secs(10))
-        .await;
-    for cursor in [last.div_euclid(2), 0] {
-        cursor_at(&pool, cursor).await;
-        let restarted = AuditStore::new(pool.clone());
-        assert_eq!(
-            format!(
-                "{}\n{}",
-                column_answers(&seeded, &restarted).await,
-                token_answer(&restarted).await
-            ),
-            indexed,
-            "the readers answer the same with the cursor at {cursor}"
-        );
-    }
-    cursor_at(&pool, 0).await;
-    let mut tx = pool.begin().await.expect("begin");
-    for statement in [
-        "ALTER TABLE audit.audit_search_token_generation DISABLE TRIGGER USER",
-        "UPDATE audit.audit_search_token_generation SET generation = generation + 1",
-        "ALTER TABLE audit.audit_search_token_generation ENABLE TRIGGER USER",
-    ] {
-        sqlx::query(statement)
-            .execute(&mut *tx)
-            .await
-            .expect("the generation moves on");
-    }
-    tx.commit().await.expect("commit");
-    assert_eq!(
-        store.index_access_log(last).await.expect("the index moves"),
-        last
-    );
-    assert_eq!(
-        index_rows(&pool).await,
-        rows,
-        "the next round renders and copies the same rows"
-    );
-    assert_eq!(answers(&seeded).await, indexed);
-}
-
 /// The entries the ITI-81 page's scale test seeds (#6373).
 const AT_SCALE: u32 = 200_000;
 
 /// On a log of [`AT_SCALE`] entries an ITI-81 page, unfiltered and by a
 /// patient, a date window and an address, starts no parallel worker and reads
-/// fewer than 1,000 buffers, with the index cursor caught up and with entries
-/// past it (#6373).
+/// fewer than 1,000 buffers (#6373).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_iti81_page_at_scale_starts_no_worker_and_reads_few_buffers() {
     let seeded = seed(AT_SCALE).await;
     let pool = seeded.db.pool();
-    let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-        .fetch_one(&pool)
-        .await
-        .expect("the last entry id reads");
     let now = jiff::Timestamp::now();
     let filters = [
         ("unfiltered", Vec::new(), None),
@@ -886,14 +598,8 @@ async fn an_iti81_page_at_scale_starts_no_worker_and_reads_few_buffers() {
             None,
         ),
     ];
-    for behind in [2_000, i64::from(PER_REQUEST) * 4, 0] {
-        let cursor = seeded
-            .sender
-            .store()
-            .index_access_log(last - behind)
-            .await
-            .expect("the index moves");
-        vacuum(&pool).await;
+    vacuum(&pool).await;
+    {
         for (name, criteria, from) in &filters {
             let filter = AuditSearchFilter {
                 count: 20,
@@ -902,7 +608,7 @@ async fn an_iti81_page_at_scale_starts_no_worker_and_reads_few_buffers() {
                 ..AuditSearchFilter::default()
             };
             let (sql, values) =
-                ferroehr::system_log::store::search_page::page_statement(&pool, &filter, cursor)
+                ferroehr::system_log::store::search_page::page_statement(&pool, &filter)
                     .await
                     .expect("the criteria resolve")
                     .expect("a page");
@@ -930,85 +636,19 @@ async fn an_iti81_page_at_scale_starts_no_worker_and_reads_few_buffers() {
                 .map(|field| plan[0]["Plan"][field].as_u64().unwrap_or_default())
                 .sum::<u64>();
             eprintln!(
-                "ITI-81 page at {AT_SCALE}, {behind} behind, {name}: {buffers} buffers, {} ms",
+                "ITI-81 page at {AT_SCALE}, {name}: {buffers} buffers, {} ms",
                 plan[0]["Execution Time"]
             );
             assert!(
                 nodes.iter().all(|(kind, ..)| !kind.starts_with("Gather")),
-                "{behind} behind, {name}: the page starts no worker: {plan}"
+                "{name}: the page starts no worker: {plan}"
             );
             assert!(
                 buffers < 1_000,
-                "{behind} behind, {name}: the page reads {buffers} buffers: {plan}"
+                "{name}: the page reads {buffers} buffers: {plan}"
             );
         }
     }
-}
-
-/// An ITI-81 page bound to a cursor behind the stored one serves the same
-/// records as one bound to the stored cursor: the entries the index holds
-/// past the bound are read from the index alone (#6373).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_page_bound_behind_the_cursor_serves_the_same_records() {
-    let seeded = seed(ENTRIES).await;
-    let pool = seeded.db.pool();
-    let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-        .fetch_one(&pool)
-        .await
-        .expect("the last entry id reads");
-    let stored = seeded
-        .sender
-        .store()
-        .index_access_log(last - i64::from(PER_REQUEST) * 4)
-        .await
-        .expect("the index moves");
-    let filter = AuditSearchFilter {
-        count: 20,
-        ..AuditSearchFilter::default()
-    };
-    let page = |cursor: i64| {
-        let pool = pool.clone();
-        let filter = filter.clone();
-        async move {
-            let (sql, values) =
-                ferroehr::system_log::store::search_page::page_statement(&pool, &filter, cursor)
-                    .await
-                    .expect("the criteria resolve")
-                    .expect("a page");
-            let rows: Vec<(String, i64)> = sqlx::query_as_with(
-                sqlx::AssertSqlSafe(format!("SELECT p.chain, p.chain_seq FROM ({sql}) p")),
-                values,
-            )
-            .fetch_all(&pool)
-            .await
-            .expect("the page reads");
-            rows
-        }
-    };
-    let exact = page(stored).await;
-    assert_eq!(exact.len(), 21, "a page and the record past it: {exact:?}");
-    for behind in [1, 500, stored] {
-        assert_eq!(
-            page(stored - behind).await,
-            exact,
-            "a cursor {behind} behind the stored one"
-        );
-    }
-}
-
-/// Stands the search index's cursor at `cursor`, its rows past it gone, as a
-/// round a crash lost leaves them.
-async fn cursor_at(pool: &sqlx::PgPool, cursor: i64) {
-    sqlx::query("DELETE FROM audit.access_log_index WHERE entry_id > $1")
-        .bind(cursor)
-        .execute(pool)
-        .await
-        .expect("the lost round's rows are gone");
-    sqlx::query("UPDATE audit.access_log_index_state SET last_id = $1")
-        .bind(cursor)
-        .execute(pool)
-        .await
-        .expect("the cursor stands behind");
 }
 
 /// The ITI-81 address search of `address`, counted ([`found_in`]).
@@ -1032,9 +672,9 @@ async fn recorded_from(seeded: &Seeded, n: u32, address: &str) {
         .expect("the read is recorded");
 }
 
-/// A search on a token parameter finds an entry written a moment before it,
-/// though no frontier round indexed it: the search moves the frontier and
-/// the index past it first (#6322).
+/// A search on a token parameter finds an entry the moment it is written,
+/// with no frontier round after it: an entry carries its search tokens from
+/// its commit (#7552). Every indexed entry of the log carries them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_token_search_finds_an_entry_written_a_moment_before() {
     let mut seeded = seed(16).await;
@@ -1047,35 +687,33 @@ async fn a_token_search_finds_an_entry_written_a_moment_before() {
         .shutdown(Duration::from_secs(10))
         .await;
     recorded_from(&seeded, 7, "10.77.0.1").await;
-    let written: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-        .fetch_one(&pool)
-        .await
-        .expect("the newest entry");
-    let cursor: i64 =
-        sqlx::query_scalar("SELECT last_id FROM audit.access_log_index_state WHERE singleton")
-            .fetch_one(&pool)
-            .await
-            .expect("the cursor");
-    assert!(
-        cursor < written,
-        "no round indexed the new entry: {cursor} against {written}"
-    );
     assert_eq!(
         by_address(&store, "10.77.0.1").await,
         1,
         "the new entry is found"
     );
+    let tokenless: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit.access_log_entry \
+          WHERE render_policy_id IS NOT NULL AND coalesce(cardinality(search_tokens), 0) = 0",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the log is read");
+    assert_eq!(
+        tokenless, 0,
+        "every indexed entry carries its search tokens"
+    );
 }
 
-/// A token search whose entries an open transaction keeps behind the
-/// frontier is refused within its wait, never left hanging, and answers
-/// exactly once the transaction ends (#6322).
+/// A transaction another session holds open, which keeps the frontier back,
+/// does not hold a token search back: the search answers at once with the
+/// entry written after it opened (#7552).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test holds a transaction open on a raw pool connection, outside any request"
 )]
-async fn a_token_search_held_back_by_an_open_transaction_is_refused_in_time() {
+async fn a_token_search_is_not_held_back_by_an_open_transaction() {
     let seeded = seed(16).await;
     let pool = seeded.db.pool();
     let store = seeded.sender.store().clone();
@@ -1086,146 +724,28 @@ async fn a_token_search_held_back_by_an_open_transaction_is_refused_in_time() {
         .await
         .expect("the open transaction takes an xid");
     recorded_from(&seeded, 9, "10.77.0.2").await;
-    let started = std::time::Instant::now();
-    let refused = store
-        .search(&AuditSearchFilter {
-            criteria: vec![AuditCriterion::Address(vec!["10.77.0.2".to_owned()])],
-            count: 1,
-            total: true,
-            ..AuditSearchFilter::default()
-        })
-        .await;
-    let waited = started.elapsed();
-    assert!(
-        matches!(
-            refused,
-            Err(ferroehr::system_log::AuditError::IndexBehind(_))
-        ),
-        "the search is refused while the index cannot catch up: {refused:?}"
-    );
-    assert!(
-        waited < ferroehr::system_log::store::access_index::CATCH_UP_WAIT + Duration::from_secs(1),
-        "the refusal comes within the wait: {waited:?}"
-    );
-    open.rollback().await.expect("the open transaction ends");
-    assert_eq!(
-        by_address(&store, "10.77.0.2").await,
-        1,
-        "the search then answers exactly"
-    );
-}
-
-/// A catch-up round the wait cuts while it indexes is not counted: it
-/// passed no entry, so the search after it runs the round that does (#6981).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test holds the index lock in a transaction on a raw pool connection"
-)]
-async fn a_catch_up_round_cut_while_indexing_is_not_counted() {
-    let mut seeded = seed(16).await;
-    let pool = seeded.db.pool();
-    let store = seeded.sender.store().clone();
-    seeded
-        .drain
-        .take()
-        .expect("the drain runs")
-        .shutdown(Duration::from_secs(10))
-        .await;
-    recorded_from(&seeded, 12, "10.77.0.4").await;
-    let mut conn = pool.acquire().await.expect("a connection");
-    let mut locked = conn.begin().await.expect("begin");
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('audit.access_log_index'), 0)")
-        .execute(&mut *locked)
+    let found = tokio::time::timeout(Duration::from_secs(5), by_address(&store, "10.77.0.2"))
         .await
-        .expect("the index lock, held with no xid");
-    let before = store.catch_up_rounds();
-    let cut = store
-        .search(&AuditSearchFilter {
-            criteria: vec![AuditCriterion::Address(vec!["10.77.0.4".to_owned()])],
-            count: 1,
-            total: true,
-            ..AuditSearchFilter::default()
-        })
-        .await;
-    assert!(
-        matches!(cut, Err(ferroehr::system_log::AuditError::IndexBehind(_))),
-        "the search waits on the index lock until its wait runs out: {cut:?}"
-    );
-    assert_eq!(
-        store.catch_up_rounds() - before,
-        0,
-        "the round the wait cut while indexing is not counted"
-    );
-    locked.rollback().await.expect("the index lock is released");
-    assert_eq!(
-        by_address(&store, "10.77.0.4").await,
-        1,
-        "the search then answers"
-    );
-    assert_eq!(
-        store.catch_up_rounds() - before,
-        1,
-        "the round that indexed the entry is counted"
-    );
-}
-
-/// Token searches that start together run at most one catch-up round
-/// between them: one moves the index past every entry, and each other finds
-/// it there and only reads (#6322).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_token_searches_run_one_catch_up_round() {
-    const SEARCHES: usize = 8;
-    let mut seeded = seed(16).await;
-    let store = seeded.sender.store().clone();
-    seeded
-        .drain
-        .take()
-        .expect("the drain runs")
-        .shutdown(Duration::from_secs(10))
-        .await;
-    recorded_from(&seeded, 11, "10.77.0.3").await;
-    let before = store.catch_up_rounds();
-    let mut searches = tokio::task::JoinSet::new();
-    for _ in 0..SEARCHES {
-        let store = store.clone();
-        searches.spawn(async move { by_address(&store, "10.77.0.3").await });
-    }
-    while let Some(found) = searches.join_next().await {
-        assert_eq!(found.expect("a search"), 1, "each search finds the entry");
-    }
-    assert!(
-        store.catch_up_rounds() - before <= 1,
-        "{} rounds for {SEARCHES} searches",
-        store.catch_up_rounds() - before
-    );
+        .expect("the search answers while the transaction is open");
+    assert_eq!(found, 1, "the entry is found");
+    open.rollback().await.expect("the open transaction ends");
 }
 
 /// The entries a second the steady-load test writes: 100 requests of
-/// [`PER_REQUEST`] reads, a rate a busy test runner's index keeps up with
-/// (#7166).
+/// [`PER_REQUEST`] reads (#7166).
 const STEADY_RATE: u32 = 800;
 
-/// The most seconds the oldest entry past the search index's cursor may have
-/// waited, the median of the samples. A frontier round reaches the mark the
-/// round before it took, so on a one-second cadence that entry waits one to
-/// two seconds; on the adaptive round it waits about two periods.
-const LAG_MEDIAN: f64 = 0.5;
-
-/// The buffers an ITI-81 page reads beside one for every four entries past
-/// the cursor, whose rows it reads by their key (about 0.2 a row).
+/// The most buffers an ITI-81 page by its date window may read under the
+/// steady load.
 const PAGE_OWN: u64 = 150;
 
-/// Under a steady write load the oldest entry past the search index's cursor
-/// has waited a median of at most [`LAG_MEDIAN`], so the entries an ITI-81
-/// page reads by key are a fraction of a second of writes, and a page by its
-/// date window reads within [`PAGE_OWN`] and a buffer for every four of them
-/// (#7166). The frontier waits on the cluster's oldest snapshot, so the test
-/// runs on the isolated cluster (`testkit::isolated`), where no other test's
-/// transaction holds it back (#7198), and with the runner's CPU to itself,
-/// since its figures are the indexing rate's (#7228).
+/// Under a steady write load an ITI-81 page by its date window reads within
+/// [`PAGE_OWN`] buffers, whatever the entries the load wrote a moment before
+/// (#7166, #7552). The test runs on the isolated cluster
+/// (`testkit::isolated`), where no other test's transaction holds a snapshot
+/// back (#7198).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
+async fn under_a_steady_write_load_a_page_stays_bounded() {
     let seeded = seed_in(
         testkit::isolated::db()
             .await
@@ -1235,23 +755,6 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
     .await;
     let pool = seeded.db.pool();
     vacuum(&pool).await;
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
-    loop {
-        let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-            .fetch_one(&pool)
-            .await
-            .expect("the last entry id reads");
-        // NOTE: our own design (#7228), the load starts on an index that holds the whole seed, so
-        // the samples measure the steady state and not the catch-up of a seed backlog.
-        if index_cursor(&pool).await >= last {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the index takes in the whole seed before the load starts"
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let writers: Vec<_> = (0..4_u32)
         .map(|writer| {
@@ -1284,16 +787,11 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
         .fetch_one(&pool)
         .await
         .expect("the last entry id reads");
-    let mut samples: Vec<(f64, i64, u64)> = Vec::new();
+    let mut samples: Vec<u64> = Vec::new();
     for _ in 0..24 {
         tokio::time::sleep(Duration::from_millis(250)).await;
-        let cursor = index_cursor(&pool).await;
-        let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-            .fetch_one(&pool)
-            .await
-            .expect("the last entry id reads");
         let (sql, values) =
-            ferroehr::system_log::store::search_page::page_statement(&pool, &filter, cursor)
+            ferroehr::system_log::store::search_page::page_statement(&pool, &filter)
                 .await
                 .expect("the criteria resolve")
                 .expect("a page");
@@ -1304,19 +802,12 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
         .fetch_one(&pool)
         .await
         .expect("the page runs");
-        let read = ["Shared Hit Blocks", "Shared Read Blocks"]
-            .iter()
-            .map(|field| plan[0]["Plan"][field].as_u64().unwrap_or_default())
-            .sum::<u64>();
-        let waited: f64 = sqlx::query_scalar(
-            "SELECT coalesce(extract(epoch FROM clock_timestamp() - min(e.time_recorded)), 0)::float8 \
-             FROM audit.access_log_entry e WHERE e.id > $1",
-        )
-        .bind(cursor)
-        .fetch_one(&pool)
-        .await
-        .expect("the oldest entry past the cursor reads");
-        samples.push((waited, last - cursor, read));
+        samples.push(
+            ["Shared Hit Blocks", "Shared Read Blocks"]
+                .iter()
+                .map(|field| plan[0]["Plan"][field].as_u64().unwrap_or_default())
+                .sum::<u64>(),
+        );
     }
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     for writer in writers {
@@ -1331,262 +822,41 @@ async fn under_a_steady_write_load_the_tail_and_a_page_stay_bounded() {
         "the load wrote {} entries in six seconds",
         written - first
     );
-    let bound = |tail: i64| PAGE_OWN + u64::try_from(tail).expect("a count").div_euclid(4);
-    let mut waits: Vec<f64> = samples.iter().map(|(waited, ..)| *waited).collect();
-    waits.sort_unstable_by(f64::total_cmp);
-    let median = waits[waits.len().div_euclid(2)];
-    eprintln!(
-        "steady load samples (seconds waited, entries past the cursor, page buffers): {samples:?}"
-    );
+    eprintln!("steady load page buffers: {samples:?}");
     assert!(
-        median <= LAG_MEDIAN,
-        "the oldest entry past the cursor waited a median of {median:.3} s: {samples:?}"
-    );
-    for (_, tail, read) in &samples {
-        assert!(
-            *read <= bound(*tail),
-            "a page read {read} buffers with {tail} entries past the cursor: {samples:?}"
-        );
-    }
-}
-
-/// The entries the lock test indexes in one round: one batch of the copy.
-const ONE_BATCH: u32 = 2_000;
-
-/// An index round holds the indexing lock only to check its cursor and copy
-/// its rows (#7235): the rendering and the token derivation of a batch run
-/// before it, so the replacement of an entry by its tombstone, which takes the
-/// lock shared, never waits for a whole batch's rendering. Two table locks
-/// hold the round at gates, one in the read its rendering starts with and one
-/// in the copy, and the indexing lock is read at each: free at the first,
-/// the round's alone at the second (#7286).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test holds table locks and reads the lock table on raw pool connections"
-)]
-async fn an_index_round_holds_its_lock_only_for_its_copy() {
-    let (seeded, last) = unindexed_batch().await;
-    let pool = seeded.db.pool();
-    let store = seeded.sender.store().clone();
-    let mut render_gate = pool.begin().await.expect("begin");
-    sqlx::query("LOCK TABLE audit.access_log_shared IN ACCESS EXCLUSIVE MODE")
-        .execute(&mut *render_gate)
-        .await
-        .expect("the render gate, a lock the batch's read waits on");
-    let mut copy_gate = pool.begin().await.expect("begin");
-    sqlx::query("LOCK TABLE audit.access_log_index IN SHARE MODE")
-        .execute(&mut *copy_gate)
-        .await
-        .expect("the copy gate, a lock the copy's insert waits on");
-    let round = tokio::spawn({
-        let store = store.clone();
-        async move { store.index_access_log(last).await }
-    });
-
-    let rendering = held_at(&pool, &mut render_gate, "audit.access_log_shared").await;
-    assert_eq!(
-        index_lock(&pool, rendering).await,
-        (false, true),
-        "while the round reads its batch to render it, it holds no indexing lock and a \
-         tombstone's shared take is granted"
-    );
-    render_gate.commit().await.expect("the render gate opens");
-
-    let copying = held_at(&pool, &mut copy_gate, "INSERT INTO audit.access_log_index").await;
-    assert_eq!(
-        index_lock(&pool, copying).await,
-        (true, false),
-        "while the round copies, it holds the indexing lock and a shared take is refused"
-    );
-    copy_gate.commit().await.expect("the copy gate opens");
-
-    let cursor = round
-        .await
-        .expect("the round task")
-        .expect("the round indexes the batch");
-    assert_eq!(cursor, last, "the round indexes every entry");
-    assert_eq!(
-        index_lock(&pool, copying).await,
-        (false, true),
-        "the round's commit releases the indexing lock"
+        samples.iter().all(|read| *read <= PAGE_OWN),
+        "a page read more than {PAGE_OWN} buffers: {samples:?}"
     );
 }
 
-/// The backend `gate` holds back in a statement naming `statement`, waited
-/// for in the lock table, never on a clock.
-async fn held_at(pool: &sqlx::PgPool, gate: &mut sqlx::PgConnection, statement: &str) -> i32 {
-    let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *gate)
-        .await
-        .expect("the gate's backend");
-    let deadline = std::time::Instant::now() + Duration::from_secs(120);
-    loop {
-        let held: Option<i32> = sqlx::query_scalar(
-            "SELECT pid FROM pg_stat_activity \
-             WHERE $1 = ANY(pg_blocking_pids(pid)) AND strpos(query, $2) > 0",
-        )
-        .bind(gate_pid)
-        .bind(statement)
-        .fetch_optional(pool)
-        .await
-        .expect("the waiting backends read");
-        if let Some(pid) = held {
-            return pid;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "no backend reached the gate on {statement}"
-        );
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-}
-
-/// Whether the backend `pid` holds the indexing lock, and whether a shared
-/// take of it, as a tombstone's, is granted at once.
-async fn index_lock(pool: &sqlx::PgPool, pid: i32) -> (bool, bool) {
-    let held: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM pg_locks l \
-           WHERE l.locktype = 'advisory' AND l.pid = $1 AND l.granted \
-             AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database()) \
-             AND l.classid::int = hashtext('audit.access_log_index') AND l.objid = 0 AND l.objsubid = 2)",
-    )
-    .bind(pid)
-    .fetch_one(pool)
-    .await
-    .expect("the lock table reads");
-    // NOTE: PostgreSQL docs §Advisory Lock Functions, a transaction-level lock taken by a statement outside a
-    // transaction block is released when that statement ends.
-    let granted: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_xact_lock_shared(hashtext('audit.access_log_index'), 0)",
-    )
-    .fetch_one(pool)
-    .await
-    .expect("the indexing lock, tried shared");
-    (held, granted)
-}
-
-/// A seeded batch whose index is emptied, as before its first round, with the
-/// drain stopped so only the test's rounds index it; returns the seed and the
-/// last entry id.
-async fn unindexed_batch() -> (Seeded, i64) {
-    let mut seeded = seed(ONE_BATCH).await;
-    let pool = seeded.db.pool();
-    seeded
-        .drain
-        .take()
-        .expect("the drain runs")
-        .shutdown(Duration::from_secs(10))
-        .await;
-    let last: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
-        .fetch_one(&pool)
-        .await
-        .expect("the last entry id reads");
-    sqlx::raw_sql(
-        "DELETE FROM audit.access_log_index; \
-         UPDATE audit.access_log_index_state SET last_id = 0 WHERE singleton",
-    )
-    .execute(&pool)
-    .await
-    .expect("the index starts empty");
-    (seeded, last)
-}
-
-/// Two rounds over the same batch at once copy it once: the one that locks
-/// second finds the cursor moved and copies nothing it rendered (#7235).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn two_rounds_over_one_batch_copy_it_once() {
-    let (seeded, last) = unindexed_batch().await;
-    let pool = seeded.db.pool();
-    let store = seeded.sender.store().clone();
-    let (first, second) = tokio::join!(store.index_access_log(last), store.index_access_log(last));
-    assert_eq!(first.expect("the first round"), last);
-    assert_eq!(second.expect("the second round"), last);
-    let (rows, distinct): (i64, i64) =
-        sqlx::query_as("SELECT count(*), count(DISTINCT entry_id) FROM audit.access_log_index")
-            .fetch_one(&pool)
-            .await
-            .expect("the index is counted");
-    assert_eq!(
-        (rows, distinct),
-        (last, last),
-        "every entry is indexed once"
-    );
-}
-
-/// An entry replaced by its tombstone while a round renders its batch is
-/// indexed as the tombstone, with no search token: the copy reads the entry
-/// under the lock, and the tombstone no longer names the render policy the
-/// rendered tokens need (#7235).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_tombstone_written_while_a_round_renders_leaves_no_token() {
-    let (seeded, last) = unindexed_batch().await;
-    let pool = seeded.db.pool();
-    let store = seeded.sender.store().clone();
-    let (id, uid): (i64, String) = sqlx::query_as(
-        "SELECT id, uid::text FROM audit.access_log_entry WHERE record_type = 'ACCESS_LOG_ENTRY' \
-         ORDER BY id OFFSET 10 LIMIT 1",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("an entry of the batch");
-    let round = tokio::spawn({
-        let store = store.clone();
-        async move { store.index_access_log(last).await }
-    });
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    tombstone(&seeded, &uid).await;
-    assert_eq!(
-        round.await.expect("the round task").expect("the round"),
-        last
-    );
-    let tokens: i32 = sqlx::query_scalar(
-        "SELECT coalesce(cardinality(search_tokens), 0) FROM audit.access_log_index \
-         WHERE entry_id = $1",
-    )
-    .bind(id)
-    .fetch_one(&pool)
-    .await
-    .expect("the tombstone is indexed");
-    assert_eq!(tokens, 0, "the tombstone's index row names no search token");
-}
-
-/// A tombstone's index row holds no search tokens at all, `NULL`, whichever
-/// way it reaches the index: copied by a round after the replacement, or
-/// rewritten by `audit.access_log_entry_indexed` when the replacement comes
-/// after the entry was indexed. `'{}'` is left to an entry that names its
-/// render policy and rendered no token (#7235).
+/// A tombstone holds no search tokens at all, `NULL`, and names no render
+/// policy, whether its entry was written a moment or long before (#7552).
+/// `'{}'` is left to an entry that names its render policy and rendered no
+/// token (#7235).
 #[tokio::test]
-async fn a_tombstone_is_indexed_without_tokens_whichever_way_it_comes() {
-    let (seeded, last) = unindexed_batch().await;
+async fn a_tombstone_holds_no_search_tokens() {
+    let seeded = seed(64).await;
     let pool = seeded.db.pool();
-    let store = seeded.sender.store().clone();
     let entries: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, uid::text FROM audit.access_log_entry WHERE record_type = 'ACCESS_LOG_ENTRY' \
          ORDER BY id OFFSET 10 LIMIT 2",
     )
     .fetch_all(&pool)
     .await
-    .expect("two entries of the batch");
-    let [(copied, before), (rewritten, after)] = entries.as_slice() else {
-        panic!("two entries: {entries:?}");
-    };
-    tombstone(&seeded, before).await;
-    assert_eq!(store.index_access_log(last).await.expect("the round"), last);
-    tombstone(&seeded, after).await;
-    for (id, way) in [(copied, "copied"), (rewritten, "rewritten")] {
+    .expect("two entries of the log");
+    for (id, uid) in &entries {
+        tombstone(&seeded, uid).await;
         let (policy, tokens): (Option<i32>, Option<Vec<i32>>) = sqlx::query_as(
-            "SELECT render_policy_id, search_tokens FROM audit.access_log_index \
-             WHERE entry_id = $1",
+            "SELECT render_policy_id, search_tokens FROM audit.access_log_entry WHERE id = $1",
         )
         .bind(id)
         .fetch_one(&pool)
         .await
-        .expect("the tombstone is indexed");
+        .expect("the tombstone reads");
         assert_eq!(
             (policy, tokens),
             (None, None),
-            "a {way} tombstone names no policy and holds no tokens"
+            "the tombstone of {id} names no policy and holds no tokens"
         );
     }
 }

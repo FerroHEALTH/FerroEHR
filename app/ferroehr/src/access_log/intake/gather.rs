@@ -174,6 +174,7 @@ impl std::fmt::Debug for Job {
 #[derive(Debug, Default)]
 pub(super) struct Known {
     parts: StoredParts,
+    pub(super) tokens: super::tokens::KnownTokens,
 }
 
 /// One writer's loop, until every sender is gone: it takes what waits, and
@@ -293,12 +294,15 @@ pub(super) async fn write_known(
     let mut stored = known.parts.stored(entries, today);
     let mut attempt = 1;
     loop {
-        let statement = take_in(&mut *conn, entries, reserved_by, &stored);
+        let statement = take_in(&mut *conn, entries, reserved_by, &stored, &known.tokens);
         match stage::instrument(Stage::Gather, statement).await {
-            Err(refused) if !stored.is_empty() && unknown_part(&refused) => {
-                tracing::warn!(error = %refused, "a shared part the intake knew stored is gone; it is written again");
+            Err(refused)
+                if (!stored.is_empty() || known.tokens.held()) && unknown_part(&refused) =>
+            {
+                tracing::warn!(error = %refused, "a shared part or search token the intake knew stored is gone; it is written again");
                 known.parts.forget(&stored);
                 stored.clear();
+                known.tokens.forget();
             }
             Err(refused) if attempt < ATTEMPTS && transient(&refused) => {
                 tracing::warn!(attempt, error = %refused, "the access-log intake write runs again");

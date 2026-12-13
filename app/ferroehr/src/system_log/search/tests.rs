@@ -3,10 +3,24 @@
 
 use super::*;
 
-/// The tokens read from the typed resource are those its JSON document
+/// The `search_tokens` value of each of `records` on `conn`, as the text of
+/// an `integer[]`, storing every token and set the store does not hold yet.
+async fn record_tokens(
+    conn: &mut PgConnection,
+    records: Vec<BTreeSet<SearchToken>>,
+) -> Result<Vec<String>, AuditError> {
+    stored_tokens(
+        conn,
+        crate::system_log::store::batch::TokenArgs::of(records)?,
+    )
+    .await
+}
+
+/// The tokens read from the typed resource, and those read from the search
+/// facts of the exchange it is written from, are those its JSON document
 /// holds at the nodes the profile's matching reads, for every kind of
 /// record: unclassified exchanges and classified EHDS access records,
-/// with and without a patient (#6005).
+/// with and without a patient (#6005, #7552).
 #[test]
 fn the_typed_resource_holds_the_documents_tokens() {
     use crate::system_log::categories::{AccessedContent, Classifier, QueryConstraints};
@@ -43,10 +57,16 @@ fn the_typed_resource_holds_the_documents_tokens() {
             let resource = crate::system_log::fhir::to_resource(&event, &ctx, subject);
             let document = crate::system_log::fhir::to_fhir(&event, &ctx, subject);
             match (resource, document) {
-                (Ok(resource), Ok(document)) => prop_assert_eq!(
-                    resource_tokens(resource.as_resource(), &event),
-                    document_tokens(&document, &event)
-                ),
+                (Ok(resource), Ok(document)) => {
+                    let tokens = document_tokens(&document, &event);
+                    prop_assert_eq!(
+                        resource_tokens(resource.as_resource(), &event),
+                        tokens.clone()
+                    );
+                    let facts = crate::system_log::fhir::search_facts(&event, &ctx, subject)
+                        .expect("the facts of a record that renders");
+                    prop_assert_eq!(fact_tokens(facts, &event), tokens);
+                }
                 (Err(_), Err(_)) => {}
                 _ => prop_assert!(false, "both render or neither does"),
             }

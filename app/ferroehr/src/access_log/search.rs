@@ -135,7 +135,9 @@ impl AccessLogStore {
                   WHERE a #>> '{kind,defining_code,code_string}' = $10 AND a ? 'reason')) \
              AND ($11::text IS NULL OR sh.content::jsonb #>> '{accessor,party,external_ref,namespace}' = $11) \
              AND ($12::text IS NULL OR sh.content::jsonb #>> '{accessor,party,external_ref,type}' = $12) \
-             AND ($13::text IS NULL OR r.party_id = $13) \
+             AND ($13::text IS NULL OR (r.party_id = $13 \
+                  AND audit.record_keys(r.search_tokens, r.request_id, r.resource_id, r.principal, \
+                                        r.party_id) @> audit.search_key(4, $13))) \
              AND ($14::text IS NULL OR sh.content::jsonb #>> '{accessor,credential,issuer}' = $14) \
              AND ($15::text IS NULL OR sh.content::jsonb #>> '{accessor,credential,subject}' = $15) \
              AND ($16::text IS NULL OR audit.access_log_row_part(r.content::jsonb, r.request_id, \

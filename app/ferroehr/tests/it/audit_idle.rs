@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! An idle audit subsystem commits only when it has work (#7307, #7478):
-//! once the frontier has marked, passed and indexed the logs, the chainer
+//! once the frontier has marked and passed the logs and merged the search
+//! index's pending list, the chainer
 //! rests and its round runs every 30 s until a write wakes it, and the
 //! reservation reconciler looks once at start and then every 30 s while no
 //! write of the replica held records. No specification governs the cadence:
@@ -28,7 +29,7 @@ const WINDOW: Duration = Duration::from_secs(10);
 /// reconciler every 10 s three more.
 const IDLE_IN_WINDOW: i64 = 0;
 
-/// How long a write may wait for the chainer it wakes to index it.
+/// How long a write may wait for the chainer it wakes to pass it.
 const WOKEN_WITHIN: Duration = Duration::from_secs(2);
 
 /// The top-level statements the test's database ran since the last reset,
@@ -44,28 +45,31 @@ async fn statements(conn: &mut PgConnection) -> i64 {
     .expect("pg_stat_statements reads")
 }
 
-/// Whether the access log's search index holds every entry.
-async fn indexed(pool: &PgPool) -> bool {
+/// The merges of the access log's search pending list the test's database
+/// ran since the last reset: one for each frontier round that passed new
+/// entries (#7552).
+async fn merges(pool: &PgPool) -> i64 {
     sqlx::query_scalar(
-        "SELECT s.last_id >= (SELECT max(id) FROM audit.access_log_entry) \
-           FROM audit.access_log_index_state s WHERE s.singleton",
+        "SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements \
+         WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+         AND query = 'SELECT audit.access_log_clean_pending()'",
     )
     .fetch_one(pool)
     .await
-    .expect("the index cursor reads")
+    .expect("pg_stat_statements reads")
 }
 
-/// Waits until the index holds every entry, at most `within`; whether it
-/// does.
-async fn indexed_within(pool: &PgPool, within: Duration) -> bool {
+/// Waits until a frontier round passed new entries after `before` merges,
+/// at most `within`; whether one did.
+async fn passed_within(pool: &PgPool, before: i64, within: Duration) -> bool {
     let deadline = std::time::Instant::now() + within;
     while std::time::Instant::now() < deadline {
-        if indexed(pool).await {
+        if merges(pool).await > before {
             return true;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    indexed(pool).await
+    merges(pool).await > before
 }
 
 /// A read of a composition, as a request records it.
@@ -81,10 +85,10 @@ fn read() -> AuditEvent {
     event
 }
 
-/// Once the logs it holds are marked, passed and indexed, an idle audit
-/// subsystem with its reconciler runs [`IDLE_IN_WINDOW`] statements in
-/// [`WINDOW`], and a write wakes the resting chainer, which indexes it
-/// within [`WOKEN_WITHIN`] (#7478).
+/// Once the logs it holds are marked and passed, an idle audit subsystem with
+/// its reconciler runs [`IDLE_IN_WINDOW`] statements in [`WINDOW`], and a
+/// write wakes the resting chainer, which passes it within [`WOKEN_WITHIN`]
+/// (#7478).
 #[tokio::test]
 async fn an_idle_audit_subsystem_commits_only_when_it_has_work() {
     let db = testkit::db().await.expect("testkit database");
@@ -98,7 +102,7 @@ async fn an_idle_audit_subsystem_commits_only_when_it_has_work() {
     AccessLogStore::new(pool.clone())
         .append(vec![entry])
         .await
-        .expect("an entry the frontier marks and the index copies");
+        .expect("an entry the frontier marks and passes");
     let config = AuditConfig {
         enabled: true,
         ..AuditConfig::default()
@@ -106,12 +110,13 @@ async fn an_idle_audit_subsystem_commits_only_when_it_has_work() {
     let (sender, mut handle) = sender::start(config, None, pool.clone())
         .await
         .expect("the audit sender");
+    let before = merges(&pool).await;
     handle.reconcile_reservations(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     assert!(
-        indexed_within(&pool, Duration::from_secs(30)).await,
-        "the chainer indexes the entry"
+        passed_within(&pool, before, Duration::from_secs(30)).await,
+        "the chainer passes the entry"
     );
-    // NOTE: our own design (#7307), the round after the index pass finds nothing and rests.
+    // NOTE: our own design (#7307), the round after the pass finds nothing and rests.
     tokio::time::sleep(Duration::from_millis(1_500)).await;
     // NOTE: our own design (#7506), the count's reads share one connection opened before the
     // window, since a connection the pool opens inside it counts its session setup.
@@ -133,6 +138,7 @@ async fn an_idle_audit_subsystem_commits_only_when_it_has_work() {
         "a resting audit subsystem ran {ran} statements in {WINDOW:?}, over {IDLE_IN_WINDOW}"
     );
 
+    let merged = merges(&pool).await;
     let before: i64 = sqlx::query_scalar("SELECT max(id) FROM audit.access_log_entry")
         .fetch_one(&pool)
         .await
@@ -146,10 +152,10 @@ async fn an_idle_audit_subsystem_commits_only_when_it_has_work() {
         .await
         .expect("the log reads");
     assert!(after > before, "the read wrote an access-log entry");
-    let woken = indexed_within(&pool, WOKEN_WITHIN).await;
+    let woken = passed_within(&pool, merged, WOKEN_WITHIN).await;
     handle.shutdown(Duration::from_secs(5)).await;
     assert!(
         woken,
-        "the write wakes the resting chainer, which indexes it"
+        "the write wakes the resting chainer, which passes it"
     );
 }

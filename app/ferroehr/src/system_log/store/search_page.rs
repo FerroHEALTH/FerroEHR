@@ -18,9 +18,6 @@ use sea_query::{
     UnionType, WindowStatement,
 };
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
-use sqlx::Row as _;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
 
 use super::{AuditCriterion, AuditElement, AuditSearchFilter, RECORD_COLUMNS};
 use crate::system_log::search::TokenMatch;
@@ -30,65 +27,13 @@ const AUDIT: &str = "audit";
 /// The relation every record is read from.
 const RECORD: &str = "audit_record";
 
-/// The select item of the index cursor a page's first record carries.
-const CURSOR_SQL_ITEM: &str =
-    "(SELECT x.last_id FROM audit.access_log_index_state x WHERE x.singleton)";
-
-/// The column a page's first record carries the index cursor in.
-const CURSOR: &str = "index_cursor";
-
-/// The newest index cursor an ITI-81 page carried, which the next page is
-/// read as of; unknown until the first page reads it.
-#[derive(Debug, Clone)]
-pub(crate) struct IndexCursor(Arc<AtomicI64>);
-
-impl Default for IndexCursor {
-    fn default() -> Self {
-        Self(Arc::new(AtomicI64::new(-1)))
-    }
-}
-
-impl IndexCursor {
-    /// The cursor a page binds: the newest one a page carried, or, before
-    /// any did, the one read on `conn`.
-    ///
-    /// # Errors
-    /// [`sqlx::Error`] when that read fails.
-    pub(super) async fn bound(&self, conn: &mut sqlx::PgConnection) -> Result<i64, sqlx::Error> {
-        // NOTE: our own design (#6373), the cursor only moves forward, so a bound at or below it
-        // is exact; a cursor another replica moved only widens the open window this one reads.
-        let held = self.0.load(Ordering::Relaxed);
-        if held >= 0 {
-            return Ok(held);
-        }
-        let read: i64 = sqlx::query_scalar(crate::access_log::index::CURSOR)
-            .fetch_one(conn)
-            .await?;
-        self.0.fetch_max(read, Ordering::Relaxed);
-        Ok(read)
-    }
-
-    /// Keeps the cursor the first record of `rows` carried.
-    ///
-    /// # Errors
-    /// [`sqlx::Error`] when the carried cursor does not decode.
-    pub(super) fn saw(&self, rows: &[sqlx::postgres::PgRow]) -> Result<(), sqlx::Error> {
-        if let Some(row) = rows.first()
-            && let Some(cursor) = row.try_get::<Option<i64>, _>(CURSOR)?
-        {
-            self.0.fetch_max(cursor, Ordering::Relaxed);
-        }
-        Ok(())
-    }
-}
-
 /// The alias of the access log's ITI-81 index in a statement.
 const ACCESS_LOG_CANDIDATES: &str = "access_log_search";
 
-/// The ITI-81 index of the access log as of the index cursor `cursor`, which
-/// holds every column a search criterion names (#5784, #6373).
-fn access_log_search(cursor: i64) -> sea_query::FunctionCall {
-    sea_query::Func::cust(Alias::new("audit.access_log_search")).arg(Expr::val(cursor))
+/// The ITI-81 index of the access log, which holds every column a search
+/// criterion names (#5784, #7552).
+fn access_log_search() -> sea_query::FunctionCall {
+    sea_query::Func::cust(Alias::new("audit.access_log_search"))
 }
 /// One access-log entry as `audit_record` holds it, read by its key (#6320).
 const ACCESS_LOG_BY_KEY: &str = "access_log_by_key";
@@ -110,15 +55,8 @@ const SYSTEM_SEARCH: &str = "system_search";
 pub(super) fn build_search_statements(
     filter: &AuditSearchFilter,
     resolved: &[Option<TokenMatch>],
-    cursor: i64,
 ) -> (String, SqlxValues, String, SqlxValues) {
-    build(
-        filter,
-        resolved,
-        cursor,
-        Numbers::of(filter),
-        &carried_of(filter),
-    )
+    build(filter, resolved, Numbers::of(filter), &carried_of(filter))
 }
 
 /// The page's counts: the records past the offset it reads, one past the
@@ -170,19 +108,12 @@ pub(super) fn carried_of(filter: &AuditSearchFilter) -> CarriedRead {
 pub(super) fn build(
     filter: &AuditSearchFilter,
     resolved: &[Option<TokenMatch>],
-    cursor: i64,
     numbers: Numbers,
     carried: &CarriedRead,
 ) -> (String, SqlxValues, String, SqlxValues) {
     let condition = crate::system_log::search::condition::search_condition(filter, resolved);
-    let (count_sql, count_values) = total(&condition, cursor).build_sqlx(PostgresQueryBuilder);
-    let mut page = page(
-        &condition,
-        numbers.count,
-        numbers.offset,
-        numbers.served,
-        cursor,
-    );
+    let (count_sql, count_values) = total(&condition).build_sqlx(PostgresQueryBuilder);
+    let mut page = page(&condition, numbers.count, numbers.offset, numbers.served);
     // NOTE: our own design (#6320), the revisions ride on the page's first record alone, which
     // the confirmation reads, so the other records carry a NULL over the wire.
     let first = |carried: Expr| -> Expr {
@@ -193,7 +124,6 @@ pub(super) fn build(
             )
             .into()
     };
-    page.expr_as(first(Expr::cust(CURSOR_SQL_ITEM)), Alias::new(CURSOR));
     match carried {
         CarriedRead::Nothing => {}
         CarriedRead::Policy => {
@@ -216,21 +146,20 @@ pub(super) fn build(
     (count_sql, count_values, sql, values)
 }
 
-/// The page statement [`super::AuditStore::search`] runs for `filter` bound to
-/// the index cursor `cursor`, with its values, its token criteria resolved on
-/// `pool`; `None` when a token criterion names no stored token.
+/// The page statement [`super::AuditStore::search`] runs for `filter`, with
+/// its values, its token criteria resolved on `pool`; `None` when a token
+/// criterion names no stored token.
 ///
 /// # Errors
 /// [`crate::system_log::AuditError`] when the token resolution fails.
 pub async fn page_statement(
     pool: &sqlx::PgPool,
     filter: &AuditSearchFilter,
-    cursor: i64,
 ) -> Result<Option<(String, SqlxValues)>, crate::system_log::AuditError> {
     let Some(resolved) = crate::system_log::search::resolve_criteria(pool, filter).await? else {
         return Ok(None);
     };
-    let (_, _, sql, values) = build_search_statements(filter, &resolved, cursor);
+    let (_, _, sql, values) = build_search_statements(filter, &resolved);
     Ok(Some((sql, values)))
 }
 
@@ -288,7 +217,7 @@ pub(super) fn page_size(filter: &AuditSearchFilter) -> usize {
 /// The number of records `condition` selects: the system records and the
 /// indexed entries of the access log no write holds, those a page can return
 /// (#6000, #6203, #6242), each counted from its index columns alone.
-fn total(condition: &Cond, cursor: i64) -> SelectStatement {
+fn total(condition: &Cond) -> SelectStatement {
     // NOTE: our own design (#6242), system_search holds no record a write still holds.
     let system = count_of(
         Query::select()
@@ -300,7 +229,7 @@ fn total(condition: &Cond, cursor: i64) -> SelectStatement {
     let indexed = || {
         Query::select()
             .expr(Expr::col(Asterisk).count())
-            .from_function(access_log_search(cursor), Alias::new(ACCESS_LOG_CANDIDATES))
+            .from_function(access_log_search(), Alias::new(ACCESS_LOG_CANDIDATES))
             .cond_where(condition.clone())
             .to_owned()
     };
@@ -341,7 +270,7 @@ const FIRST_NAMING: &str = "CASE WHEN row_number() OVER (PARTITION BY \"page_rec
 /// only then is each record it serves read through `audit_record`, where an
 /// access-log entry's document is rendered (#5965). A record past `served`,
 /// the one that says another page follows, keeps its keys and no record.
-fn page(condition: &Cond, count: u64, offset: u64, served: u64, cursor: i64) -> SelectStatement {
+fn page(condition: &Cond, count: u64, offset: u64, served: u64) -> SelectStatement {
     let first = offset.saturating_add(count);
     let mut system = Query::select();
     system
@@ -353,7 +282,7 @@ fn page(condition: &Cond, count: u64, offset: u64, served: u64, cursor: i64) -> 
     chains
         .column(Asterisk)
         .from_subquery(system, Alias::new("system_page"))
-        .union(UnionType::All, access_log_page(condition, first, cursor));
+        .union(UnionType::All, access_log_page(condition, first));
     let page_keys = newest_first_of(
         Query::select()
             .columns(KEYS.map(Alias::new))
@@ -427,13 +356,13 @@ fn record_columns() -> impl Iterator<Item = &'static str> {
 /// newest first, read from `access_log_search` through the entries' time
 /// index: an entry is stored at the instant it records, so the search's
 /// order is its instant and then its position.
-fn access_log_page(condition: &Cond, first: u64, cursor: i64) -> SelectStatement {
+fn access_log_page(condition: &Cond, first: u64) -> SelectStatement {
     // NOTE: our own design (#5968), a page reads only the entries the chainer linked.
     let linked = Expr::col(Alias::new("chain_seq")).is_not_null();
     let candidates = Query::select()
         .column(Alias::new("chain_seq"))
         .column(Alias::new("recorded_at"))
-        .from_function(access_log_search(cursor), Alias::new(ACCESS_LOG_CANDIDATES))
+        .from_function(access_log_search(), Alias::new(ACCESS_LOG_CANDIDATES))
         .cond_where(condition.clone())
         .and_where(linked)
         .order_by(Alias::new("recorded_at"), Order::Desc)

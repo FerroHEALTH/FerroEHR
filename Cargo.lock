@@ -1980,9 +1980,9 @@ dependencies = [
 
 [[package]]
 name = "ehds-logging"
-version = "0.48.0"
+version = "0.48.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96dadcfcc62a3e54106db4b8f0da59b8f4a8fa83618840f8e8e650a580d4fb78"
+checksum = "c09dd96b6372c1da878a2dd5d51fb30b43e53df3bcf9876caebf6a7c588bc7ce"
 dependencies = [
  "async-trait",
  "http",
@@ -3563,9 +3563,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-atna"
-version = "0.48.0"
+version = "0.48.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d6cddd6eff364fa61b45cfa08c4b38abe0a7ac030ae8eaebaa2cf1952d7c8f0"
+checksum = "18fd17054bcd2fe2c9d7c2802c39f0c02b32e6a0ce6ff924ba927d2bd90fc47c"
 dependencies = [
  "async-trait",
  "base64 0.23.1",

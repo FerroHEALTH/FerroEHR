@@ -323,8 +323,9 @@ struct Budget {
 
 /// The ceilings by path (#6007, #6638): each figure as measured on Linux, the
 /// least request exact, the window average at most 60, the peak 64 KiB and
-/// the WAL 16 bytes, except the four composition commits, whose WAL is exact
-/// once the stored body is left out of it (#7324).
+/// the WAL 16 bytes above the most of two runs, the stored body left out of
+/// it (#7324): an access record's GIN entry lands on its pending page or on a
+/// new one, which moves a path's figure by a few dozen bytes (#7552).
 // NOTE: our own design (#6736), the least request of an aligned window is the gate; the window
 // average is a coarse guard (#6238).
 // NOTE: owner approval of 2026-11-30 (#6851), the access fences raise the party and ROLE commit
@@ -336,6 +337,8 @@ struct Budget {
 // NOTE: owner-delegated approval of 2026-12-06 (#7104), an EHR create and a stored query store
 // ride as #6838's commits do: one nested statement more and one party read fewer.
 // NOTE: our own design (#7533), the release pings are exact, as Linux and macOS count them alike.
+// NOTE: owner decision of 2026-12-12 (#7552), the WAL of a path that writes an access record
+// counts the record's whole write, its row and its search indexes, at the measured figure.
 const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::CommitJson,
@@ -348,7 +351,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 163_129,
+        wal: 163_732,
         wire: 200_754,
     },
     Budget {
@@ -361,7 +364,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 163_145,
+        wal: 163_710,
         wire: 200_754,
     },
     Budget {
@@ -374,7 +377,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 163_047,
+        wal: 163_596,
         wire: 200_750,
     },
     Budget {
@@ -388,7 +391,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 775,
+        wal: 1360,
         wire: 130_314,
     },
     Budget {
@@ -402,7 +405,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 775,
+        wal: 1360,
         wire: 130_314,
     },
     Budget {
@@ -416,7 +419,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 775,
+        wal: 1360,
         wire: 130_314,
     },
     Budget {
@@ -429,7 +432,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 575,
+        wal: 1144,
         wire: 1035,
     },
     Budget {
@@ -443,7 +446,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 1758,
+        wal: 2694,
         wire: 3814,
     },
     Budget {
@@ -456,7 +459,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 4762,
+        wal: 7578,
         wire: 5194,
     },
     Budget {
@@ -469,7 +472,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 567,
+        wal: 1008,
         wire: 26_187,
     },
     Budget {
@@ -482,7 +485,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 3,
         notifies: 0,
-        wal: 1035,
+        wal: 1067,
         wire: 4492,
     },
     Budget {
@@ -495,7 +498,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 163_536,
+        wal: 164_093,
         // NOTE: our own design (#6989), 15 bytes above the 201,007 every request measures once the
         // fence copier's round counts apart, the guarded writes' margin of the owner approval above.
         wire: 200_958,
@@ -510,7 +513,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 775,
+        wal: 1360,
         wire: 130_345,
     },
     Budget {
@@ -523,7 +526,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 1,
-        wal: 3738,
+        wal: 4287,
         wire: 3728,
     },
     Budget {
@@ -536,7 +539,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 703,
+        wal: 1268,
         wire: 2240,
     },
     Budget {
@@ -563,7 +566,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 5274,
+        wal: 8110,
         wire: 14_377,
     },
     Budget {
@@ -576,7 +579,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 3,
         notifies: 0,
-        wal: 1027,
+        wal: 1059,
         wire: 10_340,
     },
     Budget {
@@ -602,7 +605,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 775,
+        wal: 1360,
         wire: 1164,
     },
     Budget {
@@ -615,7 +618,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 162_969,
+        wal: 163_526,
         wire: 201_110,
     },
     Budget {
@@ -628,7 +631,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 3613,
+        wal: 4162,
         wire: 3301,
     },
     Budget {
@@ -641,7 +644,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 2,
         notifies: 0,
-        wal: 4693,
+        wal: 5242,
         wire: 4013,
     },
     Budget {
@@ -654,7 +657,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 2,
         notifies: 0,
-        wal: 3635,
+        wal: 4184,
         wire: 3826,
     },
     Budget {
@@ -667,7 +670,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 2,
         notifies: 0,
-        wal: 3569,
+        wal: 4134,
         wire: 3182,
     },
     Budget {
@@ -693,7 +696,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 3,
         nested: 7,
         notifies: 1,
-        wal: 3751,
+        wal: 3775,
         wire: 6441,
     },
     Budget {
@@ -758,7 +761,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 7254,
+        wal: 7783,
         wire: 5616,
     },
     Budget {
@@ -773,7 +776,7 @@ const BUDGETS: [Budget; 44] = [
         notifies: 0,
         // NOTE: owner-delegated decision of 2026-12-09 (#7367), the deletion register row and its
         // index entry raise the measured 24,004 bytes to 24,176; the ceiling adds the 16-byte margin.
-        wal: 24_192,
+        wal: 24_745,
         wire: 2038,
     },
     Budget {
@@ -812,7 +815,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 1322,
+        wal: 1763,
         wire: 1640,
     },
     Budget {
@@ -825,7 +828,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 0,
         notifies: 0,
-        wal: 767,
+        wal: 1208,
         wire: 1241,
     },
     Budget {
@@ -838,7 +841,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 0,
         notifies: 0,
-        wal: 535,
+        wal: 960,
         wire: 983,
     },
     Budget {
@@ -851,7 +854,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 1974,
+        wal: 2910,
         wire: 5038,
     },
     Budget {
@@ -864,7 +867,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 163_119,
+        wal: 163_706,
         wire: 200_700,
     },
     Budget {
@@ -877,7 +880,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 775,
+        wal: 1360,
         wire: 130_362,
     },
     Budget {
@@ -890,7 +893,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 2,
         nested: 0,
         notifies: 0,
-        wal: 855,
+        wal: 1420,
         wire: 1972,
     },
     Budget {
@@ -903,7 +906,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 703,
+        wal: 1268,
         wire: 2216,
     },
     Budget {
@@ -916,7 +919,7 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 711,
+        wal: 1276,
         wire: 2246,
     },
 ];

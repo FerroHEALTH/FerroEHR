@@ -62,15 +62,15 @@ threads-required = "num-test-threads"
 max-threads = 1
 
 [[profile.default.overrides]]
-filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
 test-group = 'isolated-cluster'
 
 # The tests whose figures are the runner's rates (#7228): the steady-load
-# test's lag is the indexing rate, and the hot-path budgets' peaks depend on
+# test's page reads its rate's writes, and the hot-path budgets' peaks depend on
 # how the request interleaves with the work beside it. Each takes every test
 # thread while it runs, so no other test shares the runner's CPU with it.
 [[profile.default.overrides]]
-filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
 threads-required = "num-test-threads"
 
 # Surface the next slow-test regression immediately instead of letting the
@@ -94,11 +94,11 @@ test-group = 'containers'
 retries = 1
 
 [[profile.ci.overrides]]
-filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
 test-group = 'isolated-cluster'
 
 [[profile.ci.overrides]]
-filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_the_tail_and_a_page_stay_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
+filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
 threads-required = "num-test-threads"
 
 # The statement budget's figures in every CI log, passing or failing, so the

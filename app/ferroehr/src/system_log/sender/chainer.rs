@@ -61,8 +61,8 @@ const MARK_EVERY: Duration = Duration::from_secs(1);
 const MARK_AFTER: i64 = 64;
 
 /// The access-log entries past the frontier above which the next frontier
-/// round starts at once: one batch of the search index's copy.
-const BACKLOG: i64 = crate::access_log::index::BATCH;
+/// round starts at once.
+const BACKLOG: i64 = 2_000;
 
 /// How often the records below the frontier are sealed in windows. No text
 /// sets how often a log must be sealed: EHDS Art. 9 and Annex II 3.2 ask for a
