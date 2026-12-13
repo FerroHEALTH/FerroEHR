@@ -478,7 +478,31 @@ async fn read_root_bodies(
     pool: &PgPool,
     roots: &[SubtreeAnchor],
 ) -> Result<HashMap<SubtreeAnchor, Value>, StorageError> {
-    let mut out: HashMap<SubtreeAnchor, Value> = HashMap::with_capacity(roots.len());
+    read_root_texts(pool, roots)
+        .await?
+        .into_iter()
+        .map(|(anchor, text)| {
+            let value = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+            Ok((anchor, value))
+        })
+        .collect()
+}
+
+/// The stored canonical text of each whole-version (root) anchor, keyed by
+/// anchor, as `read_root_bodies` reads it and before any parse.
+///
+/// The text is the compact rendering the commit stored
+/// (`crate::storage::render::index::render`), which parsing and writing back
+/// leaves byte for byte as it is, so a caller that serves it whole serves
+/// what the parsed value would write.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn read_root_texts(
+    pool: &PgPool,
+    roots: &[SubtreeAnchor],
+) -> Result<HashMap<SubtreeAnchor, String>, StorageError> {
+    let mut out: HashMap<SubtreeAnchor, String> = HashMap::with_capacity(roots.len());
     if roots.is_empty() {
         return Ok(out);
     }
@@ -495,12 +519,13 @@ async fn read_root_bodies(
     .bind(&sys_versions)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
-    let mut by_key: HashMap<(Uuid, i32), Value> = rows
+    let mut by_key: HashMap<(Uuid, i32), String> = rows
         .into_iter()
         .map(|row| {
-            let text: String = row.try_get("body")?;
-            let value: Value = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
-            Ok(((row.try_get("vo_id")?, row.try_get("sys_version")?), value))
+            Ok((
+                (row.try_get("vo_id")?, row.try_get("sys_version")?),
+                row.try_get("body")?,
+            ))
         })
         .collect::<Result<_, StorageError>>()?;
     for anchor in roots {
