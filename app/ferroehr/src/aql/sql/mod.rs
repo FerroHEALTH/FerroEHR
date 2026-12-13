@@ -59,8 +59,8 @@ use crate::ids::EhrId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use sea_query::{PostgresQueryBuilder, Query, SelectStatement};
-use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
+use sea_query::{Query, SelectStatement};
+use sea_query_sqlx::SqlxValues;
 
 use super::error::{AqlError, SqlError};
 use super::ir::{Bind, Coercion, ParamValue, Params, QueryDomain, QueryIr};
@@ -743,24 +743,20 @@ impl Builder<'_> {
             Some(deferred) => deferred.wrap(b.q, &keys),
             None => b.q,
         };
+        let named = std::mem::take(&mut b.named);
         let ctes: Vec<_> = care::census_table(&ctx.ehr_access)
             .into_iter()
-            .chain(std::mem::take(&mut b.named.ctes))
+            .chain(named.ctes)
             .collect();
-        let (sql, values) = if ctes.is_empty() {
-            statement.build_sqlx(PostgresQueryBuilder)
-        } else {
-            let mut with = sea_query::WithClause::new();
-            for cte in ctes {
-                with.cte(cte);
-            }
-            statement.with(with).build_sqlx(PostgresQueryBuilder)
+        let served = served_facts.then_some(served::Served {
+            locators: &locators,
+            keys: &keys,
+        });
+        let reads = served::Reads {
+            versions: named.versions,
+            roots: named.roots,
         };
-        let (sql, values) = if served_facts {
-            served::wrap(&sql, values, &locators, &keys)
-        } else {
-            (sql, values)
-        };
+        let (sql, values) = served::render(ctes, statement, served, &reads)?;
         Ok(PreparedQuery {
             sql: sql.into(),
             values,

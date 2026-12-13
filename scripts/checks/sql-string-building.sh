@@ -154,6 +154,22 @@ if [[ "${1:-}" == "--self-test" ]]; then
   fi
   rm -f "$self_root/$self_text"
 
+  # The served.rs exemptions name their own texts alone: another interpolated
+  # SQL literal in that file fails, under the real exemption list (#7553).
+  self_served='app/ferroehr/src/aql/sql/served.rs'
+  mkdir -p "$self_root/app/ferroehr/src/aql/sql"
+  printf 'fn f(name: &str) -> String {\n    format!("SELECT a FROM {name} WHERE b = 1")\n}\n' \
+    > "$self_root/$self_served"
+  got=0
+  (cd "$self_root" && bash scripts/checks/sql-string-building.sh "$self_served" >/dev/null 2>&1) || got=1
+  if [[ "$got" != 1 ]]; then
+    echo "::error::--self-test: an unlisted interpolation in served.rs — expected exit 1, got ${got}." >&2
+    self_fail=1
+  else
+    echo "  self-test: an unlisted interpolation in served.rs → exit 1 as expected"
+  fi
+  rm -f "$self_root/$self_served"
+
   # Rule 5: a marker filled by replace or replacen fails, on one line or across
   # two (#6921).
   self_fill='app/ferroehr/src/storage/self_test_fill.rs'
@@ -239,7 +255,12 @@ KEYWORDS='SELECT|FROM|WHERE|ORDER[[:space:]]+BY|GROUP[[:space:]]+BY|HAVING|JOIN|
 # the statement itself wraps the rendered query, the module's served-versions
 # constant and the facts the module's constants spell. Owner ruling of
 # 2026-11-30 on #6839: the leanest design, about ten allocations a build
-# against about 310 for the typed form.
+# against about 310 for the typed form. Over named EHRs it writes three more
+# texts (owner ruling of 2026-12-13 on #7553), each exempted by its own needle:
+# NOTE: the wrapper after the hoisted CTEs interpolates only builder CTE names, the exempted locator union and module constants.
+# NOTE: the served-versions read interpolates only builder CTE names, the exempted locator union and module constants.
+# NOTE: its root-archetype probe interpolates only builder CTE names, the exempted locator union and module constants.
+# Any other interpolation in the file is still refused, which --self-test proves.
 #
 # `storage/sql_text.rs` is `SqlText`, the one type a statement whose shape
 # varies with a count is written through (owner ruling of 2026-12-01 on
@@ -263,6 +284,9 @@ app/ferroehr/src/aql/sql/served.rs:format!("ORDER BY {order}")
 app/ferroehr/src/aql/sql/served.rs:format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q")
 app/ferroehr/src/aql/sql/served.rs:format!(" ORDER BY {order}")
 app/ferroehr/src/aql/sql/served.rs:WITH \"q\" AS MATERIALIZED ({inner})
+app/ferroehr/src/aql/sql/served.rs:{ctes}, \"served_s\" AS ({served})
+app/ferroehr/src/aql/sql/served.rs:AS archetype FROM ({union}) AS served_a(vo_id, sys_version)
+app/ferroehr/src/aql/sql/served.rs:ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM {n} n
 app/ferroehr/src/storage/sql_text.rs:self.text.push_str(piece)
 app/ferroehr/src/storage/sql_text.rs:self.text.push_str(&other.text)'
 

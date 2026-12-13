@@ -1,0 +1,1 @@
+- An AQL query over named EHRs whose spine reads those EHRs' versions once reads the facts its access record needs of each served version (EHR, kind, template, origins and root archetype) from the same rows in memory, so it no longer probes each served version and its root node again.
