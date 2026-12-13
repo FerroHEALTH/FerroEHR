@@ -99,7 +99,8 @@ impl KnownTokens {
             known: Vec::with_capacity(entries.len()),
         };
         for (position, entry) in entries.iter().enumerate() {
-            let record = number(position.saturating_add(1))?;
+            let record =
+                i32::try_from(position.saturating_add(1)).map_err(AccessLogError::TooMany)?;
             let (shared, own): (Vec<_>, Vec<_>) =
                 entry.tokens.iter().partition(|token| token.shared);
             let mut known = Vec::new();
@@ -171,7 +172,9 @@ impl Batch {
         tokens: &[&super::EntryToken],
     ) -> Result<(), AccessLogError> {
         self.units.push(unit);
-        let unit = number(self.units.len())?.to_string();
+        let unit = i32::try_from(self.units.len())
+            .map_err(AccessLogError::TooMany)?
+            .to_string();
         for token in tokens {
             self.texts.extend([
                 Some(record.to_string()),
@@ -196,9 +199,4 @@ impl Batch {
 /// The key of `token`.
 fn key_of(token: &super::EntryToken) -> TokenKey {
     (token.parameter, token.system.clone(), token.code.clone())
-}
-
-/// `count` as the `integer` the statement numbers by.
-fn number(count: usize) -> Result<i32, AccessLogError> {
-    i32::try_from(count).map_err(AccessLogError::TooMany)
 }
