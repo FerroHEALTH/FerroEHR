@@ -19,7 +19,7 @@ use crate::db::iden::{Ehr, Node, VersionRow, VoHead};
 
 use super::anchor::ValueAnchor;
 use super::entry::Entry;
-use super::expr::{col, hot, hot_unaliased, iden};
+use super::expr::{col, hot, hot_unaliased, iden, type_cond};
 use super::from::{is_vo_root_type, strict_descendant};
 use super::head::{head_alias, node_key};
 use super::{Builder, SqlCtx};
@@ -324,7 +324,9 @@ impl Builder<'_> {
             None
         };
         let entry = self.stream_spine(&v, &root.scope, anchors, entry);
-        self.q.and_where(hot(&v, VersionRow::Tier));
+        if !self.named.spine {
+            self.q.and_where(hot(&v, VersionRow::Tier));
+        }
         let kinds: Vec<String> = root.rm_type.names().to_vec();
         self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
         self.push_scope(&v, &root.scope)?;
@@ -556,14 +558,18 @@ impl Builder<'_> {
         };
         if let Some(rows) = named {
             self.named.roots.get_or_insert(rows);
+            self.named.root_alias = Some(root_alias.clone());
             let link = col(&root_alias, Node::VoId)
                 .eq(col(v, VersionRow::VoId))
                 .and(col(&root_alias, Node::SysVersion).eq(node_key(v, &root.scope)));
             self.q
                 .join_as(JoinType::Join, rows, iden(root_alias.as_str()), link);
             self.node_alias.insert(plan.root, root_alias.clone());
+            let of_type = type_cond(&root_alias, &root.rm_type)?;
             for cond in self.rm_conds(&root_alias, root)? {
-                self.q.and_where(cond);
+                if of_type.as_ref() != Some(&cond) {
+                    self.q.and_where(cond);
+                }
             }
             return Ok(root_alias);
         }
@@ -595,6 +601,8 @@ impl Builder<'_> {
         let link = col(e, Ehr::Id).eq(col(v, VersionRow::EhrId));
         match self.named_table(Ehr::Table, Ehr::Id, false, None) {
             Some(rows) => {
+                let pinned = self.named.spine && self.ctx.ehr_ids.is_empty();
+                let link = if pinned { Expr::val(true) } else { link };
                 self.q.join_as(JoinType::Join, rows, iden(e), link);
             }
             None => {

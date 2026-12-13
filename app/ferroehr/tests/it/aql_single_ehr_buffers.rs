@@ -347,3 +347,65 @@ fn only_a_step_the_select_alone_reads_binds_after_the_page() {
         assert!(!binds_after_the_page(&sql), "{aql}\n{sql}");
     }
 }
+
+/// The `CTE Scan` nodes of `node` and its children that ran more than once
+/// over more than `rows` rows, by CTE name.
+fn rescanned(node: &Value, rows: f64, out: &mut Vec<String>) {
+    let number = |key: &str| node.get(key).and_then(Value::as_f64).unwrap_or_default();
+    if node.get("Node Type").and_then(Value::as_str) == Some("CTE Scan")
+        && number("Actual Loops") > 1.0
+        && number("Actual Rows") > rows
+    {
+        out.push(format!(
+            "{} ({} rows, {} loops)",
+            node.get("CTE Name")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            number("Actual Rows"),
+            number("Actual Loops")
+        ));
+    }
+    for child in node
+        .get("Plans")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        rescanned(child, rows, out);
+    }
+}
+
+/// The chart query joins the pinned EHR's rows it reads once by hash: no CTE
+/// of them is scanned again for each row of another, as a nested loop over
+/// one estimated row does (#7607).
+#[tokio::test]
+async fn a_single_ehr_query_scans_each_of_its_ctes_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let ehr = Box::pin(seeded(&svc, &pool)).await;
+    let Some(chart) = SHAPES.iter().find(|shape| shape.name == "chart") else {
+        panic!("the chart shape is listed");
+    };
+    let aql = chart.aql.replace("$ehr_uid", &format!("'{}'", ehr.0));
+    let mut tx = crate::storage_plans::explain_tx(&pool).await;
+    sqlx::query("SET LOCAL plan_cache_mode = force_generic_plan")
+        .execute(&mut *tx)
+        .await
+        .expect("generic plans");
+    let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), chart.fetch);
+    let plan: Value = sqlx::query_scalar_with(
+        sqlx::AssertSqlSafe(format!("{}{}", crate::storage_plans::EXPLAIN, prepared.sql)),
+        prepared.values,
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .expect("explain the chart statement");
+    tx.rollback().await.expect("roll the explain back");
+    let mut found = Vec::new();
+    rescanned(&plan[0]["Plan"], 20.0, &mut found);
+    assert!(
+        found.is_empty(),
+        "the chart statement rescans its CTEs: {found:?}"
+    );
+}

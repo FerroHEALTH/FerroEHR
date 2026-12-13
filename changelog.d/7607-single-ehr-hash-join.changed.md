@@ -1,0 +1,1 @@
+- A single-EHR AQL query no longer repeats, on the rows of the pinned EHR it reads once, the conditions those rows already meet, so PostgreSQL joins them by hash instead of scanning one set again for each row of another: the cdr-benchmark `chart` query costs a fraction of its former PostgreSQL time with the same buffers.
