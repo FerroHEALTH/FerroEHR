@@ -421,13 +421,13 @@ impl Builder<'_> {
     /// facts of its first versioned-object root's version are appended after
     /// them ([`Self::build_held_facts`]); `None` leaves the statement as it is.
     pub(super) fn held_facts(&mut self) -> Option<Vec<Cow<'static, str>>> {
-        let mut names = Vec::new();
-        let mut named = true;
+        let mut columns = Vec::new();
+        let mut every = true;
         self.q.exprs_mut_for_each(|expr| match &expr.alias {
-            Some(alias) => names.push(alias.inner()),
-            None => named = false,
+            Some(alias) => columns.push(alias.inner()),
+            None => every = false,
         });
-        (named && self.build_held_facts()).then_some(names)
+        (every && self.build_held_facts()).then_some(columns)
     }
 
     /// Appends the served facts of the version row the first
