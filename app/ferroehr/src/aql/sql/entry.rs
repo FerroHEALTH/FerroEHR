@@ -39,6 +39,19 @@ use super::expr::{cast, col, hot, iden, type_cond};
 use super::stream::StreamPlan;
 use super::{Builder, pinned_ehr};
 
+/// The names of the CTEs of named EHRs' rows, in the order a statement
+/// writes them: one for the ids, then one per relation it reads once.
+const ROWS: [&str; 8] = [
+    "ehr_rows_0",
+    "ehr_rows_1",
+    "ehr_rows_2",
+    "ehr_rows_3",
+    "ehr_rows_4",
+    "ehr_rows_5",
+    "ehr_rows_6",
+    "ehr_rows_7",
+];
+
 /// The CTE that binds the ids of the EHRs a statement names, once.
 const PIN: &str = "ehr_pin";
 
@@ -166,9 +179,11 @@ impl Builder<'_> {
             select.and_where(self.archetype_cond(&node, archetype)?);
         }
         if !population {
-            let rows = self.materialized(select);
+            let Some(rows) = self.materialized(select) else {
+                return Ok(None);
+            };
             select = Query::select();
-            select.column(Asterisk).from(iden(rows.as_str()));
+            select.column(Asterisk).from(rows);
         }
         let key = self.node_key_of(v);
         Ok(Some((
@@ -233,7 +248,7 @@ impl Builder<'_> {
         owner: impl sea_query::IntoIden + Copy,
         partitioned: bool,
         root: Option<&TypeSet>,
-    ) -> Option<String> {
+    ) -> Option<&'static str> {
         let alias = "named";
         let cond = self.named_owner(&col(alias, owner))?;
         let mut rows = Query::select();
@@ -252,19 +267,20 @@ impl Builder<'_> {
             rows.and_where(col(alias, Node::Num).eq(Expr::val(0)))
                 .and_where(of_type);
         }
-        Some(self.materialized(rows))
+        self.materialized(rows)
     }
 
     /// Names `rows` as a materialized CTE of the statement and returns its
     /// name: PostgreSQL reads it once and a join rescans its rows in memory.
-    fn materialized(&mut self, rows: sea_query::SelectStatement) -> String {
-        let name = format!("ehr_rows_{}", self.named.ctes.len());
+    ///
+    /// `None` past the [`ROWS`] names, which no statement reaches: the
+    /// statement then reads the table itself.
+    fn materialized(&mut self, rows: sea_query::SelectStatement) -> Option<&'static str> {
+        let name = *ROWS.get(self.named.ctes.len())?;
         let mut cte = sea_query::CommonTableExpression::new();
-        cte.query(rows)
-            .table_name(iden(name.as_str()))
-            .materialized(true);
+        cte.query(rows).table_name(name).materialized(true);
         self.named.ctes.push(cte);
-        name
+        Some(name)
     }
 }
 

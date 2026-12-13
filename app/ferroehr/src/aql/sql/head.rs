@@ -181,7 +181,7 @@ impl Builder<'_> {
             .flatten();
         if let Some(rows) = named {
             let latest = matches!(scope, VersionScope::Latest);
-            bind_named_head(&mut self.q, voa, latest, self.gates, &rows);
+            bind_named_head(&mut self.q, voa, latest, self.gates, rows);
             if let VersionScope::Predicate(p) = scope {
                 let rhs = coerce_rhs(self.bind_value(&p.value)?, p.field.coercion())?;
                 let lhs = version_field_expr(voa, || self.ensure_audit(voa), p.field);

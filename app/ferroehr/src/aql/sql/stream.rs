@@ -499,7 +499,7 @@ impl Builder<'_> {
             }
             None => match self.named_table(VersionRow::Table, VersionRow::EhrId, true, None) {
                 Some(rows) => {
-                    self.q.from_as(iden(rows.as_str()), iden(v));
+                    self.q.from_as(rows, iden(v));
                     self.named.spine = true;
                 }
                 None => {
@@ -557,12 +557,8 @@ impl Builder<'_> {
             let link = col(&root_alias, Node::VoId)
                 .eq(col(v, VersionRow::VoId))
                 .and(col(&root_alias, Node::SysVersion).eq(node_key(v, &root.scope)));
-            self.q.join_as(
-                JoinType::Join,
-                iden(rows.as_str()),
-                iden(root_alias.as_str()),
-                link,
-            );
+            self.q
+                .join_as(JoinType::Join, rows, iden(root_alias.as_str()), link);
             self.node_alias.insert(plan.root, root_alias.clone());
             for cond in self.rm_conds(&root_alias, root)? {
                 self.q.and_where(cond);
@@ -597,8 +593,7 @@ impl Builder<'_> {
         let link = col(e, Ehr::Id).eq(col(v, VersionRow::EhrId));
         match self.named_table(Ehr::Table, Ehr::Id, false, None) {
             Some(rows) => {
-                self.q
-                    .join_as(JoinType::Join, iden(rows.as_str()), iden(e), link);
+                self.q.join_as(JoinType::Join, rows, iden(e), link);
             }
             None => {
                 self.q.join_as(JoinType::Join, Ehr::Table, iden(e), link);
