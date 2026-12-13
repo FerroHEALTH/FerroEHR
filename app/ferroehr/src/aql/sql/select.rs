@@ -454,7 +454,7 @@ impl Builder<'_> {
 /// extreme, `AVG` divides summed sums by summed counts, and `COUNT(DISTINCT
 /// …)` counts the distinct elements of the rows' jsonb arrays. The walk adds
 /// no row. No openEHR spec governs the lowering: our own design.
-fn aggregate_over_items(
+pub(super) fn aggregate_over_items(
     func: AggFunc,
     distinct: bool,
     items: &sea_query::SelectStatement,
@@ -494,43 +494,8 @@ fn aggregate_over_items(
     }
 }
 
-/// The column names of a shared walk's `LATERAL` ([`Builder::shared_walk`]).
-const SHARED_MIN: &str = "min";
-const SHARED_MAX: &str = "max";
-const SHARED_SUM: &str = "sum";
-const SHARED_COUNT: &str = "count";
-
-/// One walk the aggregates of a statement share: the path, its mode and the
-/// alias of the `LATERAL` that aggregates its items per row.
-#[derive(Debug, Clone)]
-pub(super) struct SharedWalk {
-    target: PathTarget,
-    mode: ValueMode,
-    alias: String,
-}
-
-impl SharedWalk {
-    /// The aggregate `func` across the rows of the per-row aggregates, as
-    /// [`aggregate_over_items`] combines them.
-    fn aggregate(&self, func: AggFunc) -> Expr {
-        let column = |name: &str| super::expr::derived_col(&self.alias, name);
-        match func {
-            AggFunc::Count => {
-                Expr::cust_with_exprs("COALESCE(sum($1), 0)::int8", [column(SHARED_COUNT)])
-            }
-            AggFunc::Sum => Expr::from(Func::sum(column(SHARED_SUM))),
-            AggFunc::Min => Expr::from(Func::min(column(SHARED_MIN))),
-            AggFunc::Max => Expr::from(Func::max(column(SHARED_MAX))),
-            AggFunc::Avg => Expr::cust_with_exprs(
-                "sum($1) / NULLIF(sum($2), 0)",
-                [column(SHARED_SUM), column(SHARED_COUNT)],
-            ),
-        }
-    }
-}
-
 /// The mode an aggregate `func` reads its argument `target` in.
-fn aggregate_mode(func: AggFunc, target: &PathTarget) -> ValueMode {
+pub(super) fn aggregate_mode(func: AggFunc, target: &PathTarget) -> ValueMode {
     match func {
         AggFunc::Count => ValueMode::Projection,
         // MIN/MAX preserve the argument leaf's own
@@ -674,93 +639,6 @@ impl Builder<'_> {
             };
             Ok(aggregate_expr(func, Some(value), distinct))
         }
-    }
-
-    /// Whether two or more of the per-row aggregates the SELECT reads walk
-    /// `target` under `mode`: an `AVG` reads its walk twice.
-    fn walk_shared(&self, target: &PathTarget, mode: ValueMode) -> bool {
-        let reads: usize = self
-            .ir
-            .select
-            .iter()
-            .map(|column| match &column.value {
-                SelectValue::Aggregate {
-                    func,
-                    arg: Some(arg),
-                    distinct: false,
-                } if *func != AggFunc::Count
-                    && arg == target
-                    && aggregate_mode(*func, arg) == mode =>
-                {
-                    if *func == AggFunc::Avg {
-                        2
-                    } else {
-                        1
-                    }
-                }
-                _ => 0,
-            })
-            .sum();
-        reads > 1
-    }
-
-    /// The one `LATERAL` the aggregates over `target` under `mode` share,
-    /// joined on first use, or `None` when the path is read without a walk.
-    ///
-    /// The `LATERAL` aggregates the row's items once into their `MIN`, `MAX`,
-    /// `SUM` and `COUNT`, one row for every statement row, and each aggregate
-    /// combines its column across the rows as [`aggregate_over_items`] does.
-    ///
-    /// # Errors
-    /// [`AqlError`] from lowering the walk.
-    fn shared_walk(
-        &mut self,
-        target: &PathTarget,
-        mode: ValueMode,
-    ) -> Result<Option<SharedWalk>, AqlError> {
-        if let Some(found) = self
-            .shared_walks
-            .iter()
-            .find(|walk| walk.target == *target && walk.mode == mode)
-        {
-            return Ok(Some(found.clone()));
-        }
-        let Some(mut walk) = self.leaf_items(target, mode)? else {
-            return Ok(None);
-        };
-        if let Some(filter) = self.where_filter_for(&walk)? {
-            walk.sub.and_where(filter);
-        }
-        let alias = format!("ag{}", self.next_ctr());
-        let mut sub = walk.sub;
-        for (name, agg) in [
-            (SHARED_MIN, Func::min(walk.item.clone())),
-            (SHARED_MAX, Func::max(walk.item.clone())),
-            (SHARED_SUM, Func::sum(walk.item.clone())),
-            (SHARED_COUNT, Func::count(walk.item.clone())),
-        ] {
-            sub.expr_as(Expr::from(agg), Alias::new(name));
-        }
-        if self.streaming {
-            self.q.join_lateral(
-                sea_query::JoinType::Join,
-                sub,
-                Alias::new(alias.as_str()),
-                Expr::val(true),
-            );
-        } else {
-            self.q.from_function(
-                Func::cust(Alias::new("LATERAL")).arg(Expr::from(sub)),
-                Alias::new(alias.as_str()),
-            );
-        }
-        let shared = SharedWalk {
-            target: target.clone(),
-            mode,
-            alias,
-        };
-        self.shared_walks.push(shared.clone());
-        Ok(Some(shared))
     }
 
     /// Whether `target` is the whole streaming root object and the plan
