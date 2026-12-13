@@ -16,6 +16,21 @@
         }
     },
     "packages": {
+        "org.openehr.cds.binding": {
+            "name": "org.openehr.cds.binding",
+            "classes": [
+                "CARD_FEEDBACK",
+                "CONTEST",
+                "CONTEST_REVIEW",
+                "DECISION_RECORD",
+                "DECISION_SERVICE_DESCRIPTOR",
+                "DECISION_TRIGGER",
+                "DECISION_TRIGGER_RESULT",
+                "DEPLOYMENT",
+                "FEEDBACK_OUTCOME",
+                "TRIGGER_BINDING"
+            ]
+        },
         "org.openehr.cds.context": {
             "name": "org.openehr.cds.context",
             "classes": [
@@ -111,6 +126,7 @@
                 "DATA_REQUIREMENT_READOUT",
                 "DECISION_SERVICE",
                 "EMITTED_ITEM",
+                "EVALUATION_CONTEXT",
                 "EVALUATION_MESSAGE",
                 "EVALUATION_REQUEST",
                 "EVALUATION_RESULT",
@@ -126,6 +142,7 @@
                 "RULE_OUTCOME_KIND",
                 "TABLE_OUTCOME",
                 "TERMINOLOGY_ANSWER",
+                "TRIGGER_KIND",
                 "UNATTENDED_ACT_KIND",
                 "UNATTENDED_ACT_RECORD",
                 "UNKNOWN_REASON",
@@ -592,6 +609,55 @@
                 }
             }
         },
+        "CARD_FEEDBACK": {
+            "name": "CARD_FEEDBACK",
+            "documentation": "CDS 3.0.0-draft, CARD_FEEDBACK: What a person did with one card of a result.",
+            "properties": {
+                "card": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "card",
+                    "documentation": "`CARD_FEEDBACK.card`: The card's name in the module.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "outcome": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "outcome",
+                    "documentation": "`CARD_FEEDBACK.outcome`: Accepted or overridden.",
+                    "type": "FEEDBACK_OUTCOME",
+                    "is_mandatory": true
+                },
+                "accepted_suggestions": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "accepted_suggestions",
+                    "documentation": "`CARD_FEEDBACK.accepted_suggestions`: The names of the suggestions accepted.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "String"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "override_reason": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "override_reason",
+                    "documentation": "`CARD_FEEDBACK.override_reason`: The reason given for an override.",
+                    "type": "DV_CODED_TEXT"
+                },
+                "outcome_time": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "outcome_time",
+                    "documentation": "`CARD_FEEDBACK.outcome_time`: When the person acted.",
+                    "type": "Iso8601_date_time",
+                    "is_mandatory": true
+                }
+            },
+            "invariants": {
+                "Override_reason": "`override_reason` present implies `outcome = overridden`."
+            }
+        },
         "CARD_INDICATOR": {
             "_type": "P_BMM_ENUMERATION_STRING",
             "name": "CARD_INDICATOR",
@@ -790,6 +856,74 @@
                     "documentation": "`CONTENT_DIGEST.value`: The digest in lower-case hexadecimal.",
                     "type": "String",
                     "is_mandatory": true
+                }
+            }
+        },
+        "CONTEST": {
+            "name": "CONTEST",
+            "documentation": "CDS 3.0.0-draft, CONTEST: A data subject's point of view on an unattended act (GDPR Art 22(3)).",
+            "properties": {
+                "uid": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "uid",
+                    "documentation": "`CONTEST.uid`: The contest; assigned by the engine.",
+                    "type": "HIER_OBJECT_ID"
+                },
+                "point_of_view": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "point_of_view",
+                    "documentation": "`CONTEST.point_of_view`: The data subject's point of view, as recorded.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "recorded_by": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "recorded_by",
+                    "documentation": "`CONTEST.recorded_by`: The identity of the person who recorded it; assigned by the engine.",
+                    "type": "String"
+                },
+                "recorded_time": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "recorded_time",
+                    "documentation": "`CONTEST.recorded_time`: When it was recorded; assigned by the engine.",
+                    "type": "Iso8601_date_time"
+                },
+                "review": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "review",
+                    "documentation": "`CONTEST.review`: The reviewer's outcome, once given.",
+                    "type": "CONTEST_REVIEW"
+                }
+            }
+        },
+        "CONTEST_REVIEW": {
+            "name": "CONTEST_REVIEW",
+            "documentation": "CDS 3.0.0-draft, CONTEST_REVIEW: The outcome of a contest's review by a person who did not approve the act's grant.",
+            "properties": {
+                "outcome": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "outcome",
+                    "documentation": "`CONTEST_REVIEW.outcome`: The outcome, such as upheld or reversed.",
+                    "type": "DV_CODED_TEXT",
+                    "is_mandatory": true
+                },
+                "comment": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "comment",
+                    "documentation": "`CONTEST_REVIEW.comment`: The reviewer's comment.",
+                    "type": "String"
+                },
+                "reviewer": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "reviewer",
+                    "documentation": "`CONTEST_REVIEW.reviewer`: The reviewer's identity; assigned by the engine.",
+                    "type": "String"
+                },
+                "review_time": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "review_time",
+                    "documentation": "`CONTEST_REVIEW.review_time`: When it was given; assigned by the engine.",
+                    "type": "Iso8601_date_time"
                 }
             }
         },
@@ -2421,6 +2555,119 @@
                 "Published_approved": "`lifecycle_state = published` implies `lifecycle` present with `approval_date` present."
             }
         },
+        "DECISION_RECORD": {
+            "name": "DECISION_RECORD",
+            "documentation": "CDS 3.0.0-draft, DECISION_RECORD: The explanation of one result: what was evaluated, with which data and what each rule decided, by reference and with no value.",
+            "properties": {
+                "uid": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "uid",
+                    "documentation": "`DECISION_RECORD.uid`: The record; the result's `uid`.",
+                    "type": "HIER_OBJECT_ID",
+                    "is_mandatory": true
+                },
+                "module": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module",
+                    "documentation": "`DECISION_RECORD.module`: The module evaluated.",
+                    "type": "MODULE_ID",
+                    "is_mandatory": true
+                },
+                "module_digest": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module_digest",
+                    "documentation": "`DECISION_RECORD.module_digest`: The module's content digest.",
+                    "type": "CONTENT_DIGEST",
+                    "is_mandatory": true
+                },
+                "engine": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "engine",
+                    "documentation": "`DECISION_RECORD.engine`: The engine and its version.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "instant": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "instant",
+                    "documentation": "`DECISION_RECORD.instant`: The evaluation instant.",
+                    "type": "Iso8601_date_time",
+                    "is_mandatory": true
+                },
+                "status": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "status",
+                    "documentation": "`DECISION_RECORD.status`: The result's status.",
+                    "type": "EVALUATION_STATUS",
+                    "is_mandatory": true
+                },
+                "inputs": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "inputs",
+                    "documentation": "`DECISION_RECORD.inputs`: The rows read, by reference and digest.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "INPUT_RECORD"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "exclusions": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "exclusions",
+                    "documentation": "`DECISION_RECORD.exclusions`: The rows left out, counted by reason.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "EXCLUSION_RECORD"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "rule_outcomes": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "rule_outcomes",
+                    "documentation": "`DECISION_RECORD.rule_outcomes`: What each rule decided.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "RULE_OUTCOME"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "table_outcomes": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "table_outcomes",
+                    "documentation": "`DECISION_RECORD.table_outcomes`: What each decision table decided.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "TABLE_OUTCOME"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "feedback": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "feedback",
+                    "documentation": "`DECISION_RECORD.feedback`: The feedback recorded on the result.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "CARD_FEEDBACK"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                }
+            }
+        },
         "DECISION_SERVICE": {
             "name": "DECISION_SERVICE",
             "documentation": "CDS 3.0.0-draft, DECISION_SERVICE: The operations an engine offers (<<_the_evaluation_service>>).",
@@ -2479,6 +2726,66 @@
                         "_type": "P_BMM_CONTAINER_TYPE",
                         "container_type": "List",
                         "type": "DATA_REQUIREMENT_READOUT"
+                    }
+                }
+            }
+        },
+        "DECISION_SERVICE_DESCRIPTOR": {
+            "name": "DECISION_SERVICE_DESCRIPTOR",
+            "documentation": "CDS 3.0.0-draft, DECISION_SERVICE_DESCRIPTOR: One deployment as `GET /decision_service` lists it.",
+            "properties": {
+                "id": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "id",
+                    "documentation": "`DECISION_SERVICE_DESCRIPTOR.id`: The deployment's `versioned_object_uid`.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "module": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module",
+                    "documentation": "`DECISION_SERVICE_DESCRIPTOR.module`: The module deployed.",
+                    "type": "MODULE_ID",
+                    "is_mandatory": true
+                },
+                "title": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "title",
+                    "documentation": "`DECISION_SERVICE_DESCRIPTOR.title`: The module's title in the rendering language.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "description": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "description",
+                    "documentation": "`DECISION_SERVICE_DESCRIPTOR.description`: The module's purpose in the rendering language.",
+                    "type": "String"
+                },
+                "triggers": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "triggers",
+                    "documentation": "`DECISION_SERVICE_DESCRIPTOR.triggers`: The triggers it serves.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "TRIGGER_BINDING"
+                    },
+                    "cardinality": {
+                        "lower": 1,
+                        "upper_unbounded": true
+                    },
+                    "is_mandatory": true
+                },
+                "data_requirements": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "data_requirements",
+                    "documentation": "`DECISION_SERVICE_DESCRIPTOR.data_requirements`: The names of the module's data requirements, for a reader.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "String"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
                     }
                 }
             }
@@ -2563,6 +2870,111 @@
                 "Rows_unique": "row names are unique within the table."
             }
         },
+        "DECISION_TRIGGER": {
+            "name": "DECISION_TRIGGER",
+            "documentation": "CDS 3.0.0-draft, DECISION_TRIGGER: A request to evaluate every deployment bound to what happened in an application.",
+            "properties": {
+                "kind": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "kind",
+                    "documentation": "`DECISION_TRIGGER.kind`: What happened.",
+                    "type": "TRIGGER_KIND",
+                    "is_mandatory": true
+                },
+                "template_id": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "template_id",
+                    "documentation": "`DECISION_TRIGGER.template_id`: The template of the composition concerned.",
+                    "type": "String"
+                },
+                "composition": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "composition",
+                    "documentation": "`DECISION_TRIGGER.composition`: For `composition_edit`, the composition being edited.",
+                    "type": "COMPOSITION"
+                },
+                "version_uid": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "version_uid",
+                    "documentation": "`DECISION_TRIGGER.version_uid`: For `composition_committed`, the version committed.",
+                    "type": "OBJECT_VERSION_ID"
+                },
+                "task_execution": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "task_execution",
+                    "documentation": "`DECISION_TRIGGER.task_execution`: For `task_reached`, the Task Planning task execution.",
+                    "type": "HIER_OBJECT_ID"
+                },
+                "hook": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "hook",
+                    "documentation": "`DECISION_TRIGGER.hook`: For `cds_hook`, the CDS Hooks hook name.",
+                    "type": "String"
+                },
+                "instant": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "instant",
+                    "documentation": "`DECISION_TRIGGER.instant`: As `EVALUATION_REQUEST.instant`.",
+                    "type": "Iso8601_date_time",
+                    "is_mandatory": true
+                },
+                "time_zone": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "time_zone",
+                    "documentation": "`DECISION_TRIGGER.time_zone`: As `EVALUATION_REQUEST.time_zone`.",
+                    "type": "String",
+                    "is_mandatory": true
+                },
+                "clinical_use": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "clinical_use",
+                    "documentation": "`DECISION_TRIGGER.clinical_use`: As `EVALUATION_REQUEST.clinical_use`.",
+                    "type": "Boolean",
+                    "is_mandatory": true
+                },
+                "request_id": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "request_id",
+                    "documentation": "`DECISION_TRIGGER.request_id`: The caller's own identifier, such as a CDS Hooks `hookInstance`.",
+                    "type": "String"
+                }
+            },
+            "invariants": {
+                "Kind_data": "`kind = composition_edit` implies `composition` present; `kind = composition_committed` implies `version_uid` present; `kind = task_reached` implies `task_execution` present; `kind = cds_hook` implies `hook` present."
+            }
+        },
+        "DECISION_TRIGGER_RESULT": {
+            "name": "DECISION_TRIGGER_RESULT",
+            "documentation": "CDS 3.0.0-draft, DECISION_TRIGGER_RESULT: The answer to a trigger.",
+            "properties": {
+                "results": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "results",
+                    "documentation": "`DECISION_TRIGGER_RESULT.results`: One result per deployment evaluated, in deployment order.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "EVALUATION_RESULT"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "messages": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "messages",
+                    "documentation": "`DECISION_TRIGGER_RESULT.messages`: One message per deployment whose request was refused, naming its `R-` code.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "EVALUATION_MESSAGE"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                }
+            }
+        },
         "DEFINITION": {
             "name": "DEFINITION",
             "documentation": "CDS 3.0.0-draft, DEFINITION: A named, typed expression of a module.",
@@ -2640,6 +3052,70 @@
                 "Modules_complete": "every module in the transitive import closure appears in `modules`, once.",
                 "Published_digests": "in a `published` module every module pin, every `operational_template` pin and every `work_plan` pin has a digest. An archetype pin MAY omit it, since ITS-REST 1.1.0 serves operational templates and no archetypes.",
                 "Released_plans": "in a `published` or `deprecated` module no `work_plan` pin carries a version modifier."
+            }
+        },
+        "DEPLOYMENT": {
+            "name": "DEPLOYMENT",
+            "documentation": "CDS 3.0.0-draft, DEPLOYMENT: A module bound for use: its parameter values, its ceiling and the triggers it serves. Versioned by the engine.",
+            "properties": {
+                "module": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "module",
+                    "documentation": "`DEPLOYMENT.module`: The complete identifier of the module deployed.",
+                    "type": "MODULE_ID",
+                    "is_mandatory": true
+                },
+                "parameters": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "parameters",
+                    "documentation": "`DEPLOYMENT.parameters`: Parameter values for every evaluation of the deployment.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "NAMED_VALUE"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "automation_ceiling": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "automation_ceiling",
+                    "documentation": "`DEPLOYMENT.automation_ceiling`: The deployment's ceiling, at most the module's.",
+                    "type": "AUTOMATION_CEILING",
+                    "is_mandatory": true
+                },
+                "triggers": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "triggers",
+                    "documentation": "`DEPLOYMENT.triggers`: The triggers the deployment serves.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "TRIGGER_BINDING"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "language": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "language",
+                    "documentation": "`DEPLOYMENT.language`: The default language of card text, an ISO 639-1 code.",
+                    "type": "String"
+                },
+                "deployed_by": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "deployed_by",
+                    "documentation": "`DEPLOYMENT.deployed_by`: The identity of the person who deployed; assigned by the engine.",
+                    "type": "String"
+                },
+                "deployed_time": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "deployed_time",
+                    "documentation": "`DEPLOYMENT.deployed_time`: When the version was written; assigned by the engine.",
+                    "type": "Iso8601_date_time"
+                }
             }
         },
         "DYNAMIC_VALUE": {
@@ -2733,6 +3209,43 @@
                         "lower": 0,
                         "upper_unbounded": true
                     }
+                }
+            }
+        },
+        "EVALUATION_CONTEXT": {
+            "name": "EVALUATION_CONTEXT",
+            "documentation": "CDS 3.0.0-draft, EVALUATION_CONTEXT: The openEHR context of a request: the trigger and the compositions the caller is editing.",
+            "properties": {
+                "trigger": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "trigger",
+                    "documentation": "`EVALUATION_CONTEXT.trigger`: What happened in the application.",
+                    "type": "TRIGGER_KIND"
+                },
+                "template_id": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "template_id",
+                    "documentation": "`EVALUATION_CONTEXT.template_id`: The template of the composition concerned.",
+                    "type": "String"
+                },
+                "draft_compositions": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "draft_compositions",
+                    "documentation": "`EVALUATION_CONTEXT.draft_compositions`: Compositions not yet committed (<<_the_composition_being_edited>>).",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "COMPOSITION"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "task_execution": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "task_execution",
+                    "documentation": "`EVALUATION_CONTEXT.task_execution`: The Task Planning task execution the call is made for.",
+                    "type": "HIER_OBJECT_ID"
                 }
             }
         },
@@ -2852,6 +3365,12 @@
                     "name": "request_id",
                     "documentation": "`EVALUATION_REQUEST.request_id`: The caller's own identifier for the request.",
                     "type": "String"
+                },
+                "context": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "context",
+                    "documentation": "`EVALUATION_REQUEST.context`: Why the call is made, and the compositions being edited.",
+                    "type": "EVALUATION_CONTEXT"
                 }
             }
         },
@@ -3123,6 +3642,12 @@
                         "lower": 0,
                         "upper_unbounded": true
                     }
+                },
+                "context": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "context",
+                    "documentation": "`EVALUATION_RESULT.context`: The request's context without its `draft_compositions`: the inputs' digests stand for them.",
+                    "type": "EVALUATION_CONTEXT"
                 }
             },
             "invariants": {
@@ -3237,6 +3762,18 @@
                     "is_mandatory": true
                 }
             }
+        },
+        "FEEDBACK_OUTCOME": {
+            "_type": "P_BMM_ENUMERATION_STRING",
+            "name": "FEEDBACK_OUTCOME",
+            "documentation": "CDS 3.0.0-draft, FEEDBACK_OUTCOME: What a person did with a card.",
+            "ancestors": [
+                "String"
+            ],
+            "item_names": [
+                "accepted",
+                "overridden"
+            ]
         },
         "FIXTURE_ANSWER": {
             "_type": "P_BMM_ENUMERATION_STRING",
@@ -3417,8 +3954,13 @@
                     "_type": "P_BMM_SINGLE_PROPERTY",
                     "name": "version_uid",
                     "documentation": "`INPUT_RECORD.version_uid`: The composition version the row came from.",
-                    "type": "OBJECT_VERSION_ID",
-                    "is_mandatory": true
+                    "type": "OBJECT_VERSION_ID"
+                },
+                "draft_index": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "draft_index",
+                    "documentation": "`INPUT_RECORD.draft_index`: For a row of a composition being edited, its position in the request's `context.draft_compositions`, from 1 (<<_the_composition_being_edited>>).",
+                    "type": "Integer"
                 },
                 "entry_position": {
                     "_type": "P_BMM_SINGLE_PROPERTY",
@@ -3446,6 +3988,9 @@
                     "type": "CONTENT_DIGEST",
                     "is_mandatory": true
                 }
+            },
+            "invariants": {
+                "Source_known": "exactly one of `version_uid` and `draft_index` is present."
             }
         },
         "INTENDED_USE": {
@@ -3953,7 +4498,7 @@
             "invariants": {
                 "Target_class": "`target` present implies `rm_class` present, and `rm_class` equals the RM class of the entry that holds the target path.",
                 "Score_class": "`action_class = score` implies `rm_class` is `OBSERVATION` or `EVALUATION`.",
-                "Priority_class": "`action_class = worklist_priority` implies no `rm_class`, no `target`, and `type` `DV_CODED_TEXT`, whose values are codes of the Task Planning `task priority` group."
+                "Priority_class": "`action_class = worklist_priority` implies no `rm_class`, no `target`, and `type` `Terminology_code`, whose values are code references of the module's terminology naming a code of the Task Planning `task priority` group in a code system reference that lists `openehr` among its `openehr_ids` (<<_automation_ceiling_and_action_classes>>)."
             }
         },
         "OUTPUT_TARGET": {
@@ -4963,6 +5508,59 @@
             "invariants": {
                 "Ordered": "when both are present, the window is never empty. The check: subtract `start_offset` from `end_offset` component by component, with a year as 12 months and a week as 7 days, and take the least length the difference can have, counting a positive month as 28 days and a negative one as 31, a positive day as 23 hours and a negative one as 25, and hours, minutes and seconds as they are; that least length is not negative. So `-P1M` to `-P20D` is admitted (at least 8 days) and `-P1M` to `-P30D` is refused (at least -2 days)."
             }
+        },
+        "TRIGGER_BINDING": {
+            "name": "TRIGGER_BINDING",
+            "documentation": "CDS 3.0.0-draft, TRIGGER_BINDING: One trigger a deployment serves.",
+            "properties": {
+                "kind": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "kind",
+                    "documentation": "`TRIGGER_BINDING.kind`: The kind of trigger.",
+                    "type": "TRIGGER_KIND",
+                    "is_mandatory": true
+                },
+                "template_ids": {
+                    "_type": "P_BMM_CONTAINER_PROPERTY",
+                    "name": "template_ids",
+                    "documentation": "`TRIGGER_BINDING.template_ids`: For a composition trigger, the templates it serves; absent, any template.",
+                    "type_def": {
+                        "container_type": "List",
+                        "type": "String"
+                    },
+                    "cardinality": {
+                        "lower": 0,
+                        "upper_unbounded": true
+                    }
+                },
+                "hook": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "hook",
+                    "documentation": "`TRIGGER_BINDING.hook`: For `cds_hook`, the CDS Hooks hook name.",
+                    "type": "String"
+                },
+                "service_id": {
+                    "_type": "P_BMM_SINGLE_PROPERTY",
+                    "name": "service_id",
+                    "documentation": "`TRIGGER_BINDING.service_id`: For `cds_hook`, the id CDS Hooks discovery lists.",
+                    "type": "String"
+                }
+            }
+        },
+        "TRIGGER_KIND": {
+            "_type": "P_BMM_ENUMERATION_STRING",
+            "name": "TRIGGER_KIND",
+            "documentation": "CDS 3.0.0-draft, TRIGGER_KIND: What happened in an application that asks for decision support.",
+            "ancestors": [
+                "String"
+            ],
+            "item_names": [
+                "record_opened",
+                "composition_edit",
+                "composition_committed",
+                "task_reached",
+                "cds_hook"
+            ]
         },
         "UNATTENDED_ACT_KIND": {
             "_type": "P_BMM_ENUMERATION_STRING",

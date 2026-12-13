@@ -9,7 +9,7 @@
   Modules, CDS 3.0.0 (`cds/`), FerroHEALTH-authored drafts with no openEHR
   status; FerroTASK's own record of each draft (`proc/SOURCES.md`,
   `cds/SOURCES.md`) is vendored beside it
-- Retrieved: 2026-12-11
+- Retrieved: 2026-12-12
 - Licence: Business Source License 1.1, Licensor Cadasto B.V., as FerroTASK
   states for both drafts. Cadasto B.V. is also FerroEHR's Licensor, and the
   Rust that `openehr-codegen` generates from these schemas into
@@ -31,7 +31,7 @@
 | `cds/examples/sepsis_screen.module.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `795a8af670708e20752fa7b49c366bbc0b3c40fa2391371845bd5cc4841cbd4c` |
 | `cds/examples/sepsis_screen.opt` | `4674316718fa66291853a849bac12a0d1abcbd09` | `72e3275df3ad04b0120ac809a5df766f874e886111690f77c8d7abe054c26c55` |
 | `cds/examples/sepsis_screen.public.jwk.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `2c17640a1d203eeb84132960d0641aca3b0cbddc9fc6d57f033a2d3f55c31afa` |
-| `cds/openehr_cds_3.0.0-draft.bmm.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `1acde5c8d71274a4e0d3d3bad265f40e90bcc6ec9a32071a50d1327d611f4feb` |
+| `cds/openehr_cds_3.0.0-draft.bmm.json` | `33f2e12e0234c7c0d74ee1fd424e9b45073eb6c1` | `d75ca78a1f439569317655aa5e8efb631482734ae4ac1ab47877bf6fda95a409` |
 | `proc/SOURCES.md` | `4674316718fa66291853a849bac12a0d1abcbd09` | `ccb5074761de536d3acec3daa872adc6d71d54b611d94191efe3515fe83a6586` |
 | `proc/examples/sepsis_screening.work_plan.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64` |
-| `proc/openehr_proc_2.0.0-draft.bmm.json` | `4674316718fa66291853a849bac12a0d1abcbd09` | `760acd3a4d4905be18907e6fbb5431dd9379c9e1f1169c55eadf4646305a11fd` |
+| `proc/openehr_proc_2.0.0-draft.bmm.json` | `33f2e12e0234c7c0d74ee1fd424e9b45073eb6c1` | `285758d9a992661659d45282fd485cedee273b5f8233b4999e077119f4191e2b` |

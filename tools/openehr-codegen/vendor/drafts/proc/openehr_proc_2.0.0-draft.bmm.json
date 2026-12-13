@@ -133,6 +133,25 @@
         "CONTEXT_EVENT_KIND",
         "STRUCTURE_EVENT_KIND"
       ]
+    },
+    "org.openehr.proc.binding": {
+      "name": "org.openehr.proc.binding",
+      "classes": [
+        "UPDATE_TASK_TRANSITION",
+        "UPDATE_ALLOCATION",
+        "UPDATE_EXECUTION_STATUS",
+        "UPDATE_BRANCH_CHOICE",
+        "UPDATE_NOTIFICATION",
+        "UPDATE_PROPOSAL_DECISION",
+        "CREATE_WORK_PLAN_EXECUTION",
+        "PARAMETER_VALUE",
+        "EXECUTION_TREE",
+        "CHANGE_SET",
+        "CHANGE_SET_MEMBER",
+        "WORKLIST_RESULT",
+        "SUBSCRIPTION",
+        "VALIDATION_REPORT"
+      ]
     }
   },
   "class_definitions": {
@@ -3722,6 +3741,474 @@
       },
       "invariants": {
         "Inv_from_sequence_single": "from_sequence present implies executions.count = 1."
+      }
+    },
+    "UPDATE_TASK_TRANSITION": {
+      "name": "UPDATE_TASK_TRANSITION",
+      "documentation": "A `transition` request: `TASK_TRANSITION_EVENT` without the attributes the service assigns.",
+      "properties": {
+        "transition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "transition",
+          "documentation": "The verb.",
+          "type": "TASK_TRANSITION",
+          "is_mandatory": true
+        },
+        "reason": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "reason",
+          "documentation": "The coded reason.",
+          "type": "DV_CODED_TEXT"
+        },
+        "comment": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "comment",
+          "documentation": "The performer's comment.",
+          "type": "String"
+        },
+        "entries": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "entries",
+          "documentation": "Entries the performer committed beforehand.",
+          "type_def": {
+            "container_type": "List",
+            "type": "LOCATABLE_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "composition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "composition",
+          "documentation": "A composition the move commits for the performer, canonical or in a Simplified Format.",
+          "type": "COMPOSITION"
+        }
+      }
+    },
+    "UPDATE_ALLOCATION": {
+      "name": "UPDATE_ALLOCATION",
+      "documentation": "A `claim`, `release`, `assign` or `reassign` request: `ALLOCATION_EVENT` without the attributes the service assigns.",
+      "properties": {
+        "kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "kind",
+          "documentation": "The allocation.",
+          "type": "ALLOCATION_KIND",
+          "is_mandatory": true
+        },
+        "owner": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "owner",
+          "documentation": "The new owner, for `assigned` and `reassigned`.",
+          "type": "PARTY_PROXY"
+        }
+      },
+      "invariants": {
+        "Inv_owner_by_kind": "owner is present exactly when kind is assigned or reassigned."
+      }
+    },
+    "UPDATE_EXECUTION_STATUS": {
+      "name": "UPDATE_EXECUTION_STATUS",
+      "documentation": "A status change of a work plan execution: `EXECUTION_STATUS_EVENT` without the attributes the service assigns.",
+      "properties": {
+        "to_status": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "to_status",
+          "documentation": "The status asked for.",
+          "type": "EXECUTION_STATUS",
+          "is_mandatory": true
+        },
+        "reason": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "reason",
+          "documentation": "The coded reason.",
+          "type": "DV_CODED_TEXT"
+        },
+        "comment": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "comment",
+          "documentation": "The caller's comment.",
+          "type": "String"
+        }
+      }
+    },
+    "UPDATE_BRANCH_CHOICE": {
+      "name": "UPDATE_BRANCH_CHOICE",
+      "documentation": "A `choose_branch` request.",
+      "properties": {
+        "branch_id": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "branch_id",
+          "documentation": "The branch chosen.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "reason": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "reason",
+          "documentation": "The coded reason.",
+          "type": "DV_CODED_TEXT"
+        }
+      }
+    },
+    "UPDATE_NOTIFICATION": {
+      "name": "UPDATE_NOTIFICATION",
+      "documentation": "A `notify` request.",
+      "properties": {
+        "kind": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "kind",
+          "documentation": "The notification kind.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "reason": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "reason",
+          "documentation": "The coded reason.",
+          "type": "DV_CODED_TEXT"
+        }
+      }
+    },
+    "UPDATE_PROPOSAL_DECISION": {
+      "name": "UPDATE_PROPOSAL_DECISION",
+      "documentation": "A `confirm_move` or `reject_move` request.",
+      "properties": {
+        "state": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "state",
+          "documentation": "`confirmed` or `rejected`.",
+          "type": "PROPOSAL_STATE",
+          "is_mandatory": true
+        },
+        "reason": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "reason",
+          "documentation": "The coded reason.",
+          "type": "DV_CODED_TEXT"
+        }
+      },
+      "invariants": {
+        "Inv_decision_state": "state is confirmed or rejected."
+      }
+    },
+    "CREATE_WORK_PLAN_EXECUTION": {
+      "name": "CREATE_WORK_PLAN_EXECUTION",
+      "documentation": "A `create_execution` or `replace_execution` request for one subject.",
+      "properties": {
+        "definition": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "definition",
+          "documentation": "The work plan definition.",
+          "type": "DEFINITION_ID",
+          "is_mandatory": true
+        },
+        "subject": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "subject",
+          "documentation": "The subject; absent under `/ehr/{ehr_id}`, where the EHR's subject is meant.",
+          "type": "PARTY_PROXY"
+        },
+        "time_zone": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "time_zone",
+          "documentation": "The IANA time zone; absent, the deployment's default.",
+          "type": "String"
+        },
+        "parameters": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "parameters",
+          "documentation": "The parameter values.",
+          "type_def": {
+            "container_type": "List",
+            "type": "PARAMETER_VALUE"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "based_on": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "based_on",
+          "documentation": "The authorising entries.",
+          "type_def": {
+            "container_type": "List",
+            "type": "LOCATABLE_REF"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "encounter": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "encounter",
+          "documentation": "The encounter.",
+          "type": "OBJECT_REF"
+        },
+        "replaces": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "replaces",
+          "documentation": "The execution this one replaces.",
+          "type": "HIER_OBJECT_ID"
+        }
+      }
+    },
+    "PARAMETER_VALUE": {
+      "name": "PARAMETER_VALUE",
+      "documentation": "The value of one `PARAMETER_VARIABLE` a request supplies.",
+      "properties": {
+        "name": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "name",
+          "documentation": "The variable's `name`.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "type": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "type",
+          "documentation": "Its type, as `CONTEXT_VARIABLE._type_` spells it.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "value": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "value",
+          "documentation": "The value, in the serial form of its type.",
+          "type": "Any",
+          "is_mandatory": true
+        }
+      }
+    },
+    "EXECUTION_TREE": {
+      "name": "EXECUTION_TREE",
+      "documentation": "A work plan execution with its records resolved, as `Prefer: resolve_refs` answers it.",
+      "properties": {
+        "work_plan_execution": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "work_plan_execution",
+          "documentation": "The execution.",
+          "type": "WORK_PLAN_EXECUTION",
+          "is_mandatory": true
+        },
+        "task_plan_executions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "task_plan_executions",
+          "documentation": "Its task plan executions.",
+          "type_def": {
+            "container_type": "List",
+            "type": "TASK_PLAN_EXECUTION"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "item_executions": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "item_executions",
+          "documentation": "Its group and task executions the caller may see.",
+          "type_def": {
+            "container_type": "List",
+            "type": "ITEM_EXECUTION"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      }
+    },
+    "CHANGE_SET": {
+      "name": "CHANGE_SET",
+      "documentation": "Changes applied all or none and kept as one record, after ITS-REST's `CONTRIBUTION`.",
+      "properties": {
+        "uid": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "uid",
+          "documentation": "The change set; assigned by the service.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "members": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "members",
+          "documentation": "The changes, applied in order.",
+          "type_def": {
+            "container_type": "List",
+            "type": "CHANGE_SET_MEMBER"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          },
+          "is_mandatory": true
+        },
+        "actor": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "actor",
+          "documentation": "The caller; assigned by the service.",
+          "type": "PARTY_PROXY"
+        },
+        "time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "time",
+          "documentation": "When it was applied; assigned by the service.",
+          "type": "Iso8601_date_time"
+        }
+      }
+    },
+    "CHANGE_SET_MEMBER": {
+      "name": "CHANGE_SET_MEMBER",
+      "documentation": "One change of a `CHANGE_SET`.",
+      "properties": {
+        "target": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "target",
+          "documentation": "The record the change applies to; absent for a creation.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "preceding_version": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "preceding_version",
+          "documentation": "The target's entity tag, as `If-Match` would carry it.",
+          "type": "String"
+        },
+        "change": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "change",
+          "documentation": "One `UPDATE_TASK_TRANSITION`, `UPDATE_ALLOCATION` or `CREATE_WORK_PLAN_EXECUTION`.",
+          "type": "Any",
+          "is_mandatory": true
+        },
+        "result": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "result",
+          "documentation": "The record the change created or the event it appended; assigned by the service.",
+          "type": "HIER_OBJECT_ID"
+        }
+      },
+      "invariants": {
+        "Inv_target_by_change": "target and preceding_version are present exactly when change is not a CREATE_WORK_PLAN_EXECUTION."
+      }
+    },
+    "WORKLIST_RESULT": {
+      "name": "WORKLIST_RESULT",
+      "documentation": "One page of a worklist, after the Query API's `RESULT_SET`.",
+      "properties": {
+        "offset": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "offset",
+          "documentation": "The position of the first entry.",
+          "type": "Integer",
+          "is_mandatory": true
+        },
+        "fetch": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "fetch",
+          "documentation": "The page size asked for.",
+          "type": "Integer",
+          "is_mandatory": true
+        },
+        "entries": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "entries",
+          "documentation": "The entries, in the order of .",
+          "type_def": {
+            "container_type": "List",
+            "type": "WORKLIST_ENTRY"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
+      }
+    },
+    "SUBSCRIPTION": {
+      "name": "SUBSCRIPTION",
+      "documentation": "A standing request to deliver history events.",
+      "properties": {
+        "uid": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "uid",
+          "documentation": "The subscription; assigned by the service.",
+          "type": "HIER_OBJECT_ID"
+        },
+        "filter": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "filter",
+          "documentation": "The events to deliver.",
+          "type": "SUBSCRIPTION_FILTER",
+          "is_mandatory": true
+        },
+        "endpoint": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "endpoint",
+          "documentation": "The `https` URL events are posted to.",
+          "type": "String",
+          "is_mandatory": true
+        },
+        "created_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "created_time",
+          "documentation": "When it was made; assigned by the service.",
+          "type": "Iso8601_date_time"
+        },
+        "ended_time": {
+          "_type": "P_BMM_SINGLE_PROPERTY",
+          "name": "ended_time",
+          "documentation": "When it was ended; assigned by the service.",
+          "type": "Iso8601_date_time"
+        }
+      }
+    },
+    "VALIDATION_REPORT": {
+      "name": "VALIDATION_REPORT",
+      "documentation": "The answer of `validate_definition`; empty when the definition would load.",
+      "properties": {
+        "refusals": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "refusals",
+          "documentation": "Each failure, a definition rule by its name.",
+          "type_def": {
+            "container_type": "List",
+            "type": "DV_CODED_TEXT"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "pointers": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "pointers",
+          "documentation": "The JSON pointer of each failure, in the order of `refusals`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        },
+        "messages": {
+          "_type": "P_BMM_CONTAINER_PROPERTY",
+          "name": "messages",
+          "documentation": "What breaks the rule, for each failure in the order of `refusals`.",
+          "type_def": {
+            "container_type": "List",
+            "type": "String"
+          },
+          "cardinality": {
+            "lower": 1,
+            "upper_unbounded": true
+          }
+        }
       }
     },
     "SUBJECT_KIND": {

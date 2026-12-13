@@ -18,6 +18,7 @@
     reason = "inherent to faithful BMM generation: verbatim model prose in doc comments, and model-owned class, variant and field names"
 )]
 
+pub mod binding;
 pub mod context;
 pub mod data;
 mod json_serde;
