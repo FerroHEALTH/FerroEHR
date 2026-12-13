@@ -8,16 +8,16 @@
 
 use crate::draft::cds_3_0::result::rule_outcome_kind::RuleOutcomeKind;
 
-/// CDS 3.0.0-draft, RULE_OUTCOME: What one rule decided.
+/// What one rule decided.
 #[doc(alias = "RULE_OUTCOME")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuleOutcome {
-    /// `RULE_OUTCOME.rule_set`: The rule set's name.
+    /// The rule set's name.
     pub rule_set: String,
-    /// `RULE_OUTCOME.rule`: The rule's name.
+    /// The rule's name.
     pub rule: String,
-    /// `RULE_OUTCOME.outcome`: Fired, not fired, unknown or not reached.
+    /// Fired, not fired, unknown or not reached.
     pub outcome: RuleOutcomeKind,
-    /// `RULE_OUTCOME.reasons`: For `unknown`, the names of the inputs, data requirements and terminology calls whose absent or unknown values the condition read.
+    /// For `unknown`, the names of the inputs, data requirements and terminology calls whose absent or unknown values the condition read.
     pub reasons: Option<Vec<String>>,
 }

@@ -6,7 +6,7 @@
 //! The openEHR `VALUE_STATE` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, VALUE_STATE: The three states of \<\<_absent_and_unknown_values\>\>.
+/// The three states of .
 #[doc(alias = "VALUE_STATE")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ValueState {

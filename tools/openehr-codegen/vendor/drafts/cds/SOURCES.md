@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
-<!-- SPDX-License-Identifier: BUSL-1.1 -->
+<!-- SPDX-License-Identifier: CC-BY-ND-3.0 -->
 
 # Sources: openEHR Decision Modules, CDS 3.0.0-draft
 
@@ -11,70 +11,26 @@ openEHR publication. Issue #450 tracks it, and the research behind it is
 | File | What it is |
 |---|---|
 | `openehr_cds.adoc`, which includes `master01` to `masterB` | The specification text, in the chapter structure of an openEHR specification |
-| `openehr_cds_3.0.0-draft.bmm.json` | A P_BMM 2.4 schema of every class the text defines, for FerroEHR's `openehr-codegen` |
-| `examples/cha2ds2_vasc.module.json` | A worked module with three test cases, synthetic and not for clinical use |
-| `examples/sepsis_screen.module.json` | The worked module `org.example::sepsis_screen.v1.2.0` that the PROC 2.0.0 draft's worked plan calls, `published` and signed, with five test cases, synthetic and not for clinical use |
-| `examples/sepsis_screen.opt` | The operational template `Sepsis screen` its data requirement and output target resolve in, with the two observation archetypes it holds; its manifest pins it by SHA-256 |
-| `examples/sepsis_screen.public.jwk.json` | The public key of the example signing key, an ML-DSA-65 JSON Web Key of key type `AKP` (RFC 9964) |
+| `openehr_cds_3.0.0-draft.bmm.json` | A P_BMM 2.4 schema of every class the text defines |
 
 ## Licence
 
-**Decision: the text, the schema and the examples are under the Business
-Source License 1.1**, Licensor Cadasto B.V., Change License Apache 2.0 four
-years after each version, like every first-party file of this repository.
+The drafts take the licences openEHR publishes its own specifications
+under, as the RM and AM releases do (the owner's decision of 2026-12-13):
 
-Ground:
+- the specification text, every `.adoc` and `.md` file here, is under the
+  Creative Commons Attribution-NoDerivs 3.0 licence, CC BY-ND 3.0
+  (<https://creativecommons.org/licenses/by-nd/3.0/>);
+- the computable artefact, the P_BMM schema, is under the Creative Commons Attribution-ShareAlike 3.0
+  licence, CC BY-SA 3.0 (<https://creativecommons.org/licenses/by-sa/3.0/>).
 
-- `.claude/memory/license-busl.md` puts all of FerroTASK's own code and text
-  under BUSL-1.1, and `scripts/checks/versions.sh` refuses a first-party
-  file that claims another licence. The JSON files carry no header, since
-  JSON has no comment syntax, and the guard exempts them; they are under the
-  same licence.
-- Only generator-emitted code is Apache-2.0 in the family. This schema is
-  hand-designed, so it is BUSL-1.1 like FerroEHR's authored CDS and PROC
-  schemas (`tools/openehr-codegen/authored/bmm/PROVENANCE.md` in FerroEHR).
-- The text contains no openEHR prose, so the CC BY-ND 3.0 of the openEHR
-  specifications does not reach it. Where it builds on an openEHR concept it
-  cites the document and section.
-
-Offering the draft to openEHR under the licence openEHR uses for its
-specifications, or under a more open one, is a relicensing that only the
-Licensor can grant. The openEHR consultation on relicensing Task Planning
-(Discourse topic 16969, June 2026) is the precedent to watch.
-
-## The worked sepsis screen module
-
-The module counts three bedside criteria of a suspected sepsis, after the
-quick Sequential Organ Failure Assessment of Seymour et al. (JAMA
-2016;315(8):762-774), which its evidence reference cites: a respiratory rate
-of 22 per minute or more, a systolic blood pressure of 100 mm Hg or less,
-and altered mentation. Two criteria make sepsis likely. FerroHEALTH wrote
-the module, its template and its archetypes; no guideline text and no
-licensed terminology content is copied, and the module uses no SNOMED CT
-or LOINC code. Its archetype and template identifiers are examples, not
-CKM artefacts.
-
-The module is `published`, so it loads only with a signature that verifies
-under a key the deployment trusts (master12, Digests and signatures). It is
-signed once with an ML-DSA-65 key generated for it: a detached, unencoded
-JWS (RFC 7515, RFC 7797) under the `kid` `example-content-2026` for the
-signer `org.example`. Only the public key and the signature are committed;
-the private key was discarded when the signature was made, so the module
-cannot be re-signed and a change to it needs a new example key. Check the
-pair offline with:
-
-```sh
-ferrotask artefact check --settings <settings.json> \
-  --template docs/drafts/cds/examples/sepsis_screen.opt \
-  --trust org.example=docs/drafts/cds/examples/sepsis_screen.public.jwk.json \
-  docs/drafts/cds/examples/sepsis_screen.module.json \
-  docs/drafts/proc/examples/sepsis_screening.work_plan.json
-```
-
-The example key is draft example material and no test key: the testing
-rule that every key a test uses is generated when the case runs
-(`.claude/rules/testing.md`) still holds, and a test signs with a key it
-generates; it reads this public key only to verify the committed example.
+The copyright holder is Cadasto B.V. A text file carries
+`SPDX-License-Identifier: CC-BY-ND-3.0`, a computable file that has a
+comment syntax `CC-BY-SA-3.0`, and the schema, which is JSON and carries no
+header, names its licence in its `schema_description`;
+`scripts/checks/versions.sh` holds every file under `docs/drafts/` to
+exactly these and every other first-party file of the repository to the
+Business Source License 1.1.
 
 ## Sources
 
@@ -112,8 +68,8 @@ commit citations.
 The schema is generated from the class tables of the text by
 `cargo run -p ferrotask-draft-bmm` (`tools/ferrotask-draft-bmm`) and is
 never edited by hand; `scripts/checks/draft-bmm.sh` fails CI when it
-differs from what the text gives, so the two cannot disagree: each `=== NAME class` or `=== NAME enumeration` table gives one
-class definition, with its attributes, cardinalities, functions and
+differs from what the text gives, so the two cannot disagree: each class table (`4+h|*NAME*`) or enumeration table
+(`2+h|*NAME* enumeration`) gives one class definition, with its attributes, cardinalities, functions and
 literals. The includes are `openehr_base_1.3.0` and `openehr_rm_1.2.0` from
 the `computable/BMM/` directories of the BASE and RM repositories at the
 pins above (the ITS-BMM commit gives the P_BMM shapes and does not yet

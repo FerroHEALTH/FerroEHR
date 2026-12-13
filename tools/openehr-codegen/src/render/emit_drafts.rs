@@ -498,7 +498,6 @@ mod tests {
             (
                 "crates/openehr-cds/src/draft/cds_3_0",
                 &[
-                    "binding",
                     "context",
                     "data",
                     "logic",

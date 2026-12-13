@@ -12,8 +12,8 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 #[doc(alias = "UPDATE_NOTIFICATION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct UpdateNotification {
-    /// The notification kind.
-    pub kind: String,
+    /// The notification kind, as `NOTIFICATION_EVENT._kind_` codes it; it matches on terminology and code.
+    pub kind: DvCodedText,
     /// The coded reason.
     pub reason: Option<Box<DvCodedText>>,
 }

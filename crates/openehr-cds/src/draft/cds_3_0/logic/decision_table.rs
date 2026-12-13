@@ -12,22 +12,22 @@ use crate::draft::cds_3_0::logic::table_input::TableInput;
 use crate::draft::cds_3_0::logic::table_output::TableOutput;
 use crate::draft::cds_3_0::logic::table_row::TableRow;
 
-/// CDS 3.0.0-draft, DECISION_TABLE: A table that maps combinations of input values to output values under a hit policy.
+/// A table that maps combinations of input values to output values under a hit policy.
 #[doc(alias = "DECISION_TABLE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionTable {
-    /// `DECISION_TABLE.name`: The feature name.
+    /// The feature name.
     pub name: String,
-    /// `DECISION_TABLE.inputs`: The input expressions, in column order.
+    /// The input expressions, in column order.
     pub inputs: openehr_base::containers::NonEmptyVec<TableInput>,
-    /// `DECISION_TABLE.outputs`: The outputs, in column order.
+    /// The outputs, in column order.
     pub outputs: openehr_base::containers::NonEmptyVec<TableOutput>,
-    /// `DECISION_TABLE.hit_policy`: How the matching rows give the outputs.
+    /// How the matching rows give the outputs.
     pub hit_policy: HitPolicy,
-    /// `DECISION_TABLE.aggregation`: For `collect` with one numeric output, the aggregate.
+    /// For `collect` with one numeric output, the aggregate.
     pub aggregation: Option<AggregationKind>,
-    /// `DECISION_TABLE.complete`: Whether every combination of inputs matches a row; checked at load when `True`.
-    pub complete: bool,
-    /// `DECISION_TABLE.rows`: The rows, in order.
+    /// Whether every combination of inputs matches a row; checked at load when `True`.
+    pub complete: Option<bool>,
+    /// The rows, in order.
     pub rows: openehr_base::containers::NonEmptyVec<TableRow>,
 }

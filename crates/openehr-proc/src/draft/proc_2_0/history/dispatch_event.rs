@@ -6,6 +6,10 @@
 //! The openEHR `DISPATCH_EVENT` spec class, generated from the vendored BMM
 //! meta-model.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "adjudicated free-form JSON slots: serde_json::Value is workspace-banned (#1694); a generated carrier exists only where the spec leaves the slot open, and each adjudicated field's NOTE names its citation"
+)]
 use crate::draft::proc_2_0::execution::callback_outcome::CallbackOutcome;
 use crate::draft::proc_2_0::history::dispatch_kind::DispatchKind;
 use crate::draft::proc_2_0::history::event_source::EventSource;
@@ -14,7 +18,9 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A dispatch of a dispatch task, or a callback, timeout or failure of one.
+/// The openEHR `DISPATCH_EVENT` class.
+///
+/// A dispatch of a dispatch task, or a callback, timeout or failure of one; its `change` holds what it set on the task execution, such as a new `correlation_id` or the `reported_entries` a callback added.
 #[doc(alias = "DISPATCH_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DispatchEvent {
@@ -31,8 +37,14 @@ pub struct DispatchEvent {
     pub reason: Option<Box<DvCodedText>>,
     /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
-    /// The task execution.
-    pub task_execution: HierObjectId,
+    /// For a move the engine made without a person under an authorisation of the implementation, the authorisation's identifier.
+    pub authorisation: Option<String>,
+    /// The record the event created or changed.
+    pub target: Option<HierObjectId>,
+    /// A partial instance of the target's class, with `_type`, holding each attribute the event set and its new value.
+    pub change: Option<Box<serde_json::Value>>,
+    /// The names of the target's attributes the event made absent.
+    pub cleared: Option<Vec<String>>,
     /// The dispatch's correlation identifier.
     pub correlation_id: String,
     /// What happened.

@@ -6,12 +6,12 @@
 //! The openEHR `FUNCTION_PARAMETER` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, FUNCTION_PARAMETER: One formal parameter of a function.
+/// One formal parameter of a function.
 #[doc(alias = "FUNCTION_PARAMETER")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionParameter {
-    /// `FUNCTION_PARAMETER.name`: The parameter name, unique within the function.
+    /// The parameter name, unique within the function.
     pub name: String,
-    /// `FUNCTION_PARAMETER.type`: Its BMM type.
+    /// Its BMM type.
     pub r#type: String,
 }

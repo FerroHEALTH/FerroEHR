@@ -6,14 +6,14 @@
 //! The openEHR `TABLE_OUTPUT` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, TABLE_OUTPUT: One output column.
+/// One output column.
 #[doc(alias = "TABLE_OUTPUT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableOutput {
-    /// `TABLE_OUTPUT.name`: The output name, unique within the table.
+    /// The output name, unique within the table.
     pub name: String,
-    /// `TABLE_OUTPUT.type`: Its BMM type.
+    /// Its BMM type.
     pub r#type: String,
-    /// `TABLE_OUTPUT.priority_values`: For the first output of a `priority` table, its literals from highest to lowest priority.
+    /// For the first output of a `priority` table, its literals from highest to lowest priority.
     pub priority_values: Option<Vec<String>>,
 }

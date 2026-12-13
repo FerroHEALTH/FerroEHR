@@ -6,7 +6,7 @@
 //! The openEHR `CONDITION_STATE` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, CONDITION_STATE: The value of a `Boolean` condition.
+/// The value of a `Boolean` condition.
 #[doc(alias = "CONDITION_STATE")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConditionState {

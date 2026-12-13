@@ -6,7 +6,7 @@
 //! The openEHR `AGGREGATION_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, AGGREGATION_KIND: Aggregates of a `collect` table.
+/// Aggregates of a `collect` table.
 #[doc(alias = "AGGREGATION_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AggregationKind {

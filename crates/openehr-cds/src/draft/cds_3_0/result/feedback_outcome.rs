@@ -6,7 +6,7 @@
 //! The openEHR `FEEDBACK_OUTCOME` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, FEEDBACK_OUTCOME: What a person did with a card.
+/// What a person did with a card.
 #[doc(alias = "FEEDBACK_OUTCOME")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedbackOutcome {

@@ -8,14 +8,14 @@
 
 use crate::draft::cds_3_0::output::link_kind::LinkKind;
 
-/// CDS 3.0.0-draft, CARD_LINK: A link on a card.
+/// A link on a card.
 #[doc(alias = "CARD_LINK")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardLink {
-    /// `CARD_LINK.label`: Term code of its label.
+    /// Term code of its label.
     pub label: String,
-    /// `CARD_LINK.url`: An absolute URL.
+    /// An absolute URL.
     pub url: String,
-    /// `CARD_LINK.kind`: A page, or a SMART application to launch.
+    /// A page, or a SMART application to launch.
     pub kind: LinkKind,
 }

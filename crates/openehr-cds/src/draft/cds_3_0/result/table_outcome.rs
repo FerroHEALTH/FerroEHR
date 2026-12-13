@@ -8,16 +8,16 @@
 
 use crate::draft::cds_3_0::result::value_state::ValueState;
 
-/// CDS 3.0.0-draft, TABLE_OUTCOME: What one decision table decided.
+/// What one decision table decided.
 #[doc(alias = "TABLE_OUTCOME")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableOutcome {
-    /// `TABLE_OUTCOME.table`: The table's name.
+    /// The table's name.
     pub table: String,
-    /// `TABLE_OUTCOME.rows`: The names of the rows that gave the outputs.
+    /// The names of the rows that gave the outputs.
     pub rows: Option<Vec<String>>,
-    /// `TABLE_OUTCOME.unknown_rows`: The names of rows whose state was unknown.
+    /// The names of rows whose state was unknown.
     pub unknown_rows: Option<Vec<String>>,
-    /// `TABLE_OUTCOME.state`: The state of the table's outputs.
+    /// The state of the table's outputs.
     pub state: ValueState,
 }

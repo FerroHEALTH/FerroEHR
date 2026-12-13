@@ -6,7 +6,7 @@
 //! The openEHR `DECISION_SERVICE` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, DECISION_SERVICE: The operations an engine offers (\<\<_the_evaluation_service\>\>).
+/// The operations an engine offers.
 #[doc(alias = "DECISION_SERVICE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionService {}

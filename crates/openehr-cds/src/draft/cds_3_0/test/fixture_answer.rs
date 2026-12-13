@@ -6,7 +6,7 @@
 //! The openEHR `FIXTURE_ANSWER` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, FIXTURE_ANSWER: An answer a fixture gives.
+/// An answer a fixture gives.
 #[doc(alias = "FIXTURE_ANSWER")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FixtureAnswer {

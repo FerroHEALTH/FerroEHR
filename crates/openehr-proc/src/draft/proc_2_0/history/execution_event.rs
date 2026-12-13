@@ -7,47 +7,35 @@
 //! meta-model.
 
 use crate::draft::proc_2_0::history::allocation_event::AllocationEvent;
-use crate::draft::proc_2_0::history::context_event::ContextEvent;
 use crate::draft::proc_2_0::history::decision_event::DecisionEvent;
 use crate::draft::proc_2_0::history::dispatch_event::DispatchEvent;
-use crate::draft::proc_2_0::history::execution_status_event::ExecutionStatusEvent;
-use crate::draft::proc_2_0::history::execution_updated_event::ExecutionUpdatedEvent;
-use crate::draft::proc_2_0::history::structure_event::StructureEvent;
+use crate::draft::proc_2_0::history::occurrence_event::OccurrenceEvent;
+use crate::draft::proc_2_0::history::record_event::RecordEvent;
 use crate::draft::proc_2_0::history::task_transition_event::TaskTransitionEvent;
 
 /// Closed subtype set of `EXECUTION_EVENT`, dispatched on each payload's `_type`.
 ///
-/// One event of an execution.
+/// One event of an execution, with the change it made to one record (, rule 5).
 #[doc(alias = "EXECUTION_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExecutionEvent {
     /// The `ALLOCATION_EVENT` subtype of `EXECUTION_EVENT`.
-    AllocationEvent(AllocationEvent),
-    /// The `CONTEXT_EVENT` subtype of `EXECUTION_EVENT`.
-    ContextEvent(ContextEvent),
+    AllocationEvent(Box<AllocationEvent>),
     /// The `DECISION_EVENT` subtype of `EXECUTION_EVENT`.
     DecisionEvent(Box<DecisionEvent>),
     /// The `DISPATCH_EVENT` subtype of `EXECUTION_EVENT`.
     DispatchEvent(Box<DispatchEvent>),
-    /// The `EXECUTION_STATUS_EVENT` subtype of `EXECUTION_EVENT`.
-    ExecutionStatusEvent(Box<ExecutionStatusEvent>),
-    /// The `EXECUTION_UPDATED_EVENT` subtype of `EXECUTION_EVENT`.
-    ExecutionUpdatedEvent(ExecutionUpdatedEvent),
-    /// The `STRUCTURE_EVENT` subtype of `EXECUTION_EVENT`.
-    StructureEvent(Box<StructureEvent>),
+    /// The `OCCURRENCE_EVENT` subtype of `EXECUTION_EVENT`.
+    OccurrenceEvent(Box<OccurrenceEvent>),
+    /// The `RECORD_EVENT` subtype of `EXECUTION_EVENT`.
+    RecordEvent(RecordEvent),
     /// The `TASK_TRANSITION_EVENT` subtype of `EXECUTION_EVENT`.
     TaskTransitionEvent(Box<TaskTransitionEvent>),
 }
 
 impl From<AllocationEvent> for ExecutionEvent {
     fn from(value: AllocationEvent) -> Self {
-        Self::AllocationEvent(value)
-    }
-}
-
-impl From<ContextEvent> for ExecutionEvent {
-    fn from(value: ContextEvent) -> Self {
-        Self::ContextEvent(value)
+        Self::AllocationEvent(Box::new(value))
     }
 }
 
@@ -63,21 +51,15 @@ impl From<DispatchEvent> for ExecutionEvent {
     }
 }
 
-impl From<ExecutionStatusEvent> for ExecutionEvent {
-    fn from(value: ExecutionStatusEvent) -> Self {
-        Self::ExecutionStatusEvent(Box::new(value))
+impl From<OccurrenceEvent> for ExecutionEvent {
+    fn from(value: OccurrenceEvent) -> Self {
+        Self::OccurrenceEvent(Box::new(value))
     }
 }
 
-impl From<ExecutionUpdatedEvent> for ExecutionEvent {
-    fn from(value: ExecutionUpdatedEvent) -> Self {
-        Self::ExecutionUpdatedEvent(value)
-    }
-}
-
-impl From<StructureEvent> for ExecutionEvent {
-    fn from(value: StructureEvent) -> Self {
-        Self::StructureEvent(Box::new(value))
+impl From<RecordEvent> for ExecutionEvent {
+    fn from(value: RecordEvent) -> Self {
+        Self::RecordEvent(value)
     }
 }
 

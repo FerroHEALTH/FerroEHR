@@ -9,14 +9,14 @@
 use crate::draft::cds_3_0::result::unknown_reason::UnknownReason;
 use crate::draft::cds_3_0::result::value_state::ValueState;
 
-/// CDS 3.0.0-draft, REQUIREMENT_STATE: The state of one data requirement's value.
+/// The state of one data requirement's value.
 #[doc(alias = "REQUIREMENT_STATE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RequirementState {
-    /// `REQUIREMENT_STATE.requirement`: The data requirement's name.
+    /// The data requirement's name.
     pub requirement: String,
-    /// `REQUIREMENT_STATE.state`: Present, absent or unknown.
+    /// Present, absent or unknown.
     pub state: ValueState,
-    /// `REQUIREMENT_STATE.reason`: For an unknown value, why.
+    /// For an unknown value, why.
     pub reason: Option<UnknownReason>,
 }

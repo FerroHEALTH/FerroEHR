@@ -6,7 +6,7 @@
 //! The openEHR `ACTION_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, ACTION_KIND: What an action proposes.
+/// What an action proposes.
 #[doc(alias = "ACTION_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ActionKind {

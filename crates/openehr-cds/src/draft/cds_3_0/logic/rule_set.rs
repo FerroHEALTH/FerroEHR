@@ -9,14 +9,14 @@
 use crate::draft::cds_3_0::logic::rule::Rule;
 use crate::draft::cds_3_0::logic::rule_set_policy::RuleSetPolicy;
 
-/// CDS 3.0.0-draft, RULE_SET: Rules that decide which actions and cards a module emits.
+/// Rules that decide which actions and cards a module emits.
 #[doc(alias = "RULE_SET")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuleSet {
-    /// `RULE_SET.name`: The set's name, unique among rule sets.
+    /// The set's name, unique among rule sets.
     pub name: String,
-    /// `RULE_SET.policy`: How many rules may emit.
+    /// How many rules may emit.
     pub policy: RuleSetPolicy,
-    /// `RULE_SET.rules`: The rules.
+    /// The rules.
     pub rules: openehr_base::containers::NonEmptyVec<Rule>,
 }

@@ -6,18 +6,18 @@
 //! The openEHR `RULE` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, RULE: A condition that, when `True`, emits actions and cards.
+/// A condition that, when `True`, emits actions and cards.
 #[doc(alias = "RULE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rule {
-    /// `RULE.name`: The rule's name; its term text is what a person reads in an explanation.
+    /// The rule's name; its term text is what a person reads in an explanation.
     pub name: String,
-    /// `RULE.priority`: Order under the `first` policy, higher first.
+    /// Order under the `first` policy, higher first.
     pub priority: i32,
-    /// `RULE.condition`: An EL `Boolean` expression.
+    /// An EL `Boolean` expression.
     pub condition: String,
-    /// `RULE.emits`: Names of actions and cards of the module.
+    /// Names of actions and cards of the module.
     pub emits: openehr_base::containers::NonEmptyVec<String>,
-    /// `RULE.evidence`: Names of evidence references.
+    /// Names of evidence references.
     pub evidence: Option<Vec<String>>,
 }

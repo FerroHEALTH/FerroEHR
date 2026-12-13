@@ -6,19 +6,20 @@
 //! The openEHR `TASK_DEFINITION` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
 use crate::draft::proc_2_0::definition::call::Call;
+use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::context_variable::ContextVariable;
 use crate::draft::proc_2_0::definition::data_set_spec::DataSetSpec;
 use crate::draft::proc_2_0::definition::definition_id::DefinitionId;
+use crate::draft::proc_2_0::definition::entry_action::EntryAction;
 use crate::draft::proc_2_0::definition::performer_spec::PerformerSpec;
-use crate::draft::proc_2_0::definition::task_action::TaskAction;
 use openehr_base::v1_3::base_types::identification::uuid::Uuid;
 use openehr_base::v1_3::foundation_types::terminology::terminology_code::TerminologyCode;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_base::v1_3::resource::resource_annotations::ResourceAnnotations;
 use openehr_base::v1_3::resource::resource_description::ResourceDescription;
 use openehr_base::v1_3::resource::translation_details::TranslationDetails;
+use openehr_cds::draft::cds_3_0::module::artefact_authentication::ArtefactAuthentication;
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
@@ -50,12 +51,14 @@ pub struct TaskDefinition {
     pub definition_id: DefinitionId,
     /// Name of the definition, for people.
     pub name: DvText,
-    /// The root node id of the archetype or template the definition conforms to, as RM `LOCATABLE._archetype_node_id_` gives it for EHR content: under ADL2, `id1` in an archetype and its specialised form, such as `id1.1`, in a template or specialised archetype, whose root node is always redefined (ADL2 "Specialisation", "Object Redefinition", "Node Identifiers").
-    pub archetype_node_id: String,
+    /// Absent when no archetype or template constrains the definition.
+    pub archetype_node_id: Option<String>,
     /// The archetype and template the definition conforms to.
     pub archetype_details: Option<Box<Archetyped>>,
     /// The variables expressions of this definition read and write.
     pub context: Option<Vec<ContextVariable>>,
+    /// The digest of the definition, its signatures and its approvals.
+    pub authentication: Option<Box<ArtefactAuthentication>>,
     /// Name of the concrete `TASK` class the definition is for, such as `PERFORMABLE_TASK`.
     pub task_kind: String,
     /// Instructions to the performer; the inherited `description` holds the definition's authoring metadata.
@@ -63,7 +66,7 @@ pub struct TaskDefinition {
     /// The kind of performer.
     pub performer: Option<PerformerSpec>,
     /// What a performable task records.
-    pub action: Option<Box<TaskAction>>,
+    pub action: Option<EntryAction>,
     /// For a dispatch task kind, its `blocking`.
     pub blocking: Option<bool>,
     /// For `EXTERNAL_REQUEST_TASK`, its `request_kind`.
@@ -73,11 +76,11 @@ pub struct TaskDefinition {
     /// The data set shown to the performer.
     pub display: Option<DataSetSpec>,
     /// Conditions that must hold before the task can become available.
-    pub preconditions: Option<Vec<BooleanContextExpression>>,
+    pub preconditions: Option<Vec<ContextExpression>>,
     /// Typical duration, for planning and worklist display.
     pub expected_duration: Option<Box<Iso8601Duration>>,
-    /// Default priority.
-    pub priority: Option<Box<DvCodedText>>,
+    /// Default priority, as for `TASK._priority_`.
+    pub priority: Option<Box<ContextExpression>>,
     /// The call a system request or decision task makes.
     pub call: Option<Box<Call>>,
 }

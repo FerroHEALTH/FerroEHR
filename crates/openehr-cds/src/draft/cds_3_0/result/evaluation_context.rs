@@ -7,19 +7,21 @@
 //! meta-model.
 
 use crate::draft::cds_3_0::result::trigger_kind::TriggerKind;
-use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVersionId;
 use openehr_rm::v1_2::composition::composition::Composition;
 
-/// CDS 3.0.0-draft, EVALUATION_CONTEXT: The openEHR context of a request: the trigger and the compositions the caller is editing.
+/// The openEHR context of a request: the trigger and the compositions the caller is editing.
 #[doc(alias = "EVALUATION_CONTEXT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluationContext {
-    /// `EVALUATION_CONTEXT.trigger`: What happened in the application.
+    /// What happened in the application.
     pub trigger: Option<TriggerKind>,
-    /// `EVALUATION_CONTEXT.template_id`: The template of the composition concerned.
+    /// The template of the composition concerned.
     pub template_id: Option<String>,
-    /// `EVALUATION_CONTEXT.draft_compositions`: Compositions not yet committed (\<\<_the_composition_being_edited\>\>).
+    /// Compositions not yet committed.
     pub draft_compositions: Option<Vec<Composition>>,
-    /// `EVALUATION_CONTEXT.task_execution`: The Task Planning task execution the call is made for.
-    pub task_execution: Option<HierObjectId>,
+    /// For `composition_committed`, the version committed.
+    pub version_uid: Option<ObjectVersionId>,
+    /// For `cds_hook`, the CDS Hooks hook name.
+    pub hook: Option<String>,
 }

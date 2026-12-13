@@ -6,7 +6,7 @@
 //! The openEHR `TRIGGER_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, TRIGGER_KIND: What happened in an application that asks for decision support.
+/// What happened in an application that asks for decision support.
 #[doc(alias = "TRIGGER_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TriggerKind {

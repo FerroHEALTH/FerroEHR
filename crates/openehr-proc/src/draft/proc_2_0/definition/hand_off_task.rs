@@ -6,6 +6,7 @@
 //! The openEHR `HAND_OFF_TASK` spec class, generated from the vendored BMM
 //! meta-model.
 
+use crate::draft::proc_2_0::definition::confirmation_policy::ConfirmationPolicy;
 use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::data_set_spec::DataSetSpec;
 use crate::draft::proc_2_0::definition::definition_id::DefinitionId;
@@ -20,7 +21,6 @@ use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duratio
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 use openehr_rm::v1_2::common::archetyped::feeder_audit::FeederAudit;
 use openehr_rm::v1_2::common::archetyped::link::Link;
-use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 
 /// Work passes to another performer, who carries out a task plan of this work plan or a whole other work plan definition (PROC TP §6.5.2.1; BPMN `CallActivity`).
@@ -51,7 +51,7 @@ pub struct HandOffTask {
     /// Identifier, unique within the work plan.
     pub id: String,
     /// True when the enclosing group succeeds only if this item ends in `completed`, or in `cancelled` by an engine structural move (a branch not chosen, an exit with outcome `cancelled`, a join that completed without it); a performer may not `cancel` a required task and uses `abandon` instead.
-    pub required: bool,
+    pub required: Option<bool>,
     /// What must hold or happen before the item becomes available, beyond its place in the plan.
     pub start: Option<Box<StartSpec>>,
     /// Events or a condition that end the item while it is open.
@@ -72,8 +72,8 @@ pub struct HandOffTask {
     pub performer: Option<PerformerSpec>,
     /// Expression of type `OBJECT_REF` naming what the task acts on when it is not the subject: a specimen, a device, or one patient of a group subject (FHIR Task `focus`).
     pub focus: Option<Box<ContextExpression>>,
-    /// Urgency relative to other tasks, used to order worklists (FHIR Task `priority`; the openEHR terminology group `task priority` with the codes `routine`, `urgent`, `asap` and `stat` is this draft's proposal).
-    pub priority: Option<Box<DvCodedText>>,
+    /// Expression of type `Terminology_code` giving the urgency relative to other tasks, used to order worklists (FHIR Task `priority`; the openEHR terminology group `task priority` with the codes `routine`, `urgent`, `asap` and `stat` is this draft's proposal): a literal, or an expression over the context such as a variable a decision call sets.
+    pub priority: Option<Box<ContextExpression>>,
     /// The data set the performer captures.
     pub capture: Option<DataSetSpec>,
     /// The data set shown to the performer (PROC TP §6.6).
@@ -86,6 +86,8 @@ pub struct HandOffTask {
     pub blocking: Option<bool>,
     /// For a blocking task, the bound on the wait for the outcome.
     pub callback_timeout: Option<Box<TimeoutSpec>>,
+    /// Whether a dispatch whose arguments read a patient-derived variable is sent at once or proposed, with the arguments frozen in the proposal; absent: `required`.
+    pub confirmation: Option<ConfirmationPolicy>,
     /// The `id` of a task plan of this work plan.
     pub target_plan: Option<String>,
     /// A `WORK_PLAN` definition, executed as its own work plan execution with `_part_of_` naming this task's execution.

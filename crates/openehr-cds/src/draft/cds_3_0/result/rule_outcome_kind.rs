@@ -6,7 +6,7 @@
 //! The openEHR `RULE_OUTCOME_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, RULE_OUTCOME_KIND: Rule outcomes.
+/// Rule outcomes.
 #[doc(alias = "RULE_OUTCOME_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RuleOutcomeKind {

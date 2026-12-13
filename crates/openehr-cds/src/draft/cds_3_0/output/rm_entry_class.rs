@@ -6,20 +6,10 @@
 //! The openEHR `RM_ENTRY_CLASS` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, RM_ENTRY_CLASS: The RM entry classes an output or action can produce.
+/// The RM entry classes an output or action can produce.
 #[doc(alias = "RM_ENTRY_CLASS")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RmEntryClass {
-    /// `OBSERVATION`
-    Observation,
-    /// `EVALUATION`
-    Evaluation,
-    /// `INSTRUCTION`
-    Instruction,
-    /// `ACTION`
-    Action,
-    /// `ADMIN_ENTRY`
-    AdminEntry,
     /// A value outside the `RM_ENTRY_CLASS` constant set.
     ///
     /// NOTE: no openEHR spec governs an out-of-set value: our own design, kept
@@ -33,11 +23,6 @@ impl RmEntryClass {
     #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
-            Self::Observation => "OBSERVATION",
-            Self::Evaluation => "EVALUATION",
-            Self::Instruction => "INSTRUCTION",
-            Self::Action => "ACTION",
-            Self::AdminEntry => "ADMIN_ENTRY",
             Self::Other(__s) => __s.as_str(),
         }
     }
@@ -47,11 +32,6 @@ impl RmEntryClass {
     #[must_use]
     pub fn from_wire(__s: &str) -> Self {
         match __s {
-            "OBSERVATION" => Self::Observation,
-            "EVALUATION" => Self::Evaluation,
-            "INSTRUCTION" => Self::Instruction,
-            "ACTION" => Self::Action,
-            "ADMIN_ENTRY" => Self::AdminEntry,
             _ => Self::Other(__s.to_owned()),
         }
     }
@@ -65,11 +45,6 @@ impl ::core::convert::TryFrom<&str> for RmEntryClass {
     /// (unlike [`Self::from_wire`], which is total).
     fn try_from(__s: &str) -> ::core::result::Result<Self, UnknownRmEntryClass> {
         match __s {
-            "OBSERVATION" => ::core::result::Result::Ok(Self::Observation),
-            "EVALUATION" => ::core::result::Result::Ok(Self::Evaluation),
-            "INSTRUCTION" => ::core::result::Result::Ok(Self::Instruction),
-            "ACTION" => ::core::result::Result::Ok(Self::Action),
-            "ADMIN_ENTRY" => ::core::result::Result::Ok(Self::AdminEntry),
             _ => ::core::result::Result::Err(UnknownRmEntryClass(__s.to_owned())),
         }
     }

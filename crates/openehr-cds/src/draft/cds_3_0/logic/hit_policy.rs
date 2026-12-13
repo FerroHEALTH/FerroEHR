@@ -6,7 +6,7 @@
 //! The openEHR `HIT_POLICY` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, HIT_POLICY: Hit policies, after DMN 1.5 clause 8.
+/// Hit policies, after DMN 1.5 clause 8.
 #[doc(alias = "HIT_POLICY")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HitPolicy {

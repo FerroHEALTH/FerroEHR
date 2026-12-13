@@ -6,7 +6,7 @@
 //! The openEHR `MODULE_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, MODULE_KIND: What a module produces.
+/// What a module produces.
 #[doc(alias = "MODULE_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ModuleKind {

@@ -16,6 +16,7 @@ use openehr_base::v1_3::foundation_types::terminology::terminology_code::Termino
 use openehr_base::v1_3::resource::resource_annotations::ResourceAnnotations;
 use openehr_base::v1_3::resource::resource_description::ResourceDescription;
 use openehr_base::v1_3::resource::translation_details::TranslationDetails;
+use openehr_cds::draft::cds_3_0::module::artefact_authentication::ArtefactAuthentication;
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::data_types::uri::dv_uri::DvUri;
@@ -47,14 +48,16 @@ pub struct WorkPlan {
     pub definition_id: DefinitionId,
     /// Name of the definition, for people.
     pub name: DvText,
-    /// The root node id of the archetype or template the definition conforms to, as RM `LOCATABLE._archetype_node_id_` gives it for EHR content: under ADL2, `id1` in an archetype and its specialised form, such as `id1.1`, in a template or specialised archetype, whose root node is always redefined (ADL2 "Specialisation", "Object Redefinition", "Node Identifiers").
-    pub archetype_node_id: String,
+    /// Absent when no archetype or template constrains the definition.
+    pub archetype_node_id: Option<String>,
     /// The archetype and template the definition conforms to.
     pub archetype_details: Option<Box<Archetyped>>,
     /// The variables expressions of this definition read and write.
     pub context: Option<Vec<ContextVariable>>,
-    /// Whether an execution's subject is one individual or a group.
-    pub subject_kind: SubjectKind,
+    /// The digest of the definition, its signatures and its approvals.
+    pub authentication: Option<Box<ArtefactAuthentication>>,
+    /// Whether an execution's subject is one individual or a group; absent: `individual`.
+    pub subject_kind: Option<SubjectKind>,
     /// Every task plan of the work plan, each held once.
     pub plans: openehr_base::containers::NonEmptyVec<TaskPlan>,
     /// Expression of type `Iso8601_date_time` giving the origin of the timeline, such as the planned time of surgery.

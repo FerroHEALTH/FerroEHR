@@ -18,8 +18,10 @@ include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 openehr-base = { path = "../openehr-base", version = "0.16.0", optional = true }
 openehr-rm = { path = "../openehr-rm", version = "0.16.0", optional = true }
 # Canonical-JSON (de)serialization is EMITTED manual `serde` impls on the draft
-# types (`openehr-codegen -- emit-drafts`), never a derive.
+# types (`openehr-codegen -- emit-drafts`), never a derive. `serde_json`
+# carries the untyped `Value` the generator emits for the `Any` slots.
 serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
 # NOTE: preserve_order reads the draft BMM's functions and parameters in
@@ -30,7 +32,7 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 # The FerroHEALTH CDS 3.0.0 draft under `draft::cds_3_0` (openEHR Decision
 # Modules): generated from the BMM FerroTASK publishes, no openEHR release.
 # Off by default, so a consumer meets no draft type unless it asks for one.
-draft = ["dep:openehr-base", "dep:openehr-rm", "dep:serde"]
+draft = ["dep:openehr-base", "dep:openehr-rm", "dep:serde", "dep:serde_json"]
 
 [lints]
 workspace = true

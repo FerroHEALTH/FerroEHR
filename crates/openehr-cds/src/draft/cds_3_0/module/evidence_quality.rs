@@ -6,7 +6,7 @@
 //! The openEHR `EVIDENCE_QUALITY` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, EVIDENCE_QUALITY: Quality of evidence, the four GRADE levels CPG-on-FHIR 2.0.0 uses.
+/// Quality of evidence, the four GRADE levels CPG-on-FHIR 2.0.0 uses.
 #[doc(alias = "EVIDENCE_QUALITY")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EvidenceQuality {

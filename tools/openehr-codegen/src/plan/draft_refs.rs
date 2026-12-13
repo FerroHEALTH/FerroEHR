@@ -15,9 +15,9 @@ const DRAFT_REF_TARGETS: &[RefTarget] = &[
         class: "UPDATE_TASK_TRANSITION",
         attr: "entries",
         target: Some("ENTRY"),
-        citation: "PROC 2.0.0-draft openehr_proc.adoc rule R1: \"Each `UPDATE_*` class is its event \
-                   class without the attributes the service assigns\"; TASK_TRANSITION_EVENT.entries \
-                   has target class `ENTRY`.",
+        citation: "PROC 2.0.0-draft openehr_proc.adoc rule R1: \"An `UPDATE_*` object holds what \
+                   the caller states of the move\"; the TASK_TRANSITION_EVENT `change` holds \"the \
+                   times and entries the move set\", TASK_EXECUTION.entries, target class `ENTRY`.",
     },
     RefTarget {
         class: "CREATE_WORK_PLAN_EXECUTION",
@@ -101,62 +101,6 @@ const DRAFT_REF_TARGETS: &[RefTarget] = &[
         target: Some("ENTRY"),
         citation: "PROC 2.0.0-draft openehr_proc.adoc CALLBACK_NOTIFICATION.entries: \"EHR entries \
                    the target committed; target class `ENTRY`.\"",
-    },
-    RefTarget {
-        class: "TASK_TRANSITION_EVENT",
-        attr: "entries",
-        target: Some("ENTRY"),
-        citation: "PROC 2.0.0-draft openehr_proc.adoc TASK_TRANSITION_EVENT.entries: \"EHR entries \
-                   committed with the move; target class `ENTRY`.\"",
-    },
-    RefTarget {
-        class: "CONTEXT_EVENT",
-        attr: "source_entry",
-        target: Some("ENTRY"),
-        citation: "PROC 2.0.0-draft openehr_proc.adoc CONTEXT_EVENT.source_entry: \"The EHR entry \
-                   the value was read from; target class `ENTRY`.\"",
-    },
-    RefTarget {
-        class: "WORK_PLAN_EXECUTION_CREATED_EVENT",
-        attr: "encounter",
-        target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION_CREATED_EVENT.encounter: \
-                   \"As on the record; no target class.\"",
-    },
-    RefTarget {
-        class: "WORK_PLAN_EXECUTION_CREATED_EVENT",
-        attr: "based_on",
-        target: Some("INSTRUCTION"),
-        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION_CREATED_EVENT.based_on: \
-                   \"As on the record; target class `INSTRUCTION`.\"",
-    },
-    RefTarget {
-        class: "WORK_PLAN_EXECUTION_CREATED_EVENT",
-        attr: "part_of",
-        target: Some("TASK_EXECUTION"),
-        citation: "PROC 2.0.0-draft openehr_proc.adoc WORK_PLAN_EXECUTION_CREATED_EVENT.part_of: \
-                   \"As on the record; target class `TASK_EXECUTION`.\"",
-    },
-    RefTarget {
-        class: "EXECUTION_UPDATED_EVENT",
-        attr: "based_on",
-        target: Some("INSTRUCTION"),
-        citation: "PROC 2.0.0-draft openehr_proc.adoc EXECUTION_UPDATED_EVENT.based_on: \"The new \
-                   `based_on`; target class `INSTRUCTION`.\"",
-    },
-    RefTarget {
-        class: "EXECUTION_UPDATED_EVENT",
-        attr: "encounter",
-        target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc EXECUTION_UPDATED_EVENT.encounter: \"The new \
-                   `encounter`; no target class.\"",
-    },
-    RefTarget {
-        class: "ITEM_EXECUTION_CREATED_EVENT",
-        attr: "focus",
-        target: None,
-        citation: "PROC 2.0.0-draft openehr_proc.adoc ITEM_EXECUTION_CREATED_EVENT.focus: \"As on \
-                   the record; no fixed target class.\"",
     },
     RefTarget {
         class: "WORKLIST_FILTER",

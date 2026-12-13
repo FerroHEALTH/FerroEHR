@@ -9,18 +9,18 @@
 use crate::draft::cds_3_0::module::module_id::ModuleId;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 
-/// CDS 3.0.0-draft, DATA_REQUIREMENT_READOUT: One data requirement as an engine compiles it, for a deployer or a caller.
+/// One data requirement as an engine compiles it, for a deployer or a caller.
 #[doc(alias = "DATA_REQUIREMENT_READOUT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataRequirementReadout {
-    /// `DATA_REQUIREMENT_READOUT.module`: The module that declares the requirement.
+    /// The module that declares the requirement.
     pub module: ModuleId,
-    /// `DATA_REQUIREMENT_READOUT.requirement`: The requirement's name.
+    /// The requirement's name.
     pub requirement: String,
-    /// `DATA_REQUIREMENT_READOUT.query`: The compiled AQL, with `$ehr_id` as its parameter.
+    /// The compiled AQL, with `$ehr_id` as its parameter.
     pub query: String,
-    /// `DATA_REQUIREMENT_READOUT.window_lower`: The window's lower bound at the instant asked.
+    /// The window's lower bound at the instant asked.
     pub window_lower: Option<Box<Iso8601DateTime>>,
-    /// `DATA_REQUIREMENT_READOUT.window_upper`: The window's upper bound at the instant asked.
+    /// The window's upper bound at the instant asked.
     pub window_upper: Option<Box<Iso8601DateTime>>,
 }

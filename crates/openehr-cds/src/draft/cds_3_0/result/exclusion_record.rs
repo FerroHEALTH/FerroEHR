@@ -8,14 +8,14 @@
 
 use crate::draft::cds_3_0::result::exclusion_reason::ExclusionReason;
 
-/// CDS 3.0.0-draft, EXCLUSION_RECORD: How many rows of one requirement were left out for one reason.
+/// How many rows of one requirement were left out for one reason.
 #[doc(alias = "EXCLUSION_RECORD")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExclusionRecord {
-    /// `EXCLUSION_RECORD.requirement`: The data requirement's name.
+    /// The data requirement's name.
     pub requirement: String,
-    /// `EXCLUSION_RECORD.reason`: Why.
+    /// Why.
     pub reason: ExclusionReason,
-    /// `EXCLUSION_RECORD.count`: How many rows.
+    /// How many rows.
     pub count: i32,
 }

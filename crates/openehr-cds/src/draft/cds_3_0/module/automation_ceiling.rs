@@ -6,7 +6,7 @@
 //! The openEHR `AUTOMATION_CEILING` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, AUTOMATION_CEILING: The levels of \<\<_automation_ceiling_and_action_classes\>\>, in increasing order.
+/// The levels of , in increasing order.
 #[doc(alias = "AUTOMATION_CEILING")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AutomationCeiling {

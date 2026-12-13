@@ -6,7 +6,7 @@
 //! The openEHR `CARD_INDICATOR` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, CARD_INDICATOR: Card urgency, the three CDS Hooks 2.0.1 values.
+/// Card urgency, the three CDS Hooks 2.0.1 values.
 #[doc(alias = "CARD_INDICATOR")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CardIndicator {

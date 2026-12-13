@@ -6,14 +6,12 @@
 //! The openEHR spec package `draft/proc_2_0/definition` — generated module tree.
 
 pub mod appointment_event;
-pub mod boolean_context_expression;
 pub mod call;
 pub mod choice_branch;
 pub mod choice_group;
 pub mod choice_kind;
 pub mod clock_event;
 pub mod confirmation_policy;
-pub mod constant_variable;
 pub mod context_expression;
 pub mod context_variable;
 pub mod data_set_spec;
@@ -54,7 +52,6 @@ pub mod subject_kind;
 pub mod system_call;
 pub mod system_request_task;
 pub mod task;
-pub mod task_action;
 pub mod task_definition;
 pub mod task_group;
 pub mod task_plan;

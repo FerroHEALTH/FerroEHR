@@ -7,58 +7,57 @@
 //! meta-model.
 
 use crate::draft::cds_3_0::module::automation_ceiling::AutomationCeiling;
-use crate::draft::cds_3_0::module::automation_grant::AutomationGrant;
 use crate::draft::cds_3_0::result::evaluation_status::EvaluationStatus;
 use crate::draft::cds_3_0::result::named_value::NamedValue;
 use crate::draft::cds_3_0::result::output_value::OutputValue;
 use crate::draft::cds_3_0::result::rule_outcome::RuleOutcome;
 use crate::draft::cds_3_0::result::table_outcome::TableOutcome;
 use crate::draft::cds_3_0::test::terminology_fixture::TerminologyFixture;
-use crate::draft::cds_3_0::test::test_composition::TestComposition;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
+use openehr_rm::v1_2::composition::composition::Composition;
 
-/// CDS 3.0.0-draft, TEST_CASE: One test of a module.
+/// One test of a module.
 #[doc(alias = "TEST_CASE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TestCase {
-    /// `TEST_CASE.name`: The case's name, unique in its suite.
+    /// The case's name, unique in the module.
     pub name: String,
-    /// `TEST_CASE.description`: Term code of what the case shows.
+    /// Term code of what the case shows.
     pub description: Option<String>,
-    /// `TEST_CASE.instant`: The evaluation instant, with offset.
+    /// The evaluation instant, with offset.
     pub instant: Iso8601DateTime,
-    /// `TEST_CASE.time_zone`: The IANA time zone name.
+    /// The IANA time zone name.
     pub time_zone: String,
-    /// `TEST_CASE.tzdb_version`: The IANA time zone database version the case was written against. An engine with another version runs the case and reports the difference beside its outcome.
+    /// The IANA time zone database version the case was written against.
     pub tzdb_version: Option<String>,
-    /// `TEST_CASE.parameters`: Parameter values other than the defaults.
+    /// Parameter values other than the defaults.
     pub parameters: Option<Vec<NamedValue>>,
-    /// `TEST_CASE.clinical_use`: The request's `clinical_use`.
+    /// The request's `clinical_use`.
     pub clinical_use: bool,
-    /// `TEST_CASE.deployment_ceiling`: The deployment ceiling for the case; absent means `proposal`.
+    /// The implementation's ceiling for the case; absent means `proposal`.
     pub deployment_ceiling: Option<AutomationCeiling>,
-    /// `TEST_CASE.grant`: A grant the deployment holds for the case. Its `module_digest` is the module's digest with this member removed (\<\<_comparison_rules\>\>).
-    pub grant: Option<Box<AutomationGrant>>,
-    /// `TEST_CASE.expected_unattended`: The outputs the engine acts on without a person in the case; absent means none. Every other output and every action reaches a person.
+    /// The outputs an authorisation of the implementation covers in the case; absent means none.
+    pub authorised_outputs: Option<Vec<String>>,
+    /// The outputs the engine acts on without a person in the case; absent means none.
     pub expected_unattended: Option<Vec<String>>,
-    /// `TEST_CASE.inputs`: Supplied input values.
+    /// Supplied input values.
     pub inputs: Option<Vec<NamedValue>>,
-    /// `TEST_CASE.compositions`: The subject's EHR for the case.
-    pub compositions: Option<Vec<TestComposition>>,
-    /// `TEST_CASE.terminology`: The answers of the terminology server.
+    /// The subject's EHR for the case, each composition of the module's RM release in canonical JSON, its `uid` the `OBJECT_VERSION_ID` the version has in the case.
+    pub compositions: Option<Vec<Composition>>,
+    /// The answers of the terminology server.
     pub terminology: Option<Vec<TerminologyFixture>>,
-    /// `TEST_CASE.expected_status`: The status the evaluation gives.
+    /// The status the evaluation gives.
     pub expected_status: Option<EvaluationStatus>,
-    /// `TEST_CASE.expected_outputs`: Output states and values.
+    /// Output states and values.
     pub expected_outputs: Option<Vec<OutputValue>>,
-    /// `TEST_CASE.expected_rule_outcomes`: Rule outcomes; `reasons` are compared when stated.
+    /// Rule outcomes; `reasons` are compared when stated.
     pub expected_rule_outcomes: Option<Vec<RuleOutcome>>,
-    /// `TEST_CASE.expected_table_outcomes`: Table outcomes.
+    /// Table outcomes.
     pub expected_table_outcomes: Option<Vec<TableOutcome>>,
-    /// `TEST_CASE.expected_actions`: Names of the emitted actions, in order.
+    /// Names of the emitted actions, in order.
     pub expected_actions: Option<Vec<String>>,
-    /// `TEST_CASE.expected_cards`: Names of the emitted cards, in order.
+    /// Names of the emitted cards, in order.
     pub expected_cards: Option<Vec<String>>,
-    /// `TEST_CASE.expected_refusal`: A request refusal code (`R-`); when present, no other expectation is stated.
+    /// A request refusal code (`R-`); when present, no other expectation is stated.
     pub expected_refusal: Option<String>,
 }

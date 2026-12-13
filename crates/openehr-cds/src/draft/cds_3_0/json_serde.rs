@@ -362,69 +362,344 @@ impl<'de> ::serde::Deserialize<'de>
     }
 }
 
-impl ::serde::Serialize for crate::draft::cds_3_0::module::art22_ground::Art22Ground {
+impl ::serde::Serialize for crate::draft::cds_3_0::module::artefact_approval::ArtefactApproval {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        ::serde::Serializer::serialize_str(__serializer, self.as_str())
+        let mut __n = 4usize;
+        let mut __st =
+            ::serde::Serializer::serialize_struct(__serializer, "ARTEFACT_APPROVAL", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "ARTEFACT_APPROVAL")?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "approver", &self.approver)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "approved", &self.approved)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "digest", &self.digest)?;
+        ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::module::art22_ground::Art22Ground {
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        struct __V;
-        impl<'de> ::serde::de::Visitor<'de> for __V {
-            type Value = crate::draft::cds_3_0::module::art22_ground::Art22Ground;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("a `Art22Ground` token")
+const _: () = {
+    const __FIELDS: &[&str] = &["approved", "approver", "digest"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "approver" => ::core::result::Result::Ok(__Field::__F0),
+                        "approved" => ::core::result::Result::Ok(__Field::__F1),
+                        "digest" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ARTEFACT_APPROVAL",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
             }
-            fn visit_str<__E: ::serde::de::Error>(
-                self,
-                __v: &str,
-            ) -> ::core::result::Result<Self::Value, __E> {
-                ::core::result::Result::Ok(
-                    crate::draft::cds_3_0::module::art22_ground::Art22Ground::from_wire(__v),
-                )
-            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
         }
-        ::serde::Deserializer::deserialize_str(__deserializer, __V)
     }
-}
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::cds_3_0::module::artefact_approval::ArtefactApproval;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ARTEFACT_APPROVAL` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ARTEFACT_APPROVAL"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("approver"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("approved"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("digest"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::cds_3_0::module::artefact_approval::ArtefactApproval {
+                    approver: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("approver"))?,
+                    approved: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("approved"))?,
+                    digest: __s2
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("digest"))?,
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::cds_3_0::module::artefact_approval::ArtefactApproval
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ARTEFACT_APPROVAL",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::cds_3_0::module::artefact_approval::ArtefactApproval
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("ARTEFACT_APPROVAL", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ARTEFACT_APPROVAL",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
-impl ::serde::Serialize for crate::draft::cds_3_0::module::art9_ground::Art9Ground {
+impl ::serde::Serialize
+    for crate::draft::cds_3_0::module::artefact_authentication::ArtefactAuthentication
+{
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        ::serde::Serializer::serialize_str(__serializer, self.as_str())
+        let mut __n = 2usize;
+        if self.signatures.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self.approvals.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        let mut __st =
+            ::serde::Serializer::serialize_struct(__serializer, "ARTEFACT_AUTHENTICATION", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "_type",
+            "ARTEFACT_AUTHENTICATION",
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "digest", &self.digest)?;
+        if let Some(__v) = &self.signatures
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "signatures", __v)?;
+        }
+        if let Some(__v) = &self.approvals
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "approvals", __v)?;
+        }
+        ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
-impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::module::art9_ground::Art9Ground {
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        struct __V;
-        impl<'de> ::serde::de::Visitor<'de> for __V {
-            type Value = crate::draft::cds_3_0::module::art9_ground::Art9Ground;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("a `Art9Ground` token")
-            }
-            fn visit_str<__E: ::serde::de::Error>(
-                self,
-                __v: &str,
-            ) -> ::core::result::Result<Self::Value, __E> {
-                ::core::result::Result::Ok(
-                    crate::draft::cds_3_0::module::art9_ground::Art9Ground::from_wire(__v),
-                )
-            }
-        }
-        ::serde::Deserializer::deserialize_str(__deserializer, __V)
+const _: () = {
+    const __FIELDS: &[&str] = &["approvals", "digest", "signatures"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
     }
-}
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "digest" => ::core::result::Result::Ok(__Field::__F0),
+                        "signatures" => ::core::result::Result::Ok(__Field::__F1),
+                        "approvals" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "ARTEFACT_AUTHENTICATION",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::cds_3_0::module::artefact_authentication::ArtefactAuthentication;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `ARTEFACT_AUTHENTICATION` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<_> = None;
+            let mut __s2: ::core::option::Option<_> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("ARTEFACT_AUTHENTICATION"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("digest"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("signatures"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("approvals"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::cds_3_0::module::artefact_authentication::ArtefactAuthentication {
+                    digest: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("digest"))?,
+                    signatures: __s1,
+                    approvals: __s2,
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::cds_3_0::module::artefact_authentication::ArtefactAuthentication
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "ARTEFACT_AUTHENTICATION",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::cds_3_0::module::artefact_authentication::ArtefactAuthentication
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>(
+                "ARTEFACT_AUTHENTICATION",
+                __t,
+            )?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "ARTEFACT_AUTHENTICATION",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize for crate::draft::cds_3_0::module::artefact_kind::ArtefactKind {
     fn serialize<__S: ::serde::Serializer>(
@@ -842,362 +1117,6 @@ impl<'de> ::serde::Deserialize<'de>
     }
 }
 
-impl ::serde::Serialize for crate::draft::cds_3_0::module::automation_grant::AutomationGrant {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 12usize;
-        if self
-            .template_digests
-            .as_ref()
-            .is_some_and(|__v| !__v.is_empty())
-        {
-            __n += 1;
-        }
-        if self.withdrawn.is_some() {
-            __n += 1;
-        }
-        let mut __st =
-            ::serde::Serializer::serialize_struct(__serializer, "AUTOMATION_GRANT", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "AUTOMATION_GRANT")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", &self.uid)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "module_digest",
-            &self.module_digest,
-        )?;
-        if let Some(__v) = &self.template_digests
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "template_digests", __v)?;
-        }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "outputs", &self.outputs)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "approver", &self.approver)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "approved", &self.approved)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "reason", &self.reason)?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "art22_ground",
-            &self.art22_ground,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "art9_ground",
-            &self.art9_ground,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "measures_reference",
-            &self.measures_reference,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "impact_assessment_reference",
-            &self.impact_assessment_reference,
-        )?;
-        if let Some(__v) = &self.withdrawn {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "withdrawn", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &[
-        "approved",
-        "approver",
-        "art22_ground",
-        "art9_ground",
-        "impact_assessment_reference",
-        "measures_reference",
-        "module",
-        "module_digest",
-        "outputs",
-        "reason",
-        "template_digests",
-        "uid",
-        "withdrawn",
-    ];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-        __F3,
-        __F4,
-        __F5,
-        __F6,
-        __F7,
-        __F8,
-        __F9,
-        __F10,
-        __F11,
-        __F12,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "uid" => ::core::result::Result::Ok(__Field::__F0),
-                        "module" => ::core::result::Result::Ok(__Field::__F1),
-                        "module_digest" => ::core::result::Result::Ok(__Field::__F2),
-                        "template_digests" => ::core::result::Result::Ok(__Field::__F3),
-                        "outputs" => ::core::result::Result::Ok(__Field::__F4),
-                        "approver" => ::core::result::Result::Ok(__Field::__F5),
-                        "approved" => ::core::result::Result::Ok(__Field::__F6),
-                        "reason" => ::core::result::Result::Ok(__Field::__F7),
-                        "art22_ground" => ::core::result::Result::Ok(__Field::__F8),
-                        "art9_ground" => ::core::result::Result::Ok(__Field::__F9),
-                        "measures_reference" => ::core::result::Result::Ok(__Field::__F10),
-                        "impact_assessment_reference" => ::core::result::Result::Ok(__Field::__F11),
-                        "withdrawn" => ::core::result::Result::Ok(__Field::__F12),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "AUTOMATION_GRANT",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::module::automation_grant::AutomationGrant;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `AUTOMATION_GRANT` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<_> = None;
-            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("AUTOMATION_GRANT"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("uid"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module_digest"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F3 => {
-                        if __s3.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("template_digests"),
-                            );
-                        }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F4 => {
-                        if __s4.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("outputs"),
-                            );
-                        }
-                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F5 => {
-                        if __s5.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("approver"),
-                            );
-                        }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F6 => {
-                        if __s6.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("approved"),
-                            );
-                        }
-                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F7 => {
-                        if __s7.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("reason"),
-                            );
-                        }
-                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F8 => {
-                        if __s8.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("art22_ground"),
-                            );
-                        }
-                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F9 => {
-                        if __s9.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("art9_ground"),
-                            );
-                        }
-                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F10 => {
-                        if __s10.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("measures_reference"),
-                            );
-                        }
-                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F11 => {
-                        if __s11.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("impact_assessment_reference"),
-                            );
-                        }
-                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F12 => {
-                        if __s12.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("withdrawn"),
-                            );
-                        }
-                        __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::module::automation_grant::AutomationGrant {
-                    uid: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
-                    module: __s1
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
-                    module_digest: __s2
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("module_digest"))?,
-                    template_digests: __s3,
-                    outputs: __s4
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("outputs"))?,
-                    approver: __s5
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("approver"))?,
-                    approved: __s6
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("approved"))?,
-                    reason: __s7
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("reason"))?,
-                    art22_ground: __s8
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("art22_ground"))?,
-                    art9_ground: __s9
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("art9_ground"))?,
-                    measures_reference: __s10
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("measures_reference"))?,
-                    impact_assessment_reference: __s11.flatten().ok_or_else(|| {
-                        ::serde::de::Error::missing_field("impact_assessment_reference")
-                    })?,
-                    withdrawn: __s12.flatten(),
-                },
-            )
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::module::automation_grant::AutomationGrant
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "AUTOMATION_GRANT",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::module::automation_grant::AutomationGrant
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("AUTOMATION_GRANT", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "AUTOMATION_GRANT",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
 impl ::serde::Serialize for crate::draft::cds_3_0::data::cardinality_kind::CardinalityKind {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -1241,6 +1160,9 @@ impl ::serde::Serialize for crate::draft::cds_3_0::output::card_definition::Card
         if self.detail.is_some() {
             __n += 1;
         }
+        if self.source_url.is_some() {
+            __n += 1;
+        }
         if self.suggestions.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
@@ -1265,7 +1187,14 @@ impl ::serde::Serialize for crate::draft::cds_3_0::output::card_definition::Card
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "detail", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "indicator", &self.indicator)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "source", &self.source)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "source_label",
+            &self.source_label,
+        )?;
+        if let Some(__v) = &self.source_url {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "source_url", __v)?;
+        }
         if let Some(__v) = &self.suggestions
             && !__v.is_empty()
         {
@@ -1296,7 +1225,8 @@ const _: () = {
         "name",
         "override_reasons",
         "selection_behavior",
-        "source",
+        "source_label",
+        "source_url",
         "suggestions",
         "summary",
     ];
@@ -1311,6 +1241,7 @@ const _: () = {
         __F6,
         __F7,
         __F8,
+        __F9,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -1332,11 +1263,12 @@ const _: () = {
                         "summary" => ::core::result::Result::Ok(__Field::__F1),
                         "detail" => ::core::result::Result::Ok(__Field::__F2),
                         "indicator" => ::core::result::Result::Ok(__Field::__F3),
-                        "source" => ::core::result::Result::Ok(__Field::__F4),
-                        "suggestions" => ::core::result::Result::Ok(__Field::__F5),
-                        "selection_behavior" => ::core::result::Result::Ok(__Field::__F6),
-                        "override_reasons" => ::core::result::Result::Ok(__Field::__F7),
-                        "links" => ::core::result::Result::Ok(__Field::__F8),
+                        "source_label" => ::core::result::Result::Ok(__Field::__F4),
+                        "source_url" => ::core::result::Result::Ok(__Field::__F5),
+                        "suggestions" => ::core::result::Result::Ok(__Field::__F6),
+                        "selection_behavior" => ::core::result::Result::Ok(__Field::__F7),
+                        "override_reasons" => ::core::result::Result::Ok(__Field::__F8),
+                        "links" => ::core::result::Result::Ok(__Field::__F9),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -1369,10 +1301,11 @@ const _: () = {
             let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s5: ::core::option::Option<_> = None;
-            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s7: ::core::option::Option<_> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s6: ::core::option::Option<_> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s8: ::core::option::Option<_> = None;
+            let mut __s9: ::core::option::Option<_> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -1422,7 +1355,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("source"),
+                                ::serde::de::Error::duplicate_field("source_label"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -1430,7 +1363,7 @@ const _: () = {
                     __Field::__F5 => {
                         if __s5.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("suggestions"),
+                                ::serde::de::Error::duplicate_field("source_url"),
                             );
                         }
                         __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -1438,7 +1371,7 @@ const _: () = {
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("selection_behavior"),
+                                ::serde::de::Error::duplicate_field("suggestions"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -1446,7 +1379,7 @@ const _: () = {
                     __Field::__F7 => {
                         if __s7.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("override_reasons"),
+                                ::serde::de::Error::duplicate_field("selection_behavior"),
                             );
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -1454,10 +1387,18 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("links"),
+                                ::serde::de::Error::duplicate_field("override_reasons"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F9 => {
+                        if __s9.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("links"),
+                            );
+                        }
+                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -1473,13 +1414,14 @@ const _: () = {
                     indicator: __s3
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("indicator"))?,
-                    source: __s4
+                    source_label: __s4
                         .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("source"))?,
-                    suggestions: __s5,
-                    selection_behavior: __s6.flatten(),
-                    override_reasons: __s7,
-                    links: __s8,
+                        .ok_or_else(|| ::serde::de::Error::missing_field("source_label"))?,
+                    source_url: __s5.flatten(),
+                    suggestions: __s6,
+                    selection_behavior: __s7.flatten(),
+                    override_reasons: __s8,
+                    links: __s9,
                 },
             )
         }
@@ -1516,7 +1458,7 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::card_feedback::CardFeedback {
+impl ::serde::Serialize for crate::draft::cds_3_0::result::card_feedback::CardFeedback {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
@@ -1532,6 +1474,9 @@ impl ::serde::Serialize for crate::draft::cds_3_0::binding::card_feedback::CardF
         if self.override_reason.is_some() {
             __n += 1;
         }
+        if self.comment.is_some() {
+            __n += 1;
+        }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "CARD_FEEDBACK", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "CARD_FEEDBACK")?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "card", &self.card)?;
@@ -1543,6 +1488,9 @@ impl ::serde::Serialize for crate::draft::cds_3_0::binding::card_feedback::CardF
         }
         if let Some(__v) = &self.override_reason {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "override_reason", __v)?;
+        }
+        if let Some(__v) = &self.comment {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "comment", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
@@ -1557,6 +1505,7 @@ const _: () = {
     const __FIELDS: &[&str] = &[
         "accepted_suggestions",
         "card",
+        "comment",
         "outcome",
         "outcome_time",
         "override_reason",
@@ -1568,6 +1517,7 @@ const _: () = {
         __F2,
         __F3,
         __F4,
+        __F5,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -1589,7 +1539,8 @@ const _: () = {
                         "outcome" => ::core::result::Result::Ok(__Field::__F1),
                         "accepted_suggestions" => ::core::result::Result::Ok(__Field::__F2),
                         "override_reason" => ::core::result::Result::Ok(__Field::__F3),
-                        "outcome_time" => ::core::result::Result::Ok(__Field::__F4),
+                        "comment" => ::core::result::Result::Ok(__Field::__F4),
+                        "outcome_time" => ::core::result::Result::Ok(__Field::__F5),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -1607,7 +1558,7 @@ const _: () = {
         __tagged: bool,
     }
     impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::card_feedback::CardFeedback;
+        type Value = crate::draft::cds_3_0::result::card_feedback::CardFeedback;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `CARD_FEEDBACK` object")
         }
@@ -1622,6 +1573,7 @@ const _: () = {
             let mut __s2: ::core::option::Option<_> = None;
             let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -1671,33 +1623,38 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("outcome_time"),
+                                ::serde::de::Error::duplicate_field("comment"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
+                    __Field::__F5 => {
+                        if __s5.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("outcome_time"),
+                            );
+                        }
+                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
                 }
             }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::binding::card_feedback::CardFeedback {
-                    card: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("card"))?,
-                    outcome: __s1
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("outcome"))?,
-                    accepted_suggestions: __s2,
-                    override_reason: __s3.flatten(),
-                    outcome_time: __s4
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("outcome_time"))?,
-                },
-            )
+            ::core::result::Result::Ok(crate::draft::cds_3_0::result::card_feedback::CardFeedback {
+                card: __s0
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("card"))?,
+                outcome: __s1
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("outcome"))?,
+                accepted_suggestions: __s2,
+                override_reason: __s3.flatten(),
+                comment: __s4.flatten(),
+                outcome_time: __s5
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("outcome_time"))?,
+            })
         }
     }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::binding::card_feedback::CardFeedback
-    {
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::result::card_feedback::CardFeedback {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
         ) -> ::core::result::Result<Self, __D::Error> {
@@ -1710,7 +1667,7 @@ const _: () = {
         }
     }
     impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::card_feedback::CardFeedback
+        for crate::draft::cds_3_0::result::card_feedback::CardFeedback
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -1909,149 +1866,6 @@ const _: () = {
             ::serde::Deserializer::deserialize_struct(
                 __rest.without_tag(),
                 "CARD_LINK",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize for crate::draft::cds_3_0::output::card_source::CardSource {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self.url.is_some() {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "CARD_SOURCE", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "CARD_SOURCE")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "label", &self.label)?;
-        if let Some(__v) = &self.url {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "url", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["label", "url"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "label" => ::core::result::Result::Ok(__Field::__F0),
-                        "url" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "CARD_SOURCE",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::output::card_source::CardSource;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `CARD_SOURCE` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("CARD_SOURCE"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("label"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("url"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::output::card_source::CardSource {
-                label: __s0
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("label"))?,
-                url: __s1.flatten(),
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::output::card_source::CardSource {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "CARD_SOURCE",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::output::card_source::CardSource
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("CARD_SOURCE", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "CARD_SOURCE",
                 __FIELDS,
                 __Visitor { __tagged: true },
             )
@@ -2753,392 +2567,6 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::contest::Contest {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self.uid.is_some() {
-            __n += 1;
-        }
-        if self.recorded_by.is_some() {
-            __n += 1;
-        }
-        if self.recorded_time.is_some() {
-            __n += 1;
-        }
-        if self.review.is_some() {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "CONTEST", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "CONTEST")?;
-        if let Some(__v) = &self.uid {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", __v)?;
-        }
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "point_of_view",
-            &self.point_of_view,
-        )?;
-        if let Some(__v) = &self.recorded_by {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "recorded_by", __v)?;
-        }
-        if let Some(__v) = &self.recorded_time {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "recorded_time", __v)?;
-        }
-        if let Some(__v) = &self.review {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "review", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &[
-        "point_of_view",
-        "recorded_by",
-        "recorded_time",
-        "review",
-        "uid",
-    ];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-        __F3,
-        __F4,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "uid" => ::core::result::Result::Ok(__Field::__F0),
-                        "point_of_view" => ::core::result::Result::Ok(__Field::__F1),
-                        "recorded_by" => ::core::result::Result::Ok(__Field::__F2),
-                        "recorded_time" => ::core::result::Result::Ok(__Field::__F3),
-                        "review" => ::core::result::Result::Ok(__Field::__F4),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(__v, "CONTEST", __FIELDS),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::contest::Contest;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `CONTEST` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("CONTEST"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("uid"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("point_of_view"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("recorded_by"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F3 => {
-                        if __s3.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("recorded_time"),
-                            );
-                        }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F4 => {
-                        if __s4.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("review"),
-                            );
-                        }
-                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::binding::contest::Contest {
-                uid: __s0.flatten(),
-                point_of_view: __s1
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("point_of_view"))?,
-                recorded_by: __s2.flatten(),
-                recorded_time: __s3.flatten(),
-                review: __s4.flatten(),
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::binding::contest::Contest {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "CONTEST",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::contest::Contest
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("CONTEST", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "CONTEST",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::contest_review::ContestReview {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self.comment.is_some() {
-            __n += 1;
-        }
-        if self.reviewer.is_some() {
-            __n += 1;
-        }
-        if self.review_time.is_some() {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "CONTEST_REVIEW", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "CONTEST_REVIEW")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "outcome", &self.outcome)?;
-        if let Some(__v) = &self.comment {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "comment", __v)?;
-        }
-        if let Some(__v) = &self.reviewer {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "reviewer", __v)?;
-        }
-        if let Some(__v) = &self.review_time {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "review_time", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["comment", "outcome", "review_time", "reviewer"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-        __F3,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "outcome" => ::core::result::Result::Ok(__Field::__F0),
-                        "comment" => ::core::result::Result::Ok(__Field::__F1),
-                        "reviewer" => ::core::result::Result::Ok(__Field::__F2),
-                        "review_time" => ::core::result::Result::Ok(__Field::__F3),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "CONTEST_REVIEW",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::contest_review::ContestReview;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `CONTEST_REVIEW` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("CONTEST_REVIEW"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("outcome"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("comment"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("reviewer"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F3 => {
-                        if __s3.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("review_time"),
-                            );
-                        }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::binding::contest_review::ContestReview {
-                    outcome: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("outcome"))?,
-                    comment: __s1.flatten(),
-                    reviewer: __s2.flatten(),
-                    review_time: __s3.flatten(),
-                },
-            )
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::binding::contest_review::ContestReview
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "CONTEST_REVIEW",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::contest_review::ContestReview
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("CONTEST_REVIEW", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "CONTEST_REVIEW",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
 impl ::serde::Serialize for crate::draft::cds_3_0::data::data_requirement::DataRequirement {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -3780,7 +3208,7 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
+        let mut __n = 8usize;
         if self.uid.is_some() {
             __n += 1;
         }
@@ -3801,6 +3229,19 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
             __n += 1;
         }
         if self.lifecycle.is_some() {
+            __n += 1;
+        }
+        if self.population.is_some() {
+            __n += 1;
+        }
+        if self
+            .intended_users
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
+            __n += 1;
+        }
+        if self.automation_ceiling.is_some() {
             __n += 1;
         }
         if self.inputs.as_ref().is_some_and(|__v| !__v.is_empty()) {
@@ -3854,7 +3295,7 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
         if self.evidence.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
-        if self.test_suites.as_ref().is_some_and(|__v| !__v.is_empty()) {
+        if self.test_cases.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
         if self.authentication.is_some() {
@@ -3892,11 +3333,6 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "kind", &self.kind)?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
-            "lifecycle_state",
-            &self.lifecycle_state,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
             "language_version",
             &self.language_version,
         )?;
@@ -3904,11 +3340,17 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
         if let Some(__v) = &self.lifecycle {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "lifecycle", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "intended_use",
-            &self.intended_use,
-        )?;
+        if let Some(__v) = &self.population {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "population", __v)?;
+        }
+        if let Some(__v) = &self.intended_users
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "intended_users", __v)?;
+        }
+        if let Some(__v) = &self.automation_ceiling {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "automation_ceiling", __v)?;
+        }
         if let Some(__v) = &self.inputs
             && !__v.is_empty()
         {
@@ -3984,10 +3426,10 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::decision_module::Deci
             "dependencies",
             &self.dependencies,
         )?;
-        if let Some(__v) = &self.test_suites
+        if let Some(__v) = &self.test_cases
             && !__v.is_empty()
         {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "test_suites", __v)?;
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "test_cases", __v)?;
         }
         if let Some(__v) = &self.authentication {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "authentication", __v)?;
@@ -4002,6 +3444,7 @@ const _: () = {
         "annotations",
         "applicability",
         "authentication",
+        "automation_ceiling",
         "cards",
         "data_requirements",
         "decision_tables",
@@ -4013,19 +3456,19 @@ const _: () = {
         "id",
         "imports",
         "inputs",
-        "intended_use",
+        "intended_users",
         "is_controlled",
         "kind",
         "language_version",
         "lifecycle",
-        "lifecycle_state",
         "original_language",
         "outputs",
         "parameters",
+        "population",
         "rm_release",
         "rule_sets",
         "terminology",
-        "test_suites",
+        "test_cases",
         "translations",
         "uid",
     ];
@@ -4061,6 +3504,7 @@ const _: () = {
         __F27,
         __F28,
         __F29,
+        __F30,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -4086,28 +3530,29 @@ const _: () = {
                         "translations" => ::core::result::Result::Ok(__Field::__F5),
                         "id" => ::core::result::Result::Ok(__Field::__F6),
                         "kind" => ::core::result::Result::Ok(__Field::__F7),
-                        "lifecycle_state" => ::core::result::Result::Ok(__Field::__F8),
-                        "language_version" => ::core::result::Result::Ok(__Field::__F9),
-                        "rm_release" => ::core::result::Result::Ok(__Field::__F10),
-                        "lifecycle" => ::core::result::Result::Ok(__Field::__F11),
-                        "intended_use" => ::core::result::Result::Ok(__Field::__F12),
-                        "inputs" => ::core::result::Result::Ok(__Field::__F13),
-                        "parameters" => ::core::result::Result::Ok(__Field::__F14),
-                        "imports" => ::core::result::Result::Ok(__Field::__F15),
-                        "data_requirements" => ::core::result::Result::Ok(__Field::__F16),
-                        "applicability" => ::core::result::Result::Ok(__Field::__F17),
-                        "definitions" => ::core::result::Result::Ok(__Field::__F18),
-                        "functions" => ::core::result::Result::Ok(__Field::__F19),
-                        "decision_tables" => ::core::result::Result::Ok(__Field::__F20),
-                        "rule_sets" => ::core::result::Result::Ok(__Field::__F21),
-                        "outputs" => ::core::result::Result::Ok(__Field::__F22),
-                        "actions" => ::core::result::Result::Ok(__Field::__F23),
-                        "cards" => ::core::result::Result::Ok(__Field::__F24),
-                        "evidence" => ::core::result::Result::Ok(__Field::__F25),
-                        "terminology" => ::core::result::Result::Ok(__Field::__F26),
-                        "dependencies" => ::core::result::Result::Ok(__Field::__F27),
-                        "test_suites" => ::core::result::Result::Ok(__Field::__F28),
-                        "authentication" => ::core::result::Result::Ok(__Field::__F29),
+                        "language_version" => ::core::result::Result::Ok(__Field::__F8),
+                        "rm_release" => ::core::result::Result::Ok(__Field::__F9),
+                        "lifecycle" => ::core::result::Result::Ok(__Field::__F10),
+                        "population" => ::core::result::Result::Ok(__Field::__F11),
+                        "intended_users" => ::core::result::Result::Ok(__Field::__F12),
+                        "automation_ceiling" => ::core::result::Result::Ok(__Field::__F13),
+                        "inputs" => ::core::result::Result::Ok(__Field::__F14),
+                        "parameters" => ::core::result::Result::Ok(__Field::__F15),
+                        "imports" => ::core::result::Result::Ok(__Field::__F16),
+                        "data_requirements" => ::core::result::Result::Ok(__Field::__F17),
+                        "applicability" => ::core::result::Result::Ok(__Field::__F18),
+                        "definitions" => ::core::result::Result::Ok(__Field::__F19),
+                        "functions" => ::core::result::Result::Ok(__Field::__F20),
+                        "decision_tables" => ::core::result::Result::Ok(__Field::__F21),
+                        "rule_sets" => ::core::result::Result::Ok(__Field::__F22),
+                        "outputs" => ::core::result::Result::Ok(__Field::__F23),
+                        "actions" => ::core::result::Result::Ok(__Field::__F24),
+                        "cards" => ::core::result::Result::Ok(__Field::__F25),
+                        "evidence" => ::core::result::Result::Ok(__Field::__F26),
+                        "terminology" => ::core::result::Result::Ok(__Field::__F27),
+                        "dependencies" => ::core::result::Result::Ok(__Field::__F28),
+                        "test_cases" => ::core::result::Result::Ok(__Field::__F29),
+                        "authentication" => ::core::result::Result::Ok(__Field::__F30),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -4147,8 +3592,8 @@ const _: () = {
             let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s13: ::core::option::Option<_> = None;
+            let mut __s12: ::core::option::Option<_> = None;
+            let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s14: ::core::option::Option<_> = None;
             let mut __s15: ::core::option::Option<_> = None;
             let mut __s16: ::core::option::Option<_> = None;
@@ -4161,10 +3606,11 @@ const _: () = {
             let mut __s23: ::core::option::Option<_> = None;
             let mut __s24: ::core::option::Option<_> = None;
             let mut __s25: ::core::option::Option<_> = None;
-            let mut __s26: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s26: ::core::option::Option<_> = None;
             let mut __s27: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s28: ::core::option::Option<_> = None;
-            let mut __s29: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s28: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s29: ::core::option::Option<_> = None;
+            let mut __s30: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -4252,7 +3698,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("lifecycle_state"),
+                                ::serde::de::Error::duplicate_field("language_version"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4260,7 +3706,7 @@ const _: () = {
                     __Field::__F9 => {
                         if __s9.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("language_version"),
+                                ::serde::de::Error::duplicate_field("rm_release"),
                             );
                         }
                         __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4268,7 +3714,7 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("rm_release"),
+                                ::serde::de::Error::duplicate_field("lifecycle"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4276,7 +3722,7 @@ const _: () = {
                     __Field::__F11 => {
                         if __s11.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("lifecycle"),
+                                ::serde::de::Error::duplicate_field("population"),
                             );
                         }
                         __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4284,7 +3730,7 @@ const _: () = {
                     __Field::__F12 => {
                         if __s12.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("intended_use"),
+                                ::serde::de::Error::duplicate_field("intended_users"),
                             );
                         }
                         __s12 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4292,7 +3738,7 @@ const _: () = {
                     __Field::__F13 => {
                         if __s13.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("inputs"),
+                                ::serde::de::Error::duplicate_field("automation_ceiling"),
                             );
                         }
                         __s13 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4300,7 +3746,7 @@ const _: () = {
                     __Field::__F14 => {
                         if __s14.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("parameters"),
+                                ::serde::de::Error::duplicate_field("inputs"),
                             );
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4308,7 +3754,7 @@ const _: () = {
                     __Field::__F15 => {
                         if __s15.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("imports"),
+                                ::serde::de::Error::duplicate_field("parameters"),
                             );
                         }
                         __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4316,7 +3762,7 @@ const _: () = {
                     __Field::__F16 => {
                         if __s16.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("data_requirements"),
+                                ::serde::de::Error::duplicate_field("imports"),
                             );
                         }
                         __s16 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4324,7 +3770,7 @@ const _: () = {
                     __Field::__F17 => {
                         if __s17.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("applicability"),
+                                ::serde::de::Error::duplicate_field("data_requirements"),
                             );
                         }
                         __s17 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4332,7 +3778,7 @@ const _: () = {
                     __Field::__F18 => {
                         if __s18.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("definitions"),
+                                ::serde::de::Error::duplicate_field("applicability"),
                             );
                         }
                         __s18 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4340,7 +3786,7 @@ const _: () = {
                     __Field::__F19 => {
                         if __s19.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("functions"),
+                                ::serde::de::Error::duplicate_field("definitions"),
                             );
                         }
                         __s19 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4348,7 +3794,7 @@ const _: () = {
                     __Field::__F20 => {
                         if __s20.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("decision_tables"),
+                                ::serde::de::Error::duplicate_field("functions"),
                             );
                         }
                         __s20 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4356,7 +3802,7 @@ const _: () = {
                     __Field::__F21 => {
                         if __s21.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("rule_sets"),
+                                ::serde::de::Error::duplicate_field("decision_tables"),
                             );
                         }
                         __s21 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4364,7 +3810,7 @@ const _: () = {
                     __Field::__F22 => {
                         if __s22.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("outputs"),
+                                ::serde::de::Error::duplicate_field("rule_sets"),
                             );
                         }
                         __s22 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4372,7 +3818,7 @@ const _: () = {
                     __Field::__F23 => {
                         if __s23.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("actions"),
+                                ::serde::de::Error::duplicate_field("outputs"),
                             );
                         }
                         __s23 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4380,7 +3826,7 @@ const _: () = {
                     __Field::__F24 => {
                         if __s24.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("cards"),
+                                ::serde::de::Error::duplicate_field("actions"),
                             );
                         }
                         __s24 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4388,7 +3834,7 @@ const _: () = {
                     __Field::__F25 => {
                         if __s25.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("evidence"),
+                                ::serde::de::Error::duplicate_field("cards"),
                             );
                         }
                         __s25 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4396,7 +3842,7 @@ const _: () = {
                     __Field::__F26 => {
                         if __s26.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("terminology"),
+                                ::serde::de::Error::duplicate_field("evidence"),
                             );
                         }
                         __s26 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4404,7 +3850,7 @@ const _: () = {
                     __Field::__F27 => {
                         if __s27.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("dependencies"),
+                                ::serde::de::Error::duplicate_field("terminology"),
                             );
                         }
                         __s27 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4412,7 +3858,7 @@ const _: () = {
                     __Field::__F28 => {
                         if __s28.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("test_suites"),
+                                ::serde::de::Error::duplicate_field("dependencies"),
                             );
                         }
                         __s28 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4420,10 +3866,18 @@ const _: () = {
                     __Field::__F29 => {
                         if __s29.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("authentication"),
+                                ::serde::de::Error::duplicate_field("test_cases"),
                             );
                         }
                         __s29 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F30 => {
+                        if __s30.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("authentication"),
+                            );
+                        }
+                        __s30 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -4443,40 +3897,37 @@ const _: () = {
                     kind: __s7
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
-                    lifecycle_state: __s8
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("lifecycle_state"))?,
-                    language_version: __s9
+                    language_version: __s8
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("language_version"))?,
-                    rm_release: __s10
+                    rm_release: __s9
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
-                    lifecycle: __s11.flatten(),
-                    intended_use: __s12
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("intended_use"))?,
-                    inputs: __s13,
-                    parameters: __s14,
-                    imports: __s15,
-                    data_requirements: __s16,
-                    applicability: __s17,
-                    definitions: __s18,
-                    functions: __s19,
-                    decision_tables: __s20,
-                    rule_sets: __s21,
-                    outputs: __s22,
-                    actions: __s23,
-                    cards: __s24,
-                    evidence: __s25,
-                    terminology: __s26
+                    lifecycle: __s10.flatten(),
+                    population: __s11.flatten(),
+                    intended_users: __s12,
+                    automation_ceiling: __s13.flatten(),
+                    inputs: __s14,
+                    parameters: __s15,
+                    imports: __s16,
+                    data_requirements: __s17,
+                    applicability: __s18,
+                    definitions: __s19,
+                    functions: __s20,
+                    decision_tables: __s21,
+                    rule_sets: __s22,
+                    outputs: __s23,
+                    actions: __s24,
+                    cards: __s25,
+                    evidence: __s26,
+                    terminology: __s27
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("terminology"))?,
-                    dependencies: __s27
+                    dependencies: __s28
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("dependencies"))?,
-                    test_suites: __s28,
-                    authentication: __s29.flatten(),
+                    test_cases: __s29,
+                    authentication: __s30.flatten(),
                 },
             )
         }
@@ -4513,90 +3964,43 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::decision_record::DecisionRecord {
+impl ::serde::Serialize for crate::draft::cds_3_0::result::decision_record::DecisionRecord {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 7usize;
-        if self.inputs.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
-        if self.exclusions.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
-        if self
-            .rule_outcomes
-            .as_ref()
-            .is_some_and(|__v| !__v.is_empty())
-        {
-            __n += 1;
-        }
-        if self
-            .table_outcomes
-            .as_ref()
-            .is_some_and(|__v| !__v.is_empty())
-        {
-            __n += 1;
-        }
+        let mut __n = 4usize;
         if self.feedback.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self
+            .unattended_acts
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "DECISION_RECORD", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "DECISION_RECORD")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", &self.uid)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "result", &self.result)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "subject", &self.subject)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "module_digest",
-            &self.module_digest,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "engine", &self.engine)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "instant", &self.instant)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "status", &self.status)?;
-        if let Some(__v) = &self.inputs
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "inputs", __v)?;
-        }
-        if let Some(__v) = &self.exclusions
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "exclusions", __v)?;
-        }
-        if let Some(__v) = &self.rule_outcomes
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rule_outcomes", __v)?;
-        }
-        if let Some(__v) = &self.table_outcomes
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "table_outcomes", __v)?;
-        }
         if let Some(__v) = &self.feedback
             && !__v.is_empty()
         {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "feedback", __v)?;
+        }
+        if let Some(__v) = &self.unattended_acts
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "unattended_acts", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &[
-        "engine",
-        "exclusions",
-        "feedback",
-        "inputs",
-        "instant",
-        "module",
-        "module_digest",
-        "rule_outcomes",
-        "status",
-        "table_outcomes",
-        "uid",
-    ];
+    const __FIELDS: &[&str] = &["feedback", "module", "result", "subject", "unattended_acts"];
     enum __Field {
         __Type,
         __F0,
@@ -4604,12 +4008,6 @@ const _: () = {
         __F2,
         __F3,
         __F4,
-        __F5,
-        __F6,
-        __F7,
-        __F8,
-        __F9,
-        __F10,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -4627,17 +4025,11 @@ const _: () = {
                 ) -> ::core::result::Result<__Field, __E> {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "uid" => ::core::result::Result::Ok(__Field::__F0),
-                        "module" => ::core::result::Result::Ok(__Field::__F1),
-                        "module_digest" => ::core::result::Result::Ok(__Field::__F2),
-                        "engine" => ::core::result::Result::Ok(__Field::__F3),
-                        "instant" => ::core::result::Result::Ok(__Field::__F4),
-                        "status" => ::core::result::Result::Ok(__Field::__F5),
-                        "inputs" => ::core::result::Result::Ok(__Field::__F6),
-                        "exclusions" => ::core::result::Result::Ok(__Field::__F7),
-                        "rule_outcomes" => ::core::result::Result::Ok(__Field::__F8),
-                        "table_outcomes" => ::core::result::Result::Ok(__Field::__F9),
-                        "feedback" => ::core::result::Result::Ok(__Field::__F10),
+                        "result" => ::core::result::Result::Ok(__Field::__F0),
+                        "subject" => ::core::result::Result::Ok(__Field::__F1),
+                        "module" => ::core::result::Result::Ok(__Field::__F2),
+                        "feedback" => ::core::result::Result::Ok(__Field::__F3),
+                        "unattended_acts" => ::core::result::Result::Ok(__Field::__F4),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -4655,7 +4047,7 @@ const _: () = {
         __tagged: bool,
     }
     impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::decision_record::DecisionRecord;
+        type Value = crate::draft::cds_3_0::result::decision_record::DecisionRecord;
         fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             __f.write_str("an openEHR `DECISION_RECORD` object")
         }
@@ -4668,14 +4060,8 @@ const _: () = {
             let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s6: ::core::option::Option<_> = None;
-            let mut __s7: ::core::option::Option<_> = None;
-            let mut __s8: ::core::option::Option<_> = None;
-            let mut __s9: ::core::option::Option<_> = None;
-            let mut __s10: ::core::option::Option<_> = None;
+            let mut __s3: ::core::option::Option<_> = None;
+            let mut __s4: ::core::option::Option<_> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -4693,7 +4079,7 @@ const _: () = {
                     __Field::__F0 => {
                         if __s0.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("uid"),
+                                ::serde::de::Error::duplicate_field("result"),
                             );
                         }
                         __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4701,7 +4087,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module"),
+                                ::serde::de::Error::duplicate_field("subject"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4709,7 +4095,7 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module_digest"),
+                                ::serde::de::Error::duplicate_field("module"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4717,7 +4103,7 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("engine"),
+                                ::serde::de::Error::duplicate_field("feedback"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -4725,92 +4111,32 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("instant"),
+                                ::serde::de::Error::duplicate_field("unattended_acts"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
-                    __Field::__F5 => {
-                        if __s5.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("status"),
-                            );
-                        }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F6 => {
-                        if __s6.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("inputs"),
-                            );
-                        }
-                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F7 => {
-                        if __s7.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("exclusions"),
-                            );
-                        }
-                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F8 => {
-                        if __s8.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("rule_outcomes"),
-                            );
-                        }
-                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F9 => {
-                        if __s9.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("table_outcomes"),
-                            );
-                        }
-                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F10 => {
-                        if __s10.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("feedback"),
-                            );
-                        }
-                        __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
                 }
             }
             ::core::result::Result::Ok(
-                crate::draft::cds_3_0::binding::decision_record::DecisionRecord {
-                    uid: __s0
+                crate::draft::cds_3_0::result::decision_record::DecisionRecord {
+                    result: __s0
                         .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
-                    module: __s1
+                        .ok_or_else(|| ::serde::de::Error::missing_field("result"))?,
+                    subject: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("subject"))?,
+                    module: __s2
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
-                    module_digest: __s2
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("module_digest"))?,
-                    engine: __s3
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("engine"))?,
-                    instant: __s4
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("instant"))?,
-                    status: __s5
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("status"))?,
-                    inputs: __s6,
-                    exclusions: __s7,
-                    rule_outcomes: __s8,
-                    table_outcomes: __s9,
-                    feedback: __s10,
+                    feedback: __s3,
+                    unattended_acts: __s4,
                 },
             )
         }
     }
     impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::binding::decision_record::DecisionRecord
+        for crate::draft::cds_3_0::result::decision_record::DecisionRecord
     {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             __deserializer: __D,
@@ -4824,7 +4150,7 @@ const _: () = {
         }
     }
     impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::decision_record::DecisionRecord
+        for crate::draft::cds_3_0::result::decision_record::DecisionRecord
     {
         fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
             __t: &'static str,
@@ -4955,242 +4281,16 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize
-    for crate::draft::cds_3_0::binding::decision_service_descriptor::DecisionServiceDescriptor
-{
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 5usize;
-        if self.description.is_some() {
-            __n += 1;
-        }
-        if self
-            .data_requirements
-            .as_ref()
-            .is_some_and(|__v| !__v.is_empty())
-        {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(
-            __serializer,
-            "DECISION_SERVICE_DESCRIPTOR",
-            __n,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "_type",
-            "DECISION_SERVICE_DESCRIPTOR",
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "id", &self.id)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "title", &self.title)?;
-        if let Some(__v) = &self.description {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "description", __v)?;
-        }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "triggers", &self.triggers)?;
-        if let Some(__v) = &self.data_requirements
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "data_requirements", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &[
-        "data_requirements",
-        "description",
-        "id",
-        "module",
-        "title",
-        "triggers",
-    ];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-        __F3,
-        __F4,
-        __F5,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "id" => ::core::result::Result::Ok(__Field::__F0),
-                        "module" => ::core::result::Result::Ok(__Field::__F1),
-                        "title" => ::core::result::Result::Ok(__Field::__F2),
-                        "description" => ::core::result::Result::Ok(__Field::__F3),
-                        "triggers" => ::core::result::Result::Ok(__Field::__F4),
-                        "data_requirements" => ::core::result::Result::Ok(__Field::__F5),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "DECISION_SERVICE_DESCRIPTOR",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value =
-            crate::draft::cds_3_0::binding::decision_service_descriptor::DecisionServiceDescriptor;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `DECISION_SERVICE_DESCRIPTOR` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s5: ::core::option::Option<_> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType(
-                                "DECISION_SERVICE_DESCRIPTOR",
-                            ),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("id"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("title"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F3 => {
-                        if __s3.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("description"),
-                            );
-                        }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F4 => {
-                        if __s4.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("triggers"),
-                            );
-                        }
-                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F5 => {
-                        if __s5.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("data_requirements"),
-                            );
-                        }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::binding::decision_service_descriptor::DecisionServiceDescriptor {
-id: __s0.flatten().ok_or_else(|| ::serde::de::Error::missing_field("id"))?,
-module: __s1.flatten().ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
-title: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("title"))?,
-description: __s3.flatten(),
-triggers: __s4.flatten().ok_or_else(|| ::serde::de::Error::missing_field("triggers"))?,
-data_requirements: __s5,
-})
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::binding::decision_service_descriptor::DecisionServiceDescriptor
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "DECISION_SERVICE_DESCRIPTOR",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::decision_service_descriptor::DecisionServiceDescriptor
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>(
-                "DECISION_SERVICE_DESCRIPTOR",
-                __t,
-            )?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "DECISION_SERVICE_DESCRIPTOR",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
 impl ::serde::Serialize for crate::draft::cds_3_0::logic::decision_table::DecisionTable {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 7usize;
+        let mut __n = 6usize;
         if self.aggregation.is_some() {
+            __n += 1;
+        }
+        if self.complete.is_some() {
             __n += 1;
         }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "DECISION_TABLE", __n)?;
@@ -5202,7 +4302,9 @@ impl ::serde::Serialize for crate::draft::cds_3_0::logic::decision_table::Decisi
         if let Some(__v) = &self.aggregation {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "aggregation", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "complete", &self.complete)?;
+        if let Some(__v) = &self.complete {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "complete", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rows", &self.rows)?;
         ::serde::ser::SerializeStruct::end(__st)
     }
@@ -5372,9 +4474,7 @@ const _: () = {
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("hit_policy"))?,
                     aggregation: __s4.flatten(),
-                    complete: __s5
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("complete"))?,
+                    complete: __s5.flatten(),
                     rows: __s6
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("rows"))?,
@@ -5414,486 +4514,29 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::decision_trigger::DecisionTrigger {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 5usize;
-        if self.template_id.is_some() {
-            __n += 1;
-        }
-        if self.composition.is_some() {
-            __n += 1;
-        }
-        if self.version_uid.is_some() {
-            __n += 1;
-        }
-        if self.task_execution.is_some() {
-            __n += 1;
-        }
-        if self.hook.is_some() {
-            __n += 1;
-        }
-        if self.request_id.is_some() {
-            __n += 1;
-        }
-        let mut __st =
-            ::serde::Serializer::serialize_struct(__serializer, "DECISION_TRIGGER", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "DECISION_TRIGGER")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "kind", &self.kind)?;
-        if let Some(__v) = &self.template_id {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "template_id", __v)?;
-        }
-        if let Some(__v) = &self.composition {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "composition", __v)?;
-        }
-        if let Some(__v) = &self.version_uid {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "version_uid", __v)?;
-        }
-        if let Some(__v) = &self.task_execution {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "task_execution", __v)?;
-        }
-        if let Some(__v) = &self.hook {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "hook", __v)?;
-        }
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "instant", &self.instant)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "time_zone", &self.time_zone)?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "clinical_use",
-            &self.clinical_use,
-        )?;
-        if let Some(__v) = &self.request_id {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "request_id", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &[
-        "clinical_use",
-        "composition",
-        "hook",
-        "instant",
-        "kind",
-        "request_id",
-        "task_execution",
-        "template_id",
-        "time_zone",
-        "version_uid",
-    ];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-        __F3,
-        __F4,
-        __F5,
-        __F6,
-        __F7,
-        __F8,
-        __F9,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "kind" => ::core::result::Result::Ok(__Field::__F0),
-                        "template_id" => ::core::result::Result::Ok(__Field::__F1),
-                        "composition" => ::core::result::Result::Ok(__Field::__F2),
-                        "version_uid" => ::core::result::Result::Ok(__Field::__F3),
-                        "task_execution" => ::core::result::Result::Ok(__Field::__F4),
-                        "hook" => ::core::result::Result::Ok(__Field::__F5),
-                        "instant" => ::core::result::Result::Ok(__Field::__F6),
-                        "time_zone" => ::core::result::Result::Ok(__Field::__F7),
-                        "clinical_use" => ::core::result::Result::Ok(__Field::__F8),
-                        "request_id" => ::core::result::Result::Ok(__Field::__F9),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "DECISION_TRIGGER",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::decision_trigger::DecisionTrigger;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `DECISION_TRIGGER` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("DECISION_TRIGGER"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("kind"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("template_id"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("composition"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F3 => {
-                        if __s3.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("version_uid"),
-                            );
-                        }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F4 => {
-                        if __s4.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("task_execution"),
-                            );
-                        }
-                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F5 => {
-                        if __s5.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("hook"),
-                            );
-                        }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F6 => {
-                        if __s6.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("instant"),
-                            );
-                        }
-                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F7 => {
-                        if __s7.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("time_zone"),
-                            );
-                        }
-                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F8 => {
-                        if __s8.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("clinical_use"),
-                            );
-                        }
-                        __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F9 => {
-                        if __s9.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("request_id"),
-                            );
-                        }
-                        __s9 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::binding::decision_trigger::DecisionTrigger {
-                    kind: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
-                    template_id: __s1.flatten(),
-                    composition: __s2.flatten(),
-                    version_uid: __s3.flatten(),
-                    task_execution: __s4.flatten(),
-                    hook: __s5.flatten(),
-                    instant: __s6
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("instant"))?,
-                    time_zone: __s7
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("time_zone"))?,
-                    clinical_use: __s8
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("clinical_use"))?,
-                    request_id: __s9.flatten(),
-                },
-            )
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::binding::decision_trigger::DecisionTrigger
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "DECISION_TRIGGER",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::decision_trigger::DecisionTrigger
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("DECISION_TRIGGER", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "DECISION_TRIGGER",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize
-    for crate::draft::cds_3_0::binding::decision_trigger_result::DecisionTriggerResult
-{
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 1usize;
-        if self.results.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
-        if self.messages.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
-        let mut __st =
-            ::serde::Serializer::serialize_struct(__serializer, "DECISION_TRIGGER_RESULT", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "_type",
-            "DECISION_TRIGGER_RESULT",
-        )?;
-        if let Some(__v) = &self.results
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "results", __v)?;
-        }
-        if let Some(__v) = &self.messages
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "messages", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["messages", "results"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "results" => ::core::result::Result::Ok(__Field::__F0),
-                        "messages" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "DECISION_TRIGGER_RESULT",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::decision_trigger_result::DecisionTriggerResult;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `DECISION_TRIGGER_RESULT` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<_> = None;
-            let mut __s1: ::core::option::Option<_> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("DECISION_TRIGGER_RESULT"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("results"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("messages"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::binding::decision_trigger_result::DecisionTriggerResult {
-                    results: __s0,
-                    messages: __s1,
-                },
-            )
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::binding::decision_trigger_result::DecisionTriggerResult
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "DECISION_TRIGGER_RESULT",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::decision_trigger_result::DecisionTriggerResult
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>(
-                "DECISION_TRIGGER_RESULT",
-                __t,
-            )?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "DECISION_TRIGGER_RESULT",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
 impl ::serde::Serialize for crate::draft::cds_3_0::logic::definition::Definition {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 5usize;
+        let mut __n = 4usize;
+        if self.public.is_some() {
+            __n += 1;
+        }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "DEFINITION", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "DEFINITION")?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "name", &self.name)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "type", &self.r#type)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expression", &self.expression)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "visibility", &self.visibility)?;
+        if let Some(__v) = &self.public {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "public", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &["expression", "name", "type", "visibility"];
+    const __FIELDS: &[&str] = &["expression", "name", "public", "type"];
     enum __Field {
         __Type,
         __F0,
@@ -5920,7 +4563,7 @@ const _: () = {
                         "name" => ::core::result::Result::Ok(__Field::__F0),
                         "type" => ::core::result::Result::Ok(__Field::__F1),
                         "expression" => ::core::result::Result::Ok(__Field::__F2),
-                        "visibility" => ::core::result::Result::Ok(__Field::__F3),
+                        "public" => ::core::result::Result::Ok(__Field::__F3),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -5993,7 +4636,7 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("visibility"),
+                                ::serde::de::Error::duplicate_field("public"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -6010,9 +4653,7 @@ const _: () = {
                 expression: __s2
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("expression"))?,
-                visibility: __s3
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("visibility"))?,
+                public: __s3.flatten(),
             })
         }
     }
@@ -6055,9 +4696,6 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::dependency_manifest::
         if self.artefacts.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
-        if self.modules.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
         let mut __st =
             ::serde::Serializer::serialize_struct(__serializer, "DEPENDENCY_MANIFEST", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "DEPENDENCY_MANIFEST")?;
@@ -6067,22 +4705,16 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::dependency_manifest::
         {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "artefacts", __v)?;
         }
-        if let Some(__v) = &self.modules
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "modules", __v)?;
-        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &["artefacts", "modules", "rm_release"];
+    const __FIELDS: &[&str] = &["artefacts", "rm_release"];
     enum __Field {
         __Type,
         __F0,
         __F1,
-        __F2,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -6102,7 +4734,6 @@ const _: () = {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
                         "rm_release" => ::core::result::Result::Ok(__Field::__F0),
                         "artefacts" => ::core::result::Result::Ok(__Field::__F1),
-                        "modules" => ::core::result::Result::Ok(__Field::__F2),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -6132,7 +4763,6 @@ const _: () = {
             let mut __seen_type = self.__tagged;
             let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s1: ::core::option::Option<_> = None;
-            let mut __s2: ::core::option::Option<_> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -6163,14 +4793,6 @@ const _: () = {
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("modules"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
                 }
             }
             ::core::result::Result::Ok(
@@ -6179,7 +4801,6 @@ const _: () = {
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("rm_release"))?,
                     artefacts: __s1,
-                    modules: __s2,
                 },
             )
         }
@@ -6209,392 +4830,6 @@ const _: () = {
             ::serde::Deserializer::deserialize_struct(
                 __rest.without_tag(),
                 "DEPENDENCY_MANIFEST",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::deployment::Deployment {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 3usize;
-        if self.parameters.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
-        if self.triggers.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
-        if self.language.is_some() {
-            __n += 1;
-        }
-        if self.deployed_by.is_some() {
-            __n += 1;
-        }
-        if self.deployed_time.is_some() {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "DEPLOYMENT", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "DEPLOYMENT")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
-        if let Some(__v) = &self.parameters
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "parameters", __v)?;
-        }
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "automation_ceiling",
-            &self.automation_ceiling,
-        )?;
-        if let Some(__v) = &self.triggers
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "triggers", __v)?;
-        }
-        if let Some(__v) = &self.language {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "language", __v)?;
-        }
-        if let Some(__v) = &self.deployed_by {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "deployed_by", __v)?;
-        }
-        if let Some(__v) = &self.deployed_time {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "deployed_time", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &[
-        "automation_ceiling",
-        "deployed_by",
-        "deployed_time",
-        "language",
-        "module",
-        "parameters",
-        "triggers",
-    ];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-        __F3,
-        __F4,
-        __F5,
-        __F6,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "module" => ::core::result::Result::Ok(__Field::__F0),
-                        "parameters" => ::core::result::Result::Ok(__Field::__F1),
-                        "automation_ceiling" => ::core::result::Result::Ok(__Field::__F2),
-                        "triggers" => ::core::result::Result::Ok(__Field::__F3),
-                        "language" => ::core::result::Result::Ok(__Field::__F4),
-                        "deployed_by" => ::core::result::Result::Ok(__Field::__F5),
-                        "deployed_time" => ::core::result::Result::Ok(__Field::__F6),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "DEPLOYMENT",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::deployment::Deployment;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `DEPLOYMENT` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<_> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<_> = None;
-            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("DEPLOYMENT"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("parameters"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("automation_ceiling"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F3 => {
-                        if __s3.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("triggers"),
-                            );
-                        }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F4 => {
-                        if __s4.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("language"),
-                            );
-                        }
-                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F5 => {
-                        if __s5.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("deployed_by"),
-                            );
-                        }
-                        __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F6 => {
-                        if __s6.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("deployed_time"),
-                            );
-                        }
-                        __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::binding::deployment::Deployment {
-                module: __s0
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
-                parameters: __s1,
-                automation_ceiling: __s2
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("automation_ceiling"))?,
-                triggers: __s3,
-                language: __s4.flatten(),
-                deployed_by: __s5.flatten(),
-                deployed_time: __s6.flatten(),
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::binding::deployment::Deployment {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "DEPLOYMENT",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::deployment::Deployment
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("DEPLOYMENT", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "DEPLOYMENT",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize for crate::draft::cds_3_0::output::dynamic_value::DynamicValue {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 3usize;
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "DYNAMIC_VALUE", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "DYNAMIC_VALUE")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "target", &self.target)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expression", &self.expression)?;
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["expression", "target"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "target" => ::core::result::Result::Ok(__Field::__F0),
-                        "expression" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "DYNAMIC_VALUE",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::output::dynamic_value::DynamicValue;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `DYNAMIC_VALUE` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("DYNAMIC_VALUE"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("target"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("expression"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::output::dynamic_value::DynamicValue {
-                target: __s0
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("target"))?,
-                expression: __s1
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("expression"))?,
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::output::dynamic_value::DynamicValue {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "DYNAMIC_VALUE",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::output::dynamic_value::DynamicValue
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("DYNAMIC_VALUE", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "DYNAMIC_VALUE",
                 __FIELDS,
                 __Visitor { __tagged: true },
             )
@@ -6940,6 +5175,172 @@ const _: () = {
     }
 };
 
+impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_answer::EvaluationAnswer {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 2usize;
+        if self.result.is_some() {
+            __n += 1;
+        }
+        if self.refusal.is_some() {
+            __n += 1;
+        }
+        let mut __st =
+            ::serde::Serializer::serialize_struct(__serializer, "EVALUATION_ANSWER", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "EVALUATION_ANSWER")?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
+        if let Some(__v) = &self.result {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "result", __v)?;
+        }
+        if let Some(__v) = &self.refusal {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "refusal", __v)?;
+        }
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &["module", "refusal", "result"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+        __F2,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "module" => ::core::result::Result::Ok(__Field::__F0),
+                        "result" => ::core::result::Result::Ok(__Field::__F1),
+                        "refusal" => ::core::result::Result::Ok(__Field::__F2),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "EVALUATION_ANSWER",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::cds_3_0::result::evaluation_answer::EvaluationAnswer;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `EVALUATION_ANSWER` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("EVALUATION_ANSWER"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("module"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("result"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F2 => {
+                        if __s2.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("refusal"),
+                            );
+                        }
+                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(
+                crate::draft::cds_3_0::result::evaluation_answer::EvaluationAnswer {
+                    module: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
+                    result: __s1.flatten(),
+                    refusal: __s2.flatten(),
+                },
+            )
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de>
+        for crate::draft::cds_3_0::result::evaluation_answer::EvaluationAnswer
+    {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "EVALUATION_ANSWER",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::cds_3_0::result::evaluation_answer::EvaluationAnswer
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("EVALUATION_ANSWER", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "EVALUATION_ANSWER",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
+
 impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_context::EvaluationContext {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -6959,7 +5360,10 @@ impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_context::E
         {
             __n += 1;
         }
-        if self.task_execution.is_some() {
+        if self.version_uid.is_some() {
+            __n += 1;
+        }
+        if self.hook.is_some() {
             __n += 1;
         }
         let mut __st =
@@ -6976,8 +5380,11 @@ impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_context::E
         {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "draft_compositions", __v)?;
         }
-        if let Some(__v) = &self.task_execution {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "task_execution", __v)?;
+        if let Some(__v) = &self.version_uid {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "version_uid", __v)?;
+        }
+        if let Some(__v) = &self.hook {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "hook", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
     }
@@ -6986,9 +5393,10 @@ impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_context::E
 const _: () = {
     const __FIELDS: &[&str] = &[
         "draft_compositions",
-        "task_execution",
+        "hook",
         "template_id",
         "trigger",
+        "version_uid",
     ];
     enum __Field {
         __Type,
@@ -6996,6 +5404,7 @@ const _: () = {
         __F1,
         __F2,
         __F3,
+        __F4,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -7016,7 +5425,8 @@ const _: () = {
                         "trigger" => ::core::result::Result::Ok(__Field::__F0),
                         "template_id" => ::core::result::Result::Ok(__Field::__F1),
                         "draft_compositions" => ::core::result::Result::Ok(__Field::__F2),
-                        "task_execution" => ::core::result::Result::Ok(__Field::__F3),
+                        "version_uid" => ::core::result::Result::Ok(__Field::__F3),
+                        "hook" => ::core::result::Result::Ok(__Field::__F4),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -7048,6 +5458,7 @@ const _: () = {
             let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s2: ::core::option::Option<_> = None;
             let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -7089,10 +5500,18 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("task_execution"),
+                                ::serde::de::Error::duplicate_field("version_uid"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F4 => {
+                        if __s4.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("hook"),
+                            );
+                        }
+                        __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -7101,7 +5520,8 @@ const _: () = {
                     trigger: __s0.flatten(),
                     template_id: __s1.flatten(),
                     draft_compositions: __s2,
-                    task_execution: __s3.flatten(),
+                    version_uid: __s3.flatten(),
+                    hook: __s4.flatten(),
                 },
             )
         }
@@ -7324,7 +5744,10 @@ impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_request::E
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 8usize;
+        let mut __n = 7usize;
+        if self.module.is_some() {
+            __n += 1;
+        }
         if self.inputs.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
@@ -7334,13 +5757,18 @@ impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_request::E
         if self.request_id.is_some() {
             __n += 1;
         }
+        if self.record.is_some() {
+            __n += 1;
+        }
         if self.context.is_some() {
             __n += 1;
         }
         let mut __st =
             ::serde::Serializer::serialize_struct(__serializer, "EVALUATION_REQUEST", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "EVALUATION_REQUEST")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
+        if let Some(__v) = &self.module {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", __v)?;
+        }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "subject", &self.subject)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "instant", &self.instant)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "time_zone", &self.time_zone)?;
@@ -7372,6 +5800,9 @@ impl ::serde::Serialize for crate::draft::cds_3_0::result::evaluation_request::E
         if let Some(__v) = &self.request_id {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "request_id", __v)?;
         }
+        if let Some(__v) = &self.record {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "record", __v)?;
+        }
         if let Some(__v) = &self.context {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "context", __v)?;
         }
@@ -7387,6 +5818,7 @@ const _: () = {
         "instant",
         "module",
         "parameters",
+        "record",
         "request_id",
         "requested_by",
         "requested_time",
@@ -7406,6 +5838,7 @@ const _: () = {
         __F8,
         __F9,
         __F10,
+        __F11,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -7433,7 +5866,8 @@ const _: () = {
                         "requested_by" => ::core::result::Result::Ok(__Field::__F7),
                         "requested_time" => ::core::result::Result::Ok(__Field::__F8),
                         "request_id" => ::core::result::Result::Ok(__Field::__F9),
-                        "context" => ::core::result::Result::Ok(__Field::__F10),
+                        "record" => ::core::result::Result::Ok(__Field::__F10),
+                        "context" => ::core::result::Result::Ok(__Field::__F11),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -7472,6 +5906,7 @@ const _: () = {
             let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s11: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -7569,18 +6004,24 @@ const _: () = {
                     __Field::__F10 => {
                         if __s10.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("context"),
+                                ::serde::de::Error::duplicate_field("record"),
                             );
                         }
                         __s10 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F11 => {
+                        if __s11.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("context"),
+                            );
+                        }
+                        __s11 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
             ::core::result::Result::Ok(
                 crate::draft::cds_3_0::result::evaluation_request::EvaluationRequest {
-                    module: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
+                    module: __s0.flatten(),
                     subject: __s1
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("subject"))?,
@@ -7602,7 +6043,8 @@ const _: () = {
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("requested_time"))?,
                     request_id: __s9.flatten(),
-                    context: __s10.flatten(),
+                    record: __s10.flatten(),
+                    context: __s11.flatten(),
                 },
             )
         }
@@ -8774,7 +7216,7 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::feedback_outcome::FeedbackOutcome {
+impl ::serde::Serialize for crate::draft::cds_3_0::result::feedback_outcome::FeedbackOutcome {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
@@ -8784,14 +7226,14 @@ impl ::serde::Serialize for crate::draft::cds_3_0::binding::feedback_outcome::Fe
 }
 
 impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::cds_3_0::binding::feedback_outcome::FeedbackOutcome
+    for crate::draft::cds_3_0::result::feedback_outcome::FeedbackOutcome
 {
     fn deserialize<__D: ::serde::Deserializer<'de>>(
         __deserializer: __D,
     ) -> ::core::result::Result<Self, __D::Error> {
         struct __V;
         impl<'de> ::serde::de::Visitor<'de> for __V {
-            type Value = crate::draft::cds_3_0::binding::feedback_outcome::FeedbackOutcome;
+            type Value = crate::draft::cds_3_0::result::feedback_outcome::FeedbackOutcome;
             fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 __f.write_str("a `FeedbackOutcome` token")
             }
@@ -8800,7 +7242,7 @@ impl<'de> ::serde::Deserialize<'de>
                 __v: &str,
             ) -> ::core::result::Result<Self::Value, __E> {
                 ::core::result::Result::Ok(
-                    crate::draft::cds_3_0::binding::feedback_outcome::FeedbackOutcome::from_wire(
+                    crate::draft::cds_3_0::result::feedback_outcome::FeedbackOutcome::from_wire(
                         __v,
                     ),
                 )
@@ -8847,8 +7289,11 @@ impl ::serde::Serialize for crate::draft::cds_3_0::logic::function_definition::F
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 5usize;
+        let mut __n = 4usize;
         if self.parameters.as_ref().is_some_and(|__v| !__v.is_empty()) {
+            __n += 1;
+        }
+        if self.public.is_some() {
             __n += 1;
         }
         let mut __st =
@@ -8866,13 +7311,15 @@ impl ::serde::Serialize for crate::draft::cds_3_0::logic::function_definition::F
             &self.result_type,
         )?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "body", &self.body)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "visibility", &self.visibility)?;
+        if let Some(__v) = &self.public {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "public", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &["body", "name", "parameters", "result_type", "visibility"];
+    const __FIELDS: &[&str] = &["body", "name", "parameters", "public", "result_type"];
     enum __Field {
         __Type,
         __F0,
@@ -8901,7 +7348,7 @@ const _: () = {
                         "parameters" => ::core::result::Result::Ok(__Field::__F1),
                         "result_type" => ::core::result::Result::Ok(__Field::__F2),
                         "body" => ::core::result::Result::Ok(__Field::__F3),
-                        "visibility" => ::core::result::Result::Ok(__Field::__F4),
+                        "public" => ::core::result::Result::Ok(__Field::__F4),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -8983,7 +7430,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("visibility"),
+                                ::serde::de::Error::duplicate_field("public"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -9002,9 +7449,7 @@ const _: () = {
                     body: __s3
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("body"))?,
-                    visibility: __s4
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("visibility"))?,
+                    public: __s4.flatten(),
                 },
             )
         }
@@ -9218,152 +7663,15 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::logic::hit_policy
     }
 }
 
-impl ::serde::Serialize for crate::draft::cds_3_0::module::input_binding::InputBinding {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 3usize;
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "INPUT_BINDING", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "INPUT_BINDING")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "input", &self.input)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expression", &self.expression)?;
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["expression", "input"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "input" => ::core::result::Result::Ok(__Field::__F0),
-                        "expression" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "INPUT_BINDING",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::module::input_binding::InputBinding;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `INPUT_BINDING` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("INPUT_BINDING"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("input"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("expression"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::module::input_binding::InputBinding {
-                input: __s0
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("input"))?,
-                expression: __s1
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("expression"))?,
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::module::input_binding::InputBinding {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "INPUT_BINDING",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::module::input_binding::InputBinding
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("INPUT_BINDING", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "INPUT_BINDING",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
 impl ::serde::Serialize for crate::draft::cds_3_0::module::input_definition::InputDefinition {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 4usize;
+        let mut __n = 3usize;
+        if self.min.is_some() {
+            __n += 1;
+        }
         if self.max.is_some() {
             __n += 1;
         }
@@ -9378,7 +7686,9 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::input_definition::Inp
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "INPUT_DEFINITION")?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "name", &self.name)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "type", &self.r#type)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "min", &self.min)?;
+        if let Some(__v) = &self.min {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "min", __v)?;
+        }
         if let Some(__v) = &self.max {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "max", __v)?;
         }
@@ -9530,9 +7840,7 @@ const _: () = {
                     r#type: __s1
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("type"))?,
-                    min: __s2
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("min"))?,
+                    min: __s2.flatten(),
                     max: __s3.flatten(),
                     data_requirement: __s4.flatten(),
                     element: __s5.flatten(),
@@ -9815,187 +8123,16 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::module::intended_use::IntendedUse {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self.population.is_some() {
-            __n += 1;
-        }
-        if self
-            .intended_users
-            .as_ref()
-            .is_some_and(|__v| !__v.is_empty())
-        {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "INTENDED_USE", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "INTENDED_USE")?;
-        if let Some(__v) = &self.population {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "population", __v)?;
-        }
-        if let Some(__v) = &self.intended_users
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "intended_users", __v)?;
-        }
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "automation_ceiling",
-            &self.automation_ceiling,
-        )?;
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["automation_ceiling", "intended_users", "population"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "population" => ::core::result::Result::Ok(__Field::__F0),
-                        "intended_users" => ::core::result::Result::Ok(__Field::__F1),
-                        "automation_ceiling" => ::core::result::Result::Ok(__Field::__F2),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "INTENDED_USE",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::module::intended_use::IntendedUse;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `INTENDED_USE` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<_> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("INTENDED_USE"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("population"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("intended_users"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("automation_ceiling"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::module::intended_use::IntendedUse {
-                population: __s0.flatten(),
-                intended_users: __s1,
-                automation_ceiling: __s2
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("automation_ceiling"))?,
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::module::intended_use::IntendedUse {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "INTENDED_USE",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::module::intended_use::IntendedUse
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("INTENDED_USE", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "INTENDED_USE",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
 impl ::serde::Serialize for crate::draft::cds_3_0::module::lifecycle_record::LifecycleRecord {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
         let mut __n = 2usize;
-        if self.effective_period.is_some() {
+        if self.effective_from.is_some() {
             __n += 1;
         }
-        if self.approval_date.is_some() {
+        if self.effective_to.is_some() {
             __n += 1;
         }
         if self.last_review_date.is_some() {
@@ -10018,11 +8155,11 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::lifecycle_record::Lif
             "experimental",
             &self.experimental,
         )?;
-        if let Some(__v) = &self.effective_period {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "effective_period", __v)?;
+        if let Some(__v) = &self.effective_from {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "effective_from", __v)?;
         }
-        if let Some(__v) = &self.approval_date {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "approval_date", __v)?;
+        if let Some(__v) = &self.effective_to {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "effective_to", __v)?;
         }
         if let Some(__v) = &self.last_review_date {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "last_review_date", __v)?;
@@ -10046,8 +8183,8 @@ impl ::serde::Serialize for crate::draft::cds_3_0::module::lifecycle_record::Lif
 
 const _: () = {
     const __FIELDS: &[&str] = &[
-        "approval_date",
-        "effective_period",
+        "effective_from",
+        "effective_to",
         "endorsers",
         "experimental",
         "last_review_date",
@@ -10081,8 +8218,8 @@ const _: () = {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
                         "experimental" => ::core::result::Result::Ok(__Field::__F0),
-                        "effective_period" => ::core::result::Result::Ok(__Field::__F1),
-                        "approval_date" => ::core::result::Result::Ok(__Field::__F2),
+                        "effective_from" => ::core::result::Result::Ok(__Field::__F1),
+                        "effective_to" => ::core::result::Result::Ok(__Field::__F2),
                         "last_review_date" => ::core::result::Result::Ok(__Field::__F3),
                         "next_review_date" => ::core::result::Result::Ok(__Field::__F4),
                         "reviewers" => ::core::result::Result::Ok(__Field::__F5),
@@ -10146,7 +8283,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("effective_period"),
+                                ::serde::de::Error::duplicate_field("effective_from"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -10154,7 +8291,7 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("approval_date"),
+                                ::serde::de::Error::duplicate_field("effective_to"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -10198,8 +8335,8 @@ const _: () = {
                     experimental: __s0
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("experimental"))?,
-                    effective_period: __s1.flatten(),
-                    approval_date: __s2.flatten(),
+                    effective_from: __s1.flatten(),
+                    effective_to: __s2.flatten(),
                     last_review_date: __s3.flatten(),
                     next_review_date: __s4.flatten(),
                     reviewers: __s5,
@@ -10307,162 +8444,6 @@ impl<'de> ::serde::Deserialize<'de>
         ::serde::Deserializer::deserialize_str(__deserializer, __V)
     }
 }
-
-impl ::serde::Serialize
-    for crate::draft::cds_3_0::module::module_authentication::ModuleAuthentication
-{
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self.signatures.as_ref().is_some_and(|__v| !__v.is_empty()) {
-            __n += 1;
-        }
-        let mut __st =
-            ::serde::Serializer::serialize_struct(__serializer, "MODULE_AUTHENTICATION", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "_type",
-            "MODULE_AUTHENTICATION",
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "digest", &self.digest)?;
-        if let Some(__v) = &self.signatures
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "signatures", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["digest", "signatures"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "digest" => ::core::result::Result::Ok(__Field::__F0),
-                        "signatures" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "MODULE_AUTHENTICATION",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::module::module_authentication::ModuleAuthentication;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `MODULE_AUTHENTICATION` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<_> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("MODULE_AUTHENTICATION"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("digest"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("signatures"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::module::module_authentication::ModuleAuthentication {
-                    digest: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("digest"))?,
-                    signatures: __s1,
-                },
-            )
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::module::module_authentication::ModuleAuthentication
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "MODULE_AUTHENTICATION",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::module::module_authentication::ModuleAuthentication
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("MODULE_AUTHENTICATION", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "MODULE_AUTHENTICATION",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
 
 impl ::serde::Serialize for crate::draft::cds_3_0::module::module_id::ModuleId {
     fn serialize<__S: ::serde::Serializer>(
@@ -10784,184 +8765,6 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::module::module_ki
         ::serde::Deserializer::deserialize_str(__deserializer, __V)
     }
 }
-
-impl ::serde::Serialize
-    for crate::draft::cds_3_0::module::module_lifecycle_state::ModuleLifecycleState
-{
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        ::serde::Serializer::serialize_str(__serializer, self.as_str())
-    }
-}
-
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::cds_3_0::module::module_lifecycle_state::ModuleLifecycleState
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        struct __V;
-        impl<'de> ::serde::de::Visitor<'de> for __V {
-            type Value =
-                crate::draft::cds_3_0::module::module_lifecycle_state::ModuleLifecycleState;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("a `ModuleLifecycleState` token")
-            }
-            fn visit_str<__E: ::serde::de::Error>(
-                self,
-                __v: &str,
-            ) -> ::core::result::Result<Self::Value, __E> {
-                ::core::result::Result::Ok(crate::draft::cds_3_0::module::module_lifecycle_state::ModuleLifecycleState::from_wire(__v))
-            }
-        }
-        ::serde::Deserializer::deserialize_str(__deserializer, __V)
-    }
-}
-
-impl ::serde::Serialize for crate::draft::cds_3_0::module::module_pin::ModulePin {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self.digest.is_some() {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "MODULE_PIN", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "MODULE_PIN")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "module", &self.module)?;
-        if let Some(__v) = &self.digest {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "digest", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["digest", "module"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "module" => ::core::result::Result::Ok(__Field::__F0),
-                        "digest" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "MODULE_PIN",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::module::module_pin::ModulePin;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `MODULE_PIN` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("MODULE_PIN"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("digest"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::module::module_pin::ModulePin {
-                module: __s0
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("module"))?,
-                digest: __s1.flatten(),
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::module::module_pin::ModulePin {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "MODULE_PIN",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::module::module_pin::ModulePin
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("MODULE_PIN", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "MODULE_PIN",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
 
 impl ::serde::Serialize for crate::draft::cds_3_0::module::module_signature::ModuleSignature {
     fn serialize<__S: ::serde::Serializer>(
@@ -11458,56 +9261,27 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::data::order_direction::OrderDirection {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        ::serde::Serializer::serialize_str(__serializer, self.as_str())
-    }
-}
-
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::cds_3_0::data::order_direction::OrderDirection
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        struct __V;
-        impl<'de> ::serde::de::Visitor<'de> for __V {
-            type Value = crate::draft::cds_3_0::data::order_direction::OrderDirection;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("a `OrderDirection` token")
-            }
-            fn visit_str<__E: ::serde::de::Error>(
-                self,
-                __v: &str,
-            ) -> ::core::result::Result<Self::Value, __E> {
-                ::core::result::Result::Ok(
-                    crate::draft::cds_3_0::data::order_direction::OrderDirection::from_wire(__v),
-                )
-            }
-        }
-        ::serde::Deserializer::deserialize_str(__deserializer, __V)
-    }
-}
-
 impl ::serde::Serialize for crate::draft::cds_3_0::data::order_key::OrderKey {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 3usize;
+        let mut __n = 2usize;
+        if self.descending.is_some() {
+            __n += 1;
+        }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "ORDER_KEY", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "ORDER_KEY")?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "element", &self.element)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "direction", &self.direction)?;
+        if let Some(__v) = &self.descending {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "descending", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
 
 const _: () = {
-    const __FIELDS: &[&str] = &["direction", "element"];
+    const __FIELDS: &[&str] = &["descending", "element"];
     enum __Field {
         __Type,
         __F0,
@@ -11530,7 +9304,7 @@ const _: () = {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
                         "element" => ::core::result::Result::Ok(__Field::__F0),
-                        "direction" => ::core::result::Result::Ok(__Field::__F1),
+                        "descending" => ::core::result::Result::Ok(__Field::__F1),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -11585,7 +9359,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("direction"),
+                                ::serde::de::Error::duplicate_field("descending"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -11596,9 +9370,7 @@ const _: () = {
                 element: __s0
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("element"))?,
-                direction: __s1
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("direction"))?,
+                descending: __s1.flatten(),
             })
         }
     }
@@ -11637,14 +9409,20 @@ impl ::serde::Serialize for crate::draft::cds_3_0::output::output_definition::Ou
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 5usize;
+        let mut __n = 4usize;
         if self.precision.is_some() {
+            __n += 1;
+        }
+        if self.action_class.is_some() {
             __n += 1;
         }
         if self.rm_class.is_some() {
             __n += 1;
         }
-        if self.target.is_some() {
+        if self.target_template_id.is_some() {
+            __n += 1;
+        }
+        if self.target_path.is_some() {
             __n += 1;
         }
         let mut __st =
@@ -11656,16 +9434,17 @@ impl ::serde::Serialize for crate::draft::cds_3_0::output::output_definition::Ou
         if let Some(__v) = &self.precision {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "precision", __v)?;
         }
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "action_class",
-            &self.action_class,
-        )?;
+        if let Some(__v) = &self.action_class {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "action_class", __v)?;
+        }
         if let Some(__v) = &self.rm_class {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "rm_class", __v)?;
         }
-        if let Some(__v) = &self.target {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "target", __v)?;
+        if let Some(__v) = &self.target_template_id {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "target_template_id", __v)?;
+        }
+        if let Some(__v) = &self.target_path {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "target_path", __v)?;
         }
         ::serde::ser::SerializeStruct::end(__st)
     }
@@ -11678,7 +9457,8 @@ const _: () = {
         "name",
         "precision",
         "rm_class",
-        "target",
+        "target_path",
+        "target_template_id",
         "type",
     ];
     enum __Field {
@@ -11690,6 +9470,7 @@ const _: () = {
         __F4,
         __F5,
         __F6,
+        __F7,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -11713,7 +9494,8 @@ const _: () = {
                         "precision" => ::core::result::Result::Ok(__Field::__F3),
                         "action_class" => ::core::result::Result::Ok(__Field::__F4),
                         "rm_class" => ::core::result::Result::Ok(__Field::__F5),
-                        "target" => ::core::result::Result::Ok(__Field::__F6),
+                        "target_template_id" => ::core::result::Result::Ok(__Field::__F6),
+                        "target_path" => ::core::result::Result::Ok(__Field::__F7),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -11748,6 +9530,7 @@ const _: () = {
             let mut __s4: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -11813,10 +9596,18 @@ const _: () = {
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("target"),
+                                ::serde::de::Error::duplicate_field("target_template_id"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F7 => {
+                        if __s7.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("target_path"),
+                            );
+                        }
+                        __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
                 }
             }
@@ -11832,11 +9623,10 @@ const _: () = {
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("expression"))?,
                     precision: __s3.flatten(),
-                    action_class: __s4
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("action_class"))?,
+                    action_class: __s4.flatten(),
                     rm_class: __s5.flatten(),
-                    target: __s6.flatten(),
+                    target_template_id: __s6.flatten(),
+                    target_path: __s7.flatten(),
                 },
             )
         }
@@ -11866,150 +9656,6 @@ const _: () = {
             ::serde::Deserializer::deserialize_struct(
                 __rest.without_tag(),
                 "OUTPUT_DEFINITION",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize for crate::draft::cds_3_0::output::output_target::OutputTarget {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 3usize;
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "OUTPUT_TARGET", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "OUTPUT_TARGET")?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "template_id",
-            &self.template_id,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "path", &self.path)?;
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["path", "template_id"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "template_id" => ::core::result::Result::Ok(__Field::__F0),
-                        "path" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "OUTPUT_TARGET",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::output::output_target::OutputTarget;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `OUTPUT_TARGET` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("OUTPUT_TARGET"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("template_id"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("path"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::output::output_target::OutputTarget {
-                template_id: __s0
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("template_id"))?,
-                path: __s1
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("path"))?,
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::output::output_target::OutputTarget {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "OUTPUT_TARGET",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::output::output_target::OutputTarget
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("OUTPUT_TARGET", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "OUTPUT_TARGET",
                 __FIELDS,
                 __Visitor { __tagged: true },
             )
@@ -13521,7 +11167,10 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 4usize;
+        let mut __n = 3usize;
+        if self.recommended.is_some() {
+            __n += 1;
+        }
         if self.actions.as_ref().is_some_and(|__v| !__v.is_empty()) {
             __n += 1;
         }
@@ -13534,11 +11183,9 @@ impl ::serde::Serialize
         )?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "name", &self.name)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "label", &self.label)?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "recommended",
-            &self.recommended,
-        )?;
+        if let Some(__v) = &self.recommended {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "recommended", __v)?;
+        }
         if let Some(__v) = &self.actions
             && !__v.is_empty()
         {
@@ -13664,9 +11311,7 @@ const _: () = {
                     label: __s1
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("label"))?,
-                    recommended: __s2
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("recommended"))?,
+                    recommended: __s2.flatten(),
                     actions: __s3,
                 },
             )
@@ -15095,7 +12740,11 @@ impl ::serde::Serialize for crate::draft::cds_3_0::test::test_case::TestCase {
         if self.deployment_ceiling.is_some() {
             __n += 1;
         }
-        if self.grant.is_some() {
+        if self
+            .authorised_outputs
+            .as_ref()
+            .is_some_and(|__v| !__v.is_empty())
+        {
             __n += 1;
         }
         if self
@@ -15183,8 +12832,10 @@ impl ::serde::Serialize for crate::draft::cds_3_0::test::test_case::TestCase {
         if let Some(__v) = &self.deployment_ceiling {
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "deployment_ceiling", __v)?;
         }
-        if let Some(__v) = &self.grant {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "grant", __v)?;
+        if let Some(__v) = &self.authorised_outputs
+            && !__v.is_empty()
+        {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "authorised_outputs", __v)?;
         }
         if let Some(__v) = &self.expected_unattended
             && !__v.is_empty()
@@ -15251,6 +12902,7 @@ impl ::serde::Serialize for crate::draft::cds_3_0::test::test_case::TestCase {
 
 const _: () = {
     const __FIELDS: &[&str] = &[
+        "authorised_outputs",
         "clinical_use",
         "compositions",
         "deployment_ceiling",
@@ -15263,7 +12915,6 @@ const _: () = {
         "expected_status",
         "expected_table_outcomes",
         "expected_unattended",
-        "grant",
         "inputs",
         "instant",
         "name",
@@ -15319,7 +12970,7 @@ const _: () = {
                         "parameters" => ::core::result::Result::Ok(__Field::__F5),
                         "clinical_use" => ::core::result::Result::Ok(__Field::__F6),
                         "deployment_ceiling" => ::core::result::Result::Ok(__Field::__F7),
-                        "grant" => ::core::result::Result::Ok(__Field::__F8),
+                        "authorised_outputs" => ::core::result::Result::Ok(__Field::__F8),
                         "expected_unattended" => ::core::result::Result::Ok(__Field::__F9),
                         "inputs" => ::core::result::Result::Ok(__Field::__F10),
                         "compositions" => ::core::result::Result::Ok(__Field::__F11),
@@ -15366,7 +13017,7 @@ const _: () = {
             let mut __s5: ::core::option::Option<_> = None;
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s8: ::core::option::Option<_> = None;
             let mut __s9: ::core::option::Option<_> = None;
             let mut __s10: ::core::option::Option<_> = None;
             let mut __s11: ::core::option::Option<_> = None;
@@ -15459,7 +13110,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("grant"),
+                                ::serde::de::Error::duplicate_field("authorised_outputs"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -15571,7 +13222,7 @@ const _: () = {
                     .flatten()
                     .ok_or_else(|| ::serde::de::Error::missing_field("clinical_use"))?,
                 deployment_ceiling: __s7.flatten(),
-                grant: __s8.flatten(),
+                authorised_outputs: __s8,
                 expected_unattended: __s9,
                 inputs: __s10,
                 compositions: __s11,
@@ -15609,295 +13260,6 @@ const _: () = {
             ::serde::Deserializer::deserialize_struct(
                 __rest.without_tag(),
                 "TEST_CASE",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize for crate::draft::cds_3_0::test::test_composition::TestComposition {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 3usize;
-        let mut __st =
-            ::serde::Serializer::serialize_struct(__serializer, "TEST_COMPOSITION", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "TEST_COMPOSITION")?;
-        ::serde::ser::SerializeStruct::serialize_field(
-            &mut __st,
-            "version_uid",
-            &self.version_uid,
-        )?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "content", &self.content)?;
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["content", "version_uid"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "version_uid" => ::core::result::Result::Ok(__Field::__F0),
-                        "content" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "TEST_COMPOSITION",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::test::test_composition::TestComposition;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `TEST_COMPOSITION` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("TEST_COMPOSITION"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("version_uid"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("content"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::test::test_composition::TestComposition {
-                    version_uid: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("version_uid"))?,
-                    content: __s1
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("content"))?,
-                },
-            )
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::test::test_composition::TestComposition
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "TEST_COMPOSITION",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::test::test_composition::TestComposition
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("TEST_COMPOSITION", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "TEST_COMPOSITION",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
-impl ::serde::Serialize for crate::draft::cds_3_0::test::test_suite::TestSuite {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 3usize;
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "TEST_SUITE", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "TEST_SUITE")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "name", &self.name)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "cases", &self.cases)?;
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["cases", "name"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "name" => ::core::result::Result::Ok(__Field::__F0),
-                        "cases" => ::core::result::Result::Ok(__Field::__F1),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "TEST_SUITE",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::test::test_suite::TestSuite;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `TEST_SUITE` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("TEST_SUITE"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("name"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("cases"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(crate::draft::cds_3_0::test::test_suite::TestSuite {
-                name: __s0
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("name"))?,
-                cases: __s1
-                    .flatten()
-                    .ok_or_else(|| ::serde::de::Error::missing_field("cases"))?,
-            })
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::test::test_suite::TestSuite {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "TEST_SUITE",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::test::test_suite::TestSuite
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("TEST_SUITE", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "TEST_SUITE",
                 __FIELDS,
                 __Visitor { __tagged: true },
             )
@@ -16069,195 +13431,6 @@ const _: () = {
     }
 };
 
-impl ::serde::Serialize for crate::draft::cds_3_0::binding::trigger_binding::TriggerBinding {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 2usize;
-        if self
-            .template_ids
-            .as_ref()
-            .is_some_and(|__v| !__v.is_empty())
-        {
-            __n += 1;
-        }
-        if self.hook.is_some() {
-            __n += 1;
-        }
-        if self.service_id.is_some() {
-            __n += 1;
-        }
-        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "TRIGGER_BINDING", __n)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "TRIGGER_BINDING")?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "kind", &self.kind)?;
-        if let Some(__v) = &self.template_ids
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "template_ids", __v)?;
-        }
-        if let Some(__v) = &self.hook {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "hook", __v)?;
-        }
-        if let Some(__v) = &self.service_id {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "service_id", __v)?;
-        }
-        ::serde::ser::SerializeStruct::end(__st)
-    }
-}
-
-const _: () = {
-    const __FIELDS: &[&str] = &["hook", "kind", "service_id", "template_ids"];
-    enum __Field {
-        __Type,
-        __F0,
-        __F1,
-        __F2,
-        __F3,
-    }
-    impl<'de> ::serde::Deserialize<'de> for __Field {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            struct __KeyVisitor;
-            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
-                type Value = __Field;
-                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    __f.write_str("an object member name")
-                }
-                fn visit_str<__E: ::serde::de::Error>(
-                    self,
-                    __v: &str,
-                ) -> ::core::result::Result<__Field, __E> {
-                    match __v {
-                        "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "kind" => ::core::result::Result::Ok(__Field::__F0),
-                        "template_ids" => ::core::result::Result::Ok(__Field::__F1),
-                        "hook" => ::core::result::Result::Ok(__Field::__F2),
-                        "service_id" => ::core::result::Result::Ok(__Field::__F3),
-                        _ => ::core::result::Result::Err(
-                            ::openehr_base::serde_support::unknown_field(
-                                __v,
-                                "TRIGGER_BINDING",
-                                __FIELDS,
-                            ),
-                        ),
-                    }
-                }
-            }
-            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
-        }
-    }
-    struct __Visitor {
-        __tagged: bool,
-    }
-    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
-        type Value = crate::draft::cds_3_0::binding::trigger_binding::TriggerBinding;
-        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-            __f.write_str("an openEHR `TRIGGER_BINDING` object")
-        }
-        #[inline(never)]
-        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
-            self,
-            mut __map: __A,
-        ) -> ::core::result::Result<Self::Value, __A::Error> {
-            let mut __seen_type = self.__tagged;
-            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s1: ::core::option::Option<_> = None;
-            let mut __s2: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s3: ::core::option::Option<::core::option::Option<_>> = None;
-            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
-                match __key {
-                    __Field::__Type => {
-                        if __seen_type {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("_type"),
-                            );
-                        }
-                        __seen_type = true;
-                        ::serde::de::MapAccess::next_value_seed(
-                            &mut __map,
-                            ::openehr_base::serde_support::ExpectedType("TRIGGER_BINDING"),
-                        )?;
-                    }
-                    __Field::__F0 => {
-                        if __s0.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("kind"),
-                            );
-                        }
-                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F1 => {
-                        if __s1.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("template_ids"),
-                            );
-                        }
-                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F2 => {
-                        if __s2.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("hook"),
-                            );
-                        }
-                        __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                    __Field::__F3 => {
-                        if __s3.is_some() {
-                            return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("service_id"),
-                            );
-                        }
-                        __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
-                    }
-                }
-            }
-            ::core::result::Result::Ok(
-                crate::draft::cds_3_0::binding::trigger_binding::TriggerBinding {
-                    kind: __s0
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
-                    template_ids: __s1,
-                    hook: __s2.flatten(),
-                    service_id: __s3.flatten(),
-                },
-            )
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de>
-        for crate::draft::cds_3_0::binding::trigger_binding::TriggerBinding
-    {
-        fn deserialize<__D: ::serde::Deserializer<'de>>(
-            __deserializer: __D,
-        ) -> ::core::result::Result<Self, __D::Error> {
-            ::serde::Deserializer::deserialize_struct(
-                __deserializer,
-                "TRIGGER_BINDING",
-                __FIELDS,
-                __Visitor { __tagged: false },
-            )
-        }
-    }
-    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
-        for crate::draft::cds_3_0::binding::trigger_binding::TriggerBinding
-    {
-        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
-            __t: &'static str,
-            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
-        ) -> ::core::result::Result<Self, __A::Error> {
-            ::openehr_base::serde_support::check_type::<__A::Error>("TRIGGER_BINDING", __t)?;
-            ::serde::Deserializer::deserialize_struct(
-                __rest.without_tag(),
-                "TRIGGER_BINDING",
-                __FIELDS,
-                __Visitor { __tagged: true },
-            )
-        }
-    }
-};
-
 impl ::serde::Serialize for crate::draft::cds_3_0::result::trigger_kind::TriggerKind {
     fn serialize<__S: ::serde::Serializer>(
         &self,
@@ -16290,38 +13463,6 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::result::trigger_k
     }
 }
 
-impl ::serde::Serialize for crate::draft::cds_3_0::result::unattended_act_kind::UnattendedActKind {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        ::serde::Serializer::serialize_str(__serializer, self.as_str())
-    }
-}
-
-impl<'de> ::serde::Deserialize<'de>
-    for crate::draft::cds_3_0::result::unattended_act_kind::UnattendedActKind
-{
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        struct __V;
-        impl<'de> ::serde::de::Visitor<'de> for __V {
-            type Value = crate::draft::cds_3_0::result::unattended_act_kind::UnattendedActKind;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("a `UnattendedActKind` token")
-            }
-            fn visit_str<__E: ::serde::de::Error>(
-                self,
-                __v: &str,
-            ) -> ::core::result::Result<Self::Value, __E> {
-                ::core::result::Result::Ok(crate::draft::cds_3_0::result::unattended_act_kind::UnattendedActKind::from_wire(__v))
-            }
-        }
-        ::serde::Deserializer::deserialize_str(__deserializer, __V)
-    }
-}
-
 impl ::serde::Serialize
     for crate::draft::cds_3_0::result::unattended_act_record::UnattendedActRecord
 {
@@ -16329,17 +13470,7 @@ impl ::serde::Serialize
         &self,
         __serializer: __S,
     ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        let mut __n = 10usize;
-        if self.committed_version.is_some() {
-            __n += 1;
-        }
-        if self
-            .worklist_items
-            .as_ref()
-            .is_some_and(|__v| !__v.is_empty())
-        {
-            __n += 1;
-        }
+        let mut __n = 12usize;
         let mut __st =
             ::serde::Serializer::serialize_struct(__serializer, "UNATTENDED_ACT_RECORD", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(
@@ -16347,25 +13478,31 @@ impl ::serde::Serialize
             "_type",
             "UNATTENDED_ACT_RECORD",
         )?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "uid", &self.uid)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "subject", &self.subject)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "result", &self.result)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "output", &self.output)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "kind", &self.kind)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "grant", &self.grant)?;
-        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "approver", &self.approver)?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "authorisation",
+            &self.authorisation,
+        )?;
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "authorised_by",
+            &self.authorised_by,
+        )?;
         ::serde::ser::SerializeStruct::serialize_field(
             &mut __st,
             "module_digest",
             &self.module_digest,
         )?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "value", &self.value)?;
-        if let Some(__v) = &self.committed_version {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "committed_version", __v)?;
-        }
-        if let Some(__v) = &self.worklist_items
-            && !__v.is_empty()
-        {
-            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "worklist_items", __v)?;
-        }
+        ::serde::ser::SerializeStruct::serialize_field(
+            &mut __st,
+            "committed_version",
+            &self.committed_version,
+        )?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "time", &self.time)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "actor", &self.actor)?;
         ::serde::ser::SerializeStruct::end(__st)
@@ -16375,16 +13512,16 @@ impl ::serde::Serialize
 const _: () = {
     const __FIELDS: &[&str] = &[
         "actor",
-        "approver",
+        "authorisation",
+        "authorised_by",
         "committed_version",
-        "grant",
-        "kind",
         "module_digest",
         "output",
         "result",
+        "subject",
         "time",
+        "uid",
         "value",
-        "worklist_items",
     ];
     enum __Field {
         __Type,
@@ -16416,15 +13553,15 @@ const _: () = {
                 ) -> ::core::result::Result<__Field, __E> {
                     match __v {
                         "_type" => ::core::result::Result::Ok(__Field::__Type),
-                        "result" => ::core::result::Result::Ok(__Field::__F0),
-                        "output" => ::core::result::Result::Ok(__Field::__F1),
-                        "kind" => ::core::result::Result::Ok(__Field::__F2),
-                        "grant" => ::core::result::Result::Ok(__Field::__F3),
-                        "approver" => ::core::result::Result::Ok(__Field::__F4),
-                        "module_digest" => ::core::result::Result::Ok(__Field::__F5),
-                        "value" => ::core::result::Result::Ok(__Field::__F6),
-                        "committed_version" => ::core::result::Result::Ok(__Field::__F7),
-                        "worklist_items" => ::core::result::Result::Ok(__Field::__F8),
+                        "uid" => ::core::result::Result::Ok(__Field::__F0),
+                        "subject" => ::core::result::Result::Ok(__Field::__F1),
+                        "result" => ::core::result::Result::Ok(__Field::__F2),
+                        "output" => ::core::result::Result::Ok(__Field::__F3),
+                        "authorisation" => ::core::result::Result::Ok(__Field::__F4),
+                        "authorised_by" => ::core::result::Result::Ok(__Field::__F5),
+                        "module_digest" => ::core::result::Result::Ok(__Field::__F6),
+                        "value" => ::core::result::Result::Ok(__Field::__F7),
+                        "committed_version" => ::core::result::Result::Ok(__Field::__F8),
                         "time" => ::core::result::Result::Ok(__Field::__F9),
                         "actor" => ::core::result::Result::Ok(__Field::__F10),
                         _ => ::core::result::Result::Err(
@@ -16462,7 +13599,7 @@ const _: () = {
             let mut __s5: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s6: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s7: ::core::option::Option<::core::option::Option<_>> = None;
-            let mut __s8: ::core::option::Option<_> = None;
+            let mut __s8: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s9: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s10: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
@@ -16482,7 +13619,7 @@ const _: () = {
                     __Field::__F0 => {
                         if __s0.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("result"),
+                                ::serde::de::Error::duplicate_field("uid"),
                             );
                         }
                         __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16490,7 +13627,7 @@ const _: () = {
                     __Field::__F1 => {
                         if __s1.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("output"),
+                                ::serde::de::Error::duplicate_field("subject"),
                             );
                         }
                         __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16498,7 +13635,7 @@ const _: () = {
                     __Field::__F2 => {
                         if __s2.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("kind"),
+                                ::serde::de::Error::duplicate_field("result"),
                             );
                         }
                         __s2 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16506,7 +13643,7 @@ const _: () = {
                     __Field::__F3 => {
                         if __s3.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("grant"),
+                                ::serde::de::Error::duplicate_field("output"),
                             );
                         }
                         __s3 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16514,7 +13651,7 @@ const _: () = {
                     __Field::__F4 => {
                         if __s4.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("approver"),
+                                ::serde::de::Error::duplicate_field("authorisation"),
                             );
                         }
                         __s4 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16522,7 +13659,7 @@ const _: () = {
                     __Field::__F5 => {
                         if __s5.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("module_digest"),
+                                ::serde::de::Error::duplicate_field("authorised_by"),
                             );
                         }
                         __s5 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16530,7 +13667,7 @@ const _: () = {
                     __Field::__F6 => {
                         if __s6.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("value"),
+                                ::serde::de::Error::duplicate_field("module_digest"),
                             );
                         }
                         __s6 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16538,7 +13675,7 @@ const _: () = {
                     __Field::__F7 => {
                         if __s7.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("committed_version"),
+                                ::serde::de::Error::duplicate_field("value"),
                             );
                         }
                         __s7 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16546,7 +13683,7 @@ const _: () = {
                     __Field::__F8 => {
                         if __s8.is_some() {
                             return ::core::result::Result::Err(
-                                ::serde::de::Error::duplicate_field("worklist_items"),
+                                ::serde::de::Error::duplicate_field("committed_version"),
                             );
                         }
                         __s8 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
@@ -16571,29 +13708,33 @@ const _: () = {
             }
             ::core::result::Result::Ok(
                 crate::draft::cds_3_0::result::unattended_act_record::UnattendedActRecord {
-                    result: __s0
+                    uid: __s0
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("uid"))?,
+                    subject: __s1
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("subject"))?,
+                    result: __s2
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("result"))?,
-                    output: __s1
+                    output: __s3
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("output"))?,
-                    kind: __s2
+                    authorisation: __s4
                         .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("kind"))?,
-                    grant: __s3
+                        .ok_or_else(|| ::serde::de::Error::missing_field("authorisation"))?,
+                    authorised_by: __s5
                         .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("grant"))?,
-                    approver: __s4
-                        .flatten()
-                        .ok_or_else(|| ::serde::de::Error::missing_field("approver"))?,
-                    module_digest: __s5
+                        .ok_or_else(|| ::serde::de::Error::missing_field("authorised_by"))?,
+                    module_digest: __s6
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("module_digest"))?,
-                    value: __s6
+                    value: __s7
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("value"))?,
-                    committed_version: __s7.flatten(),
-                    worklist_items: __s8,
+                    committed_version: __s8
+                        .flatten()
+                        .ok_or_else(|| ::serde::de::Error::missing_field("committed_version"))?,
                     time: __s9
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("time"))?,
@@ -16669,6 +13810,146 @@ impl<'de> ::serde::Deserialize<'de>
         ::serde::Deserializer::deserialize_str(__deserializer, __V)
     }
 }
+
+impl ::serde::Serialize for crate::draft::cds_3_0::output::value_binding::ValueBinding {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __serializer: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        let mut __n = 3usize;
+        let mut __st = ::serde::Serializer::serialize_struct(__serializer, "VALUE_BINDING", __n)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "VALUE_BINDING")?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "target", &self.target)?;
+        ::serde::ser::SerializeStruct::serialize_field(&mut __st, "expression", &self.expression)?;
+        ::serde::ser::SerializeStruct::end(__st)
+    }
+}
+
+const _: () = {
+    const __FIELDS: &[&str] = &["expression", "target"];
+    enum __Field {
+        __Type,
+        __F0,
+        __F1,
+    }
+    impl<'de> ::serde::Deserialize<'de> for __Field {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            struct __KeyVisitor;
+            impl<'de> ::serde::de::Visitor<'de> for __KeyVisitor {
+                type Value = __Field;
+                fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    __f.write_str("an object member name")
+                }
+                fn visit_str<__E: ::serde::de::Error>(
+                    self,
+                    __v: &str,
+                ) -> ::core::result::Result<__Field, __E> {
+                    match __v {
+                        "_type" => ::core::result::Result::Ok(__Field::__Type),
+                        "target" => ::core::result::Result::Ok(__Field::__F0),
+                        "expression" => ::core::result::Result::Ok(__Field::__F1),
+                        _ => ::core::result::Result::Err(
+                            ::openehr_base::serde_support::unknown_field(
+                                __v,
+                                "VALUE_BINDING",
+                                __FIELDS,
+                            ),
+                        ),
+                    }
+                }
+            }
+            ::serde::Deserializer::deserialize_identifier(__deserializer, __KeyVisitor)
+        }
+    }
+    struct __Visitor {
+        __tagged: bool,
+    }
+    impl<'de> ::serde::de::Visitor<'de> for __Visitor {
+        type Value = crate::draft::cds_3_0::output::value_binding::ValueBinding;
+        fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            __f.write_str("an openEHR `VALUE_BINDING` object")
+        }
+        #[inline(never)]
+        fn visit_map<__A: ::serde::de::MapAccess<'de>>(
+            self,
+            mut __map: __A,
+        ) -> ::core::result::Result<Self::Value, __A::Error> {
+            let mut __seen_type = self.__tagged;
+            let mut __s0: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s1: ::core::option::Option<::core::option::Option<_>> = None;
+            while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
+                match __key {
+                    __Field::__Type => {
+                        if __seen_type {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("_type"),
+                            );
+                        }
+                        __seen_type = true;
+                        ::serde::de::MapAccess::next_value_seed(
+                            &mut __map,
+                            ::openehr_base::serde_support::ExpectedType("VALUE_BINDING"),
+                        )?;
+                    }
+                    __Field::__F0 => {
+                        if __s0.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("target"),
+                            );
+                        }
+                        __s0 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                    __Field::__F1 => {
+                        if __s1.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("expression"),
+                            );
+                        }
+                        __s1 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
+                }
+            }
+            ::core::result::Result::Ok(crate::draft::cds_3_0::output::value_binding::ValueBinding {
+                target: __s0
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("target"))?,
+                expression: __s1
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("expression"))?,
+            })
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::output::value_binding::ValueBinding {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            __deserializer: __D,
+        ) -> ::core::result::Result<Self, __D::Error> {
+            ::serde::Deserializer::deserialize_struct(
+                __deserializer,
+                "VALUE_BINDING",
+                __FIELDS,
+                __Visitor { __tagged: false },
+            )
+        }
+    }
+    impl<'de> ::openehr_base::serde_support::FromTagged<'de>
+        for crate::draft::cds_3_0::output::value_binding::ValueBinding
+    {
+        fn from_tagged<__A: ::serde::de::MapAccess<'de>>(
+            __t: &'static str,
+            __rest: ::openehr_base::serde_support::TaggedRest<__A>,
+        ) -> ::core::result::Result<Self, __A::Error> {
+            ::openehr_base::serde_support::check_type::<__A::Error>("VALUE_BINDING", __t)?;
+            ::serde::Deserializer::deserialize_struct(
+                __rest.without_tag(),
+                "VALUE_BINDING",
+                __FIELDS,
+                __Visitor { __tagged: true },
+            )
+        }
+    }
+};
 
 impl ::serde::Serialize for crate::draft::cds_3_0::terminology::value_set_ref::ValueSetRef {
     fn serialize<__S: ::serde::Serializer>(
@@ -16857,38 +14138,6 @@ impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::result::value_sta
             ) -> ::core::result::Result<Self::Value, __E> {
                 ::core::result::Result::Ok(
                     crate::draft::cds_3_0::result::value_state::ValueState::from_wire(__v),
-                )
-            }
-        }
-        ::serde::Deserializer::deserialize_str(__deserializer, __V)
-    }
-}
-
-impl ::serde::Serialize for crate::draft::cds_3_0::logic::visibility::Visibility {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        __serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        ::serde::Serializer::serialize_str(__serializer, self.as_str())
-    }
-}
-
-impl<'de> ::serde::Deserialize<'de> for crate::draft::cds_3_0::logic::visibility::Visibility {
-    fn deserialize<__D: ::serde::Deserializer<'de>>(
-        __deserializer: __D,
-    ) -> ::core::result::Result<Self, __D::Error> {
-        struct __V;
-        impl<'de> ::serde::de::Visitor<'de> for __V {
-            type Value = crate::draft::cds_3_0::logic::visibility::Visibility;
-            fn expecting(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                __f.write_str("a `Visibility` token")
-            }
-            fn visit_str<__E: ::serde::de::Error>(
-                self,
-                __v: &str,
-            ) -> ::core::result::Result<Self::Value, __E> {
-                ::core::result::Result::Ok(
-                    crate::draft::cds_3_0::logic::visibility::Visibility::from_wire(__v),
                 )
             }
         }

@@ -6,7 +6,9 @@
 //! The openEHR `PROPOSAL_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// The kind of a proposed engine move: an enable, a branch choice, an exit, a move a state trigger causes, a move that follows from a decision output, and the settlement of an absent-driven precondition.
+/// The openEHR `PROPOSAL_KIND` class.
+///
+/// The kind of a proposed engine move: an enable, a branch choice, an exit, a move a state trigger causes, a move that follows from a decision output, the settlement of an absent-driven precondition, a priority from patient data, and a dispatch whose arguments read patient data.
 #[doc(alias = "PROPOSAL_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ProposalKind {
@@ -22,6 +24,10 @@ pub enum ProposalKind {
     DecisionMove,
     /// `data_absent`
     DataAbsent,
+    /// `priority`
+    Priority,
+    /// `dispatch`
+    Dispatch,
     /// A value outside the `PROPOSAL_KIND` constant set.
     ///
     /// NOTE: no openEHR spec governs an out-of-set value: our own design, kept
@@ -41,6 +47,8 @@ impl ProposalKind {
             Self::Trigger => "trigger",
             Self::DecisionMove => "decision_move",
             Self::DataAbsent => "data_absent",
+            Self::Priority => "priority",
+            Self::Dispatch => "dispatch",
             Self::Other(__s) => __s.as_str(),
         }
     }
@@ -56,6 +64,8 @@ impl ProposalKind {
             "trigger" => Self::Trigger,
             "decision_move" => Self::DecisionMove,
             "data_absent" => Self::DataAbsent,
+            "priority" => Self::Priority,
+            "dispatch" => Self::Dispatch,
             _ => Self::Other(__s.to_owned()),
         }
     }
@@ -75,6 +85,8 @@ impl ::core::convert::TryFrom<&str> for ProposalKind {
             "trigger" => ::core::result::Result::Ok(Self::Trigger),
             "decision_move" => ::core::result::Result::Ok(Self::DecisionMove),
             "data_absent" => ::core::result::Result::Ok(Self::DataAbsent),
+            "priority" => ::core::result::Result::Ok(Self::Priority),
+            "dispatch" => ::core::result::Result::Ok(Self::Dispatch),
             _ => ::core::result::Result::Err(UnknownProposalKind(__s.to_owned())),
         }
     }

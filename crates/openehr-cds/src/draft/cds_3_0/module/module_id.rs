@@ -6,12 +6,10 @@
 //! The openEHR `MODULE_ID` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, MODULE_ID: The complete identifier of one version of a decision module.
-///
-/// It has the shape of BASE `ARCHETYPE_ID`, the identifier's string form in `value` with its parts as functions of that string, and does not inherit `OBJECT_ID`: a new descendant of `OBJECT_ID` would widen every RM attribute typed `OBJECT_ID` to admit a module identifier, which no RM attribute means.
+/// The complete identifier of one version of a decision module.
 #[doc(alias = "MODULE_ID")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModuleId {
-    /// `MODULE_ID.value`: The string form, matching the `module-id` rule of \<\<_grammar\>\>.
+    /// The string form, matching the `module-id` rule of .
     pub value: String,
 }

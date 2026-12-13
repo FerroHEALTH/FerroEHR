@@ -6,7 +6,7 @@
 //! The openEHR `DECISION_CONTEXT` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, DECISION_CONTEXT: The functions every module can call, and the evaluation's instant and zone.
+/// The functions every module can call, and the evaluation's instant and zone.
 #[doc(alias = "DECISION_CONTEXT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionContext {}

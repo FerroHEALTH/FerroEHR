@@ -6,7 +6,7 @@
 //! The openEHR `SIGNATURE_FORMAT` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, SIGNATURE_FORMAT: Signature formats.
+/// Signature formats.
 #[doc(alias = "SIGNATURE_FORMAT")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SignatureFormat {

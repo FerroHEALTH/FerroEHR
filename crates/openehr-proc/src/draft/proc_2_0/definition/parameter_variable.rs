@@ -20,9 +20,9 @@ pub struct ParameterVariable {
     /// Meaning of the variable.
     pub description: Option<String>,
     /// True when the value comes from or reveals patient data; drives the confirmation rule.
-    pub patient_derived: bool,
-    /// True when an execution cannot be created without it.
-    pub is_mandatory: bool,
+    pub patient_derived: Option<bool>,
+    /// True when an execution cannot be created without it; absent: False.
+    pub is_mandatory: Option<bool>,
     /// Value used when none is supplied.
     pub default: Option<Box<ContextExpression>>,
 }

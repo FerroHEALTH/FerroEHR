@@ -8,12 +8,12 @@
 
 use crate::draft::cds_3_0::module::signature_item::SignatureItem;
 
-/// CDS 3.0.0-draft, MODULE_SIGNATURE: The typed interface of a module, computed by `DECISION_MODULE.signature()`.
+/// The typed interface of a module, computed by `DECISION_MODULE.signature()`.
 #[doc(alias = "MODULE_SIGNATURE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModuleSignature {
-    /// `MODULE_SIGNATURE.inputs`: One item per input definition.
+    /// One item per input definition.
     pub inputs: Option<Vec<SignatureItem>>,
-    /// `MODULE_SIGNATURE.outputs`: One item per output definition.
+    /// One item per output definition.
     pub outputs: Option<Vec<SignatureItem>>,
 }

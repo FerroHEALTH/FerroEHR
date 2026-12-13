@@ -8,7 +8,7 @@
 
 use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 
-/// A value the execution sets, from a call's output or a task's captured data.
+/// A value the execution sets, from a call's output, a repeat's instance or a task's captured data, or a constant of the definition: a local variable with an `initial` value that nothing writes keeps it.
 #[doc(alias = "LOCAL_VARIABLE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalVariable {
@@ -20,7 +20,7 @@ pub struct LocalVariable {
     /// Meaning of the variable.
     pub description: Option<String>,
     /// True when the value comes from or reveals patient data; drives the confirmation rule.
-    pub patient_derived: bool,
+    pub patient_derived: Option<bool>,
     /// Initial value; absent: unknown until set.
     pub initial: Option<Box<ContextExpression>>,
 }
