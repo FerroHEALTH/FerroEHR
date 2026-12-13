@@ -16,12 +16,15 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use sea_query::{Asterisk, PostgresQueryBuilder, Query, Value, Values};
+use sea_query::{Asterisk, Expr, PostgresQueryBuilder, Query, Value, Values};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::POLICY_REVISION_COL;
-use super::{CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
+use super::expr::{col, iden};
+use super::head::head_alias;
+use super::{Builder, CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
 use crate::aql::error::SqlError;
+use crate::db::iden::{VersionRow, VoHead};
 use crate::storage::access_projection;
 use crate::storage::sql_text::SqlText;
 use crate::storage::version_repo::served::{
@@ -128,6 +131,21 @@ const SERVED_VERSIONS: [&str; 2] = [
      AND v.sys_version = served_a.sys_version OFFSET 0) served_v",
 ];
 
+/// The facts of a served version the access record reads, in the order the
+/// served versions select them: the version row's, then its root archetype.
+const FACTS: [&str; 6] = [
+    "ehr_id",
+    "kind",
+    "template_id",
+    "origins",
+    "creating_system_id",
+    "archetype",
+];
+
+/// The prefix of the hidden columns that carry the served facts of the
+/// version a row's versioned-object root binds ([`Builder::build_held_facts`]).
+const HELD_PREFIX: &str = "served_";
+
 /// `inner`, the rendered statement with its `values`, wrapped as `q`,
 /// selecting the facts of the versions `locators` name on its first served
 /// row in the order of `keys`, each a hidden key column and whether it
@@ -201,6 +219,13 @@ fn wrap(
             sql,
             "{ctes}, \"served_s\" AS ({served}) SELECT \"q\".*{selected} FROM \"q\"{tail}"
         );
+    } else if !reads.held.is_empty() {
+        let served = read_held(&union, reads.held);
+        let _ = write!(
+            sql,
+            "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served}) \
+             SELECT \"q\".*{selected} FROM \"q\"{tail}"
+        );
     } else {
         let _ = write!(
             sql,
@@ -237,6 +262,7 @@ pub(super) fn render(
     let unread = Reads {
         versions: None,
         roots: None,
+        held: reads.held,
     };
     wrap(&sql, values, locators, keys, &unread)
 }
@@ -273,6 +299,9 @@ pub(super) struct Reads<'a> {
     pub(super) versions: Option<&'a str>,
     /// The CTE of the root node rows the spine joins.
     pub(super) roots: Option<&'a str>,
+    /// The prefixes of the hidden columns of `q` that carry the served facts
+    /// of the versions its rows bind ([`Builder::build_held_facts`]).
+    pub(super) held: &'a [String],
 }
 
 /// The main query [`hoisted`] renders after its CTEs, which [`wrap`] replaces.
@@ -302,50 +331,137 @@ fn hoisted(
 /// root node rows `roots`; a version or root they do not hold is read by key
 /// as [`SERVED_VERSIONS`] reads it (#7553).
 fn read_served(union: &str, versions: &str, roots: Option<&str>) -> String {
-    let root = |n: &str, of: &str| {
-        format!(
-            "(SELECT COALESCE(n.data->>'archetype_node_id', \
-             ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM {n} n \
-             WHERE n.vo_id = {of}.vo_id AND n.sys_version = {of}.content_key\
-             {})",
-            if n == "node" {
-                " AND n.tier = 'hot' AND n.num = 0"
-            } else {
-                ""
-            }
-        )
-    };
     let archetype = match roots {
         Some(roots) => format!(
             "COALESCE({}, {})",
-            root(&format!("\"{roots}\""), "c"),
-            root("node", "c")
+            root_archetype(&format!("\"{roots}\""), "c"),
+            root_archetype("node", "c")
         ),
-        None => root("node", "c"),
+        None => root_archetype("node", "c"),
     };
-    let held = [
-        "ehr_id",
-        "kind",
-        "template_id",
-        "origins",
-        "creating_system_id",
-    ]
-    .iter()
-    .map(|fact| format!("COALESCE(c.{fact}, p.{fact}) AS {fact}"))
-    .collect::<Vec<_>>()
-    .join(", ");
+    let held = FACTS
+        .iter()
+        .take(FACTS.len().saturating_sub(1))
+        .map(|fact| format!("COALESCE(c.{fact}, p.{fact}) AS {fact}"))
+        .collect::<Vec<_>>()
+        .join(", ");
     format!(
         "SELECT {held}, CASE WHEN c.vo_id IS NULL THEN p.archetype ELSE {archetype} END \
          AS archetype FROM ({union}) AS served_a(vo_id, sys_version) \
          LEFT JOIN \"{versions}\" c ON c.vo_id = served_a.vo_id \
-         AND c.sys_version = served_a.sys_version \
-         LEFT JOIN LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, \
+         AND c.sys_version = served_a.sys_version {}",
+        unheld()
+    )
+}
+
+/// The served versions of the locator `union` read from the facts the rows
+/// of `q` carry under the column prefixes `held`; a version no row carries
+/// is read by key as [`SERVED_VERSIONS`] reads it (#7554).
+fn read_held(union: &str, held: &[String]) -> String {
+    let rows = held
+        .iter()
+        .map(|prefix| {
+            let facts = FACTS
+                .iter()
+                .map(|fact| format!("q.\"{prefix}{fact}\" AS {fact}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "SELECT q.\"{prefix}vo_id\" AS vo_id, q.\"{prefix}sys_version\" AS sys_version, \
+                 {facts} FROM q"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" UNION ALL ");
+    let picked = FACTS
+        .iter()
+        .map(|fact| format!("CASE WHEN c.vo_id IS NULL THEN p.{fact} ELSE c.{fact} END AS {fact}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "SELECT {picked} FROM ({union}) AS served_a(vo_id, sys_version) \
+         LEFT JOIN (SELECT DISTINCT * FROM ({rows}) h) c ON c.vo_id = served_a.vo_id \
+         AND c.sys_version = served_a.sys_version {}",
+        unheld()
+    )
+}
+
+/// The tail of a served-versions read after its join `c` of the held facts:
+/// the version of a locator `c` does not hold, read by key, and the
+/// condition that keeps a locator only when one of the two holds it.
+fn unheld() -> String {
+    format!(
+        "LEFT JOIN LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, \
          v.creating_system_id, {} AS archetype FROM version v WHERE c.vo_id IS NULL \
          AND v.tier = 'hot' AND v.vo_id = served_a.vo_id \
          AND v.sys_version = served_a.sys_version OFFSET 0) p ON true \
          WHERE c.vo_id IS NOT NULL OR p.ehr_id IS NOT NULL",
-        root("node", "v")
+        root_archetype("node", "v")
     )
+}
+
+/// The root archetype of the version `of`, read from the node rows `n` of
+/// the table or CTE `table`: the `archetype_node_id` of its root node.
+fn root_archetype(table: &str, of: &str) -> String {
+    format!(
+        "(SELECT COALESCE(n.data->>'archetype_node_id', \
+         ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM {table} n \
+         WHERE n.vo_id = {of}.vo_id AND n.sys_version = {of}.content_key{})",
+        if table == "node" {
+            " AND n.tier = 'hot' AND n.num = 0"
+        } else {
+            ""
+        }
+    )
+}
+
+impl Builder<'_> {
+    /// Appends, after every other column, the served facts of the version
+    /// row each versioned-object root binds, as hidden columns, and returns
+    /// their prefixes: the served versions then read the facts off `q`
+    /// rather than each version again by key (#7554).
+    ///
+    /// The root archetype is read off the root's node row, or off the head
+    /// row of a trunk head whose root the statement does not bind, which
+    /// holds the same `archetype_node_id` (#7556). A root that has neither
+    /// carries none, and its versions are read by key.
+    pub(super) fn build_held_facts(&mut self) -> Vec<String> {
+        let groups: Vec<(String, String)> = self
+            .group_roots
+            .iter()
+            .cloned()
+            .zip(self.group_vos.iter().cloned())
+            .collect();
+        let mut held = Vec::with_capacity(groups.len());
+        for (i, (root, v)) in groups.iter().enumerate() {
+            let archetype = if root != v {
+                Expr::cust(format!(
+                    "COALESCE(\"{root}\".data->>'archetype_node_id', \
+                     ext.node_archetype_node_id(\"{root}\".archetype, \"{root}\".rm_version))"
+                ))
+            } else if self.reads_trunk_head(v) {
+                col(&head_alias(v), VoHead::RootArchetype)
+            } else {
+                continue;
+            };
+            let prefix = format!("{HELD_PREFIX}{i}_");
+            let columns = [
+                ("vo_id", col(v, VersionRow::VoId)),
+                ("sys_version", col(v, VersionRow::SysVersion)),
+                ("ehr_id", col(v, VersionRow::EhrId)),
+                ("kind", col(v, VersionRow::Kind)),
+                ("template_id", col(v, VersionRow::TemplateId)),
+                ("origins", col(v, VersionRow::Origins)),
+                ("creating_system_id", col(v, VersionRow::CreatingSystemId)),
+                ("archetype", archetype),
+            ];
+            for (fact, expr) in columns {
+                self.q.expr_as(expr, iden(&format!("{prefix}{fact}")));
+            }
+            held.push(prefix);
+        }
+        held
+    }
 }
 
 /// The facts the first served row carries, by column: the revisions, read

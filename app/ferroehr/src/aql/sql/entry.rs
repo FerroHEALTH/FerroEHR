@@ -31,7 +31,7 @@
 use sea_query::{Asterisk, Expr, ExprTrait as _, Query};
 
 use crate::aql::error::AqlError;
-use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet};
+use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet, VersionScope};
 use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node};
 
 use super::anchor::{RangeEntry, ValueAnchor};
@@ -93,6 +93,9 @@ pub(super) struct Entry {
     /// Whether the item holds the source's whole rows, which the source binds
     /// in place of a `LATERAL` of its own.
     rows: bool,
+    /// Whether the source is the root, whose archetype the item states and
+    /// whose node row the statement then reads no other way.
+    root: bool,
 }
 
 impl Entry {
@@ -107,7 +110,12 @@ impl Entry {
     /// Whether the item names the rows of named EHRs, a materialized CTE,
     /// rather than the population's rows.
     pub(super) fn named(&self) -> bool {
-        !self.rows
+        !self.rows && !self.root
+    }
+
+    /// Whether the item states the root's archetype ([`Builder::root_entry`]).
+    pub(super) const fn root(&self) -> bool {
+        self.root
     }
 
     /// The alias of the item when it holds the whole rows of the contained
@@ -149,7 +157,7 @@ impl Builder<'_> {
             .or_else(|| candidates.first())
             .cloned()
         else {
-            return Ok(None);
+            return self.root_entry(plan, v);
         };
         let alias = format!("ea{}", self.next_ctr());
         let node = format!("{alias}_n");
@@ -195,6 +203,67 @@ impl Builder<'_> {
                 source,
                 alias: alias.clone(),
                 rows: population,
+                root: false,
+            },
+            ValueAnchor::new(alias, v.to_owned(), key, select),
+        )))
+    }
+
+    /// The entry of a clinical statement over the population that streams
+    /// toward its LIMIT and contains no source the index serves, through its
+    /// `LATEST_VERSION` root's archetype when no other condition and no path
+    /// reads the root's node row (#7554).
+    ///
+    /// The item is the keys of the root rows of the archetype, read from
+    /// `idx_node_hot_ehr_entry` alone, by a skip scan over the EHRs, and leads
+    /// the spine through the head rows whose content they are; it states the
+    /// root's type and archetype conditions, so the root binds no row.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the root's type and archetype condition lowerings.
+    fn root_entry(
+        &mut self,
+        plan: &StreamPlan,
+        v: &str,
+    ) -> Result<Option<(Entry, ValueAnchor)>, AqlError> {
+        let source = plan.root();
+        let Some(Source::Rm(r)) = self.ir.sources.get(source).cloned() else {
+            return Ok(None);
+        };
+        let Some(archetype) = &r.archetype else {
+            return Ok(None);
+        };
+        if self.range_entry != RangeEntry::Leading
+            || self.ir.domain != QueryDomain::Clinical
+            || !self.ctx.ehr_ids.is_empty()
+            || !matches!(r.scope, VersionScope::Latest)
+            || r.name.is_some()
+            || !r.standard.is_empty()
+            || !ehr_type_indexed(&r.rm_type)
+            || plan.reads_root(self.ir)
+        {
+            return Ok(None);
+        }
+        let alias = format!("ea{}", self.next_ctr());
+        let node = format!("{alias}_n");
+        let mut select = Query::select();
+        select
+            .column((iden(node.as_str()), Node::VoId))
+            .column((iden(node.as_str()), Node::SysVersion))
+            .from_as(Node::Table, iden(node.as_str()))
+            .and_where(hot(&node, Node::Tier))
+            .and_where(col(&node, Node::Num).eq(Expr::val(0)));
+        if let Some(cond) = type_cond(&node, &r.rm_type)? {
+            select.and_where(cond);
+        }
+        select.and_where(self.archetype_cond(&node, archetype)?);
+        let key = self.node_key_of(v);
+        Ok(Some((
+            Entry {
+                source,
+                alias: alias.clone(),
+                rows: false,
+                root: true,
             },
             ValueAnchor::new(alias, v.to_owned(), key, select),
         )))
