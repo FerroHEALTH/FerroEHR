@@ -730,11 +730,6 @@ impl Builder<'_> {
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
-        let held = if locators.is_empty() || b.named.versions.is_some() || b.deferred.is_some() {
-            Vec::new()
-        } else {
-            b.build_held_facts()
-        };
         b.build_where()?;
         let (order, keys) = b.build_order_by(!locators.is_empty() || b.deferred.is_some())?;
         b.build_paging();
@@ -761,7 +756,6 @@ impl Builder<'_> {
         let reads = served::Reads {
             versions: named.versions,
             roots: named.roots,
-            held: &held,
         };
         let (sql, values) = served::render(ctes, statement, served, &reads)?;
         Ok(PreparedQuery {

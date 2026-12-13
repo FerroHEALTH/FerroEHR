@@ -556,7 +556,6 @@ const IDENTIFIERS: &[&str] = &[
     // vo_head
     "trunk_head_sys_version",
     "trunk_head_content_key",
-    "root_archetype",
     "restricted_at",
     "research_objected_at",
     "research_objection_ground",
@@ -589,9 +588,6 @@ const IDENTIFIERS: &[&str] = &[
     "served_a",
     "served_v",
     "served_n",
-    "served_c",
-    "served_h",
-    "served_p",
     "origins",
     // the columns of the walk aggregates share (`aql::sql::select`)
     "min",
@@ -640,8 +636,6 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^g[0-9]+_[0-9]+$",
     r"^ref[0-9]+$",
     r"^access_(ehr|vo|sv)_[0-9]+$",
-    // The served facts of the version each root binds (`aql::sql::served`).
-    r"^served_[0-9]+_(vo_id|sys_version|ehr_id|kind|template_id|origins|creating_system_id|archetype)$",
     // The hidden sort keys of a statement that selects its served facts.
     r"^ord_k_[0-9]+$",
     // The rows of the EHRs a statement names, read once each, the ids it

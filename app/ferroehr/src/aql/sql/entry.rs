@@ -227,9 +227,13 @@ impl Builder<'_> {
         v: &str,
     ) -> Result<Option<(Entry, ValueAnchor)>, AqlError> {
         let source = plan.root();
-        let Some(Source::Rm(r)) = self.ir.sources.get(source).cloned() else {
+        let Some(Source::Rm(r)) = self.ir.sources.get(source) else {
             return Ok(None);
         };
+        if r.archetype.is_none() {
+            return Ok(None);
+        }
+        let r = r.clone();
         let Some(archetype) = &r.archetype else {
             return Ok(None);
         };
