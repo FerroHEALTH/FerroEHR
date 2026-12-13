@@ -23,7 +23,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
 REPO="FerroHEALTH/FerroTASK"
 DEST="$ROOT/tools/openehr-codegen/vendor/drafts"
-RETRIEVED="2026-12-11"
+RETRIEVED="2026-12-12"
 
 # `commit path sha256` per file, by its path under docs/drafts/ in the
 # repository at that commit.
@@ -33,10 +33,10 @@ PINS=(
   "4674316718fa66291853a849bac12a0d1abcbd09 cds/examples/sepsis_screen.module.json 795a8af670708e20752fa7b49c366bbc0b3c40fa2391371845bd5cc4841cbd4c"
   "4674316718fa66291853a849bac12a0d1abcbd09 cds/examples/sepsis_screen.opt 72e3275df3ad04b0120ac809a5df766f874e886111690f77c8d7abe054c26c55"
   "4674316718fa66291853a849bac12a0d1abcbd09 cds/examples/sepsis_screen.public.jwk.json 2c17640a1d203eeb84132960d0641aca3b0cbddc9fc6d57f033a2d3f55c31afa"
-  "4674316718fa66291853a849bac12a0d1abcbd09 cds/openehr_cds_3.0.0-draft.bmm.json 1acde5c8d71274a4e0d3d3bad265f40e90bcc6ec9a32071a50d1327d611f4feb"
+  "33f2e12e0234c7c0d74ee1fd424e9b45073eb6c1 cds/openehr_cds_3.0.0-draft.bmm.json d75ca78a1f439569317655aa5e8efb631482734ae4ac1ab47877bf6fda95a409"
   "4674316718fa66291853a849bac12a0d1abcbd09 proc/SOURCES.md ccb5074761de536d3acec3daa872adc6d71d54b611d94191efe3515fe83a6586"
   "4674316718fa66291853a849bac12a0d1abcbd09 proc/examples/sepsis_screening.work_plan.json f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64"
-  "4674316718fa66291853a849bac12a0d1abcbd09 proc/openehr_proc_2.0.0-draft.bmm.json 760acd3a4d4905be18907e6fbb5431dd9379c9e1f1169c55eadf4646305a11fd"
+  "33f2e12e0234c7c0d74ee1fd424e9b45073eb6c1 proc/openehr_proc_2.0.0-draft.bmm.json 285758d9a992661659d45282fd485cedee273b5f8233b4999e077119f4191e2b"
 )
 
 pinned_require curl shasum

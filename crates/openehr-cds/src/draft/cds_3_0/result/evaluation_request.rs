@@ -7,6 +7,7 @@
 //! meta-model.
 
 use crate::draft::cds_3_0::module::module_id::ModuleId;
+use crate::draft::cds_3_0::result::evaluation_context::EvaluationContext;
 use crate::draft::cds_3_0::result::named_value::NamedValue;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
@@ -35,4 +36,6 @@ pub struct EvaluationRequest {
     pub requested_time: Iso8601DateTime,
     /// `EVALUATION_REQUEST.request_id`: The caller's own identifier for the request.
     pub request_id: Option<String>,
+    /// `EVALUATION_REQUEST.context`: Why the call is made, and the compositions being edited.
+    pub context: Option<Box<EvaluationContext>>,
 }
