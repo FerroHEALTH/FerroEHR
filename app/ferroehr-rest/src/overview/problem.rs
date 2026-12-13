@@ -14,10 +14,9 @@
 //! The extension members are the additional error details ITS-REST lets a
 //! service return when the request carries `Prefer: return=representation`
 //! (`Requests_and_responses.md` §HTTP status codes); without it the problem
-//! carries the five members of RFC 9457 §3.1 alone. [`finish`] chooses, and
-//! the family stack sets the server's request id as the `instance`. A route
-//! under the FHIR base answers an `OperationOutcome` instead, as FHIR R4
-//! `http.html` prescribes.
+//! carries the five members of RFC 9457 §3.1 alone. [`finish`] chooses; the
+//! stack sets the request id as the `instance`. A route under the FHIR base
+//! answers an `OperationOutcome` instead, as FHIR R4 `http.html` prescribes.
 
 use std::sync::LazyLock;
 
@@ -420,8 +419,7 @@ impl Refused {
     }
 
     /// The response: the problem without its additional details, marked so
-    /// [`finish`] can write it for the request, which leaves the stack the
-    /// problem it renders to set the `instance` of.
+    /// [`finish`] can write it for the request.
     #[must_use]
     pub fn into_response(self) -> Response {
         let mut response = self.render(None, false).into_response();
@@ -505,9 +503,8 @@ pub fn stack_answer(
 /// The middleware over every FerroEHR route that writes each [`Refused`]
 /// response for its request.
 ///
-/// A request that prefers the representation receives the additional
-/// details; the family stack sets the server's request id as the `instance`
-/// of the problem rendered here.
+/// The stack sets the request id as the `instance`, and a request that
+/// prefers the representation receives the additional details.
 ///
 /// A `412` that carries the latest version in its `ETag` (ITS-REST
 /// `Requests_and_responses.md` §If-Match and accidental overwrites) names it
