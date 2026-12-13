@@ -307,10 +307,7 @@ mod tests {
         }
         // Over an OBSERVATION that names no archetype, the range is the entry
         // and fences the contained node.
-        let untyped = format!(
-            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o \
-             WHERE {over}"
-        );
+        let untyped = [UNTYPED_OBSERVATION, " WHERE ", over.as_str()].concat();
         assert!(fences(&untyped), "{untyped}");
         let element = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
                        CONTAINS ELEMENT s[at0004] WHERE s/value/magnitude > 7";
@@ -331,6 +328,11 @@ mod tests {
                       WHERE o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude > 7";
         assert_eq!(walked_and_built(shared), (0, false, 0), "{shared}");
     }
+
+    /// A statement over an OBSERVATION that names no archetype, whose ranges
+    /// keep their entry.
+    const UNTYPED_OBSERVATION: &str =
+        "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o";
 
     /// `SELECT select FROM` the timed OBSERVATION, `WHERE filter` when given.
     fn observation_query(select: &str, filter: Option<&str>) -> String {
@@ -378,11 +380,7 @@ mod tests {
                 0,
             ),
         ] {
-            // An OBSERVATION that names no archetype, whose ranges keep their entry.
-            let aql = format!(
-                "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o \
-                 WHERE {filter}"
-            );
+            let aql = [UNTYPED_OBSERVATION, " WHERE ", filter.as_str()].concat();
             let (walked, takes, built) = walked_and_built(&aql);
             assert_eq!((walked, built), (anchors, anchors), "{filter}");
             assert_eq!(takes, anchors > 0, "{filter}");
