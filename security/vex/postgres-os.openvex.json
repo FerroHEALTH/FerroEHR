@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-10T00:00:00Z",
-  "version": 24,
+  "timestamp": "2026-12-13T00:00:00Z",
+  "version": 25,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3312,6 +3312,33 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40), which only CPAN::Meta, Parse::CPAN::Meta and TAP::Harness load, the CPAN and test toolchain; no postgresql-common script loads it, and nothing in the image parses YAML a client supplies."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-148716"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libc-bin"
+            },
+            {
+              "@id": "pkg:deb/debian/libc-l10n"
+            },
+            {
+              "@id": "pkg:deb/debian/libc6"
+            },
+            {
+              "@id": "pkg:deb/debian/locales"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "impact_statement": "https://security-tracker.debian.org/tracker/CVE-2026-148716 and GLIBC-SA-2026-0037: with the resolver option RES_NOAAAA set, the stub resolver's internal __res_noaaaa leaves its result length unset when a DNS response is malformed, so a crafted response from a compromised DNS server can make the process read past the response buffer and crash; the bytes it reads are not returned to the caller (glibc 2.36 and later; trixie: 2.41-12+deb13u6 unfixed, no DSA, minor issue). The code is in libc.so.6 (libc6); libc-bin, libc-l10n and locales are reported because they are built from the same glibc source. The ferroehr-postgres image is the official postgres image on Debian trixie (postgres:18.6 in the published 5.7.0 release, postgres:19.0 in the image built from main) with Debian's security updates applied. The PostgreSQL server resolves a name through getaddrinfo when the configuration names a host: a host name in listen_addresses or pg_hba.conf, or an LDAP or RADIUS server. The configuration FerroEHR ships names none (listen_addresses '*' and address-based pg_hba.conf entries from the upstream entrypoint), but an operator's can. RES_NOAAAA is set only by an options no-aaaa line in /etc/resolv.conf, which the container runtime writes, or a no-aaaa entry in RES_OPTIONS in the container environment; the image, the Helm chart and the compose files set neither, but an operator's configuration can, so the image is taken to be affected. The worst case is that the backend making the lookup crashes and the postmaster restarts every session.",
+      "action_statement": "Do not turn on no-aaaa in the resolver configuration of the ferroehr-postgres container: on Kubernetes leave no-aaaa out of the pod's dnsConfig.options, on Docker or Podman do not pass --dns-option no-aaaa, and do not set RES_OPTIONS in the container environment. Point the container at DNS servers you control, or name hosts in the database configuration by address. Debian has not released a fix for trixie; the image's security-upgrade layer installs it on the first release build after Debian publishes it."
     }
   ]
 }
