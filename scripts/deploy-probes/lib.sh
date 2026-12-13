@@ -130,6 +130,21 @@ json_string() {
   '
 }
 
+# tampered_status <ehr> — the hex of a gzip member (RFC 1952) of the
+# EHR_STATUS of <ehr> as the API serves it, with its name changed: what a
+# tamper writes to clinical.version.body, which holds one gzip member of the
+# canonical JSON (#7558), so a probe reaching past the API changes content
+# the signature covers.
+# Prints nothing when the EHR_STATUS does not read, so no caller tampers with
+# an empty member.
+tampered_status() {
+  local ehr="$1" json
+  json="$(curl -s -u "$BASIC" -H 'Accept: application/json' "$API/ehr/$ehr/ehr_status" \
+    | jq -cje 'select(.name.value) | .name.value = "tampered"' 2>/dev/null)" || return 0
+  [[ -n "$json" ]] || return 0
+  printf '%s' "$json" | gzip -nc | od -An -v -tx1 | tr -d ' \n'
+}
+
 # uncovered <what> <why> — the honest half of the report.
 uncovered() {
   local what="$1" why="$2"

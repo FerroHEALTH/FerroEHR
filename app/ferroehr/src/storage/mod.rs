@@ -192,6 +192,7 @@ pub mod ehr_repo;
 pub mod erasure;
 pub mod error;
 pub mod extract_repo;
+pub mod gzip;
 pub mod header;
 pub mod instance_repo;
 pub mod integrity;

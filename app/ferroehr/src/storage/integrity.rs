@@ -7,12 +7,13 @@
 //!
 //! No openEHR spec governs storage mechanics: our own design/extension.
 
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::stored_text::body_of;
 
 /// Which stored versions a sweep covers.
 ///
@@ -146,7 +147,7 @@ pub async fn stored_bodies(
     vo_ids: &[Uuid],
     sys_versions: &[i32],
 ) -> Result<Vec<(Uuid, i32, String)>, StorageError> {
-    Ok(sqlx::query_as(
+    let rows = sqlx::query(
         "SELECT v.vo_id, v.sys_version, v.body \
          FROM unnest($1::uuid[], $2::int[]) AS k(vo_id, sys_version) \
          JOIN version v \
@@ -156,13 +157,20 @@ pub async fn stored_bodies(
     .bind(vo_ids)
     .bind(sys_versions)
     .fetch_all(&mut *acquire(pool).await?)
-    .await?)
+    .await?;
+    let mut bodies = Vec::with_capacity(rows.len());
+    for row in &rows {
+        if let Some(body) = body_of(row, "body")? {
+            bodies.push((row.try_get("vo_id")?, row.try_get("sys_version")?, body));
+        }
+    }
+    Ok(bodies)
 }
 
 /// One primary-tier version as the node rebuild reads it under its row lock:
 /// the owning EHR, the stored body, and the identity the root row's fragment
 /// is slimmed against.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockedVersion {
     /// The owning EHR, `None` for a demographic party.
     pub ehr_id: Option<EhrId>,
@@ -187,7 +195,7 @@ pub async fn locked_body(
     vo_id: VoId,
     sys_version: i32,
 ) -> Result<Option<LockedVersion>, StorageError> {
-    Ok(sqlx::query_as(
+    let row = sqlx::query(
         "SELECT ehr_id, body, \
                 ext.version_uid(vo_id, creating_system_id, trunk_version, branch_number, \
                                 branch_version) AS version_uid, \
@@ -197,5 +205,14 @@ pub async fn locked_body(
     .bind(vo_id)
     .bind(sys_version)
     .fetch_optional(tx)
-    .await?)
+    .await?;
+    row.map(|row| {
+        Ok(LockedVersion {
+            ehr_id: row.try_get("ehr_id")?,
+            body: body_of(&row, "body")?,
+            version_uid: row.try_get("version_uid")?,
+            template_id: row.try_get("template_id")?,
+        })
+    })
+    .transpose()
 }

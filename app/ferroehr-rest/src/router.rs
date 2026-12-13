@@ -720,4 +720,77 @@ mod tests {
         assert_eq!(body["status"], 503);
         assert_eq!(body["detail"], ferrohealth_server::refusal::TIMEOUT);
     }
+
+    /// A FerroEHR refusal takes the server's request id as its `instance`
+    /// from the stack, with the details a request preferring the
+    /// representation receives; under the FHIR base it stays an
+    /// `OperationOutcome`.
+    #[tokio::test]
+    async fn a_refusal_takes_its_instance_from_the_stack() {
+        use axum::Router;
+        use axum::middleware::from_fn_with_state;
+        use axum::routing::get;
+        use ferrohealth_health::lifecycle::Lifecycle;
+        use ferrohealth_health::registry::Registry;
+        use ferrohealth_server::health::Health;
+        use ferrohealth_server::section::ServerSection;
+        use tower::ServiceExt as _;
+
+        use super::stack_policy;
+        use crate::extensions::management::Observability;
+        use crate::overview::problem::{Detail, Kind, Refused, Violation, finish};
+
+        let refused = || async {
+            Refused::of(Kind::ValidationFailed, "the content fails validation")
+                .with_detail(Detail::Errors(vec![Violation {
+                    path: "/a".to_owned(),
+                    detail: "b".to_owned(),
+                }]))
+                .into_response()
+        };
+        let fhir = FhirBase::of("/ferroehr/rest");
+        let routes = Router::new()
+            .route("/ferroehr/rest/openehr/v1/ehr", get(refused))
+            .route("/ferroehr/rest/fhir/r4/AuditEvent", get(refused))
+            .layer(from_fn_with_state(fhir.clone(), finish));
+        let app = ferrohealth_server::stack::app(
+            routes,
+            Health::new(Registry::default(), Lifecycle::default()),
+            &ServerSection::default(),
+            stack_policy(&Observability::default(), fhir),
+        );
+        let resp = app
+            .clone()
+            .oneshot(
+                http::Request::get("/ferroehr/rest/openehr/v1/ehr")
+                    .header("prefer", "return=representation")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let id = resp.headers()["x-request-id"].to_str().unwrap().to_owned();
+        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["instance"], format!("urn:uuid:{id}"), "{body}");
+        assert_eq!(body["type"], format!("{BASE}validation-failed"));
+        assert_eq!(
+            body["errors"],
+            serde_json::json!([{"path": "/a", "detail": "b"}])
+        );
+        if cfg!(feature = "fhir") {
+            let resp = app
+                .oneshot(
+                    http::Request::get("/ferroehr/rest/fhir/r4/AuditEvent")
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["resourceType"], "OperationOutcome", "{body}");
+        }
+    }
 }

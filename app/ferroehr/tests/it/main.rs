@@ -259,3 +259,4 @@ mod typed_body;
 mod usage_report;
 mod validation_opt;
 mod validation_opt14_writer;
+mod version_body_gzip;

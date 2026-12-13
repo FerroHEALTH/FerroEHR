@@ -23,6 +23,8 @@ use uuid::Uuid;
 
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::gzip::deflate;
+use crate::storage::stored_text::{bind_body, body_of, is_clinical};
 use crate::storage::version_repo::optional_json_array;
 
 /// One `version` row to insert with an **explicit** `committed_at` — the
@@ -95,8 +97,14 @@ pub async fn insert_imported_vo_version(
     // signifies the act of importing" — master06 §Digital Signature), so it is
     // ours to re-verify at read. The wrapped original's foreign signature rides
     // `wrapped_original` and is never re-verified.
-    let written = sqlx::query(
-        "INSERT INTO version \
+    let text = row
+        .body
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(StorageError::BodyDecode)?;
+    let written = bind_body(
+        sqlx::query(
+            "INSERT INTO version \
          (vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, branch_version, \
           committed_at, lifecycle_state, creating_system_id, preceding_version_uid, \
           other_input_version_uids, contribution_id, commit_audit_id, template_id, signature, \
@@ -105,28 +113,25 @@ pub async fn insert_imported_vo_version(
                 $9, $10, $11, $12, $13, $14, NULL, $15, false, $16, $17, $18 \
          WHERE EXISTS (SELECT 1 FROM contribution WHERE id = $13) \
            AND EXISTS (SELECT 1 FROM commit_audit_facts WHERE id = $14)",
-    )
-    .bind(row.vo_id)
-    .bind(row.kind)
-    .bind(row.ehr_id)
-    .bind(row.sys_version)
-    .bind(row.trunk_version)
-    .bind(row.branch_number)
-    .bind(row.branch_version)
-    .bind(row.committed_at.to_string())
-    .bind(row.lifecycle_state)
-    .bind(row.creating_system_id)
-    .bind(row.preceding_version_uid)
-    .bind(other_input)
-    .bind(row.contribution_id)
-    .bind(row.commit_audit_id)
-    .bind(row.signature)
-    .bind(row.wrapped_original)
-    .bind(
-        row.body
-            .map(serde_json::to_string)
-            .transpose()
-            .map_err(StorageError::BodyDecode)?,
+        )
+        .bind(row.vo_id)
+        .bind(row.kind)
+        .bind(row.ehr_id)
+        .bind(row.sys_version)
+        .bind(row.trunk_version)
+        .bind(row.branch_number)
+        .bind(row.branch_version)
+        .bind(row.committed_at.to_string())
+        .bind(row.lifecycle_state)
+        .bind(row.creating_system_id)
+        .bind(row.preceding_version_uid)
+        .bind(other_input)
+        .bind(row.contribution_id)
+        .bind(row.commit_audit_id)
+        .bind(row.signature)
+        .bind(row.wrapped_original),
+        row.kind,
+        text.as_deref(),
     )
     // The imported body's own provenance; a body carrying no FEEDER_AUDIT was
     // created on the system that created the version (#3212).
@@ -271,7 +276,14 @@ pub async fn insert_versions_verbatim(
                 .map_err(StorageError::BodyDecode)?,
         );
     }
-    let dangling: i64 = sqlx::query_scalar(INSERT_VERBATIM)
+    // NOTE: our own design (#7558), one archive load writes one domain, whose bodies share one column type.
+    let clinical = rows.first().is_some_and(|r| is_clinical(r.kind));
+    let statement = if clinical {
+        INSERT_VERBATIM_CLINICAL
+    } else {
+        INSERT_VERBATIM
+    };
+    let query = sqlx::query_scalar(statement)
         .bind(vo_ids)
         .bind(kinds)
         .bind(ehr_ids)
@@ -289,10 +301,17 @@ pub async fn insert_versions_verbatim(
         .bind(signatures)
         .bind(sig_client)
         .bind(creating)
-        .bind(wrappeds)
-        .bind(bodies)
-        .fetch_one(&mut *tx)
-        .await?;
+        .bind(wrappeds);
+    let query = if clinical {
+        let members: Vec<Option<Vec<u8>>> = bodies
+            .iter()
+            .map(|body| body.as_deref().map(|text| deflate(text.as_bytes())))
+            .collect();
+        query.bind(members)
+    } else {
+        query.bind(bodies)
+    };
+    let dangling: i64 = query.fetch_one(&mut *tx).await?;
     if dangling > 0 {
         return Err(StorageError::DanglingReference(
             "CONTRIBUTION or commit audit",
@@ -301,13 +320,18 @@ pub async fn insert_versions_verbatim(
     Ok(())
 }
 
-/// The version insert of [`insert_versions_verbatim`], returning how many
-/// rows name a CONTRIBUTION or commit audit not stored; it writes nothing when
-/// one does.
-const INSERT_VERBATIM: &str = "WITH t AS (SELECT * FROM unnest($1::uuid[], $2::text[], \
+/// The version insert of [`insert_versions_verbatim`] for the body array
+/// type `$body`, returning how many rows name a CONTRIBUTION or commit audit
+/// not stored; it writes nothing when one does.
+macro_rules! insert_verbatim {
+    ($body:literal) => {
+        concat!(
+            "WITH t AS (SELECT * FROM unnest($1::uuid[], $2::text[], \
          $3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[], $8::text[], $9::jsonb[], $10::text[], $11::text[], \
          $12::uuid[], $13::uuid[], $14::text[], $15::text[], $16::bool[], $17::text[], \
-         $18::jsonb[], $19::text[]) \
+         $18::jsonb[], $19::",
+            $body,
+            "[]) \
          AS t(vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, branch_version, \
          preceding_version_uid, other_input, committed_at, lifecycle_state, contribution_id, \
          commit_audit_id, template_id, signature, sig_client, creating_system_id, wrapped_original, \
@@ -325,7 +349,16 @@ const INSERT_VERBATIM: &str = "WITH t AS (SELECT * FROM unnest($1::uuid[], $2::t
          t.contribution_id, t.commit_audit_id, t.template_id, t.signature, t.sig_client, \
          t.creating_system_id, t.wrapped_original, t.body \
          FROM t WHERE (SELECT n FROM d) = 0) \
-         SELECT n FROM d";
+         SELECT n FROM d"
+        )
+    };
+}
+
+/// [`insert_verbatim!`] for a party domain, whose bodies are text.
+const INSERT_VERBATIM: &str = insert_verbatim!("text");
+
+/// [`insert_verbatim!`] for the clinical domain, whose bodies are gzip members.
+const INSERT_VERBATIM_CLINICAL: &str = insert_verbatim!("bytea");
 
 /// Refuse a batch whose trunk rows would land on a trunk position another
 /// creating system already holds — the named-error probe of
@@ -449,6 +482,7 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
             count: trunkless.len(),
         });
     }
+    let (owners, keys) = trunk_episodes(&mut *tx, vo_ids).await?;
     sqlx::query(
         "INSERT INTO vo_head (vo_id, kind, ehr_id, tier, head_sys_version, \
              trunk_head_sys_version, trunk_head_content_key, lifecycle_state, template_id, \
@@ -460,19 +494,14 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
                  FROM node n WHERE n.tier = t.tier AND n.vo_id = a.vo_id \
                    AND n.sys_version = t.content_key AND n.num = 0), \
                 CASE WHEN t.kind = 'COMPOSITION' THEN ( \
-                    SELECT array_agg(k ORDER BY k) FROM (SELECT DISTINCT \
-                        sha256(convert_to(e ->> 'issuer', 'UTF8') || '\\x00'::bytea \
-                               || convert_to(e ->> 'id', 'UTF8')) AS k \
-                        FROM jsonb_path_query(t.body::jsonb, \
-                            'lax $.context.other_context.** ? (@._type == \"ELEMENT\" \
-                             && @.name.defining_code.terminology_id.value == \"openehr_access\" \
-                             && @.name.defining_code.code_string == \"episode\").value') e) d \
+                    SELECT array_agg(e.k ORDER BY e.k) \
+                    FROM unnest($2::uuid[], $3::bytea[]) AS e(vo_id, k) WHERE e.vo_id = a.vo_id \
                 ) END, \
                 t.committed_at \
          FROM (SELECT vo_id, max(sys_version) AS head_sys_version \
                FROM version WHERE vo_id = ANY($1) GROUP BY vo_id) a \
          JOIN LATERAL (SELECT kind, ehr_id, tier, sys_version, content_key, lifecycle_state, \
-                              template_id, committed_at, body \
+                              template_id, committed_at \
                        FROM version \
                        WHERE vo_id = a.vo_id AND branch_number = 0 \
                        ORDER BY sys_version DESC LIMIT 1) t ON true \
@@ -490,9 +519,40 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
              committed_at = EXCLUDED.committed_at",
     )
     .bind(vo_ids)
+    .bind(owners)
+    .bind(keys)
     .execute(&mut *tx)
     .await?;
     Ok(())
+}
+
+/// The episodes the trunk head of each of `vo_ids` names, as `(owner, key)`
+/// pairs, read off the stored COMPOSITION bodies.
+async fn trunk_episodes(
+    tx: &mut PgConnection,
+    vo_ids: &[VoId],
+) -> Result<(Vec<Uuid>, Vec<Vec<u8>>), StorageError> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (vo_id) vo_id, body FROM version \
+         WHERE vo_id = ANY($1) AND branch_number = 0 AND kind = 'COMPOSITION' \
+         ORDER BY vo_id, sys_version DESC",
+    )
+    .bind(vo_ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let (mut owners, mut keys) = (Vec::new(), Vec::new());
+    for row in &rows {
+        let Some(text) = body_of(row, "body")? else {
+            continue;
+        };
+        let body: Value = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+        let owner: Uuid = row.try_get("vo_id")?;
+        for key in crate::versioning::episode::stored(&body) {
+            owners.push(owner);
+            keys.push(key.as_bytes().to_vec());
+        }
+    }
+    Ok((owners, keys))
 }
 
 /// The highest `branch_version` held on one BRANCH lineage of a container,

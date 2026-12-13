@@ -1,0 +1,1 @@
+- FerroEHR moves to `ferrohealth-server` 0.16.6, whose stack sets the server's request id as the `instance` of every problem FerroEHR answers, so FerroEHR no longer sets it itself. The `instance` stays `urn:uuid:` with the server's id, and the additional details a `Prefer: return=representation` request receives are unchanged.

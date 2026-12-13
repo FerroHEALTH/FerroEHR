@@ -79,7 +79,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // numbered per domain with no gaps, so `_sqlx_migrations` reads as the
     // set's table of contents.
     assert_eq!(applied("ext").await, 5);
-    assert_eq!(applied("clinical").await, 16);
+    assert_eq!(applied("clinical").await, 17);
     assert_eq!(applied("party").await, 23);
     assert_eq!(applied("audit").await, 13);
 
@@ -1224,15 +1224,17 @@ async fn materialized_body_matches_node_reassembly_on_a_real_commit() {
     let ehr_id = crate::fixtures::create_ehr(&service).await;
 
     // The EHR create commits an EHR_STATUS through the full commit path.
-    let (vo, body): (Uuid, Option<String>) =
+    let (vo, body): (Uuid, Option<Vec<u8>>) =
         sqlx::query_as("SELECT vo_id, body FROM version WHERE ehr_id = $1 AND kind = 'EHR_STATUS'")
             .bind(ehr_id.0)
             .fetch_one(&pool)
             .await
             .expect("status version row");
-    let body: Value =
-        serde_json::from_str(&body.expect("a content-bearing version materializes its body"))
-            .expect("the stored body text parses");
+    let body = ferroehr::storage::gzip::inflate(
+        &body.expect("a content-bearing version materializes its body"),
+    )
+    .expect("the stored body inflates");
+    let body: Value = serde_json::from_slice(&body).expect("the stored body text parses");
     let mut conn = pool.acquire().await.expect("a connection");
     let reassembled = read_version_canonical(&mut conn, ferroehr::ids::VoId(vo), 1)
         .await
