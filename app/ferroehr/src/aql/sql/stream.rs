@@ -12,16 +12,17 @@ use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query};
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{
-    self, AggFunc, Contained, ContainsTree, EhrField, LeafPath, Link, Operand, PathTarget, QueryIr,
-    RmSource, SelectValue, Source, TypedLit, VersionScope,
+    self, AggFunc, Coercion, Contained, ContainsTree, EhrField, LeafPath, Link, Operand,
+    PathTarget, QueryIr, RmSource, SelectValue, Source, TypedLit, VersionScope,
 };
 use crate::db::iden::{Ehr, Node, VersionRow, VoHead};
 
 use super::anchor::ValueAnchor;
 use super::entry::Entry;
 use super::expr::{col, hot, hot_unaliased, iden};
-use super::from::{is_vo_root_type, strict_descendant};
+use super::from::{ExistsAnchor, is_vo_root_type, referenced_sources, strict_descendant};
 use super::head::{head_alias, node_key};
+use super::value::version_template_leaf;
 use super::{Builder, SqlCtx};
 
 /// The streaming-shape plan: the linear containment chain eligible for the
@@ -35,6 +36,9 @@ pub(super) struct StreamPlan {
     /// Contained content sources as `(source id, parent source id)`,
     /// pre-order.
     contained: Vec<(usize, usize)>,
+    /// The `OR` containments no path reads a variable of, each with the
+    /// source id of its parent: a condition on the parent, binding no row.
+    filters: Vec<(usize, ContainsTree)>,
 }
 
 impl StreamPlan {
@@ -44,6 +48,17 @@ impl StreamPlan {
         &self.contained
     }
 
+    /// The versioned-object root source.
+    pub(super) const fn root(&self) -> usize {
+        self.root
+    }
+
+    /// Whether a path of the population statement `ir` reads the root's node
+    /// row ([`root_node_referenced`]).
+    pub(super) fn reads_root(&self, ir: &QueryIr) -> bool {
+        root_node_referenced(ir, self.root, true)
+    }
+
     /// Whether the query only counts the root objects of this chain: every
     /// SELECT column is `COUNT(*)` or a plain `COUNT` of the whole root, and
     /// nothing is contained below the root. Such a count reads the version
@@ -51,6 +66,7 @@ impl StreamPlan {
     /// skip.
     pub(super) fn counts_roots(&self, ir: &QueryIr) -> bool {
         self.contained.is_empty()
+            && self.filters.is_empty()
             && !ir.distinct
             && !ir.select.is_empty()
             && ir.select.iter().all(|column| match &column.value {
@@ -148,12 +164,13 @@ pub(super) fn streaming_plan(ir: &QueryIr) -> Option<StreamPlan> {
         ehr,
         root,
         contained: Vec::new(),
+        filters: Vec::new(),
     };
     if let Some(c) = contained.as_deref() {
         if !matches!(c.link, Link::Contains) {
             return None;
         }
-        if !collect_contained(ir, &c.tree, root, &mut plan.contained) {
+        if !collect_contained(ir, &c.tree, root, &mut plan) {
             return None;
         }
     }
@@ -162,17 +179,34 @@ pub(super) fn streaming_plan(ir: &QueryIr) -> Option<StreamPlan> {
 
 /// Collect the contained content sources of a streaming chain (pre-order),
 /// or `false` when the subtree is ineligible.
+///
+/// An `OR` no path reads a variable of, all of whose operands are content
+/// inside the parent's object, is a condition on the parent, an `EXISTS` of
+/// its operands (QUERY master03 §Containment), so it keeps the chain (#7554).
 fn collect_contained(
     ir: &QueryIr,
     tree: &ContainsTree,
     parent: usize,
-    out: &mut Vec<(usize, usize)>,
+    plan: &mut StreamPlan,
 ) -> bool {
     match tree {
         ContainsTree::And(a, b) => {
-            collect_contained(ir, a, parent, out) && collect_contained(ir, b, parent, out)
+            collect_contained(ir, a, parent, plan) && collect_contained(ir, b, parent, plan)
         }
-        ContainsTree::Or(..) => false,
+        ContainsTree::Or(..) => {
+            let referenced = referenced_sources(ir);
+            let mut sources = Vec::new();
+            tree_sources(tree, &mut sources);
+            let held = sources.iter().all(|sid| {
+                !referenced.contains(sid)
+                    && matches!(ir.sources.get(*sid), Some(Source::Rm(r))
+                        if !r.rm_type.names().iter().any(|t| is_vo_root_type(t)))
+            });
+            if held {
+                plan.filters.push((parent, tree.clone()));
+            }
+            held
+        }
         ContainsTree::Operand { source, contained } => {
             let sid = source.0;
             let Some(Source::Rm(r)) = ir.sources.get(sid) else {
@@ -183,14 +217,31 @@ fn collect_contained(
             if r.rm_type.names().iter().any(|t| is_vo_root_type(t)) {
                 return false;
             }
-            out.push((sid, parent));
+            plan.contained.push((sid, parent));
             match contained.as_deref() {
                 None => true,
                 Some(Contained {
                     link: Link::Contains,
                     tree,
-                }) => collect_contained(ir, tree, sid, out),
+                }) => collect_contained(ir, tree, sid, plan),
                 Some(_) => false,
+            }
+        }
+    }
+}
+
+/// Collects into `out` the id of every source of `tree`, nested containment
+/// included.
+fn tree_sources(tree: &ContainsTree, out: &mut Vec<usize>) {
+    match tree {
+        ContainsTree::And(a, b) | ContainsTree::Or(a, b) => {
+            tree_sources(a, out);
+            tree_sources(b, out);
+        }
+        ContainsTree::Operand { source, contained } => {
+            out.push(source.0);
+            if let Some(c) = contained.as_deref() {
+                tree_sources(&c.tree, out);
             }
         }
     }
@@ -250,8 +301,11 @@ pub(super) fn is_whole_root_object(target: &PathTarget, root: usize) -> bool {
 ///
 /// A plain `COUNT` of the whole root object reads no node: it asks only
 /// whether the object is there (QUERY master03 §COUNT), which the spine row
-/// of a version that is not logically deleted already answers.
-fn root_node_referenced(ir: &QueryIr, root: usize) -> bool {
+/// of a version that is not logically deleted already answers. Over the
+/// `population`, the whole root object reads its version's body
+/// (`select::emit_version_object`) and a template id its version row
+/// ([`filter_needs_root_node`]), so neither reads it (#7554).
+fn root_node_referenced(ir: &QueryIr, root: usize, population: bool) -> bool {
     let mut needed = false;
     for column in &ir.select {
         match &column.value {
@@ -260,16 +314,59 @@ fn root_node_referenced(ir: &QueryIr, root: usize) -> bool {
                 arg: Some(target),
                 distinct: false,
             } if is_whole_root_object(target, root) => {}
+            SelectValue::Path(target) if population && is_whole_root_object(target, root) => {}
             value => value.for_each_path(&mut |t| needed |= path_needs_root_node(t, root)),
         }
     }
     if let Some(filter) = &ir.filter {
-        filter.for_each_path(&mut |t| needed |= path_needs_root_node(t, root));
+        needed |= if population {
+            filter_needs_root_node(ir, filter, root)
+        } else {
+            let mut read = false;
+            filter.for_each_path(&mut |t| read |= path_needs_root_node(t, root));
+            read
+        };
     }
     for key in &ir.order_by {
         needed |= path_needs_root_node(&key.path, root);
     }
     needed
+}
+
+/// Whether the WHERE clause `filter` reads the streaming root's node row.
+///
+/// A text comparison of a `COMPOSITION` root's template id reads
+/// `version.template_id` (`value::version_template_leaf`), so it reads no node
+/// row (#7554); every other path is judged by [`path_needs_root_node`].
+fn filter_needs_root_node(ir: &QueryIr, filter: &ir::Expr, root: usize) -> bool {
+    let version_template = |operand: &Operand| match operand {
+        Operand::Path(PathTarget::Data(leaf)) => version_template_leaf(ir, leaf),
+        _ => false,
+    };
+    match filter {
+        ir::Expr::And(a, b) | ir::Expr::Or(a, b) => {
+            filter_needs_root_node(ir, a, root) || filter_needs_root_node(ir, b, root)
+        }
+        ir::Expr::Not(a) => filter_needs_root_node(ir, a, root),
+        ir::Expr::Compare {
+            lhs,
+            rhs,
+            coercion: Coercion::Text,
+            ..
+        } if version_template(lhs) || version_template(rhs) => [lhs, rhs]
+            .into_iter()
+            .filter(|operand| !version_template(operand))
+            .any(|operand| match operand {
+                Operand::Path(t) => path_needs_root_node(t, root),
+                Operand::Literal(_) | Operand::Param(_) => false,
+                Operand::Function { .. } => true,
+            }),
+        other => {
+            let mut needed = false;
+            other.for_each_path(&mut |t| needed |= path_needs_root_node(t, root));
+            needed
+        }
+    }
 }
 
 /// Whether the LIMIT-streaming FROM shape may apply to a population query.
@@ -350,7 +447,7 @@ impl Builder<'_> {
             self.ehr_alias.insert(esid, e);
         }
 
-        let group_root = self.stream_root(plan, &root, &v)?;
+        let group_root = self.stream_root(plan, &root, &v, entry.as_ref())?;
         self.group_roots.push(group_root.clone());
         self.group_vos.push(v.clone());
         if let Some(esid) = plan.ehr {
@@ -405,6 +502,38 @@ impl Builder<'_> {
                 self.q.and_where(cond);
             }
             self.node_alias.insert(*sid, alias);
+        }
+        self.stream_filters(plan, &root, &v)
+    }
+
+    /// Tests the `OR` containments of `plan` ([`StreamPlan::filters`]) on
+    /// their parents: on a parent's node row, or below the root `root` of the
+    /// spine `v` when the statement binds no root node row.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the edge classification and the condition lowerings.
+    fn stream_filters(
+        &mut self,
+        plan: &StreamPlan,
+        root: &RmSource,
+        v: &str,
+    ) -> Result<(), AqlError> {
+        for (parent, tree) in &plan.filters {
+            let anchor = match (self.node_alias.get(parent), self.ir.sources.get(*parent)) {
+                (Some(alias), Some(Source::Rm(r))) => {
+                    ExistsAnchor::Vo(alias.clone(), r.rm_type.clone())
+                }
+                _ => ExistsAnchor::Version(
+                    v.to_owned(),
+                    node_key(v, &root.scope),
+                    root.rm_type.clone(),
+                ),
+            };
+            let cond = match self.one_exists(&anchor, tree)? {
+                Some(one) => one,
+                None => self.contained_exists(&anchor, tree)?,
+            };
+            self.q.and_where(cond);
         }
         Ok(())
     }
@@ -536,11 +665,12 @@ impl Builder<'_> {
         plan: &StreamPlan,
         root: &RmSource,
         v: &str,
+        entry: Option<&Entry>,
     ) -> Result<String, AqlError> {
-        let root_node_needed = root.archetype.is_some()
+        let root_node_needed = (root.archetype.is_some() && !entry.is_some_and(Entry::root))
             || root.name.is_some()
             || !root.standard.is_empty()
-            || root_node_referenced(self.ir, plan.root);
+            || root_node_referenced(self.ir, plan.root, !self.named.spine);
         if !root_node_needed {
             self.q.and_where(
                 col(v, VersionRow::LifecycleState)
