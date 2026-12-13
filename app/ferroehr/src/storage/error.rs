@@ -125,7 +125,7 @@ pub enum StorageError {
     /// A stored `version.body` gzip member inflated to bytes that are not
     /// UTF-8: storage corruption, never a caller error.
     #[error("stored compressed body is not UTF-8 text")]
-    BodyText(#[source] std::string::FromUtf8Error),
+    BodyText(#[source] std::str::Utf8Error),
 
     /// A body about to be stored did not serialize to canonical JSON, which a
     /// codec-produced value never does; the serializer's error is the source.

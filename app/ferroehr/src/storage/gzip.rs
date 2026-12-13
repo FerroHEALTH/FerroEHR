@@ -357,6 +357,48 @@ pub fn inflate(member: &[u8]) -> Result<Vec<u8>, GzipError> {
     Ok(out)
 }
 
+/// The length of the text a gzip member holds, read from its `ISIZE` (RFC
+/// 1952 §2.3.1) with nothing inflated.
+///
+/// # Errors
+/// [`GzipError::Truncated`] when the member has no trailer.
+pub fn inflated_len(member: &[u8]) -> Result<usize, GzipError> {
+    let size = member
+        .len()
+        .checked_sub(4)
+        .and_then(|at| member.get(at..))
+        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+        .map(u32::from_le_bytes)
+        .ok_or(GzipError::Truncated)?;
+    usize::try_from(size).map_err(GzipError::Size)
+}
+
+/// The first `len` bytes of the text a gzip member holds, or all of a
+/// shorter text, inflating only as much of the member as they take. The CRC
+/// covers the whole text, so it is not checked here.
+///
+/// # Errors
+/// [`GzipError`] when the header is no gzip member's or the start of its
+/// DEFLATE data is corrupt.
+pub fn inflate_head(member: &[u8], len: usize) -> Result<Vec<u8>, GzipError> {
+    let start = data_start(member)?;
+    let data = member.get(start..).ok_or(GzipError::Truncated)?;
+    let mut out = vec![0u8; len];
+    let mut state = DecompressorOxide::new();
+    let (status, _, written) = decompress(
+        &mut state,
+        data,
+        &mut out,
+        0,
+        inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
+    );
+    if !matches!(status, TINFLStatus::Done | TINFLStatus::HasMoreOutput) {
+        return Err(GzipError::Deflate(status));
+    }
+    out.truncate(written);
+    Ok(out)
+}
+
 #[cfg(test)]
 #[path = "gzip_tests.rs"]
 mod tests;

@@ -22,6 +22,8 @@
 
 use crate::ids::{EhrId, VoId};
 use crate::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
+use crate::storage::error::StorageError;
+use crate::storage::stored_text::StoredText;
 use serde_json::Value;
 
 use crate::error::ServiceError;
@@ -206,7 +208,7 @@ impl FerroEhrService {
         &self,
         vo_id: VoId,
         read: VersionRead,
-        raw_json: Option<crate::storage::stored_text::StoredText>,
+        raw_json: Option<StoredText>,
     ) -> Result<ReadBody, ServiceError> {
         // NOTE: draft access control decision procedure, Reading and Writing the Settings, only
         // the controller reads the exclusions of an EHR_ACCESS (#6077).
@@ -232,10 +234,10 @@ impl FerroEhrService {
             }
         }
         let uid = object_version_id(vo_id, &read.creating_system_id, read.tree);
-        if carries_version_uid(text.bytes(), &uid) {
+        if carries_version_uid_in(&text, &uid)? {
             return Ok(ReadBody::RawJson(text));
         }
-        let value: Value = serde_json::from_slice(text.bytes()).map_err(|e| {
+        let value: Value = serde_json::from_slice(text.bytes()?).map_err(|e| {
             ServiceError::exception(format!(
                 "the stored body of {} {vo_id} is not decodable JSON: {e}",
                 read.kind.as_str()
@@ -401,6 +403,23 @@ pub(in crate::service) fn container_meta(
 /// It reads only the root members the codec writes before the uid (`_type`,
 /// `name`, `archetype_node_id`; #6198). A root uid elsewhere answers `false`
 /// and takes the parse path, which serves the same document.
+/// [`carries_version_uid`] over a stored text, read from the head the
+/// leading members fit in, and over the whole text only when they do not.
+///
+/// # Errors
+/// The [`StorageError`] of a stored gzip member that does not inflate.
+fn carries_version_uid_in(text: &StoredText, uid: &str) -> Result<bool, StorageError> {
+    let head = text.head(UID_HEAD)?;
+    if carries_version_uid(&head, uid) {
+        return Ok(true);
+    }
+    Ok(head.len() == UID_HEAD && carries_version_uid(text.bytes()?, uid))
+}
+
+/// The bytes of a stored body [`carries_version_uid_in`] reads first: room
+/// for the `_type`, `name` and `archetype_node_id` members before `uid`.
+const UID_HEAD: usize = 2048;
+
 fn carries_version_uid(bytes: &[u8], uid: &str) -> bool {
     const LEADING: [&[u8]; 3] = [b"_type", b"name", b"archetype_node_id"];
     let Some(mut at) = expect(bytes, 0, b'{') else {

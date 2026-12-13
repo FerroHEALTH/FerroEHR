@@ -1,0 +1,1 @@
+- A JSON read served as its stored gzip member no longer inflates the whole body on the server. The read inflates only the first 2 KiB, which is enough to check that the body carries the version's `uid`. The client's gzip decoder checks the member's CRC as before, and a read in any other format still inflates the whole body (#7574).
