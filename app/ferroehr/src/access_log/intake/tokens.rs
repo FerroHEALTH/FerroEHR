@@ -53,20 +53,18 @@ pub struct KnownTokens {
     ids: Mutex<Ids>,
 }
 
-/// One statement's search tokens: the units it resolves from their text and
-/// the ids it names directly, each with its entry's 1-based position.
+/// One statement's search tokens: the units it resolves from their text,
+/// five texts a token (its unit, parameter, system, code and whether it is
+/// shared) in one array, each unit's entry by its 1-based position, and the
+/// ids each entry names directly, as the text of an `integer[]`.
 #[derive(Debug)]
-pub(super) struct Batch<'e> {
+pub(super) struct Batch {
     units: Vec<Unit>,
-    unit_of_token: Vec<i32>,
-    parameters: Vec<&'static str>,
-    systems: Vec<Option<&'e str>>,
-    codes: Vec<Option<&'e str>>,
-    shared: Vec<bool>,
+    texts: Vec<Option<String>>,
     unit_entry: Vec<i32>,
-    known_entry: Vec<i32>,
-    known_id: Vec<i32>,
     generation: Option<i64>,
+    /// The ids each entry names directly, in entry order.
+    pub(super) known: Vec<Option<String>>,
 }
 
 impl KnownTokens {
@@ -92,33 +90,25 @@ impl KnownTokens {
     ///
     /// # Errors
     /// [`AccessLogError::TooMany`] when the batch holds more entries or
-    /// tokens than an `integer` counts.
-    pub(super) fn batch<'e>(
-        &self,
-        entries: &'e [IntakeEntry],
-    ) -> Result<Batch<'e>, AccessLogError> {
+    /// units than an `integer` counts.
+    pub(super) fn batch(&self, entries: &[IntakeEntry]) -> Result<Batch, AccessLogError> {
         let ids = self.ids();
         let mut batch = Batch {
             units: Vec::new(),
-            unit_of_token: Vec::new(),
-            parameters: Vec::new(),
-            systems: Vec::new(),
-            codes: Vec::new(),
-            shared: Vec::new(),
+            texts: Vec::new(),
             unit_entry: Vec::new(),
-            known_entry: Vec::new(),
-            known_id: Vec::new(),
             generation: ids.generation,
+            known: Vec::with_capacity(entries.len()),
         };
         for (position, entry) in entries.iter().enumerate() {
             let record = number(position.saturating_add(1))?;
             let (shared, own): (Vec<_>, Vec<_>) =
                 entry.tokens.iter().partition(|token| token.shared);
+            let mut known = Vec::new();
             if !shared.is_empty() {
                 let key: Vec<TokenKey> = shared.iter().map(|token| key_of(token)).collect();
                 if let Some(set) = ids.sets.get(&key) {
-                    batch.known_entry.push(record);
-                    batch.known_id.push(-set);
+                    known.push(-set);
                 } else {
                     batch.unit(record, Unit::Shared(key), &shared)?;
                 }
@@ -126,12 +116,15 @@ impl KnownTokens {
             for token in own {
                 let key = key_of(token);
                 if let Some(id) = ids.own.get(&key) {
-                    batch.known_entry.push(record);
-                    batch.known_id.push(*id);
+                    known.push(*id);
                 } else {
                     batch.unit(record, Unit::Own(key), &[token])?;
                 }
             }
+            batch.known.push((!known.is_empty()).then(|| {
+                let listed: Vec<String> = known.iter().map(i32::to_string).collect();
+                format!("{{{}}}", listed.join(","))
+            }));
         }
         Ok(batch)
     }
@@ -171,53 +164,40 @@ impl KnownTokens {
     }
 }
 
-impl<'e> Batch<'e> {
+impl Batch {
     /// Adds `unit`, of the `record`th entry, with its `tokens`.
     fn unit(
         &mut self,
         record: i32,
         unit: Unit,
-        tokens: &[&'e super::EntryToken],
+        tokens: &[&super::EntryToken],
     ) -> Result<(), AccessLogError> {
         self.units.push(unit);
-        let unit = number(self.units.len())?;
+        let unit = number(self.units.len())?.to_string();
         self.unit_entry.push(record);
         for token in tokens {
-            self.unit_of_token.push(unit);
-            self.parameters.push(token.parameter);
-            self.systems.push(token.system.as_deref());
-            self.codes.push(token.code.as_deref());
-            self.shared.push(token.shared);
+            self.texts.extend([
+                Some(unit.clone()),
+                Some(token.parameter.to_owned()),
+                token.system.clone(),
+                token.code.clone(),
+                Some(if token.shared { "t" } else { "f" }.to_owned()),
+            ]);
         }
         Ok(())
     }
 
-    /// `query` with the batch's tokens bound as `$7` to `$16`, after the six
+    /// `query` with the batch's tokens bound as `$7` to `$9`, after the six
     /// parameters bound before it, and the batch's units, which
     /// [`KnownTokens::learn`] learns the ids of.
-    ///
-    /// # Errors
-    /// [`AccessLogError::TooMany`] when the batch holds more units than an
-    /// `integer` counts.
-    pub(super) fn bound<O>(
-        self,
-        query: Statement<'e, O>,
-    ) -> Result<(Statement<'e, O>, Vec<Unit>), AccessLogError> {
-        let count = number(self.units.len())?;
-        Ok((
+    pub(super) fn bound<O>(self, query: Statement<'_, O>) -> (Statement<'_, O>, Vec<Unit>) {
+        (
             query
-                .bind(self.unit_of_token)
-                .bind(self.parameters)
-                .bind(self.systems)
-                .bind(self.codes)
-                .bind(self.shared)
-                .bind(count)
+                .bind(self.texts)
                 .bind(self.unit_entry)
-                .bind(self.known_entry)
-                .bind(self.known_id)
                 .bind(self.generation),
             self.units,
-        ))
+        )
     }
 }
 

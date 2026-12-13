@@ -638,7 +638,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   and its ITI-81 search tokens (`system_log::store::entries::entry_tokens`),
   and the intake statement resolves the tokens into ids and stores them on
   the entry's own row, by `ON CONFLICT DO SELECT` on PostgreSQL 19 and by
-  `audit.search_tokens_of` on 18 (#7552). A batch goes in by one plain insert with no database function
+  `audit.search_tokens_of` on 18 (#7552). The writers keep the ids they
+  resolved (`access_log::intake::tokens`) and send a known token as its id;
+  retention moves the token generation under its row's lock before it
+  deletes a token, and the statement reads that row `FOR SHARE`, so one that
+  names ids of an older generation is refused and sent again as text. A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
   statement (#6242). A write that fails refuses the request with
@@ -696,9 +700,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   them the ITI-81 search reads (#5784). The search indexes are the entry
   table's own, written by the intake statement that writes the entry, so
   every committed entry is searchable from its commit, with no copy, cursor
-  or catch-up (#7552). The GIN index of the search keys takes each entry
+  or catch-up (#7552). The GIN index of the search keys (`audit.record_keys`:
+  the tokens, the request and resource ids, the caller and the accessing
+  party) answers the token, agent and party filters. It takes each entry
   into its pending list, and the chainer's frontier round merges the list
-  (`audit.access_log_clean_pending`), so no intake statement merges it
+  (`audit.access_log_clean_pending`) every 10,000 entries, or once the logs
+  rest and 10 s have passed since the last merge, so no intake statement merges it
   (PostgreSQL 18 docs, "GIN Fast Update Technique"). An
   ITI-81 page reads each chain's first
   `offset + count` records through its time index, the access log's

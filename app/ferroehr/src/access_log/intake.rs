@@ -257,17 +257,32 @@ impl IntakeEntry {
 /// after entry, and the outcome and render policy of each in one array each,
 /// so each array's framing is paid once a batch, not once a column (#6862).
 /// The render policy digest, the shared-part digest and the content digest of
-/// each entry go as their bytes in one array, three a row, not as
-/// hexadecimal text (#7079).
+/// each entry go as their bytes in one array, [`BYTES`] a row, not as
+/// hexadecimal text (#7079), with each id column in its canonical UUID form
+/// as its 16 bytes in place of its text, and the record type as one letter
+/// (#7552).
 #[derive(Debug, Default)]
 struct Columns<'e> {
     texts: Vec<Option<&'e str>>,
     outcomes: Vec<Option<i16>>,
-    bytes: Vec<Option<&'e [u8]>>,
+    bytes: Vec<Option<Vec<u8>>>,
 }
 
 /// The text columns of one entry in [`Columns::texts`].
-const TEXTS: usize = 18;
+const TEXTS: usize = 19;
+
+/// The byte columns of one entry in [`Columns::bytes`].
+const BYTES: usize = 8;
+
+/// `text` as the intake sends it: its 16 bytes when it is a UUID in its
+/// canonical lower-case form, which the statement writes back as that text,
+/// and else the text itself.
+fn packed(text: Option<&str>) -> (Option<&str>, Option<Vec<u8>>) {
+    match text.and_then(stored_form::column_uuid) {
+        Some(id) => (None, Some(id.as_bytes().to_vec())),
+        None => (text, None),
+    }
+}
 
 impl<'e> Columns<'e> {
     /// `query` with the rows bound as its first three parameters, in the
@@ -279,17 +294,29 @@ impl<'e> Columns<'e> {
         query.bind(self.texts).bind(self.outcomes).bind(self.bytes)
     }
 
-    /// Adds `entry`'s row.
-    fn push(&mut self, entry: &'e IntakeEntry) {
+    /// Adds `entry`'s row, with `known`, the ids of its search tokens the
+    /// writers learned, as the text of an `integer[]`.
+    fn push(&mut self, entry: &'e IntakeEntry, known: Option<&'e str>) {
         let derived = &entry.derived;
         let index = entry.index.as_ref();
+        let (uid, uid_bytes) = packed(derived.uid.as_deref());
+        let (ehr, ehr_bytes) = packed(derived.ehr_id.as_deref());
+        let (party, party_bytes) = packed(derived.party_id.as_deref());
+        let (request, request_bytes) = packed(index.and_then(|index| index.request_id.as_deref()));
+        let (classified, classified_bytes) =
+            packed(index.and_then(|index| index.ehr_id.as_deref()));
+        let record_type = match derived.record_type.as_deref() {
+            Some("ACCESS_LOG_ENTRY") => Some("E"),
+            Some("ACCESS_LOG_TOMBSTONE") => Some("T"),
+            other => other,
+        };
         let texts: [Option<&'e str>; TEXTS] = [
-            derived.record_type.as_deref(),
-            derived.uid.as_deref(),
+            record_type,
+            uid,
             derived.time_recorded.as_deref(),
             Some(&entry.row),
-            derived.ehr_id.as_deref(),
-            derived.party_id.as_deref(),
+            ehr,
+            party,
             derived.retain_until.as_deref(),
             derived.action_terminology.as_deref(),
             derived.action_code.as_deref(),
@@ -299,17 +326,24 @@ impl<'e> Columns<'e> {
             index.and_then(|index| index.principal.as_deref()),
             index.and_then(|index| index.patient_id.as_deref()),
             index.and_then(|index| index.resource_id.as_deref()),
-            index.and_then(|index| index.request_id.as_deref()),
+            request,
             index.and_then(|index| index.client_ip.as_deref()),
-            index.and_then(|index| index.ehr_id.as_deref()),
+            classified,
+            known,
         ];
         self.texts.extend(texts);
         self.outcomes.push(index.map(|index| index.outcome));
-        self.bytes.extend([
-            index.map(|index| index.render_policy.as_slice()),
-            entry.shared.as_ref().map(|shared| shared.digest.as_slice()),
-            Some(entry.content_digest.as_slice()),
-        ]);
+        let bytes: [Option<Vec<u8>>; BYTES] = [
+            index.map(|index| index.render_policy.clone()),
+            entry.shared.as_ref().map(|shared| shared.digest.to_vec()),
+            Some(entry.content_digest.to_vec()),
+            uid_bytes,
+            ehr_bytes,
+            party_bytes,
+            request_bytes,
+            classified_bytes,
+        ];
+        self.bytes.extend(bytes);
     }
 }
 
@@ -320,33 +354,46 @@ macro_rules! intake_statement {
         concat!(
             "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
      u AS MATERIALIZED ( \
-       SELECT t.v[1] AS c1, t.v[2] AS c2, t.v[3] AS c3, t.v[4] AS c4, b.v[2] AS c5, b.v[3] AS c6, \
-              t.v[5] AS c7, t.v[6] AS c8, t.v[7] AS c9, t.v[8] AS c10, t.v[9] AS c11, \
+       SELECT CASE t.v[1] WHEN 'E' THEN 'ACCESS_LOG_ENTRY' WHEN 'T' THEN 'ACCESS_LOG_TOMBSTONE' \
+                   ELSE t.v[1] END AS c1, \
+              coalesce(t.v[2], encode(b.v[4], 'hex')::uuid::text) AS c2, t.v[3] AS c3, \
+              t.v[4] AS c4, b.v[2] AS c5, b.v[3] AS c6, \
+              coalesce(t.v[5], encode(b.v[5], 'hex')::uuid::text) AS c7, \
+              coalesce(t.v[6], encode(b.v[6], 'hex')::uuid::text) AS c8, \
+              t.v[7] AS c9, t.v[8] AS c10, t.v[9] AS c11, \
               t.v[10] AS c12, t.v[11] AS c13, t.v[12] AS c14, o.v AS c15, t.v[13] AS c16, \
-              t.v[14] AS c17, t.v[15] AS c18, t.v[16] AS c19, t.v[17] AS c20, t.v[18] AS c21, \
-              b.v[1] AS c23, o.n \
+              t.v[14] AS c17, t.v[15] AS c18, \
+              coalesce(t.v[16], encode(b.v[7], 'hex')::uuid::text) AS c19, t.v[17] AS c20, \
+              coalesce(t.v[18], encode(b.v[8], 'hex')::uuid::text) AS c21, \
+              t.v[19]::integer[] AS c22, b.v[1] AS c23, o.n \
          FROM unnest($2::smallint[]) WITH ORDINALITY AS o (v, n) \
-         LEFT JOIN (SELECT (x.i - 1) / 18 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
+         LEFT JOIN (SELECT (x.i - 1) / 19 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
                       FROM unnest($1::text[]) WITH ORDINALITY AS x (v, i) GROUP BY 1) t \
                 ON t.n = o.n \
-         LEFT JOIN (SELECT (y.i - 1) / 3 + 1 AS n, array_agg(y.v ORDER BY y.i) AS v \
+         LEFT JOIN (SELECT (y.i - 1) / 8 + 1 AS n, array_agg(y.v ORDER BY y.i) AS v \
                       FROM unnest($3::bytea[]) WITH ORDINALITY AS y (v, i) GROUP BY 1) b \
                 ON b.n = o.n), \
      lk AS MATERIALIZED ( \
        SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
-        WHERE cardinality($8::text[]) > 0 OR cardinality($15::integer[]) > 0), \
+        WHERE cardinality($7::text[]) > 0 OR EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL)), \
+     tin AS ( \
+       SELECT z.v[1]::integer AS rec, z.v[2] AS parameter, z.v[3] AS system, z.v[4] AS code, \
+              z.v[5]::boolean AS shared, z.n, \
+              audit.search_token_digest(z.v[2], z.v[3], z.v[4]) AS digest \
+         FROM (SELECT (x.i - 1) / 5 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
+                 FROM unnest($7::text[]) WITH ORDINALITY AS x (v, i) GROUP BY 1) z), \
 ",
             $tokens,
             "     g AS MATERIALIZED ( \
        SELECT x.generation FROM audit.audit_search_token_generation x CROSS JOIN lk \
         WHERE x.singleton FOR SHARE OF x), \
      gcheck AS MATERIALIZED ( \
-       SELECT CASE WHEN cardinality($15::integer[]) > 0 \
-                        AND (SELECT g.generation FROM g) IS DISTINCT FROM $16::bigint \
+       SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
+                        AND (SELECT g.generation FROM g) IS DISTINCT FROM $9::bigint \
                    THEN audit.access_log_intake_unknown('search token generation', \
-                            $16::bigint::text, false) END AS refused), \
+                            $9::bigint::text, false) END AS refused), \
      kset AS ( \
-       SELECT k.id FROM unnest($15::integer[]) AS k(id) \
+       SELECT k.id FROM u CROSS JOIN unnest(u.c22) AS k(id) \
         WHERE (k.id < 0 AND NOT EXISTS (SELECT FROM audit.audit_search_set s WHERE s.id = -k.id)) \
            OR (k.id > 0 AND NOT EXISTS (SELECT FROM audit.audit_search_token t WHERE t.id = k.id))), \
      kcheck AS MATERIALIZED ( \
@@ -356,10 +403,10 @@ macro_rules! intake_statement {
      etok AS ( \
        SELECT a.record, array_agg(a.id ORDER BY a.id) AS tokens \
          FROM (SELECT ue.record, x.id \
-                 FROM unnest($13::integer[]) WITH ORDINALITY AS ue(record, unit) \
+                 FROM unnest($8::integer[]) WITH ORDINALITY AS ue(record, unit) \
                  JOIN tok ON tok.record = ue.unit CROSS JOIN unnest(tok.tokens) AS x(id) \
                UNION ALL \
-               SELECT k.record, k.id FROM unnest($14::integer[], $15::integer[]) AS k(record, id)) a \
+               SELECT u.n, k.id FROM u CROSS JOIN unnest(u.c22) AS k(id)) a \
         GROUP BY a.record), \
      held AS ( \
        SELECT s.digest, s.retain_until FROM audit.access_log_shared s \
@@ -424,22 +471,17 @@ macro_rules! intake_statement {
 /// The write of a batch, its entries' rows and shared parts in one statement.
 ///
 /// Its shared parts (`$5`, `$6`) stored or raised, each entry's render
-/// policy, shared-part and content digests as bytes, three a row in `$3`, its
+/// policy, shared-part and content digests and id columns as bytes in `$3`, its
 /// rows, and a hold of each under `$4` when it names a reservation (#6242).
 /// A part or policy the store does not hold, or a part removed while it was
-/// raised, is refused. An indexed entry's search tokens (`$7` to `$12`) are
+/// raised, is refused. An indexed entry's search tokens (`$7` to `$9`) are
 /// resolved into its `search_tokens` under the writers' shared hold on the
 /// tokens, each token and set stored or found by `ON CONFLICT DO SELECT`
 /// (`PostgreSQL` 19, `INSERT`), so it nests no statement (#7552). Each
 /// entry's columns are gathered by `unnest`, so the cost grows with the
 /// entries alone (#7154).
 pub const PLAIN: &str = intake_statement!(
-    "tin AS ( \
-       SELECT i.rec, i.parameter, i.system, i.code, i.shared, \
-              audit.search_token_digest(i.parameter, i.system, i.code) AS digest \
-         FROM unnest($7::integer[], $8::text[], $9::text[], $10::text[], $11::boolean[]) \
-              AS i(rec, parameter, system, code, shared)), \
-     tstored AS ( \
+    "tstored AS ( \
        INSERT INTO audit.audit_search_token (parameter, system, code, digest) \
        SELECT DISTINCT ON (t.digest) t.parameter, t.system, t.code, t.digest \
          FROM tin t CROSS JOIN lk ORDER BY t.digest \
@@ -466,9 +508,12 @@ pub const PLAIN: &str = intake_statement!(
 pub const PLAIN_18: &str = intake_statement!(
     "tok AS MATERIALIZED ( \
        SELECT t.record, t.tokens::integer[] AS tokens \
-         FROM (SELECT WHERE cardinality($8::text[]) > 0) go \
-        CROSS JOIN LATERAL audit.search_tokens_of($7::integer[], $8::text[], $9::text[], \
-                                                  $10::text[], $11::boolean[], $12::integer) t), "
+         FROM (SELECT array_agg(i.rec ORDER BY i.n) AS rec, array_agg(i.parameter ORDER BY i.n) AS parameter, \
+                      array_agg(i.system ORDER BY i.n) AS system, array_agg(i.code ORDER BY i.n) AS code, \
+                      array_agg(i.shared ORDER BY i.n) AS shared \
+                 FROM tin i HAVING count(*) > 0) a \
+        CROSS JOIN LATERAL audit.search_tokens_of(a.rec, a.parameter, a.system, a.code, a.shared, \
+                                                  cardinality($8::integer[])) t), "
 );
 
 /// Write `entries` into the intake on `conn`, in their order, in one
@@ -498,17 +543,18 @@ pub async fn take_in(
     }
     // NOTE: our own design (#5881), the shared parts go in ordered by digest, so
     // concurrent statements that share some take their row locks in one order.
+    let mut batch = known.batch(entries)?;
+    let known_ids = std::mem::take(&mut batch.known);
     let mut shared = BTreeMap::new();
     let mut columns = Columns::default();
-    for entry in entries {
+    for (entry, ids) in entries.iter().zip(&known_ids) {
         if let Some(part) = &entry.shared
             && !stored.contains(part.hex.as_str())
         {
             shared.insert(part.digest.as_slice(), part.text.as_str());
         }
-        columns.push(entry);
+        columns.push(entry, ids.as_deref());
     }
-    let batch = known.batch(entries)?;
     let (keys, texts): (Vec<&[u8]>, Vec<&str>) = shared.into_iter().unzip();
     let statement = match crate::db::server_version::FindOrStore::of(conn) {
         crate::db::server_version::FindOrStore::DoSelect => PLAIN,
@@ -520,7 +566,7 @@ pub async fn take_in(
             .bind(reserved_by)
             .bind(keys)
             .bind(texts),
-    )?;
+    );
     let resolved: Vec<(i32, Vec<i32>, Option<i64>)> = query.fetch_all(&mut *conn).await?;
     known.learn(&units, &resolved);
     Ok(())

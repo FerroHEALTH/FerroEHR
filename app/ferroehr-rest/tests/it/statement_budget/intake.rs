@@ -51,8 +51,8 @@ async fn on_19(pool: &PgPool) -> bool {
 /// `policy`, each naming the shared part `shared`, which the batch does not
 /// carry, and with `tokens` three search tokens: a shared one, one of the
 /// caller and one of the entry alone; how long the statement took, or its
-/// error. The render policy and the two digests are bound as bytes, three a
-/// row (#7079).
+/// error. The render policy, the two digests and the uid are bound as bytes,
+/// eight a row (#7079, #7552).
 async fn call(
     pool: &PgPool,
     policy: &[u8],
@@ -61,39 +61,45 @@ async fn call(
     tokens: bool,
 ) -> Result<Duration, sqlx::Error> {
     let now = jiff::Timestamp::now().to_string();
-    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 18);
-    let mut bytes: Vec<Option<Vec<u8>>> = Vec::with_capacity(entries * 3);
+    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 19);
+    let mut bytes: Vec<Option<Vec<u8>>> = Vec::with_capacity(entries * 8);
     for n in 0..entries {
-        let mut row: Vec<Option<String>> = vec![None; 18];
-        row[0] = Some("ACCESS_LOG_ENTRY".to_owned());
-        row[1] = Some(uuid::Uuid::now_v7().to_string());
+        let mut row: Vec<Option<String>> = vec![None; 19];
+        row[0] = Some("E".to_owned());
         row[2] = Some(now.clone());
         row[3] = Some("{}".to_owned());
         row[11] = Some("R".to_owned());
         texts.extend(row);
         let mut digest = vec![0_u8; 32];
         digest[24..].copy_from_slice(&u64::try_from(n + 1).expect("a count").to_be_bytes());
-        bytes.extend([Some(policy.to_vec()), shared.map(Vec::from), Some(digest)]);
+        bytes.extend([
+            Some(policy.to_vec()),
+            shared.map(Vec::from),
+            Some(digest),
+            Some(uuid::Uuid::now_v7().as_bytes().to_vec()),
+            None,
+            None,
+            None,
+            None,
+        ]);
     }
-    let mut units: Vec<i32> = Vec::new();
+    let mut tokens_text: Vec<Option<String>> = Vec::new();
     let mut unit_entries: Vec<i32> = Vec::new();
-    let mut parameters: Vec<&str> = Vec::new();
-    let mut systems: Vec<Option<String>> = Vec::new();
-    let mut codes: Vec<Option<String>> = Vec::new();
-    let mut shares: Vec<bool> = Vec::new();
     if tokens {
         for record in 1..=i32::try_from(entries).expect("a count") {
             for (parameter, code, share) in [
-                ("type", "rest".to_owned(), true),
-                ("agent.identifier", "statement-budget".to_owned(), false),
-                ("entity.identifier", uuid::Uuid::now_v7().to_string(), false),
+                ("type", "rest".to_owned(), "t"),
+                ("agent.identifier", "statement-budget".to_owned(), "f"),
+                ("entity.identifier", uuid::Uuid::now_v7().to_string(), "f"),
             ] {
                 unit_entries.push(record);
-                units.push(i32::try_from(unit_entries.len()).expect("a count"));
-                parameters.push(parameter);
-                systems.push(None);
-                codes.push(Some(code));
-                shares.push(share);
+                tokens_text.extend([
+                    Some(unit_entries.len().to_string()),
+                    Some(parameter.to_owned()),
+                    None,
+                    Some(code),
+                    Some(share.to_owned()),
+                ]);
             }
         }
     }
@@ -106,15 +112,8 @@ async fn call(
         .bind(None::<uuid::Uuid>)
         .bind(Vec::<Vec<u8>>::new())
         .bind(Vec::<String>::new())
-        .bind(units)
-        .bind(parameters)
-        .bind(systems)
-        .bind(codes)
-        .bind(shares)
-        .bind(i32::try_from(unit_entries.len()).expect("a count"))
+        .bind(tokens_text)
         .bind(unit_entries)
-        .bind(Vec::<i32>::new())
-        .bind(Vec::<i32>::new())
         .bind(None::<i64>)
         .execute(pool)
         .await?;

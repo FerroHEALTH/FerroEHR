@@ -596,3 +596,116 @@ async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
     .expect("the token reads");
     assert!(stored, "the entry names a stored token");
 }
+
+/// Retention that deletes a token a writer knows the id of, and commits
+/// while that writer's statement waits for the writers' hold on the tokens,
+/// after the statement took its snapshot: the statement reads the moved
+/// generation under its row lock, is refused, and the writer writes the
+/// entry again under a stored token (#7552).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test runs retention on a raw pool connection beside a waiting writer"
+)]
+async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let policy = policy(&pool).await;
+    let known = std::sync::Arc::new(super::gather::Known::default());
+    let first = "7d44b88c-4199-4bad-97dc-0000000000f7";
+    {
+        let mut conn = crate::db::acquire::acquire(&pool)
+            .await
+            .expect("a connection");
+        super::gather::write_known(
+            &mut conn,
+            &known,
+            &[indexed(first, &policy, "racing")],
+            None,
+        )
+        .await
+        .expect("the first write");
+    }
+    let gone = *tokens_of(&pool, first)
+        .await
+        .last()
+        .expect("the caller's token");
+    let mut unnamed = pool.begin().await.expect("begin");
+    for statement in [
+        "ALTER TABLE audit.access_log_entry DISABLE TRIGGER USER",
+        "UPDATE audit.access_log_entry SET search_tokens = '{}'",
+        "ALTER TABLE audit.access_log_entry ENABLE TRIGGER USER",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *unnamed)
+            .await
+            .expect("no record names the token");
+    }
+    unnamed.commit().await.expect("commit");
+    let mut retention = pool.begin().await.expect("begin");
+    for statement in [
+        "SELECT audit.lock_search_tokens()",
+        "SELECT set_config('ferroehr.audit_reaping', 'on', true)",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *retention)
+            .await
+            .expect("retention's setting");
+    }
+    let released: i64 = sqlx::query_scalar("SELECT audit.release_search_tokens(ARRAY[$1])")
+        .bind(gone)
+        .fetch_one(&mut *retention)
+        .await
+        .expect("retention releases the token no record names");
+    assert!(released >= 1, "the caller's token is deleted");
+    let second = "7d44b88c-4199-4bad-97dc-0000000000f8";
+    let writer = tokio::spawn({
+        let (pool, known, policy) = (pool.clone(), std::sync::Arc::clone(&known), policy.clone());
+        async move {
+            let mut conn = crate::db::acquire::acquire(&pool)
+                .await
+                .expect("a connection");
+            super::gather::write_known(
+                &mut conn,
+                &known,
+                &[indexed(second, &policy, "racing")],
+                None,
+            )
+            .await
+        }
+    });
+    let mut waited = false;
+    for _ in 0..200 {
+        waited = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_locks l WHERE l.locktype = 'advisory' \
+             AND NOT l.granted AND l.classid::int = hashtext('audit.audit_search_token') \
+             AND l.objid = 0 AND l.objsubid = 2)",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the lock table reads");
+        if waited {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(waited, "the writer's statement waits for the writers' hold");
+    retention.commit().await.expect("retention commits");
+    writer
+        .await
+        .expect("the writer task")
+        .expect("the write, refused once and written again from the text");
+    let own = *tokens_of(&pool, second)
+        .await
+        .last()
+        .expect("the caller's token");
+    assert_ne!(own, gone, "the deleted id is not named");
+    let stored: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM audit.audit_search_token t WHERE t.id = $1)",
+    )
+    .bind(own)
+    .fetch_one(&pool)
+    .await
+    .expect("the token reads");
+    assert!(stored, "the entry names a stored token");
+}
