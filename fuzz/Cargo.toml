@@ -16,6 +16,11 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
+# The `gzip_member` target includes the server's storage gzip module by
+# `#[path]`, so its imports sit outside this package's own sources.
+[package.metadata.cargo-machete]
+ignored = ["crc32fast", "thiserror"]
+
 [dependencies]
 libfuzzer-sys = "0.4.13"
 serde_json = { version = "1", features = ["preserve_order"] }
