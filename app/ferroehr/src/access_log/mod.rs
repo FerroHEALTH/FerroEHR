@@ -7,9 +7,9 @@
 //! The types are the generated [`openehr_rm::draft::access_log`] module and
 //! their invariants [`openehr_rm::draft::access_log::invariants`]; an entry
 //! is written once by the [`intake`] before the response that reports its
-//! access, [`store`] keeps the records in the `audit` schema with their
-//! content digests, [`index`] copies their search columns off the request's
-//! commit, the [`frontier`] and the [`seal`] seal windows of them,
+//! access, with its search tokens, [`store`] keeps the records in the
+//! `audit` schema with their content digests, the [`frontier`] and the
+//! [`seal`] seal windows of them,
 //! [`publish`] and [`witness`] keep copies of the checkpoints outside the
 //! database, and [`retention`] is the period each entry states, after which the store
 //! replaces it by its tombstone, whose window later folds ([`gap`],

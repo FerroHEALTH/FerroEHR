@@ -4,9 +4,9 @@
 //! One frontier round of both audit logs (#6242).
 //!
 //! The round moves the frontier ([`crate::access_log::frontier`]), moves the
-//! delivery frontier the sinks deliver up to, copies the access log's search
-//! columns up to it ([`crate::access_log::index`]), and, when due,
-//! seals each log in windows ([`crate::access_log::seal`]). No specification
+//! delivery frontier the sinks deliver up to, merges the access log's search
+//! pending list when due (#7552), and, when due, seals each log in windows
+//! ([`crate::access_log::seal`]). No specification
 //! governs it: our own design.
 
 use crate::access_log::frontier::Frontier;
