@@ -1795,9 +1795,11 @@ const PINNED_LAB_QUERY: &str = "SELECT o/data[at0001]/events[at0002]/time/value,
      ORDER BY o/data[at0001]/events[at0002]/time/value DESC";
 
 /// Whether `sql` is the streaming shape: the version spine is the one FROM
-/// item and every contained source hangs off it as a lateral.
+/// item, or joins the anchor or the entry that leads it, and every contained
+/// source hangs off it as a lateral.
 fn streams(sql: &str) -> bool {
-    sql.contains(r#"FROM "version" AS "v"#) && sql.contains("JOIN LATERAL")
+    (sql.contains(r#"FROM "version" AS "v"#) || sql.contains(r#"JOIN "version" AS "v"#))
+        && sql.contains("JOIN LATERAL")
 }
 
 /// A query pinned to one EHR by an `ehr_id/value` equality streams under
@@ -2811,9 +2813,9 @@ fn aggregate_items_are_filtered_by_a_shared_where() {
     );
     assert_eq!(
         sql.matches(" < ").count(),
-        4,
-        "the test applies once per row and once per item walk of each per-row aggregate \
-         (COUNT, and SUM and COUNT inside AVG)"
+        3,
+        "the test applies once per row and once per item walk: COUNT's, and the one walk \
+         the SUM and COUNT inside AVG share (#7554)"
     );
 }
 

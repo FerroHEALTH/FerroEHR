@@ -582,7 +582,7 @@ jobs:
   # release nobody can add to afterwards.
   finalize-release:
     name: github release (publish)
-    needs: [plan, build-binaries, crate-sboms, vulnerability-record, performance]
+    needs: [plan, build-binaries, crate-sboms, vulnerability-record, performance, debug-symbols]
     # A skipped need skips this job unless its condition says otherwise; the
     # one skip accepted is the crate SBOM leg on a pre-release (#7333).
     if: >-
@@ -591,6 +591,7 @@ jobs:
       && needs.build-binaries.result == 'success'
       && needs.vulnerability-record.result == 'success'
       && needs.performance.result == 'success'
+      && needs.debug-symbols.result == 'success'
       && (needs.crate-sboms.result == 'success'
       || (needs.crate-sboms.result == 'skipped' && needs.plan.outputs.is-release != 'true')) }}
     runs-on: ubuntu-latest
@@ -769,8 +770,10 @@ jobs:
           FERROEHR_OPENEHR_CRATE_VERSION: ${{ needs.plan.outputs.is-release == 'true' && needs.plan.outputs.crate-version || '' }}
         run: cargo auditable build --release --locked -p ferroehr-server
 
-      - name: Strip
-        run: strip target/release/ferroehr
+      # The image ships the stripped binary; its symbols and line tables go to
+      # ferroehr.debug, attached to the release by `debug-symbols` (#7547).
+      - name: Strip, keeping the symbols in a debug file
+        run: bash scripts/release/split-debug.sh target/release/ferroehr
 
       # The OS VEX statements argue from what this program loads and imports
       # (security/vex/ferroehr-os.openvex.json, each statement's
@@ -788,6 +791,45 @@ jobs:
           path: target/release/ferroehr
           if-no-files-found: error
           retention-days: 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-symbols-ferroehr-${{ matrix.platform }}
+          path: target/release/ferroehr.debug
+          if-no-files-found: error
+          retention-days: 1
+
+  # ── The image binary's debug file on the draft release ───────────────────────
+  # One `ferroehr-<tag>-image-<platform>.debug` per platform: the symbols and
+  # line tables of the binary in that platform's image, which /management/
+  # flamegraph resolves frames against once mounted beside it (#7547).
+  debug-symbols:
+    name: image debug symbols
+    needs: [plan, github-release, binary]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # attach the files to the draft release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: debug-symbols-ferroehr-*
+      - name: Name each file for its release and platform
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for platform in amd64 arm64; do
+            mv "debug-symbols-ferroehr-${platform}/ferroehr.debug" "ferroehr-${TAG}-image-${platform}.debug"
+          done
+      - name: Attach the debug files to the draft release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          draft: true
+          tag_name: ${{ needs.plan.outputs.tag }}
+          files: |
+            ferroehr-${{ needs.plan.outputs.tag }}-image-amd64.debug
+            ferroehr-${{ needs.plan.outputs.tag }}-image-arm64.debug
 
   # ── Package + push the multi-arch app image (COPY-only; seconds) ────────────
   app-image:
@@ -1608,6 +1650,7 @@ jobs:
       - build-binaries
       - crate-sboms
       - vulnerability-record
+      - debug-symbols
       - finalize-release
       - binary
       - app-image
@@ -1653,6 +1696,7 @@ jobs:
       - build-binaries
       - crate-sboms
       - vulnerability-record
+      - debug-symbols
       - finalize-release
       - binary
       - app-image
@@ -1695,6 +1739,7 @@ jobs:
           R_BUILD_BINARIES: ${{ needs.build-binaries.result }}
           R_CRATE_SBOMS: ${{ needs.crate-sboms.result }}
           R_VULN_RECORD: ${{ needs.vulnerability-record.result }}
+          R_DEBUG_SYMBOLS: ${{ needs.debug-symbols.result }}
           R_FINALIZE: ${{ needs.finalize-release.result }}
           R_BINARY: ${{ needs.binary.result }}
           R_APP_IMAGE: ${{ needs.app-image.result }}
@@ -1743,6 +1788,7 @@ jobs:
           check "binaries" "$R_BUILD_BINARIES"
           check "crate SBOMs" "$R_CRATE_SBOMS" prerelease
           check "vulnerability record" "$R_VULN_RECORD"
+          check "image debug symbols" "$R_DEBUG_SYMBOLS"
           check "github release (published)" "$R_FINALIZE"
           check "image binaries" "$R_BINARY"
           check "app image" "$R_APP_IMAGE"

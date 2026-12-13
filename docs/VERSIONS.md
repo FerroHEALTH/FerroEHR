@@ -391,7 +391,11 @@ cdr-benchmark, which publishes no release binary and lives in a private
 repository of Cadasto (`install` needs read access to it): `install` builds
 the pinned tag with that repository's own container toolchain into
 `target/tools/cdr-benchmark/`, checks the tag is the pinned commit, and the
-driver refuses a binary built from another pin.
+driver refuses a binary built from another pin. Its `compare` subcommand runs
+EHRbase 2.40.0 beside FerroEHR (#7551) from the images
+`docker/cdr-benchmark-ehrbase.yml` pins by index digest, the FerroTASK
+mirror of `docker.io/ehrbase/ehrbase` 2.40.0 and
+`docker.io/ehrbase/ehrbase-v2-postgres` 16.2.
 
 | Tool | Pin | Read by |
 |---|---|---|

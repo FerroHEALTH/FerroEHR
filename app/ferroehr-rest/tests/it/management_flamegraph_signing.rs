@@ -14,12 +14,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use ferroehr::config::management::ProfilingConfig;
 use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead};
 use ferroehr::versioning::signature::signer::Signer;
 use ferroehr_rest::extensions::management::flamegraph::{
-    FlamegraphParams, ProfilerSlot, sample_flamegraph_svg,
+    FlamegraphParams, ProfilerSlot, SampleLimits, sample_flamegraph_svg,
 };
 use ferrohealth_openpgp_pq::encoding::{self, Encoding};
 use ferrohealth_openpgp_pq::key::Key;
@@ -79,9 +80,13 @@ async fn the_flamegraph_samples_signing_at_its_highest_frequency_and_the_server_
     let slot = ProfilerSlot::default();
     let mut reached_signer = false;
     for _ in 0..3 {
-        let svg = sample_flamegraph_svg(&slot, limits, &params)
-            .await
-            .expect("the sample window completes");
+        let svg = sample_flamegraph_svg(
+            &slot,
+            SampleLimits::new(limits, Duration::from_secs(30)),
+            &params,
+        )
+        .await
+        .expect("the sample window completes");
         let svg = String::from_utf8(svg).expect("an SVG");
         assert!(svg.contains("<svg"), "a rendered flamegraph");
         reached_signer |= svg.contains("attest");

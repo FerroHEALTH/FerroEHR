@@ -16,7 +16,9 @@ pub struct InputRecord {
     /// `INPUT_RECORD.requirement`: The data requirement's name.
     pub requirement: String,
     /// `INPUT_RECORD.version_uid`: The composition version the row came from.
-    pub version_uid: ObjectVersionId,
+    pub version_uid: Option<ObjectVersionId>,
+    /// `INPUT_RECORD.draft_index`: For a row of a composition being edited, its position in the request's `context.draft_compositions`, from 1 (\<\<_the_composition_being_edited\>\>).
+    pub draft_index: Option<i32>,
     /// `INPUT_RECORD.entry_position`: The entry's position among the composition's entries in depth-first order, from 1.
     pub entry_position: i32,
     /// `INPUT_RECORD.event_position`: For a row per event, the event's position in the history, from 1.

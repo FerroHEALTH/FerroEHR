@@ -253,7 +253,18 @@ impl Builder<'_> {
             } => self.aggregate_value(*func, arg.as_ref(), *distinct)?,
             SelectValue::Function { func, args } => self.scalar_fn_expr(*func, args)?,
         };
-        self.q.expr_as(to_jsonb(expr), Alias::new(alias));
+        let after_page = match &col.value {
+            SelectValue::Path(PathTarget::Data(leaf)) => self
+                .walk_start(leaf)
+                .is_ok_and(|(start, _)| self.deferred.as_ref().is_some_and(|d| d.binds(&start))),
+            _ => false,
+        };
+        match self.deferred.as_mut().filter(|_| after_page) {
+            Some(deferred) => deferred.cell(to_jsonb(expr), alias),
+            None => {
+                self.q.expr_as(to_jsonb(expr), Alias::new(alias));
+            }
+        }
         Ok(())
     }
 
@@ -372,18 +383,26 @@ impl Builder<'_> {
                     parent = alias;
                     continue;
                 }
-                let alias = self.left_bind(
-                    &parent,
-                    BoundEdge::Attribute(&step.attribute),
-                    |b, inner| {
-                        let mut conds: Vec<Expr> =
-                            type_cond(inner, &step.node_types)?.into_iter().collect();
-                        if let Some(pred) = &step.predicate {
-                            conds.extend(b.node_constraint_conds(inner, pred)?);
-                        }
-                        Ok(conds)
-                    },
-                )?;
+                let after_page = self
+                    .deferred
+                    .as_ref()
+                    .is_some_and(|deferred| deferred.allows(leaf.source.0, &prefix));
+                let alias = if after_page {
+                    self.defer_step(&parent, step)?
+                } else {
+                    self.left_bind(
+                        &parent,
+                        BoundEdge::Attribute(&step.attribute),
+                        |b, inner| {
+                            let mut conds: Vec<Expr> =
+                                type_cond(inner, &step.node_types)?.into_iter().collect();
+                            if let Some(pred) = &step.predicate {
+                                conds.extend(b.node_constraint_conds(inner, pred)?);
+                            }
+                            Ok(conds)
+                        },
+                    )?
+                };
                 self.step_bindings.push(super::StepBinding {
                     source: leaf.source.0,
                     steps: prefix.clone(),
@@ -435,7 +454,7 @@ impl Builder<'_> {
 /// extreme, `AVG` divides summed sums by summed counts, and `COUNT(DISTINCT
 /// …)` counts the distinct elements of the rows' jsonb arrays. The walk adds
 /// no row. No openEHR spec governs the lowering: our own design.
-fn aggregate_over_items(
+pub(super) fn aggregate_over_items(
     func: AggFunc,
     distinct: bool,
     items: &sea_query::SelectStatement,
@@ -472,6 +491,26 @@ fn aggregate_over_items(
         // NOTE: QUERY master03 §AVG lets the input type "determine the return type";
         // the mean stays numeric, since an integer mean would truncate a clinical value.
         AggFunc::Avg => Expr::cust_with_exprs("sum($1) / NULLIF(sum($2), 0)", [sum(), count()]),
+    }
+}
+
+/// The mode an aggregate `func` reads its argument `target` in.
+pub(super) fn aggregate_mode(func: AggFunc, target: &PathTarget) -> ValueMode {
+    match func {
+        AggFunc::Count => ValueMode::Projection,
+        // MIN/MAX preserve the argument leaf's own
+        // comparison type — "Input values type should be
+        // either String, Date, Time, Integer or Real, and it
+        // will also determine the return type" (QUERY master03
+        // §MIN, §MAX) — never a forced numeric magnitude.
+        AggFunc::Min | AggFunc::Max => ValueMode::Value(order_coercion(target)),
+        // SUM/AVG accept Integer/Real only (§SUM, §AVG); the
+        // analyzer rejects a non-numeric leaf, and a mixed-type leaf adds
+        // only numbers and amounts, refusing any other value it meets.
+        AggFunc::Sum | AggFunc::Avg if order_coercion(target) == Coercion::Raw => {
+            ValueMode::RawAmount
+        }
+        AggFunc::Sum | AggFunc::Avg => ValueMode::Value(Coercion::Magnitude),
     }
 }
 
@@ -559,23 +598,15 @@ impl Builder<'_> {
         target: &PathTarget,
         distinct: bool,
     ) -> Result<Expr, AqlError> {
-        let mode = match func {
-            AggFunc::Count => ValueMode::Projection,
-            // MIN/MAX preserve the argument leaf's own
-            // comparison type — "Input values type should be
-            // either String, Date, Time, Integer or Real, and it
-            // will also determine the return type" (QUERY master03
-            // §MIN, §MAX) — never a forced numeric magnitude.
-            AggFunc::Min | AggFunc::Max => ValueMode::Value(order_coercion(target)),
-            // SUM/AVG accept Integer/Real only (§SUM, §AVG); the
-            // analyzer rejects a non-numeric leaf, and a mixed-type leaf adds
-            // only numbers and amounts, refusing any other value it meets.
-            AggFunc::Sum | AggFunc::Avg if order_coercion(target) == Coercion::Raw => {
-                ValueMode::RawAmount
-            }
-            AggFunc::Sum | AggFunc::Avg => ValueMode::Value(Coercion::Magnitude),
-        };
+        let mode = aggregate_mode(func, target);
         let count = matches!(func, AggFunc::Count);
+        if !count
+            && !distinct
+            && self.walk_shared(target, mode)
+            && let Some(shared) = self.shared_walk(target, mode)?
+        {
+            return Ok(shared.aggregate(func));
+        }
         if count && !distinct && self.root_node_elided(target) {
             // NOTE: QUERY master03 §COUNT counts the objects that are there, and
             // the spine row of a version whose root node is elided is one.

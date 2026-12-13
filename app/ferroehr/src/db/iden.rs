@@ -357,6 +357,21 @@ pub enum Node {
     EventTime,
 }
 
+/// The RM types `idx_node_hot_ehr_type` leaves out of its rows: a statement
+/// that binds only other types finds an EHR's rows of those types through it.
+pub const NODE_EHR_TYPE_UNINDEXED: [&str; 10] = [
+    "ELEMENT",
+    "ITEM_TREE",
+    "ITEM_LIST",
+    "ITEM_SINGLE",
+    "ITEM_TABLE",
+    "HISTORY",
+    "POINT_EVENT",
+    "INTERVAL_EVENT",
+    "EVENT_CONTEXT",
+    "ACTIVITY",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -738,5 +753,28 @@ mod tests {
             rest = args;
         }
         false
+    }
+
+    #[test]
+    fn the_unindexed_types_are_the_ehr_type_index_exclusions() {
+        let ddl = DDL
+            .iter()
+            .find_map(|(name, file)| (*name == "node").then_some(*file))
+            .expect("the node baseline");
+        let index = ddl
+            .split_once("CREATE INDEX idx_node_hot_ehr_type")
+            .and_then(|(_, rest)| rest.split_once(';'))
+            .expect("the EHR type index is declared")
+            .0;
+        let excluded = index
+            .split_once("NOT IN (")
+            .and_then(|(_, rest)| rest.split_once(')'))
+            .expect("the index excludes a list of types")
+            .0;
+        let declared: Vec<&str> = excluded
+            .split(',')
+            .map(|t| t.trim().trim_matches('\''))
+            .collect();
+        assert_eq!(declared, NODE_EHR_TYPE_UNINDEXED);
     }
 }

@@ -118,10 +118,14 @@ patient is possible only through the [audit trail](audit.md).
   TTY). Shipping and rotation are the platform's job.
   `FERROEHR__TELEMETRY__FORMAT` (`auto`/`json`/`pretty`) and
   `FERROEHR__TELEMETRY__FILTER` (or `RUST_LOG`, default
-  `info,hyper=warn,tower=warn,h2=warn`) control them, and the level can be
-  changed at runtime through the `loggers` endpoint below. Every request writes
-  one request-log line: method, route template, status, latency and the
-  server's request id. On boot the server prints a one-time ASCII banner
+  `info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn`)
+  control them, and the level can be changed at runtime through the `loggers`
+  endpoint below. A refused or failed request (`4xx`, `5xx`) writes one
+  request-log line: method, route template, status, latency and the server's
+  request id. A successful request writes its line only under a filter that
+  lets `ferrohealth_telemetry::request` through at `info`, such as `info`
+  ([what each line costs](installation/config-server.md#the-request-log-and-its-cost)).
+  On boot the server prints a one-time ASCII banner
   (version, maintainer, project URL, and spec pins) to stdout ahead of the
   logs; it is suppressed under `FERROEHR__TELEMETRY__FORMAT=json` so machine
   log consumers see only structured lines.
@@ -418,13 +422,38 @@ curl -u admin:… -o flamegraph.svg \
 - `seconds` (default 10) and `frequency` (default 99 Hz) are capped by
   `management.profiling.max_duration` and `max_frequency` (30 and 999 out of the
   box); a request beyond a cap is refused with `400`, never silently clamped.
+- The window and the render must fit the request timeout of the listener that
+  serves the endpoint. On its own listener (`management.listen`) the management
+  surface's request timeout is `server.request_timeout`, raised to
+  `max_duration` plus 20 s to render, so every window up to the cap is served.
+  On the main listener the longest window is `server.request_timeout` less
+  20 s: 10 s with the default 30 s timeout. A longer window is refused with a
+  `400` that names the timeout. The render resolves every sampled frame against
+  the debug file when one is mounted, which takes about as long as a 12 s
+  window under load, so a long window belongs on management's own listener.
 - **One sample window at a time**: a second request while one runs answers
   `409`; retry when the window completes.
 - Sampling is low-overhead but not free; profile under the real load you are
   diagnosing, and keep the endpoint `admin_only` on an internal port like the
   rest of the surface.
-- Best results come from the container images and release builds, which keep
-  line tables (`debug = "line-tables-only"`) so frames resolve to `file:line`.
+- The published image ships a stripped binary, so on its own a flamegraph of it
+  shows thread names and no function frames. Each image build keeps the
+  binary's symbols and line tables in a separate debug file, which the binary
+  names in its `.gnu_debuglink` section. Mount that file into the container,
+  read-only, at `/usr/lib/debug/usr/local/bin/ferroehr.debug`, and the
+  flamegraph resolves to functions and `file:line`. A release attaches one per
+  platform as `ferroehr-<tag>-image-amd64.debug` and
+  `ferroehr-<tag>-image-arm64.debug`; an image built from `main` keeps its pair
+  for 90 days as the `debug-symbols-ferroehr-amd64` and `-arm64` artifacts of
+  the Containers run that built it. The file must come from the same build as
+  the image: the binary checks its CRC, and a file from another build resolves
+  nothing.
+
+  ```bash
+  docker run … \
+    -v ./ferroehr-<tag>-image-amd64.debug:/usr/lib/debug/usr/local/bin/ferroehr.debug:ro \
+    ghcr.io/ferrohealth/ferroehr:<version>
+  ```
 
 With the surface enabled, the viewer grows an **Operations** screen over
 it (dependency health, build provenance, the metric registry, and runtime log

@@ -12,6 +12,29 @@ use crate::plan::overrides::RefTarget;
 /// tables of its specification text.
 const DRAFT_REF_TARGETS: &[RefTarget] = &[
     RefTarget {
+        class: "UPDATE_TASK_TRANSITION",
+        attr: "entries",
+        target: Some("ENTRY"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc rule R1: \"Each `UPDATE_*` class is its event \
+                   class without the attributes the service assigns\"; TASK_TRANSITION_EVENT.entries \
+                   has target class `ENTRY`.",
+    },
+    RefTarget {
+        class: "CREATE_WORK_PLAN_EXECUTION",
+        attr: "based_on",
+        target: Some("INSTRUCTION"),
+        citation: "PROC 2.0.0-draft openehr_proc.adoc CREATE_WORK_PLAN_EXECUTION.based_on: \"The \
+                   authorising entries\", the `based_on` of the WORK_PLAN_EXECUTION it creates, \
+                   target class `INSTRUCTION`.",
+    },
+    RefTarget {
+        class: "CREATE_WORK_PLAN_EXECUTION",
+        attr: "encounter",
+        target: None,
+        citation: "PROC 2.0.0-draft openehr_proc.adoc CREATE_WORK_PLAN_EXECUTION.encounter: the \
+                   `encounter` of the WORK_PLAN_EXECUTION it creates, which has no target class.",
+    },
+    RefTarget {
         class: "PERFORMER_SPEC",
         attr: "organisation",
         target: Some("ORGANISATION"),

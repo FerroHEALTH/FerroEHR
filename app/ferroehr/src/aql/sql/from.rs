@@ -624,13 +624,9 @@ impl Builder<'_> {
             .reduce(sea_query::ExprTrait::and)
             .unwrap_or_else(|| Expr::val(true));
         if self.streaming {
-            let mut sub = Query::select();
-            sub.column((Alias::new(inner.as_str()), Asterisk))
-                .and_where(on)
-                .offset(0);
-            match table {
-                BoundTable::Node => sub.from_as(Node::Table, Alias::new(inner.as_str())),
-                BoundTable::Version => sub.from_as(VersionRow::Table, Alias::new(inner.as_str())),
+            let sub = match table {
+                BoundTable::Node => super::defer::bound_rows(Node::Table, &inner, on),
+                BoundTable::Version => super::defer::bound_rows(VersionRow::Table, &inner, on),
             };
             self.q.join_lateral(
                 JoinType::LeftJoin,
