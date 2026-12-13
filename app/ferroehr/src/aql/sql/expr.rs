@@ -369,7 +369,7 @@ pub(super) fn literal_value(lit: &TypedLit) -> Value {
 /// The concrete RM types a source/step may bind (QUERY master03 §Class
 /// expressions; the abstract→concrete expansion is done in analysis).
 ///
-/// The names are SQL literals, never bound parameters: `idx_node_hot_ehr_type`
+/// The names are SQL literals, never bound parameters: `idx_node_hot_ehr_entry`
 /// is partial on `rm_type <> 'ELEMENT'`, and only a literal proves that in a
 /// generic plan (PostgreSQL 18, "Partial Indexes"). A name is written only
 /// when it is a class of the RM model and spelled in `[A-Z0-9_]`, so nothing

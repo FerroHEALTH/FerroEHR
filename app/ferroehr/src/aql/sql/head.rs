@@ -65,17 +65,7 @@ pub(super) fn bind_head(
     placement: HeadPlacement,
 ) -> String {
     let h = head_alias(version_alias);
-    let mut cond = col(&h, VoHead::VoId)
-        .eq(col(version_alias, VersionRow::VoId))
-        .and(col(&h, VoHead::RestrictedAt).is_null());
-    for predicate in gates.on_head(&h) {
-        cond = cond.and(predicate);
-    }
-    if latest {
-        cond = cond.and(
-            col(version_alias, VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)),
-        );
-    }
+    let cond = head_cond(&h, version_alias, latest, gates);
     match placement {
         HeadPlacement::Join => {
             q.join_as(JoinType::Join, VoHead::Table, Alias::new(h.as_str()), cond);
@@ -89,6 +79,42 @@ pub(super) fn bind_head(
         }
     }
     h
+}
+
+/// [`bind_head`] in the streaming shape over `rows`, the head rows of the
+/// EHRs the statement names, read once ([`Builder::named_table`], #7553).
+pub(super) fn bind_named_head(
+    q: &mut SelectStatement,
+    version_alias: &str,
+    latest: bool,
+    gates: super::gates::Gates<'_>,
+    rows: &str,
+) {
+    let h = head_alias(version_alias);
+    let cond = head_cond(&h, version_alias, latest, gates);
+    q.join_as(
+        JoinType::Join,
+        Alias::new(rows),
+        Alias::new(h.as_str()),
+        cond,
+    );
+}
+
+/// The join condition of the head row `h` of the version row
+/// `version_alias` ([`bind_head`]).
+fn head_cond(h: &str, version_alias: &str, latest: bool, gates: super::gates::Gates<'_>) -> Expr {
+    let mut cond = col(h, VoHead::VoId)
+        .eq(col(version_alias, VersionRow::VoId))
+        .and(col(h, VoHead::RestrictedAt).is_null());
+    for predicate in gates.on_head(h) {
+        cond = cond.and(predicate);
+    }
+    if latest {
+        cond = cond.and(
+            col(version_alias, VersionRow::SysVersion).eq(col(h, VoHead::TrunkHeadSysVersion)),
+        );
+    }
+    cond
 }
 
 /// The column a node row's `sys_version` joins for the version row `voa`
@@ -155,6 +181,19 @@ impl Builder<'_> {
             (true, false) => HeadPlacement::Join,
             (false, false) => HeadPlacement::From,
         };
+        let named = (placement == HeadPlacement::Join && self.named.spine)
+            .then(|| self.named_table(VoHead::Table, VoHead::EhrId, false, None))
+            .flatten();
+        if let Some(rows) = named {
+            let latest = matches!(scope, VersionScope::Latest);
+            bind_named_head(&mut self.q, voa, latest, self.gates, &rows);
+            if let VersionScope::Predicate(p) = scope {
+                let rhs = coerce_rhs(self.bind_value(&p.value)?, p.field.coercion())?;
+                let lhs = version_field_expr(voa, || self.ensure_audit(voa), p.field);
+                self.q.and_where(lhs.binary(binoper(p.op), rhs));
+            }
+            return Ok(());
+        }
         match scope {
             VersionScope::Latest => {
                 // LATEST_VERSION = the latest TRUNK version (RM common master06

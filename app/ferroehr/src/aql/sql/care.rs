@@ -10,7 +10,7 @@
 //! design (#5645, #5699, #6075).
 
 use sea_query::extension::postgres::PgFunc;
-use sea_query::{Alias, CommonTableExpression, Expr, ExprTrait, Query, WithClause};
+use sea_query::{Alias, CommonTableExpression, Expr, ExprTrait, Query};
 use uuid::Uuid;
 
 use super::access::CARE;
@@ -26,24 +26,7 @@ const CARED: &str = "access_cared";
 /// The one column of [`CARED`]: a `jsonb` object keyed by subject id.
 const SUBJECTS: &str = "subjects";
 
-/// The `WITH` clause that binds the subjects the caller cares for once per
-/// statement, which every [`cared`] probe reads; `None` when no verdict of
-/// the condition reads care.
-///
-/// The subjects are one `jsonb` object keyed by subject id: the planner
-/// estimates `jsonb ? text` at a fixed selectivity whatever the census, where
-/// it walks a bound array element by element, and a probe is one search of
-/// the object's sorted keys (PostgreSQL 18 §9.16, `jsonb ? text`). No openEHR
-/// spec governs this: our own design (#5645).
-pub(super) fn census(condition: &AccessCondition) -> Option<WithClause> {
-    census_table(condition).map(|table| {
-        let mut with = WithClause::new();
-        with.cte(table);
-        with
-    })
-}
-
-/// The CTE of [`census`] alone, for a statement that names CTEs of its own.
+/// The CTE of the care census a statement binds, when its condition reads one.
 pub(super) fn census_table(condition: &AccessCondition) -> Option<CommonTableExpression> {
     if condition.pinned().is_some() {
         return None;
@@ -69,7 +52,7 @@ pub(super) fn census_table(condition: &AccessCondition) -> Option<CommonTableExp
     Some(table)
 }
 
-/// The [`census`] of the subjects `cared`: a `jsonb` object text keyed by
+/// The [`census_table`] of the subjects `cared`: a `jsonb` object text keyed by
 /// [`census_key`], each value the array of the tokens of the ties by which
 /// the caller holds the subject ([`tie_tokens`]), which a [`care_need`] and
 /// a [`covered`] probe read.
@@ -148,7 +131,7 @@ pub(super) fn ehr_ties_text(ehrs: &[CaredEhr], episodic: bool) -> String {
     .to_string()
 }
 
-/// The key of `subject` in the [`census`]: its namespace and its id joined by
+/// The key of `subject` in the [`census_table`]: its namespace and its id joined by
 /// U+001F, which no `OBJECT_REF.namespace` holds (BASE `OBJECT_REF`), as a
 /// [`cared`] probe builds it from the `ehr` row.
 fn census_key(subject: &EhrSubject) -> String {
@@ -157,7 +140,7 @@ fn census_key(subject: &EhrSubject) -> String {
 
 /// Whether the subject of the EHR `target` is under the care of the caller:
 /// a `CASE` condition, since an EHR names one subject. The subjects are the
-/// [`census`] the statement binds once, each keyed by [`census_key`]: its
+/// [`census_table`] the statement binds once, each keyed by [`census_key`]: its
 /// reference matches a cared one by namespace and id, the id of a reference
 /// in this CDR's own namespace by its container's UUID in any case, as
 /// [`crate::party_binding::grants::live::LiveGrants::person_of`] reads it.
@@ -177,7 +160,7 @@ pub(super) fn cared(condition: &ConditionGroups, target: Expr) -> Expr {
     })
 }
 
-/// An `EXISTS` over the `ehr` row of `target` whose subject the [`census`]
+/// An `EXISTS` over the `ehr` row of `target` whose subject the [`census_table`]
 /// holds as `test` reads it, given the census and the row's [`census_key`].
 fn census_probe(
     condition: &ConditionGroups,

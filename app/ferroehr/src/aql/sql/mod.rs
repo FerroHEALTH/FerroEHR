@@ -469,6 +469,9 @@ struct Builder<'a> {
     references: bool,
     /// The SELECT step bindings bound after the page ([`defer`]).
     deferred: Option<defer::Deferred>,
+    /// The rows of the EHRs the statement names, read once each
+    /// ([`Builder::named_table`]).
+    named: entry::Named,
 }
 
 /// One bound structure-step prefix: the steps from `source` down, and the
@@ -518,6 +521,7 @@ impl<'a> Builder<'a> {
             node_groups: Vec::new(),
             references: false,
             deferred: None,
+            named: entry::Named::default(),
         }
     }
 
@@ -734,9 +738,18 @@ impl Builder<'_> {
             Some(deferred) => deferred.wrap(b.q, &keys),
             None => b.q,
         };
-        let (sql, values) = match care::census(&ctx.ehr_access) {
-            Some(census) => statement.with(census).build_sqlx(PostgresQueryBuilder),
-            None => statement.build_sqlx(PostgresQueryBuilder),
+        let ctes: Vec<_> = care::census_table(&ctx.ehr_access)
+            .into_iter()
+            .chain(std::mem::take(&mut b.named.ctes))
+            .collect();
+        let (sql, values) = if ctes.is_empty() {
+            statement.build_sqlx(PostgresQueryBuilder)
+        } else {
+            let mut with = sea_query::WithClause::new();
+            for cte in ctes {
+                with.cte(cte);
+            }
+            statement.with(with).build_sqlx(PostgresQueryBuilder)
         };
         let (sql, values) = if served_facts {
             served::wrap(&sql, values, &locators, &keys)

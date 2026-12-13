@@ -337,12 +337,7 @@ impl Builder<'_> {
 
         if let Some(esid) = plan.ehr {
             let e = format!("e{esid}");
-            self.q.join_as(
-                JoinType::Join,
-                Ehr::Table,
-                Alias::new(e.as_str()),
-                col(&e, Ehr::Id).eq(col(&v, VersionRow::EhrId)),
-            );
+            self.join_ehr(&e, &v);
             let Some(Source::Ehr(src)) = self.ir.sources.get(esid).cloned() else {
                 return Err(SqlError::Unsupported(
                     "streaming plan EHR is not an EHR source".to_owned(),
@@ -442,9 +437,6 @@ impl Builder<'_> {
                 let head_link = col(&first.alias, Node::VoId).eq(col(&h, VoHead::VoId)).and(
                     col(&first.alias, Node::SysVersion).eq(col(&h, VoHead::TrunkHeadContentKey)),
                 );
-                let version_link = col(v, VersionRow::VoId)
-                    .eq(col(&h, VoHead::VoId))
-                    .and(col(v, VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)));
                 self.q
                     .from_subquery(first.select, Alias::new(first.alias.as_str()));
                 self.q.join_as(
@@ -453,12 +445,33 @@ impl Builder<'_> {
                     Alias::new(h.as_str()),
                     head_link,
                 );
-                self.q.join_as(
-                    JoinType::Join,
-                    VersionRow::Table,
-                    Alias::new(v),
-                    version_link,
-                );
+                if entry.is_some() {
+                    // NOTE: our own design (#7553), the version is probed by its key behind a fence, so
+                    // the plan holds whatever the statistics say (#4487).
+                    let mut version = Query::select();
+                    version
+                        .column(Asterisk)
+                        .from(VersionRow::Table)
+                        .and_where(hot_unaliased())
+                        .and_where(Expr::col(VersionRow::VoId).eq(col(&h, VoHead::VoId)))
+                        .and_where(
+                            Expr::col(VersionRow::SysVersion)
+                                .eq(col(&h, VoHead::TrunkHeadSysVersion)),
+                        )
+                        .offset(0);
+                    self.q
+                        .join_lateral(JoinType::Join, version, Alias::new(v), Expr::val(true));
+                } else {
+                    let version_link = col(v, VersionRow::VoId).eq(col(&h, VoHead::VoId)).and(
+                        col(v, VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)),
+                    );
+                    self.q.join_as(
+                        JoinType::Join,
+                        VersionRow::Table,
+                        Alias::new(v),
+                        version_link,
+                    );
+                }
                 self.joined_heads.insert(h);
             }
             Some(first) => {
@@ -468,9 +481,15 @@ impl Builder<'_> {
                 self.q
                     .join_as(JoinType::Join, VersionRow::Table, Alias::new(v), link);
             }
-            None => {
-                self.q.from_as(VersionRow::Table, Alias::new(v));
-            }
+            None => match self.named_table(VersionRow::Table, VersionRow::EhrId, true, None) {
+                Some(rows) => {
+                    self.q.from_as(Alias::new(rows.as_str()), Alias::new(v));
+                    self.named.spine = true;
+                }
+                None => {
+                    self.q.from_as(VersionRow::Table, Alias::new(v));
+                }
+            },
         }
         for anchor in anchors {
             let link = anchor.link();
@@ -513,6 +532,27 @@ impl Builder<'_> {
             return Ok(v.to_owned());
         }
         let root_alias = format!("n{}", plan.root);
+        let named = if self.named.spine {
+            self.named_table(Node::Table, Node::EhrId, true, Some(&root.rm_type))
+        } else {
+            None
+        };
+        if let Some(rows) = named {
+            let link = col(&root_alias, Node::VoId)
+                .eq(col(v, VersionRow::VoId))
+                .and(col(&root_alias, Node::SysVersion).eq(node_key(v, &root.scope)));
+            self.q.join_as(
+                JoinType::Join,
+                Alias::new(rows.as_str()),
+                Alias::new(root_alias.as_str()),
+                link,
+            );
+            self.node_alias.insert(plan.root, root_alias.clone());
+            for cond in self.rm_conds(&root_alias, root)? {
+                self.q.and_where(cond);
+            }
+            return Ok(root_alias);
+        }
         let mut sub = Query::select();
         sub.column(Asterisk)
             .from(Node::Table)
@@ -532,5 +572,26 @@ impl Builder<'_> {
             self.q.and_where(cond);
         }
         Ok(root_alias)
+    }
+
+    /// Joins the `ehr` row `e` of the spine's version `v`: the rows of the
+    /// EHRs the statement names, read once ([`Builder::named_table`]), or the
+    /// table.
+    fn join_ehr(&mut self, e: &str, v: &str) {
+        let link = col(e, Ehr::Id).eq(col(v, VersionRow::EhrId));
+        match self.named_table(Ehr::Table, Ehr::Id, false, None) {
+            Some(rows) => {
+                self.q.join_as(
+                    JoinType::Join,
+                    Alias::new(rows.as_str()),
+                    Alias::new(e),
+                    link,
+                );
+            }
+            None => {
+                self.q
+                    .join_as(JoinType::Join, Ehr::Table, Alias::new(e), link);
+            }
+        }
     }
 }

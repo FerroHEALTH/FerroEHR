@@ -58,7 +58,7 @@ struct Shape {
     ceiling: u64,
 }
 
-// NOTE: our own design (#7543), each ceiling is the highest of three runs on this store plus 15%.
+// NOTE: our own design (#7543), each ceiling is the figure measured on this store plus 15%.
 const SHAPES: [Shape; 6] = [
     Shape {
         name: "chart",
@@ -67,7 +67,7 @@ const SHAPES: [Shape; 6] = [
               FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(20),
-        ceiling: 774,
+        ceiling: 472,
     },
     Shape {
         name: "latest blood pressure",
@@ -78,7 +78,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
               ORDER BY o/data[at0001]/events[at0006]/time/value DESC",
         fetch: Some(5),
-        ceiling: 581,
+        ceiling: 388,
     },
     Shape {
         name: "temperature trend",
@@ -88,7 +88,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(50),
-        ceiling: 584,
+        ceiling: 380,
     },
     Shape {
         name: "problem list",
@@ -98,7 +98,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS EVALUATION ev[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(50),
-        ceiling: 577,
+        ceiling: 409,
     },
     Shape {
         name: "latest pulse",
@@ -108,13 +108,13 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(1),
-        ceiling: 507,
+        ceiling: 325,
     },
     Shape {
         name: "count",
         aql: "SELECT count(c) FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c",
         fetch: None,
-        ceiling: 147,
+        ceiling: 114,
     },
 ];
 
@@ -200,7 +200,8 @@ async fn buffers(svc: &FerroEhrService, pool: &PgPool, shape: &Shape, ehr: EhrId
         "SELECT COALESCE(sum(shared_blks_hit + shared_blks_read), 0)::bigint, \
              COALESCE(sum(calls), 0)::bigint \
          FROM pg_stat_statements \
-         WHERE toplevel AND (query LIKE 'WITH \"q\" AS MATERIALIZED%' OR query LIKE 'SELECT COUNT(%') \
+         WHERE toplevel AND (query LIKE 'WITH \"q\" AS MATERIALIZED%' OR query LIKE 'SELECT COUNT(%' \
+             OR query LIKE 'WITH \"ehr_rows_%') \
            AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())",
     )
     .fetch_one(pool)
@@ -291,7 +292,7 @@ async fn a_sorted_page_answers_the_first_rows_of_the_whole_sort() {
 
 /// Whether the statement `sql` binds steps after its page.
 fn binds_after_the_page(sql: &str) -> bool {
-    crate::served_q::query_text(sql).starts_with(r#"SELECT "dq".*"#)
+    crate::served_q::query_text(sql).contains(r#"AS "dq""#)
 }
 
 /// A step under a single-valued attribute that only the SELECT reads binds

@@ -8,18 +8,18 @@
 //! its root contains is a `LATERAL` over the root's subtree: one probe of every
 //! node of every version, of which few have the contained type. The entry reads
 //! instead the node rows of those EHRs that have the type and archetype, through
-//! `idx_node_hot_ehr_type`, one item row per row, and leads the spine with them:
+//! `idx_node_hot_ehr_entry`, one item row per row, and leads the spine with them:
 //! the version of each row is reached by its key, and the contained source binds
 //! that one row by its number. A version that holds no such row is never read.
-//! The item stands behind an `OFFSET 0` fence, so it is read once: a generic
-//! plan would otherwise probe it once for every version of the EHR.
+//! The item is a materialized CTE, so it is read once: a generic plan would
+//! otherwise probe it once for every version of the EHR.
 //!
 //! The item keeps every row the source binds, since it states the source's own
 //! type and archetype conditions on the same rows, and adds none, since the
-//! source keeps all of its own conditions. The archetype is read off each row
-//! the index gives, never through an index of its own: over the store, an
-//! archetype keeps the rows of every EHR (#4487). No openEHR spec governs access
-//! paths: our own design.
+//! source keeps all of its own conditions. The archetype's parts are keys of
+//! the same index, so the range holds the EHR's rows of the archetype alone,
+//! and the scan is index-only (#7553). No openEHR spec governs access paths:
+//! our own design.
 
 use sea_query::{Alias, Expr, ExprTrait as _, Query};
 
@@ -31,6 +31,17 @@ use super::anchor::ValueAnchor;
 use super::expr::{cast, col, hot, type_cond};
 use super::stream::StreamPlan;
 use super::{Builder, pinned_ehr};
+
+/// The rows of the EHRs a statement names that it reads once each, as
+/// materialized CTEs ([`Builder::named_table`]).
+#[derive(Debug, Default)]
+pub(super) struct Named {
+    /// The CTEs, in the order the statement names them.
+    pub(super) ctes: Vec<sea_query::CommonTableExpression>,
+    /// Whether the spine reads its version rows from one, its heads and roots
+    /// then joined the same way.
+    pub(super) spine: bool,
+}
 
 /// The entry of a streaming statement: the contained source whose node rows
 /// its item names, one item row per row.
@@ -102,15 +113,18 @@ impl Builder<'_> {
             .column((Alias::new(node.as_str()), Node::Num))
             .from_as(Node::Table, Alias::new(node.as_str()))
             .and_where(hot(&node, Node::Tier))
-            .and_where(owned)
-            .offset(0);
+            .and_where(owned);
         if let Some(cond) = type_cond(&node, &r.rm_type)? {
             select.and_where(cond);
         }
         if let Some(archetype) = &r.archetype {
-            let cond = self.archetype_cond(&node, archetype)?;
-            select.and_where(Expr::cust_with_exprs("($1) IS TRUE", [cond]));
+            select.and_where(self.archetype_cond(&node, archetype)?);
         }
+        let rows = self.materialized(select);
+        let mut select = Query::select();
+        select
+            .column(sea_query::Asterisk)
+            .from(Alias::new(rows.as_str()));
         let key = self.node_key_of(v);
         Ok(Some((
             Entry {
@@ -124,7 +138,13 @@ impl Builder<'_> {
     /// The condition that a row of `node` belongs to an EHR the statement
     /// names: the `ehr_ids` scope, or the one EHR its text pins, or `None`.
     fn entry_ehrs(&self, node: &str) -> Option<Expr> {
-        let owner = || col(node, Node::EhrId);
+        self.named_owner(&col(node, Node::EhrId))
+    }
+
+    /// The condition that the EHR id `owner` is one the statement names: the
+    /// `ehr_ids` scope, or the one EHR its text pins, or `None`.
+    pub(super) fn named_owner(&self, owner: &Expr) -> Option<Expr> {
+        let owner = || owner.clone();
         if let Some(scoped) = self.ehr_ids_cond(owner()) {
             return Some(scoped);
         }
@@ -133,5 +153,50 @@ impl Builder<'_> {
         // answers nothing whatever its entry, and keeps its spine.
         let id = pinned.parse::<uuid::Uuid>().ok()?;
         Some(owner().eq(cast(Expr::val(id.to_string()), "uuid")))
+    }
+
+    /// The name of a CTE of the rows of `table` whose `ehr_id` the statement
+    /// names, materialized so it is read once whatever the join reads it: the
+    /// head rows, or the root node rows of `root`'s types, of the EHRs a
+    /// streaming statement names, which it joins by key in place of one probe
+    /// per version (#7553). `None` when it names no EHR.
+    pub(super) fn named_table(
+        &mut self,
+        table: impl sea_query::IntoIden + Copy,
+        owner: impl sea_query::IntoIden + Copy,
+        partitioned: bool,
+        root: Option<&crate::aql::ir::TypeSet>,
+    ) -> Option<String> {
+        let alias = "named";
+        let cond = self.named_owner(&col(alias, owner))?;
+        let mut rows = Query::select();
+        rows.column((Alias::new(alias), sea_query::Asterisk))
+            .from_as(table, Alias::new(alias))
+            .and_where(cond);
+        if partitioned {
+            rows.and_where(hot(alias, Node::Tier));
+        }
+        if let Some(types) = root {
+            // NOTE: our own design (#7553), only an RM type literal proves `idx_node_hot_ehr_entry`'s
+            // partial predicate; a root with none keeps its probe per version.
+            let Ok(Some(of_type)) = type_cond(alias, types) else {
+                return None;
+            };
+            rows.and_where(col(alias, Node::Num).eq(Expr::val(0)))
+                .and_where(of_type);
+        }
+        Some(self.materialized(rows))
+    }
+
+    /// Names `rows` as a materialized CTE of the statement and returns its
+    /// name: PostgreSQL reads it once and a join rescans its rows in memory.
+    fn materialized(&mut self, rows: sea_query::SelectStatement) -> String {
+        let name = format!("ehr_rows_{}", self.named.ctes.len());
+        let mut cte = sea_query::CommonTableExpression::new();
+        cte.query(rows)
+            .table_name(Alias::new(name.as_str()))
+            .materialized(true);
+        self.named.ctes.push(cte);
+        name
     }
 }
