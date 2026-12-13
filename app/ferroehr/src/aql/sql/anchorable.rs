@@ -123,7 +123,9 @@ impl<'a> Builder<'a> {
                         continue;
                     };
                     let leaf: &LeafPath = leaf;
-                    if !leaf_step(self.ir, leaf).is_some_and(|(types, _)| reads.binds(types)) {
+                    if !leaf_step(self.ir, leaf).is_some_and(|(types, _)| reads.binds(types))
+                        || self.archetype_leads(leaf)
+                    {
                         continue;
                     }
                     let same = found.iter_mut().find_map(|conjunct| match conjunct {
@@ -155,6 +157,31 @@ impl<'a> Builder<'a> {
             }
         }
         found
+    }
+
+    /// Whether the archetype of `leaf`'s source, rather than a range on the
+    /// leaf, is the statement's entry: the source names an archetype and the
+    /// node the range reads does not. The range indexes key a row by its own
+    /// `archetype_node_id`, and an at-code such as `at0004` is shared by every
+    /// archetype, so it keeps the rows of all of them (#7554). No openEHR spec
+    /// governs access paths: our own design.
+    fn archetype_leads(&self, leaf: &LeafPath) -> bool {
+        let names_archetype = |constraint: Option<&ir::ArchetypeConstraint>| {
+            matches!(
+                constraint,
+                Some(ir::ArchetypeConstraint::Archetype(_) | ir::ArchetypeConstraint::Param(_))
+            )
+        };
+        let source = match self.ir.sources.get(leaf.source.0) {
+            Some(ir::Source::Rm(source)) => source.archetype.as_ref(),
+            _ => None,
+        };
+        // The node the range reads is the last structure step, or the source itself.
+        let step = match leaf.anchor.last() {
+            Some(step) => step.predicate.as_ref().and_then(|p| p.archetype.as_ref()),
+            None => source,
+        };
+        names_archetype(source) && !names_archetype(step)
     }
 
     /// Whether an equality of `leaf` with one of `texts` has an anchor: the
@@ -263,22 +290,46 @@ mod tests {
         let projected = ["c/uid/value, ", leaf].concat();
         let sibling = ["c/uid/value, ", units].concat();
         let equal = [leaf, " = 7"].concat();
+        // The OBSERVATION's archetype is the entry over a range on an at-code
+        // node, so a range fences nothing there; an equality still does.
         for (select, filter, fenced) in [
-            ("c/uid/value", Some(over.as_str()), true),
-            (projected.as_str(), Some(over.as_str()), true),
-            (sibling.as_str(), Some(over.as_str()), true),
+            ("c/uid/value", Some(over.as_str()), false),
+            (projected.as_str(), Some(over.as_str()), false),
+            (sibling.as_str(), Some(over.as_str()), false),
             (sibling.as_str(), Some(kpa.as_str()), true),
-            (time, Some(over.as_str()), true),
-            (count.as_str(), Some(over.as_str()), true),
+            (time, Some(over.as_str()), false),
+            (count.as_str(), Some(over.as_str()), false),
             ("c/uid/value", Some(equal.as_str()), false),
             ("c/uid/value", None, false),
         ] {
             let aql = observation_query(select, filter);
             assert_eq!(fences(&aql), fenced, "{aql}");
         }
+        // Over an OBSERVATION that names no archetype, the range is the entry
+        // and fences the contained node.
+        let untyped = format!(
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o \
+             WHERE {over}"
+        );
+        assert!(fences(&untyped), "{untyped}");
         let element = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
                        CONTAINS ELEMENT s[at0004] WHERE s/value/magnitude > 7";
         assert!(fences(element), "{element}");
+    }
+
+    /// A range whose node names an archetype keeps its entry beside an archetype
+    /// source: the index keys the row by that archetype (#7554).
+    #[test]
+    fn an_archetype_qualified_range_keeps_its_entry() {
+        let qualified = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+                         CONTAINS ELEMENT s[openEHR-EHR-ELEMENT.body_weight.v1] \
+                         WHERE s/value/magnitude > 7";
+        assert!(fences(qualified), "{qualified}");
+        assert_eq!(walked_and_built(qualified), (1, true, 1), "{qualified}");
+        let shared = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+                      CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1] \
+                      WHERE o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude > 7";
+        assert_eq!(walked_and_built(shared), (0, false, 0), "{shared}");
     }
 
     /// `SELECT select FROM` the timed OBSERVATION, `WHERE filter` when given.
@@ -327,7 +378,11 @@ mod tests {
                 0,
             ),
         ] {
-            let aql = observation_query("c/uid/value", Some(&filter));
+            // An OBSERVATION that names no archetype, whose ranges keep their entry.
+            let aql = format!(
+                "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o \
+                 WHERE {filter}"
+            );
             let (walked, takes, built) = walked_and_built(&aql);
             assert_eq!((walked, built), (anchors, anchors), "{filter}");
             assert_eq!(takes, anchors > 0, "{filter}");
