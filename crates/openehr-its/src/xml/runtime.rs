@@ -165,6 +165,42 @@ pub enum XmlError {
         #[source]
         source: Box<dyn std::error::Error + Send + Sync>,
     },
+    /// A value holds a character XML 1.0 cannot carry, neither as itself nor
+    /// as a character reference, such as U+0001 (W3C XML 1.0 §2.2, the `Char`
+    /// production; §4.1, a reference must match `Char`).
+    #[error("U+{:04X} is not an XML 1.0 character, so the value has no XML form", u32::from(*.character))]
+    Unrepresentable {
+        /// The character.
+        character: char,
+    },
+}
+
+/// The first character of `bytes` (UTF-8) outside the XML 1.0 `Char`
+/// production (W3C XML 1.0 §2.2): a C0 control other than tab, line feed and
+/// carriage return, or U+FFFE or U+FFFF; surrogates cannot occur in UTF-8.
+fn first_non_char(bytes: &[u8]) -> Option<char> {
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        if byte < 0x20 && !matches!(byte, b'\t' | b'\n' | b'\r') {
+            return Some(char::from(byte));
+        }
+        if byte == 0xEF && bytes.get(at + 1) == Some(&0xBF) {
+            match bytes.get(at + 2) {
+                Some(0xBE) => return Some('\u{FFFE}'),
+                Some(0xBF) => return Some('\u{FFFF}'),
+                _ => {}
+            }
+        }
+        at += 1;
+    }
+    None
+}
+
+/// Refuses `bytes` when they hold a character outside XML 1.0's `Char`.
+fn xml_chars(bytes: &[u8]) -> Result<(), XmlError> {
+    first_non_char(bytes).map_or(Ok(()), |character| {
+        Err(XmlError::Unrepresentable { character })
+    })
 }
 
 impl XmlError {
@@ -238,8 +274,12 @@ impl XmlWriter {
     /// Write a start tag built by generated code (attributes already pushed).
     ///
     /// # Errors
-    /// Propagates the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
+    /// character XML 1.0 cannot carry, and the underlying writer error.
     pub fn write_start(&mut self, mut e: BytesStart<'_>) -> Result<(), XmlError> {
+        for attribute in e.attributes().flatten() {
+            xml_chars(attribute.value.as_bytes())?;
+        }
         if let Some(ns) = self.pending_root_ns.take() {
             e.push_attribute(("xmlns", ns.uri()));
             e.push_attribute(("xmlns:xsi", XSI_NS));
@@ -260,7 +300,8 @@ impl XmlWriter {
     /// Write `<tag>text</tag>` (text is XML-escaped by quick-xml).
     ///
     /// # Errors
-    /// Propagates the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
+    /// character XML 1.0 cannot carry, and the underlying writer error.
     pub fn write_text_element(&mut self, tag: &str, text: &str) -> Result<(), XmlError> {
         // A leaf text element can still be the root (e.g. serializing a bare
         // String), so honour a pending namespace here too.
@@ -269,6 +310,7 @@ impl XmlWriter {
             start.push_attribute(("xmlns", ns.uri()));
             start.push_attribute(("xmlns:xsi", XSI_NS));
         }
+        xml_chars(text.as_bytes())?;
         self.w.write_event(Event::Start(start))?;
         self.w.write_event(Event::Text(BytesText::new(text)))?;
         self.write_end(tag)
@@ -277,8 +319,10 @@ impl XmlWriter {
     /// Write a bare character-data node (XML-escaped by quick-xml).
     ///
     /// # Errors
-    /// Propagates the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
+    /// character XML 1.0 cannot carry, and the underlying writer error.
     pub fn write_text(&mut self, text: &str) -> Result<(), XmlError> {
+        xml_chars(text.as_bytes())?;
         self.w.write_event(Event::Text(BytesText::new(text)))?;
         Ok(())
     }
@@ -287,8 +331,11 @@ impl XmlWriter {
     /// shape for one `Hash<String, String>` entry (`id` = key, text = value).
     ///
     /// # Errors
-    /// Propagates the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when a text or attribute value holds a
+    /// character XML 1.0 cannot carry, and the underlying writer error.
     pub fn write_kv_element(&mut self, tag: &str, id: &str, text: &str) -> Result<(), XmlError> {
+        xml_chars(id.as_bytes())?;
+        xml_chars(text.as_bytes())?;
         let mut start = BytesStart::new(tag);
         start.push_attribute(("id", id));
         self.w.write_event(Event::Start(start))?;

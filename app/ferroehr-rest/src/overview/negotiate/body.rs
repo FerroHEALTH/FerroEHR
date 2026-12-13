@@ -15,7 +15,7 @@ use axum::response::{IntoResponse, Response};
 use ferroehr::service::response::ReadBody;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use openehr_its::rest::runtime::ApiError;
-use openehr_its::xml::runtime::{Namespace, ToXml};
+use openehr_its::xml::runtime::{Namespace, ToXml, XmlError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -195,6 +195,14 @@ pub(crate) fn respond_xml<T: ToXml>(
     };
     match serialized {
         Ok(xml) => body(status, xml_media(ns), xml),
+        // NOTE: W3C XML 1.0 §2.2 and RFC 9110 §15.5.7, a resource holding a character XML
+        // cannot carry has no XML representation, so XML is not acceptable for it.
+        Err(XmlError::Unrepresentable { character }) => ApiError::NotAcceptable(format!(
+            "the resource holds U+{:04X}, which XML 1.0 cannot represent; \
+                 request it as application/json",
+            u32::from(character)
+        ))
+        .into_response_body(),
         Err(e) => crate::overview::error::internal_fault("serialize the XML response", &e)
             .into_response_body(),
     }
