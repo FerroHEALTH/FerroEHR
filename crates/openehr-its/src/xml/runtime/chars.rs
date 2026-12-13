@@ -5,7 +5,11 @@
 //! The characters XML 1.0 can carry (W3C XML 1.0 §2.2): the writer's check of
 //! a value against the `Char` production, fused with its escape.
 
-use quick_xml::events::BytesText;
+use std::borrow::Cow;
+
+use quick_xml::events::attributes::Attribute;
+use quick_xml::events::{BytesStart, BytesText};
+use quick_xml::name::QName;
 
 use super::XmlError;
 
@@ -30,10 +34,11 @@ fn first_non_char(bytes: &[u8]) -> Option<char> {
     None
 }
 
-/// The bytes the text pass stops at: every C0 control (to refuse it, or pass
-/// tab and line feed, or escape a carriage return), the five escaped
-/// characters, and 0xEF, the lead byte of U+FFFE and U+FFFF. One table load a
-/// byte is the whole scan.
+/// The bytes the escape pass stops at: every C0 control (to refuse it, or to
+/// pass or escape tab, line feed and carriage return), the five escaped
+/// characters, and 0xEF, the lead byte of U+FFFE and U+FFFF. Text and
+/// attribute values stop at the same bytes and differ only in what they write
+/// for tab and line feed, so one table load a byte is the whole scan of both.
 #[expect(
     clippy::indexing_slicing,
     reason = "a const table of 256 entries, indexed by bytes below 0x20 and five byte literals"
@@ -55,11 +60,13 @@ static STOPS: [bool; 256] = {
     stops
 };
 
-/// The character data of `text`, escaped byte for byte as quick-xml's
-/// `escape` writes it (`< > & ' "` and a carriage return as `&#13;`), in the
-/// same single pass that refuses a character outside XML 1.0's `Char`.
-pub(super) fn checked_text(text: &str) -> Result<BytesText<'_>, XmlError> {
-    let bytes = text.as_bytes();
+/// `value` escaped byte for byte as quick-xml escapes it (`< > & ' "` and a
+/// carriage return as a reference, and in an `ATTRIBUTE` tab and line feed
+/// too, which attribute-value normalization would otherwise turn into spaces,
+/// W3C XML 1.0 §3.3.3), in the same single pass that refuses a character
+/// outside XML 1.0's `Char`.
+fn checked_escape<const ATTRIBUTE: bool>(value: &str) -> Result<Cow<'_, str>, XmlError> {
+    let bytes = value.as_bytes();
     let mut escaped: Option<String> = None;
     let (mut from, mut pos) = (0, 0);
     while let Some(offset) = bytes.get(pos..).and_then(|tail| {
@@ -75,6 +82,8 @@ pub(super) fn checked_text(text: &str) -> Result<BytesText<'_>, XmlError> {
             b'\'' => "&apos;",
             b'"' => "&quot;",
             b'\r' => "&#13;",
+            b'\t' if ATTRIBUTE => "&#9;",
+            b'\n' if ATTRIBUTE => "&#10;",
             b'\t' | b'\n' => continue,
             0xEF => match first_non_char(bytes.get(at..at + 3).unwrap_or_default()) {
                 Some(character) => return Err(XmlError::Unrepresentable { character }),
@@ -86,18 +95,43 @@ pub(super) fn checked_text(text: &str) -> Result<BytesText<'_>, XmlError> {
                 });
             }
         };
-        let out = escaped.get_or_insert_with(|| String::with_capacity(text.len() + 16));
-        out.push_str(text.get(from..at).unwrap_or_default());
+        let out = escaped.get_or_insert_with(|| String::with_capacity(value.len() + 16));
+        out.push_str(value.get(from..at).unwrap_or_default());
         out.push_str(replacement);
         from = pos;
     }
     Ok(match escaped {
-        None => BytesText::from_escaped(text),
+        None => Cow::Borrowed(value),
         Some(mut out) => {
-            out.push_str(text.get(from..).unwrap_or_default());
-            BytesText::from_escaped(out)
+            out.push_str(value.get(from..).unwrap_or_default());
+            Cow::Owned(out)
         }
     })
+}
+
+/// The character data of `text`, escaped and checked by [`checked_escape`].
+pub(super) fn checked_text(text: &str) -> Result<BytesText<'_>, XmlError> {
+    Ok(BytesText::from_escaped(checked_escape::<false>(text)?))
+}
+
+/// Pushes the attribute `key="value"` onto `start`, its value escaped as
+/// quick-xml's `push_attribute` escapes it, and refused when it holds a
+/// character outside XML 1.0's `Char` (W3C XML 1.0 §2.2). The generated
+/// writers call it for every free-text attribute; a fixed `xsi:type` name
+/// needs no check.
+///
+/// # Errors
+/// [`XmlError::Unrepresentable`] naming the first such character.
+pub(crate) fn push_checked_attribute(
+    start: &mut BytesStart<'_>,
+    key: &str,
+    value: &str,
+) -> Result<(), XmlError> {
+    start.push_attribute(Attribute {
+        key: QName(key),
+        value: checked_escape::<true>(value)?,
+    });
+    Ok(())
 }
 
 /// Refuses `bytes` when they hold a character outside XML 1.0's `Char`.

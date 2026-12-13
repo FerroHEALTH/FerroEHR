@@ -23,7 +23,7 @@ use quick_xml::Reader;
 use quick_xml::Writer;
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 
-mod chars;
+pub(crate) mod chars;
 mod location;
 
 use self::chars::{checked_text, xml_chars};
@@ -251,8 +251,6 @@ impl XmlWriter {
     /// # Errors
     /// Propagates the underlying writer error.
     pub fn write_start(&mut self, mut e: BytesStart<'_>) -> Result<(), XmlError> {
-        // TODO(#7589): an attribute value the generated code pushed is not checked against
-        // XML 1.0's `Char`, which needs the emitter to check it where it is pushed.
         if let Some(ns) = self.pending_root_ns.take() {
             e.push_attribute(("xmlns", ns.uri()));
             e.push_attribute(("xmlns:xsi", XSI_NS));

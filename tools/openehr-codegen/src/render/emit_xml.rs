@@ -266,8 +266,8 @@ fn emit_struct_to_xml(
         "impl{hdr} crate::xml::runtime::ToXml for {path}::{rust}{args} {{\n\
          fn xml_type_name(&self) -> &'static str {{ \"{spec}\" }}\n\
          fn write_xml(&self, w: &mut crate::xml::runtime::XmlWriter, tag: &str, declared: Option<&str>) -> Result<(), crate::xml::runtime::XmlError> {{\n\
-         let mut __attrs: Vec<(&str, String)> = Vec::new();\n\
-         if let Some(d) = declared {{ if d != \"{spec}\" {{ __attrs.push((\"xsi:type\", \"{spec}\".to_string())); }} }}\n"
+         let mut __e = quick_xml::events::BytesStart::new(tag);\n\
+         if let Some(d) = declared {{ if d != \"{spec}\" {{ __e.push_attribute((\"xsi:type\", \"{spec}\")); }} }}\n"
     );
     let (attrs, mut elems): (Vec<String>, Vec<String>) = if let Some(shape) = xsd_shape(spec, xsd) {
         let (a, e) = xsd.flattened(shape);
@@ -292,8 +292,6 @@ fn emit_struct_to_xml(
             None => unmatched.push((spec.to_owned(), aname.clone())),
         }
     }
-    b.push_str("let mut __e = quick_xml::events::BytesStart::new(tag);\n");
-    b.push_str("for (k, v) in &__attrs { __e.push_attribute((*k, v.as_str())); }\n");
     b.push_str("w.write_start(__e)?;\n");
     for ename in &elems {
         match by_wire.get(ename.as_str()) {
@@ -307,7 +305,8 @@ fn emit_struct_to_xml(
     b.push_str("w.write_end(tag)?;\nOk(())\n}\n}\n\n");
 }
 
-/// Pushes one XSD attribute onto the start tag's attribute list.
+/// Pushes one XSD attribute onto the start tag, through the runtime helper
+/// that refuses a character outside XML 1.0's `Char` in its escape pass.
 fn emit_write_attr(b: &mut String, f: &XmlField, validated: bool) {
     let read = if validated {
         format!("{}()", f.rust_name)
@@ -315,13 +314,14 @@ fn emit_write_attr(b: &mut String, f: &XmlField, validated: bool) {
         f.rust_name.clone()
     };
     let wire = &f.wire_name;
+    let push = "crate::xml::runtime::chars::push_checked_attribute";
     if f.optional {
         let _ = writeln!(
             b,
-            "if let Some(v) = &self.{read} {{ __attrs.push((\"{wire}\", v.to_string())); }}"
+            "if let Some(v) = &self.{read} {{ {push}(&mut __e, \"{wire}\", v)?; }}"
         );
     } else {
-        let _ = writeln!(b, "__attrs.push((\"{wire}\", self.{read}.to_string()));");
+        let _ = writeln!(b, "{push}(&mut __e, \"{wire}\", &self.{read})?;");
     }
 }
 
