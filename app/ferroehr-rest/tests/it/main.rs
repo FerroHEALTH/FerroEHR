@@ -126,6 +126,7 @@ mod extensions_openapi;
 mod federation_http;
 mod fixture_smoke;
 mod flat_http;
+mod format_goldens;
 mod headers;
 mod hospital;
 mod http;

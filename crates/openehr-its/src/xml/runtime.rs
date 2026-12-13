@@ -21,9 +21,12 @@
 
 use quick_xml::Reader;
 use quick_xml::Writer;
-use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
+use quick_xml::events::{BytesEnd, BytesStart, Event};
 
+mod chars;
 mod location;
+
+use self::chars::{checked_text, xml_chars};
 
 /// The `xsi` namespace, declared on every serialized root element.
 pub const XSI_NS: &str = "http://www.w3.org/2001/XMLSchema-instance";
@@ -165,6 +168,14 @@ pub enum XmlError {
         #[source]
         source: Box<dyn std::error::Error + Send + Sync>,
     },
+    /// A value holds a character XML 1.0 cannot carry, neither as itself nor
+    /// as a character reference, such as U+0001 (W3C XML 1.0 §2.2, the `Char`
+    /// production; §4.1, a reference must match `Char`).
+    #[error("U+{:04X} is not an XML 1.0 character, so the value has no XML form", u32::from(*.character))]
+    Unrepresentable {
+        /// The character.
+        character: char,
+    },
 }
 
 impl XmlError {
@@ -240,6 +251,8 @@ impl XmlWriter {
     /// # Errors
     /// Propagates the underlying writer error.
     pub fn write_start(&mut self, mut e: BytesStart<'_>) -> Result<(), XmlError> {
+        // TODO(#7589): an attribute value the generated code pushed is not checked against
+        // XML 1.0's `Char`, which needs the emitter to check it where it is pushed.
         if let Some(ns) = self.pending_root_ns.take() {
             e.push_attribute(("xmlns", ns.uri()));
             e.push_attribute(("xmlns:xsi", XSI_NS));
@@ -260,7 +273,8 @@ impl XmlWriter {
     /// Write `<tag>text</tag>` (text is XML-escaped by quick-xml).
     ///
     /// # Errors
-    /// Propagates the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when the text holds a character XML 1.0
+    /// cannot carry, and the underlying writer error.
     pub fn write_text_element(&mut self, tag: &str, text: &str) -> Result<(), XmlError> {
         // A leaf text element can still be the root (e.g. serializing a bare
         // String), so honour a pending namespace here too.
@@ -269,17 +283,19 @@ impl XmlWriter {
             start.push_attribute(("xmlns", ns.uri()));
             start.push_attribute(("xmlns:xsi", XSI_NS));
         }
+        let text = checked_text(text)?;
         self.w.write_event(Event::Start(start))?;
-        self.w.write_event(Event::Text(BytesText::new(text)))?;
+        self.w.write_event(Event::Text(text))?;
         self.write_end(tag)
     }
 
     /// Write a bare character-data node (XML-escaped by quick-xml).
     ///
     /// # Errors
-    /// Propagates the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when the text holds a character XML 1.0
+    /// cannot carry, and the underlying writer error.
     pub fn write_text(&mut self, text: &str) -> Result<(), XmlError> {
-        self.w.write_event(Event::Text(BytesText::new(text)))?;
+        self.w.write_event(Event::Text(checked_text(text)?))?;
         Ok(())
     }
 
@@ -287,12 +303,15 @@ impl XmlWriter {
     /// shape for one `Hash<String, String>` entry (`id` = key, text = value).
     ///
     /// # Errors
-    /// Propagates the underlying writer error.
+    /// [`XmlError::Unrepresentable`] when the key or the text holds a character
+    /// XML 1.0 cannot carry, and the underlying writer error.
     pub fn write_kv_element(&mut self, tag: &str, id: &str, text: &str) -> Result<(), XmlError> {
+        xml_chars(id.as_bytes())?;
+        let text = checked_text(text)?;
         let mut start = BytesStart::new(tag);
         start.push_attribute(("id", id));
         self.w.write_event(Event::Start(start))?;
-        self.w.write_event(Event::Text(BytesText::new(text)))?;
+        self.w.write_event(Event::Text(text))?;
         self.write_end(tag)
     }
 
