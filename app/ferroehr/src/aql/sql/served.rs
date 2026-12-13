@@ -13,6 +13,7 @@
 //! served page again, by the hidden key columns ([`super::ORDER_KEY_PREFIX`]).
 //! No openEHR spec governs the SQL: our own design.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use sea_query::{Value, Values};
@@ -37,6 +38,9 @@ macro_rules! served_origins {
          FROM \"served_s\" s), '$[*][*]' WITH UNCONDITIONAL ARRAY WRAPPER)) AS o(origin)"
     };
 }
+
+/// Room for the fact columns the wrapper selects.
+const SELECTED_TEXT: usize = 4096;
 
 /// The true distinct count of the served origins.
 const TOTAL: &str = concat!(
@@ -139,11 +143,14 @@ pub(super) fn wrap(
 ) -> (String, SqlxValues) {
     let mut bound: Vec<Value> = values.0.0;
     let held = bound.len().saturating_add(1);
-    let union = locators
-        .iter()
-        .map(|(vo, sv)| format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"))
-        .collect::<Vec<_>>()
-        .join(" UNION ");
+    let union = match locators {
+        [(vo, sv)] => format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"),
+        _ => locators
+            .iter()
+            .map(|(vo, sv)| format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"))
+            .collect::<Vec<_>>()
+            .join(" UNION "),
+    };
     // NOTE: QUERY master03 §ORDER BY, no specification governs the tie order: our own design;
     // the served rows are fixed inside `q` and every fact aggregate sorts.
     let order = keys
@@ -156,7 +163,8 @@ pub(super) fn wrap(
     } else {
         format!("ORDER BY {order}")
     };
-    let mut selected = String::new();
+    // NOTE: our own design (#7553), each text is written into one buffer sized for it.
+    let mut selected = String::with_capacity(SELECTED_TEXT);
     for (alias, fact) in facts(held) {
         let _ = write!(
             selected,
@@ -172,7 +180,15 @@ pub(super) fn wrap(
         format!(" ORDER BY {order}")
     };
     let [served_head, served_tail] = SERVED_VERSIONS;
-    let sql = format!(
+    let mut sql = String::with_capacity(
+        [inner, served_head, &union, served_tail, &selected, &tail]
+            .iter()
+            .map(|piece| piece.len())
+            .sum::<usize>()
+            .saturating_add(64),
+    );
+    let _ = write!(
+        sql,
         "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
          SELECT \"q\".*{selected} FROM \"q\"{tail}"
     );
@@ -182,13 +198,13 @@ pub(super) fn wrap(
 /// The facts the first served row carries, by column: the revisions, read
 /// as `read_served` read them, then the origins and the content, a ride's
 /// held snapshot at `$held`.
-fn facts(held: usize) -> Vec<(&'static str, String)> {
+fn facts(held: usize) -> Vec<(&'static str, Cow<'static, str>)> {
     let ride = crate::party_binding::request::reads_door();
     let through = crate::policy_register::observed::reads_clinical_door();
     let at_held = |[head, tail]: [&'static str; 2]| {
         let mut sql = SqlText::with_capacity(head.len() + tail.len() + 8);
         sql.push(head).param(held).push(tail);
-        sql.finish()
+        Cow::Owned(sql.finish())
     };
     let mut facts = Vec::with_capacity(7);
     match (ride, through) {
@@ -199,15 +215,15 @@ fn facts(held: usize) -> Vec<(&'static str, String)> {
     if through {
         facts.push((
             access_projection::POLICY_REVISIONS,
-            POLICY_THROUGH_DOOR.to_owned(),
+            Cow::Borrowed(POLICY_THROUGH_DOOR),
         ));
     }
     facts.extend([
-        (SERVED_TOTAL_COL, TOTAL.to_owned()),
-        (POLICY_REVISION_COL, POLICY.to_owned()),
-        (DEFINITION_REVISION_COL, DEFINITIONS.to_owned()),
-        (SERVED_ORIGINS_COL, ORIGINS.to_owned()),
-        (SERVED_CONTENT_COL, CONTENT.to_owned()),
+        (SERVED_TOTAL_COL, Cow::Borrowed(TOTAL)),
+        (POLICY_REVISION_COL, Cow::Borrowed(POLICY)),
+        (DEFINITION_REVISION_COL, Cow::Borrowed(DEFINITIONS)),
+        (SERVED_ORIGINS_COL, Cow::Borrowed(ORIGINS)),
+        (SERVED_CONTENT_COL, Cow::Borrowed(CONTENT)),
     ]);
     facts
 }

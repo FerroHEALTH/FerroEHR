@@ -29,7 +29,7 @@ pub(super) enum Anchorable<'q> {
         bounds: Vec<(CompOp, &'q Operand)>,
     },
     /// An `EXISTS` of a path whose last node step binds only types
-    /// `idx_node_hot_ehr_type` holds, in a clinical statement that streams
+    /// `idx_node_hot_ehr_entry` holds, in a clinical statement that streams
     /// toward its LIMIT over the population.
     Exists { leaf: &'q LeafPath },
 }

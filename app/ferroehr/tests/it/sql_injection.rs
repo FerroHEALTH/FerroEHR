@@ -638,6 +638,15 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^access_(ehr|vo|sv)_[0-9]+$",
     // The hidden sort keys of a statement that selects its served facts.
     r"^ord_k_[0-9]+$",
+    // The rows of the EHRs a statement names, read once each, the ids it
+    // binds once, and the page a sorted statement binds its steps after
+    // (`aql::sql::entry`, `defer`).
+    r"^ehr_rows_[0-9]+$",
+    r"^named$",
+    r"^ehr_pin$",
+    r"^ids$",
+    r"^dq$",
+    r"^dp[0-9]+_(vo|sv|num|cap)$",
     r"^hit$",
 ];
 

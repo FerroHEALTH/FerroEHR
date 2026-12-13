@@ -43,14 +43,14 @@
 
 use std::collections::VecDeque;
 
-use sea_query::{Alias, Expr, ExprTrait as _, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait as _, Query, SelectStatement};
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, StructureStep};
 use crate::db::iden::Node;
 
 use super::coerce::{RawPartner, raw_key, target_types};
-use super::expr::{binoper, hot};
+use super::expr::{binoper, hot, iden};
 use super::from::{BoundTable, attribute_child, binding_rows};
 use super::select::bindable_leaf;
 use super::value::ItemWalk;
@@ -71,7 +71,7 @@ impl Builder<'_> {
             for anchor in self.value_anchors()? {
                 let link = anchor.link();
                 self.q
-                    .from_subquery(anchor.select, Alias::new(anchor.alias.as_str()));
+                    .from_subquery(anchor.select, iden(anchor.alias.as_str()));
                 self.q.and_where(link);
             }
         }
@@ -229,7 +229,7 @@ impl Builder<'_> {
                 }
                 bindings.from_function(
                     binding_rows(BoundTable::Node, &alias, &inner, on),
-                    Alias::new(alias.as_str()),
+                    iden(alias.as_str()),
                 );
                 self.step_bindings.push(StepBinding {
                     source: leaf.source.0,

@@ -8,11 +8,12 @@
 //! master03 §Aggregate functions). No openEHR spec governs the lowering: our
 //! own design.
 
-use sea_query::{Alias, Expr, Func};
+use sea_query::{Expr, Func};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{AggFunc, PathTarget, SelectValue};
 
+use super::expr::iden;
 use super::select::aggregate_mode;
 use super::{Builder, ValueMode};
 
@@ -115,19 +116,19 @@ impl Builder<'_> {
             (SHARED_SUM, Func::sum(walk.item.clone())),
             (SHARED_COUNT, Func::count(walk.item.clone())),
         ] {
-            sub.expr_as(Expr::from(agg), Alias::new(name));
+            sub.expr_as(Expr::from(agg), iden(name));
         }
         if self.streaming {
             self.q.join_lateral(
                 sea_query::JoinType::Join,
                 sub,
-                Alias::new(alias.as_str()),
+                iden(alias.as_str()),
                 Expr::val(true),
             );
         } else {
             self.q.from_function(
-                Func::cust(Alias::new("LATERAL")).arg(Expr::from(sub)),
-                Alias::new(alias.as_str()),
+                Func::cust(iden("LATERAL")).arg(Expr::from(sub)),
+                iden(alias.as_str()),
             );
         }
         let shared = SharedWalk {

@@ -1797,10 +1797,13 @@ const PINNED_LAB_QUERY: &str = "SELECT o/data[at0001]/events[at0002]/time/value,
 
 /// Whether `sql` is the streaming shape: the version spine is the one FROM
 /// item, or joins the anchor or the entry that leads it, and every contained
-/// source hangs off it as a lateral.
+/// source hangs off it as a lateral, or it reads the rows of the EHRs it
+/// names once each.
 fn streams(sql: &str) -> bool {
-    (sql.contains(r#"FROM "version" AS "v"#) || sql.contains(r#"JOIN "version" AS "v"#))
-        && sql.contains("JOIN LATERAL")
+    (sql.contains(r#"FROM "version" AS "v"#)
+        || sql.contains(r#"JOIN "version" AS "v"#)
+        || sql.contains(r#"AS "v1" "#))
+        && (sql.contains("JOIN LATERAL") || sql.contains(r#""ehr_rows_"#))
 }
 
 /// A query pinned to one EHR by an `ehr_id/value` equality streams under

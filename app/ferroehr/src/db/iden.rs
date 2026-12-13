@@ -357,7 +357,7 @@ pub enum Node {
     EventTime,
 }
 
-/// The RM types `idx_node_hot_ehr_type` leaves out of its rows: a statement
+/// The RM types `idx_node_hot_ehr_entry` leaves out of its rows: a statement
 /// that binds only other types finds an EHR's rows of those types through it.
 pub const NODE_EHR_TYPE_UNINDEXED: [&str; 10] = [
     "ELEMENT",
@@ -756,13 +756,10 @@ mod tests {
     }
 
     #[test]
-    fn the_unindexed_types_are_the_ehr_type_index_exclusions() {
-        let ddl = DDL
-            .iter()
-            .find_map(|(name, file)| (*name == "node").then_some(*file))
-            .expect("the node baseline");
+    fn the_unindexed_types_are_the_ehr_entry_index_exclusions() {
+        let ddl = include_str!("../../migrations/clinical/0018_ehr_entry_index.sql");
         let index = ddl
-            .split_once("CREATE INDEX idx_node_hot_ehr_type")
+            .split_once("CREATE INDEX idx_node_hot_ehr_entry")
             .and_then(|(_, rest)| rest.split_once(';'))
             .expect("the EHR type index is declared")
             .0;

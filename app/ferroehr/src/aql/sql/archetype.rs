@@ -35,7 +35,7 @@ const STORED_PATCH: &str = r"\.v[0-9]+\.[0-9]+\.([0-9]+)(-[^:]*)?$";
 /// namespace ("A namespace is never a wildcard", BASE
 /// `artefact_identification` master07 §Referencing), at or after the release
 /// the query names. Specialisations come from the ADL 1.4 `concept-` naming
-/// convention for an ADL 1.4 id, served by `idx_node_arch_subsume`, and from
+/// convention for an ADL 1.4 id, served by `idx_node_hot_ehr_entry`, and from
 /// `lineage`, the stored specialisation graph ([`ArchetypeLineage`]).
 ///
 /// Any other value is a case-folded equality on `archetype`.
@@ -99,7 +99,7 @@ pub(super) fn archetype_predicate(node: &str, value: &str, lineage: &ArchetypeLi
 ///
 /// The byte range `[concept-, concept.)` in the pattern operators admits
 /// exactly what `LIKE 'concept-%'` admits and is an index range on the
-/// `text_pattern_ops` column of `idx_node_arch_subsume`; it also stays inside
+/// `text_pattern_ops` column of `idx_node_hot_ehr_entry`; it also stays inside
 /// the `st_node_*_archetype` extended statistics, which the `LIKE` form leaves
 /// (#4944).
 pub(super) fn legacy_children(node: &str, concept: &str) -> Expr {
@@ -179,7 +179,7 @@ fn stored_part(node: &str, pattern: &'static str) -> Expr {
 /// set, else `= ANY(ARRAY[…])`, the form `PostgreSQL` normalizes an `OR`/`IN`
 /// list to anyway
 /// (<https://www.postgresql.org/docs/18/functions-comparisons.html>). Both
-/// shapes are index-servable by `idx_node_arch_subsume`.
+/// shapes are index-servable by `idx_node_hot_ehr_entry`.
 fn concept_match(node: &str, concepts: &BTreeSet<String>) -> Expr {
     let members: Vec<String> = concepts.iter().cloned().collect();
     match members.as_slice() {

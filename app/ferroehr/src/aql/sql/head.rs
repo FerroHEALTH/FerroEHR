@@ -19,7 +19,7 @@
 //! the head always costs less. No openEHR spec governs storage access paths:
 //! our own design.
 
-use sea_query::{Alias, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{Source, VersionScope};
@@ -27,7 +27,7 @@ use crate::db::iden::{VersionRow, VoHead};
 
 use super::Builder;
 use super::coerce::coerce_rhs;
-use super::expr::{binoper, col, version_field_expr};
+use super::expr::{binoper, col, iden, version_field_expr};
 
 /// Where [`bind_head`] puts the head row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,8 +43,8 @@ pub(super) enum HeadPlacement {
 }
 
 /// The alias of the head row [`bind_head`] binds for `version_alias`.
-pub(super) fn head_alias(version_alias: &str) -> String {
-    format!("{version_alias}_head")
+pub(super) fn head_alias(version_alias: &str) -> std::borrow::Cow<'static, str> {
+    super::expr::name_of(format_args!("{version_alias}_head"))
 }
 
 /// Binds the head row of the object `version_alias` belongs to into `q`, and
@@ -63,25 +63,15 @@ pub(super) fn bind_head(
     latest: bool,
     gates: super::gates::Gates<'_>,
     placement: HeadPlacement,
-) -> String {
+) -> std::borrow::Cow<'static, str> {
     let h = head_alias(version_alias);
-    let mut cond = col(&h, VoHead::VoId)
-        .eq(col(version_alias, VersionRow::VoId))
-        .and(col(&h, VoHead::RestrictedAt).is_null());
-    for predicate in gates.on_head(&h) {
-        cond = cond.and(predicate);
-    }
-    if latest {
-        cond = cond.and(
-            col(version_alias, VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)),
-        );
-    }
+    let cond = head_cond(&h, version_alias, latest, gates);
     match placement {
         HeadPlacement::Join => {
-            q.join_as(JoinType::Join, VoHead::Table, Alias::new(h.as_str()), cond);
+            q.join_as(JoinType::Join, VoHead::Table, iden(&h), cond);
         }
         HeadPlacement::From => {
-            q.from_as(VoHead::Table, Alias::new(h.as_str()));
+            q.from_as(VoHead::Table, iden(&h));
             q.and_where(cond);
         }
         HeadPlacement::Joined => {
@@ -89,6 +79,37 @@ pub(super) fn bind_head(
         }
     }
     h
+}
+
+/// [`bind_head`] in the streaming shape over `rows`, the head rows of the
+/// EHRs the statement names, read once ([`Builder::named_table`], #7553).
+pub(super) fn bind_named_head(
+    q: &mut SelectStatement,
+    version_alias: &str,
+    latest: bool,
+    gates: super::gates::Gates<'_>,
+    rows: &str,
+) {
+    let h = head_alias(version_alias);
+    let cond = head_cond(&h, version_alias, latest, gates);
+    q.join_as(JoinType::Join, iden(rows), iden(&h), cond);
+}
+
+/// The join condition of the head row `h` of the version row
+/// `version_alias` ([`bind_head`]).
+fn head_cond(h: &str, version_alias: &str, latest: bool, gates: super::gates::Gates<'_>) -> Expr {
+    let mut cond = col(h, VoHead::VoId)
+        .eq(col(version_alias, VersionRow::VoId))
+        .and(col(h, VoHead::RestrictedAt).is_null());
+    for predicate in gates.on_head(h) {
+        cond = cond.and(predicate);
+    }
+    if latest {
+        cond = cond.and(
+            col(version_alias, VersionRow::SysVersion).eq(col(h, VoHead::TrunkHeadSysVersion)),
+        );
+    }
+    cond
 }
 
 /// The column a node row's `sys_version` joins for the version row `voa`
@@ -112,8 +133,8 @@ pub(super) fn trunk_head_version(scope: &VersionScope, voa: &str, vo_id: Expr) -
     }
     let h = head_alias(&format!("{voa}_pin"));
     let mut sub = Query::select();
-    sub.column((Alias::new(h.as_str()), VoHead::TrunkHeadSysVersion))
-        .from_as(VoHead::Table, Alias::new(h.as_str()))
+    sub.column((iden(&h), VoHead::TrunkHeadSysVersion))
+        .from_as(VoHead::Table, iden(&h))
         .and_where(col(&h, VoHead::VoId).eq(vo_id));
     Some(col(voa, VersionRow::SysVersion).eq(Expr::SubQuery(None, Box::new(sub.into()))))
 }
@@ -150,11 +171,27 @@ impl Builder<'_> {
     /// Binds the head row of the version row `voa` and the predicates its
     /// VERSION scope selects.
     pub(super) fn push_scope(&mut self, voa: &str, scope: &VersionScope) -> Result<(), AqlError> {
-        let placement = match (self.streaming, self.joined_heads.contains(&head_alias(voa))) {
+        let placement = match (
+            self.streaming,
+            self.joined_heads.contains(&*head_alias(voa)),
+        ) {
             (_, true) => HeadPlacement::Joined,
             (true, false) => HeadPlacement::Join,
             (false, false) => HeadPlacement::From,
         };
+        let named = (placement == HeadPlacement::Join && self.named.spine)
+            .then(|| self.named_table(VoHead::Table, VoHead::EhrId, false, None))
+            .flatten();
+        if let Some(rows) = named {
+            let latest = matches!(scope, VersionScope::Latest);
+            bind_named_head(&mut self.q, voa, latest, self.gates, rows);
+            if let VersionScope::Predicate(p) = scope {
+                let rhs = coerce_rhs(self.bind_value(&p.value)?, p.field.coercion())?;
+                let lhs = version_field_expr(voa, || self.ensure_audit(voa), p.field);
+                self.q.and_where(lhs.binary(binoper(p.op), rhs));
+            }
+            return Ok(());
+        }
         match scope {
             VersionScope::Latest => {
                 // LATEST_VERSION = the latest TRUNK version (RM common master06

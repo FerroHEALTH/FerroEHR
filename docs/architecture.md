@@ -264,15 +264,19 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   inserts the rows they name, a version written into an existing
   contribution, an imported version and an archive load write nothing unless
   those rows are stored, the EHR erasure deletes no audit a stored row still
-  names, and `change_control_integrity` holds it across every writer. The per-EHR class index
-  `idx_node_hot_ehr_type` leaves out the ELEMENT rows, which are reached
+  names, and `change_control_integrity` holds it across every writer. The per-EHR entry index
+  `idx_node_hot_ehr_entry` (#7553) keys an EHR's rows by class and archetype
+  parts (entity, major, concept) and carries the version, the nested-set
+  interval and the start time, so a statement over named EHRs reads the
+  EHR's entries and roots index-only, and a population subsumption takes a
+  skip scan over the EHRs; it leaves out the ELEMENT rows, which are reached
   through the nested-set range of the primary key, and the data-structure
   classes (`ITEM_*`, `HISTORY`, the events, `EVENT_CONTEXT`, `ACTIVITY`), which
   no read enters through; `idx_node_hot_value_search` keeps only the rows with
-  a search text; the subsumption index
-  `idx_node_hot_arch_subsume` keeps only the rows with a parsed archetype id;
-  the AQL emitter writes RM types as literals so a generic plan proves the
-  partial predicates. What partitions buy over the former mirror tables:
+  a search text; the AQL emitter writes RM types as literals so a generic plan
+  proves the partial predicates. A statement over named EHRs reads those EHRs'
+  versions, heads and roots once each as materialized CTEs and joins them by
+  key, and probes by key only for an entry's matches and the rows it serves. What partitions buy over the former mirror tables:
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan

@@ -8,36 +8,75 @@
 //! its root contains is a `LATERAL` over the root's subtree: one probe of every
 //! node of every version, of which few have the contained type. The entry reads
 //! instead the node rows of those EHRs that have the type and archetype, through
-//! `idx_node_hot_ehr_type`, one item row per row, and leads the spine with them:
+//! `idx_node_hot_ehr_entry`, one item row per row, and leads the spine with them:
 //! the version of each row is reached by its key, and the contained source binds
 //! that one row by its number. A version that holds no such row is never read.
-//! The item stands behind an `OFFSET 0` fence, so it is read once: a generic
-//! plan would otherwise probe it once for every version of the EHR.
+//! The item is a materialized CTE, so it is read once: a generic plan would
+//! otherwise probe it once for every version of the EHR.
 //!
 //! The item keeps every row the source binds, since it states the source's own
 //! type and archetype conditions on the same rows, and adds none, since the
-//! source keeps all of its own conditions. The archetype is read off each row
-//! the index gives, never through an index of its own: over the store, an
-//! archetype keeps the rows of every EHR (#4487).
+//! source keeps all of its own conditions. The archetype's parts are keys of
+//! `idx_node_hot_ehr_entry`, so within named EHRs the range holds the EHR's
+//! rows of the archetype alone, read index-only (#7553).
 //!
 //! A clinical statement over the population that streams toward its LIMIT
 //! reads the source's rows themselves: the item is those rows, unfenced, and the source
 //! binds them with no `LATERAL` of its own. The planner then takes the rows of a
-//! rare type first, by a skip scan of `idx_node_hot_ehr_type` or through
-//! `idx_node_hot_arch_subsume`, and probes the rows of a common type from the
-//! versions it walks (PostgreSQL 18, "Multicolumn Indexes"). No openEHR spec
-//! governs access paths: our own design.
+//! rare type first, by a skip scan of `idx_node_hot_ehr_entry` over the EHRs,
+//! and probes the rows of a common type from the versions it walks
+//! (PostgreSQL 18, "Multicolumn Indexes"). No openEHR spec governs access
+//! paths: our own design.
 
-use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, Query};
+use sea_query::{Asterisk, Expr, ExprTrait as _, Query};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet};
 use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node};
 
 use super::anchor::{RangeEntry, ValueAnchor};
-use super::expr::{cast, col, hot, type_cond};
+use super::expr::{cast, col, hot, iden, type_cond};
 use super::stream::StreamPlan;
 use super::{Builder, pinned_ehr};
+
+/// The names of the CTEs of named EHRs' rows, in the order a statement
+/// writes them: one for the ids, then one per relation it reads once.
+const ROWS: [&str; 8] = [
+    "ehr_rows_0",
+    "ehr_rows_1",
+    "ehr_rows_2",
+    "ehr_rows_3",
+    "ehr_rows_4",
+    "ehr_rows_5",
+    "ehr_rows_6",
+    "ehr_rows_7",
+];
+
+/// The CTE that binds the ids of the EHRs a statement names, once.
+const PIN: &str = "ehr_pin";
+
+/// The one column of [`PIN`].
+const PIN_IDS: &str = "ids";
+
+/// The pinned EHR's id, read from [`PIN`]'s [`PIN_IDS`].
+const READ_ID: &str = r#"(SELECT "ids" FROM "ehr_pin")"#;
+
+/// The condition that a key, `$1`, is one of the scope's ids, read from
+/// [`PIN`] as an array.
+const READ_IDS: &str = r#"$1 = ANY(CAST((SELECT "ids" FROM "ehr_pin") AS uuid[]))"#;
+
+/// The rows of the EHRs a statement names that it reads once each, as
+/// materialized CTEs ([`Builder::named_table`]).
+#[derive(Debug, Default)]
+pub(super) struct Named {
+    /// The CTEs, in the order the statement names them.
+    pub(super) ctes: Vec<sea_query::CommonTableExpression>,
+    /// Whether the spine reads its version rows from one, its heads and roots
+    /// then joined the same way.
+    pub(super) spine: bool,
+    /// Whether [`PIN`] binds the named ids.
+    pub(super) pinned: bool,
+}
 
 /// The entry of a streaming statement: the contained source whose node rows
 /// its item names, one item row per row.
@@ -59,6 +98,12 @@ impl Entry {
     pub(super) fn bound(&self, sid: usize, inner: &str) -> Option<Expr> {
         (self.source == sid && !self.rows)
             .then(|| col(inner, Node::Num).eq(col(&self.alias, Node::Num)))
+    }
+
+    /// Whether the item names the rows of named EHRs, a materialized CTE,
+    /// rather than the population's rows.
+    pub(super) fn named(&self) -> bool {
+        !self.rows
     }
 
     /// The alias of the item when it holds the whole rows of the contained
@@ -113,16 +158,16 @@ impl Builder<'_> {
         }
         let mut select = Query::select();
         if population {
-            select.column((Alias::new(node.as_str()), Asterisk));
+            select.column((iden(node.as_str()), Asterisk));
         } else {
             select
-                .column((Alias::new(node.as_str()), Node::VoId))
-                .column((Alias::new(node.as_str()), Node::SysVersion))
-                .column((Alias::new(node.as_str()), Node::Num))
+                .column((iden(node.as_str()), Node::VoId))
+                .column((iden(node.as_str()), Node::SysVersion))
+                .column((iden(node.as_str()), Node::Num))
                 .offset(0);
         }
         select
-            .from_as(Node::Table, Alias::new(node.as_str()))
+            .from_as(Node::Table, iden(node.as_str()))
             .and_where(hot(&node, Node::Tier));
         if let Some(owned) = owned {
             select.and_where(owned);
@@ -131,14 +176,14 @@ impl Builder<'_> {
             select.and_where(cond);
         }
         if let Some(archetype) = &r.archetype {
-            let cond = self.archetype_cond(&node, archetype)?;
-            // NOTE: our own design (#7554), over the population the archetype is the entry's
-            // own key (`idx_node_hot_arch_subsume`); within named EHRs it is read per row.
-            select.and_where(if population {
-                cond
-            } else {
-                Expr::cust_with_exprs("($1) IS TRUE", [cond])
-            });
+            select.and_where(self.archetype_cond(&node, archetype)?);
+        }
+        if !population {
+            let Some(rows) = self.materialized(select) else {
+                return Ok(None);
+            };
+            select = Query::select();
+            select.column(Asterisk).from(rows);
         }
         let key = self.node_key_of(v);
         Ok(Some((
@@ -153,20 +198,93 @@ impl Builder<'_> {
 
     /// The condition that a row of `node` belongs to an EHR the statement
     /// names: the `ehr_ids` scope, or the one EHR its text pins, or `None`.
-    fn entry_ehrs(&self, node: &str) -> Option<Expr> {
-        let owner = || col(node, Node::EhrId);
-        if let Some(scoped) = self.ehr_ids_cond(owner()) {
-            return Some(scoped);
+    fn entry_ehrs(&mut self, node: &str) -> Option<Expr> {
+        self.named_owner(&col(node, Node::EhrId))
+    }
+
+    /// The condition that the EHR id `owner` is one the statement names: the
+    /// `ehr_ids` scope, or the one EHR its text pins, or `None`.
+    ///
+    /// The ids are bound once, in the CTE [`PIN`] every reader names, so a
+    /// statement that reads several relations of the EHRs binds them once:
+    /// the scope as one `uuid[]`, the pinned EHR as one `uuid`.
+    pub(super) fn named_owner(&mut self, owner: &Expr) -> Option<Expr> {
+        let scoped = !self.ctx.ehr_ids.is_empty();
+        if !self.named.pinned {
+            let ids = if scoped {
+                let ids: Vec<uuid::Uuid> = self.ctx.ehr_ids.iter().map(|id| id.0).collect();
+                Expr::val(ids)
+            } else {
+                let pinned = pinned_ehr(self.ir, self.params)?;
+                // NOTE: our own design (#7543), an id that is no UUID names no EHR, so the
+                // statement answers nothing whatever its entry, and keeps its spine.
+                let id = pinned.parse::<uuid::Uuid>().ok()?;
+                cast(Expr::val(id.to_string()), "uuid")
+            };
+            let mut row = Query::select();
+            row.expr_as(ids, iden(PIN_IDS));
+            let mut cte = sea_query::CommonTableExpression::new();
+            cte.query(row).table_name(iden(PIN));
+            self.named.ctes.push(cte);
+            self.named.pinned = true;
         }
-        let pinned = pinned_ehr(self.ir, self.params)?;
-        // NOTE: our own design (#7543), an id that is no UUID names no EHR, so the statement
-        // answers nothing whatever its entry, and keeps its spine.
-        let id = pinned.parse::<uuid::Uuid>().ok()?;
-        Some(owner().eq(cast(Expr::val(id.to_string()), "uuid")))
+        // NOTE: our own design (#7553), the reader is a constant text, so a statement that
+        // names the ids several times builds no subquery per reader.
+        Some(if scoped {
+            Expr::cust_with_exprs(READ_IDS, [owner.clone()])
+        } else {
+            owner.clone().eq(Expr::cust(READ_ID))
+        })
+    }
+
+    /// The name of a CTE of the rows of `table` whose `ehr_id` the statement
+    /// names, materialized so it is read once whatever the join reads it: the
+    /// head rows, or the root node rows of `root`'s types, of the EHRs a
+    /// streaming statement names, which it joins by key in place of one probe
+    /// per version (#7553). `None` when it names no EHR.
+    pub(super) fn named_table(
+        &mut self,
+        table: impl sea_query::IntoIden + Copy,
+        owner: impl sea_query::IntoIden + Copy,
+        partitioned: bool,
+        root: Option<&TypeSet>,
+    ) -> Option<&'static str> {
+        let alias = "named";
+        let cond = self.named_owner(&col(alias, owner))?;
+        let mut rows = Query::select();
+        rows.column((iden(alias), Asterisk))
+            .from_as(table, iden(alias))
+            .and_where(cond);
+        if partitioned {
+            rows.and_where(hot(alias, Node::Tier));
+        }
+        if let Some(types) = root {
+            // NOTE: our own design (#7553), only an RM type literal proves `idx_node_hot_ehr_entry`'s
+            // partial predicate; a root with none keeps its probe per version.
+            let Ok(Some(of_type)) = type_cond(alias, types) else {
+                return None;
+            };
+            rows.and_where(col(alias, Node::Num).eq(Expr::val(0)))
+                .and_where(of_type);
+        }
+        self.materialized(rows)
+    }
+
+    /// Names `rows` as a materialized CTE of the statement and returns its
+    /// name: PostgreSQL reads it once and a join rescans its rows in memory.
+    ///
+    /// `None` past the [`ROWS`] names, which no statement reaches: the
+    /// statement then reads the table itself.
+    fn materialized(&mut self, rows: sea_query::SelectStatement) -> Option<&'static str> {
+        let name = *ROWS.get(self.named.ctes.len())?;
+        let mut cte = sea_query::CommonTableExpression::new();
+        cte.query(rows).table_name(name).materialized(true);
+        self.named.ctes.push(cte);
+        Some(name)
     }
 }
 
-/// Whether `types` names rows `idx_node_hot_ehr_type` holds: at least one type,
+/// Whether `types` names rows `idx_node_hot_ehr_entry` holds: at least one type,
 /// and none the index leaves out.
 pub(super) fn ehr_type_indexed(types: &TypeSet) -> bool {
     !types.is_empty()
