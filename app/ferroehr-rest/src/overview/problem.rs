@@ -423,7 +423,6 @@ impl Refused {
     #[must_use]
     pub fn into_response(self) -> Response {
         let mut response = self.render(None, false).into_response();
-        response.extensions_mut().clear();
         response.extensions_mut().insert(self);
         response
     }
@@ -530,7 +529,6 @@ pub async fn finish(State(fhir): State<FhirBase>, request: Request, next: Next) 
         refused.render(None, representation).into_response()
     };
     let (rendered_parts, body) = rendered.into_parts();
-    parts.extensions.extend(rendered_parts.extensions);
     for name in [header::CONTENT_TYPE, header::CONTENT_LENGTH] {
         parts.headers.remove(&name);
         if let Some(value) = rendered_parts.headers.get(&name) {
