@@ -135,7 +135,10 @@ const SECURITY_SCHEME: &str = "openehr_auth";
         (name = "VERSIONED_PARTY", description = "Management of the VERSIONED_PARTY reads (ITS-REST, DEVELOPMENT)."),
         (name = "ADL1.4", description = "Management of AOM/ADL 1.4 operational templates."),
         (name = "ADL2", description = "Management of AOM2/ADL 2 templates."),
-        (name = "Query", description = "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST)."),
+        (name = "Query", description = "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST). \
+                                       An execution serves at most `[record.query] max_result_rows` rows: a `LIMIT` or `fetch` above it, \
+                                       and a query no `LIMIT` and no `fetch` bound that selects more, are a `400` naming the ceiling, \
+                                       never a shortened answer; page with `offset` and `fetch`."),
         (name = "ADMIN", description = "The Admin API's own-design routes — template delete, stored-query-version delete, the redacted config read. The released Admin API defines only the two EHR physical deletes (tagged `EHR`); everything under this tag is OUR OWN EXTENSION (no ITS-REST operation governs it)."),
         (name = "system", description = "The ITS-REST System API (STABLE): the single `OPTIONS` Options-and-Conformance manifest at the API base-path root."),
         (name = "audit", description = "IHE RESTful-ATNA ITI-81 Retrieve ATNA Audit Event over the local Audit Record Repository. Governed by IHE ITI TF-2 (transaction ITI-81), not by any openEHR specification — our own extension (config-gated: the `[audit.store]` local repository). Beside it, `GET /access/purposes` lists the purposes of use a caller may declare, which any authenticated caller reads (our own extension)."),

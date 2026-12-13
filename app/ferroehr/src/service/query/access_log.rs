@@ -47,8 +47,9 @@ impl FerroEhrService {
     ///   reviewer;
     /// - `not_found` (`404`): the person scopes an EHR other than their own,
     ///   or the reviewer one that does not exist;
-    /// - `precondition` (`400`): a paging collision, a value of another type
-    ///   than its path's, or an unbound parameter;
+    /// - `precondition` (`400`): a paging collision, a page or an unbounded
+    ///   query above the result ceiling, a value of another type than its
+    ///   path's, or an unbound parameter;
     /// - `conflict` (`409`): the local audit store is off;
     /// - `Timeout` (`408`): the statement overran the query budget;
     /// - `exception`: the store failed.
@@ -66,7 +67,8 @@ impl FerroEhrService {
             self.check_ehr_ids(&ehrs).await?;
         }
         let (limit, offset) = compose_paging(plan.limit, plan.offset, plan.limit_is_top, request)?;
-        let limit = apply_result_ceiling(limit, self.query_result_ceiling)?;
+        let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
+        let limit = bounds.limit;
         let now = Timestamp::now();
         let holds = match (reader, ehrs.as_slice()) {
             (LogReader::Person, [own]) => self
@@ -96,6 +98,9 @@ impl FerroEhrService {
             .within_budget(run)
             .await?
             .map_err(|error| Failure::analysis(ServiceError::internal(LOG_STORE, error)))?;
+        if holds.is_none() {
+            bounds.refuse_past_ceiling(records.len())?;
+        }
         let mut entries: Vec<AccessLogRecord> = records
             .into_iter()
             .filter(|record| matches!(record, AccessLogRecord::AccessLogEntry(_)))
@@ -110,6 +115,7 @@ impl FerroEhrService {
                 .and_then(|l| usize::try_from(l).ok())
                 .unwrap_or(usize::MAX);
             entries = entries.into_iter().skip(skip).take(take).collect();
+            bounds.refuse_past_ceiling(entries.len())?;
         }
         let rows: Vec<Vec<Cell>> = entries
             .iter()

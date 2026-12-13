@@ -34,14 +34,16 @@ pub struct QueryConfig {
     /// overrun surfaces as this engine's typed refusal rather than a driver
     /// error.
     pub timeout: units::Duration,
-    /// The largest page of rows one query execution serves; `0` means
-    /// unbounded.
+    /// The largest page of rows one query execution serves; a query no `LIMIT`
+    /// and no `fetch` bound that selects more is refused `400`, never
+    /// shortened. `0` means unbounded.
     ///
-    /// A query neither the AQL nor the request bounds takes it as its page, so
-    /// no request is an unbounded allocation (OWASP Denial of Service Cheat
-    /// Sheet, "input-based resource allocation control"). A page asked for by
-    /// AQL `LIMIT` or `fetch` above it is refused with a `400` naming the
-    /// ceiling. ITS-REST leaves the `fetch` maximum to the implementation (query
+    /// A query neither the AQL nor the request bounds reads one row past it and
+    /// is refused with a `400` when that row arrives, so no request is an
+    /// unbounded allocation (OWASP Denial of Service Cheat Sheet, "input-based
+    /// resource allocation control") and none is answered with a silent subset.
+    /// A page asked for by AQL `LIMIT` or `fetch` above it is refused the same
+    /// way. ITS-REST leaves the `fetch` maximum to the implementation (query
     /// `Request.md` §Common Headers and Query Parameters).
     pub max_result_rows: i64,
 }
@@ -56,8 +58,7 @@ impl Default for QueryConfig {
             // The largest example composition set the conformance corpus holds
             // is thousands of rows, and a clinical UI pages; 10_000 is far above
             // any interactive answer while keeping one request's worst case
-            // bounded. A bulk consumer asks for more explicitly, which is the
-            // point — the ceiling makes the unbounded case deliberate.
+            // bounded. A bulk consumer pages with `offset` and `fetch`.
             max_result_rows: 10_000,
         }
     }

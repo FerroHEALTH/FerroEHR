@@ -29563,7 +29563,7 @@
     },
     {
       "name": "Query",
-      "description": "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST)."
+      "description": "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST). An execution serves at most `[record.query] max_result_rows` rows: a `LIMIT` or `fetch` above it, and a query no `LIMIT` and no `fetch` bound that selects more, are a `400` naming the ceiling, never a shortened answer; page with `offset` and `fetch`."
     },
     {
       "name": "ADMIN",
