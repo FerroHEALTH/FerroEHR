@@ -21,9 +21,12 @@
 
 use quick_xml::Reader;
 use quick_xml::Writer;
-use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
+use quick_xml::events::{BytesEnd, BytesStart, Event};
 
+mod chars;
 mod location;
+
+use self::chars::{checked_text, xml_chars};
 
 /// The `xsi` namespace, declared on every serialized root element.
 pub const XSI_NS: &str = "http://www.w3.org/2001/XMLSchema-instance";
@@ -173,79 +176,6 @@ pub enum XmlError {
         /// The character.
         character: char,
     },
-}
-
-/// The first character of `bytes` (UTF-8) outside the XML 1.0 `Char`
-/// production (W3C XML 1.0 §2.2): a C0 control other than tab, line feed and
-/// carriage return, or U+FFFE or U+FFFF; surrogates cannot occur in UTF-8.
-fn first_non_char(bytes: &[u8]) -> Option<char> {
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte < 0x20 && !matches!(byte, b'\t' | b'\n' | b'\r') {
-            return Some(char::from(byte));
-        }
-        if byte == 0xEF && bytes.get(at + 1) == Some(&0xBF) {
-            match bytes.get(at + 2) {
-                Some(0xBE) => return Some('\u{FFFE}'),
-                Some(0xBF) => return Some('\u{FFFF}'),
-                _ => {}
-            }
-        }
-        at += 1;
-    }
-    None
-}
-
-/// The character data of `text`, escaped byte for byte as quick-xml's
-/// `escape` writes it (`< > & ' "` and a carriage return as `&#13;`), in the
-/// same single pass that refuses a character outside XML 1.0's `Char`.
-fn checked_text(text: &str) -> Result<BytesText<'_>, XmlError> {
-    let bytes = text.as_bytes();
-    let mut escaped: Option<String> = None;
-    let (mut from, mut pos) = (0, 0);
-    while let Some(offset) = bytes.get(pos..).and_then(|tail| {
-        tail.iter()
-            .position(|&b| b < 0x20 || matches!(b, b'<' | b'>' | b'&' | b'\'' | b'"' | 0xEF))
-    }) {
-        let at = pos + offset;
-        pos = at + 1;
-        let replacement = match bytes.get(at).copied().unwrap_or_default() {
-            b'<' => "&lt;",
-            b'>' => "&gt;",
-            b'&' => "&amp;",
-            b'\'' => "&apos;",
-            b'"' => "&quot;",
-            b'\r' => "&#13;",
-            b'\t' | b'\n' => continue,
-            0xEF => match first_non_char(bytes.get(at..at + 3).unwrap_or_default()) {
-                Some(character) => return Err(XmlError::Unrepresentable { character }),
-                None => continue,
-            },
-            other => {
-                return Err(XmlError::Unrepresentable {
-                    character: char::from(other),
-                });
-            }
-        };
-        let out = escaped.get_or_insert_with(|| String::with_capacity(text.len() + 16));
-        out.push_str(text.get(from..at).unwrap_or_default());
-        out.push_str(replacement);
-        from = pos;
-    }
-    Ok(match escaped {
-        None => BytesText::from_escaped(text),
-        Some(mut out) => {
-            out.push_str(text.get(from..).unwrap_or_default());
-            BytesText::from_escaped(out)
-        }
-    })
-}
-
-/// Refuses `bytes` when they hold a character outside XML 1.0's `Char`.
-fn xml_chars(bytes: &[u8]) -> Result<(), XmlError> {
-    first_non_char(bytes).map_or(Ok(()), |character| {
-        Err(XmlError::Unrepresentable { character })
-    })
 }
 
 impl XmlError {
