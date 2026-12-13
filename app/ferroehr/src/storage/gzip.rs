@@ -32,6 +32,9 @@ const MAX_MATCH: usize = 258;
 /// The farthest distance DEFLATE codes (RFC 1951 §3.2.5).
 const MAX_DISTANCE: usize = 32_768;
 
+/// The most bytes one stored block holds (RFC 1951 §3.2.4).
+const MAX_STORED: usize = 65_535;
+
 /// The first length of each length code 257 to 285, then its extra bits
 /// (RFC 1951 §3.2.5).
 const LENGTHS: [(u16, u8); 29] = [
@@ -205,10 +208,10 @@ pub fn deflate(text: &[u8]) -> Vec<u8> {
         count: 0,
     };
     bits.out.extend_from_slice(&HEADER);
-    // NOTE: RFC 1951 §3.2.3, the last block (BFINAL 1) in the fixed Huffman codes (BTYPE 01).
+    // NOTE: RFC 1951 §3.2.3, one final block (BFINAL 1) of the fixed codes (BTYPE 01).
     bits.put(1, 1);
     bits.put(1, 2);
-    // NOTE: our own design (#7558), each slot holds one position plus one, zero for none.
+    // NOTE: our own design (#7558), a slot holds a position plus one, zero for none.
     let mut slots = [0u32; 1 << HASH_BITS];
     let mut at = 0;
     while let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) {
@@ -244,11 +247,38 @@ pub fn deflate(text: &[u8]) -> Vec<u8> {
     }
     bits.symbol(256);
     let mut out = bits.finish();
+    if out.len() > HEADER.len() + stored_size(text.len()) {
+        out.truncate(HEADER.len());
+        store(&mut out, text);
+    }
     out.extend_from_slice(&crc32fast::hash(text).to_le_bytes());
     // NOTE: RFC 1952 §2.3.1, ISIZE is the input size modulo 2^32.
     let low = u64::try_from(text.len()).unwrap_or(u64::MAX) & u64::from(u32::MAX);
     out.extend_from_slice(&u32::try_from(low).unwrap_or(u32::MAX).to_le_bytes());
     out
+}
+
+/// The bytes `text` takes as stored blocks: itself and five a block, one
+/// block for an empty text (RFC 1951 §3.2.4).
+#[must_use]
+pub fn stored_size(len: usize) -> usize {
+    len + 5 * len.div_ceil(MAX_STORED).max(1)
+}
+
+/// Writes `text` to `out` as stored blocks, the last one final.
+fn store(out: &mut Vec<u8>, text: &[u8]) {
+    // NOTE: RFC 1951 §3.2.4, a text the codes would grow is stored instead.
+    let mut blocks = text.chunks(MAX_STORED).peekable();
+    if blocks.peek().is_none() {
+        out.extend_from_slice(&[1, 0, 0, 0xff, 0xff]);
+    }
+    while let Some(block) = blocks.next() {
+        let length = u16::try_from(block.len()).unwrap_or(u16::MAX);
+        out.push(u8::from(blocks.peek().is_none()));
+        out.extend_from_slice(&length.to_le_bytes());
+        out.extend_from_slice(&(!length).to_le_bytes());
+        out.extend_from_slice(block);
+    }
 }
 
 /// Where the DEFLATE data of `member` starts, past the header and the
@@ -305,7 +335,7 @@ pub fn inflate(member: &[u8]) -> Result<Vec<u8>, GzipError> {
     let (crc, size) = (word(0)?, word(4)?);
     let size = usize::try_from(size).map_err(GzipError::Size)?;
     let data = member.get(start..end).ok_or(GzipError::Truncated)?;
-    // NOTE: RFC 1951 §3.2.5, a DEFLATE byte codes at most 258 bytes at 2 bits a match, so a larger ISIZE is corrupt.
+    // NOTE: RFC 1951 §3.2.5, two bits code at most 258 bytes, so a larger ISIZE is corrupt.
     if size > data.len().saturating_mul(1032).saturating_add(MAX_MATCH) {
         return Err(GzipError::Deflate(TINFLStatus::Failed));
     }

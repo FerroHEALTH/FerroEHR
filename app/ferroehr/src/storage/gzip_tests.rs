@@ -3,7 +3,9 @@
 
 use std::io::{Read as _, Write as _};
 
-use super::{GzipError, deflate, inflate};
+use proptest::prelude::*;
+
+use super::{GzipError, deflate, inflate, stored_size};
 
 /// A deterministic byte stream of `n` bytes from `seed` (xorshift), drawn
 /// from `alphabet` so the matches range from none to many.
@@ -123,4 +125,67 @@ fn a_damaged_member_is_refused_never_read_short() {
     let mut longer = member.clone();
     longer.insert(member.len() - 8, 0);
     assert!(matches!(inflate(&longer), Err(GzipError::Deflate(_))));
+}
+
+/// The text flate2's reader takes from `member`.
+fn flate2_reads(member: &[u8]) -> Vec<u8> {
+    let mut text = Vec::new();
+    flate2::read::GzDecoder::new(member)
+        .read_to_end(&mut text)
+        .unwrap();
+    text
+}
+
+/// The most a member of `len` bytes may take: the stored form and the 18
+/// bytes of gzip header and trailer (RFC 1952 §2.3).
+fn bound(len: usize) -> usize {
+    stored_size(len) + 18
+}
+
+/// Any byte string: short or past two windows, from noise, from a small
+/// alphabet, or one run.
+fn texts() -> impl Strategy<Value = Vec<u8>> {
+    prop_oneof![
+        proptest::collection::vec(any::<u8>(), 0..512),
+        proptest::collection::vec(any::<u8>(), 30_000..70_000),
+        proptest::collection::vec(prop::sample::select(b"ab{}\":,0".to_vec()), 0..70_000),
+        (any::<u8>(), 0..70_000usize).prop_map(|(byte, n)| vec![byte; n]),
+        (proptest::collection::vec(any::<u8>(), 1..64), 1..2_000usize)
+            .prop_map(|(unit, n)| unit.repeat(n)),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn any_text_round_trips_through_both_readers_within_its_bound(text in texts()) {
+        let member = deflate(&text);
+        prop_assert_eq!(&inflate(&member).unwrap(), &text);
+        prop_assert_eq!(&flate2_reads(&member), &text);
+        prop_assert!(member.len() <= bound(text.len()), "{} > {}", member.len(), bound(text.len()));
+    }
+}
+
+#[test]
+fn an_incompressible_text_is_stored_within_its_bound() {
+    for n in [0, 1, 143, 65_535, 65_536, 200_000] {
+        let text = noise(n, 5, &(0..=255u8).collect::<Vec<_>>());
+        let member = deflate(&text);
+        assert!(
+            member.len() <= bound(n),
+            "{n}: {} > {}",
+            member.len(),
+            bound(n)
+        );
+        assert_eq!(inflate(&member).unwrap(), text, "{n}");
+        assert_eq!(flate2_reads(&member), text, "{n}");
+    }
+    let high: Vec<u8> = (0..10_000u32)
+        .map(|i| 144 + u8::try_from(i % 112).unwrap())
+        .collect();
+    assert!(
+        deflate(&high).len() <= bound(high.len()),
+        "nine-bit literals are stored"
+    );
 }
