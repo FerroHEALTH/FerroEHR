@@ -30,6 +30,31 @@ fn first_non_char(bytes: &[u8]) -> Option<char> {
     None
 }
 
+/// The bytes the text pass stops at: every C0 control (to refuse it, or pass
+/// tab and line feed, or escape a carriage return), the five escaped
+/// characters, and 0xEF, the lead byte of U+FFFE and U+FFFF. One table load a
+/// byte is the whole scan.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "a const table of 256 entries, indexed by bytes below 0x20 and five byte literals"
+)]
+static STOPS: [bool; 256] = {
+    let mut stops = [false; 256];
+    let mut byte = 0;
+    while byte < 0x20 {
+        stops[byte] = true;
+        byte += 1;
+    }
+    // `<`, `>`, `&`, `'`, `"` and 0xEF.
+    stops[0x3C] = true;
+    stops[0x3E] = true;
+    stops[0x26] = true;
+    stops[0x27] = true;
+    stops[0x22] = true;
+    stops[0xEF] = true;
+    stops
+};
+
 /// The character data of `text`, escaped byte for byte as quick-xml's
 /// `escape` writes it (`< > & ' "` and a carriage return as `&#13;`), in the
 /// same single pass that refuses a character outside XML 1.0's `Char`.
@@ -39,7 +64,7 @@ pub(super) fn checked_text(text: &str) -> Result<BytesText<'_>, XmlError> {
     let (mut from, mut pos) = (0, 0);
     while let Some(offset) = bytes.get(pos..).and_then(|tail| {
         tail.iter()
-            .position(|&b| b < 0x20 || matches!(b, b'<' | b'>' | b'&' | b'\'' | b'"' | 0xEF))
+            .position(|&b| STOPS.get(usize::from(b)) == Some(&true))
     }) {
         let at = pos + offset;
         pos = at + 1;
