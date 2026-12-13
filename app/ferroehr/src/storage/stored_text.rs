@@ -10,7 +10,7 @@
 //! [`StoredText::text`]. The clinical schema stores `version.body` as one
 //! gzip member (`bytea`, RFC 1952) and the party schema as `text`; every
 //! reader goes through [`StoredText::of_row`] or [`body_of`], which read
-//! either by the column's type, and every writer through [`stored_body`].
+//! either by the column's type, and every writer through [`bind_body`].
 //! No openEHR spec governs how the server stores or moves the bytes: our own
 //! design.
 
