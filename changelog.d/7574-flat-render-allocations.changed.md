@@ -1,0 +1,1 @@
+- A COMPOSITION read in FLAT or STRUCTURED renders with fewer allocations: the FLAT text writes every key into one buffer, and the template walk looks up its name-fallback table and places each child with no copied key. A FLAT render costs about a quarter less CPU, and the bytes served are unchanged (#7574).

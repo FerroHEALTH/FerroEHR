@@ -213,9 +213,7 @@ fn walk_child<'a, I: Instance<'a>>(
     if occurrences.is_empty() {
         return;
     }
-    if child.max == -1 || child.max > 1 {
-        out.children.entry(child.id.clone()).or_default().indexed = true;
-    }
+    let indexed = child.max == -1 || child.max > 1;
     for (i, occurrence) in occurrences.iter().enumerate() {
         if occurrence
             .value
@@ -231,6 +229,9 @@ fn walk_child<'a, I: Instance<'a>>(
         if let Some(element) = occurrence.element {
             map::emit::emit_rm_attrs(element, "ELEMENT", slot);
         }
+    }
+    if indexed && let Some(placed) = out.children.get_mut(child.id.as_str()) {
+        placed.indexed = true;
     }
 }
 
