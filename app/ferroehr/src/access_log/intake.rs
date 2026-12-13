@@ -552,6 +552,30 @@ pub const PLAIN_18: &str = intake_statement!(
                                                   a.units) t), "
 );
 
+/// Write `entries`, checked and with no index, into the intake on `conn` in
+/// one statement, with no shared part stored before and no token id known:
+/// the audit domain's own records (#5762).
+///
+/// # Errors
+/// As [`IntakeEntry::of`] and [`take_in`].
+pub async fn take_in_unindexed(
+    conn: &mut PgConnection,
+    entries: &mut [AccessLogEntry],
+) -> Result<(), AccessLogError> {
+    let intake = entries
+        .iter_mut()
+        .map(|entry| IntakeEntry::of(entry, None))
+        .collect::<Result<Vec<_>, _>>()?;
+    take_in(
+        conn,
+        &intake,
+        None,
+        &BTreeSet::new(),
+        &tokens::KnownTokens::default(),
+    )
+    .await
+}
+
 /// Write `entries` into the intake on `conn`, in their order, in one
 /// statement ([`PLAIN`]).
 ///

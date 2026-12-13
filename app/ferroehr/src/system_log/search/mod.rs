@@ -227,7 +227,7 @@ fn token<T: std::ops::Deref<Target = str>>(
 }
 
 /// The token of the search fact `fact` of the rendering of `event`, as
-/// [`document_tokens`] reads it from the document, with its text as the fact
+/// `document_tokens` reads it from the document, with its text as the fact
 /// holds it (#7552); none for an element no parameter matches.
 pub(crate) fn fact_token(
     fact: ihe_atna::balp::search::SearchFact<'static>,
@@ -253,7 +253,7 @@ pub(crate) fn fact_token(
 }
 
 /// The search tokens of the search facts `facts` of the rendering of
-/// `event`: the tokens [`document_tokens`] reads from its document, read
+/// `event`: the tokens `document_tokens` reads from its document, read
 /// with no resource written (#7552).
 #[must_use]
 pub(crate) fn fact_tokens(

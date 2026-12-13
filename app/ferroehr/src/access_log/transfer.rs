@@ -310,16 +310,8 @@ impl Checkpoints {
         .await
         .map_err(AccessLogError::from)?;
         store_records(&mut tx, system_id, &bundle, export).await?;
-        crate::access_log::intake::take_in(
-            &mut tx,
-            &[crate::access_log::intake::IntakeEntry::of(
-                &mut entry, None,
-            )?],
-            None,
-            &std::collections::BTreeSet::new(),
-            &crate::access_log::intake::tokens::KnownTokens::default(),
-        )
-        .await?;
+        crate::access_log::intake::take_in_unindexed(&mut tx, std::slice::from_mut(&mut entry))
+            .await?;
         // NOTE: our own design (#5762), the audit domain's own store, whose records are this
         // transaction's rows.
         tx.commit().await.map_err(AccessLogError::from)?;

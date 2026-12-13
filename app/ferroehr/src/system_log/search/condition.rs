@@ -60,36 +60,32 @@ fn criterion_condition(criterion: &AuditCriterion) -> sea_query::Cond {
             any.add(Expr::col(Alias::new(column)).eq(value.clone()))
         })
     };
+    // A value whose key narrows through the token index and whose column decides.
+    let keyed_in = |key: &'static str, column: &'static str, values: &[String]| {
+        values.iter().fold(sea_query::Cond::any(), |any, value| {
+            any.add(
+                sea_query::Cond::all()
+                    .add(Expr::cust_with_values(key, [value.clone()]))
+                    .add(Expr::col(Alias::new(column)).eq(value.clone())),
+            )
+        })
+    };
     match criterion {
         AuditCriterion::Patient(values) => column_in("patient_id", values),
         // NOTE: our own design (#7552), the caller is keyed in the token index, so the key narrows
         // through the index and the column decides.
-        AuditCriterion::Agent(values) => {
-            values.iter().fold(sea_query::Cond::any(), |any, value| {
-                any.add(
-                    sea_query::Cond::all()
-                        .add(Expr::cust_with_values(
-                            "search_keys @> audit.search_key(3, $1)",
-                            [value.clone()],
-                        ))
-                        .add(Expr::col(Alias::new("principal")).eq(value.clone())),
-                )
-            })
-        }
+        AuditCriterion::Agent(values) => keyed_in(
+            "search_keys @> audit.search_key(3, $1)",
+            "principal",
+            values,
+        ),
         // NOTE: our own design (#6202): resource_id is keyed by its hash in the token index, which
         // a long stored query name fits, so the key narrows through the index and the text decides.
-        AuditCriterion::Entity(values) => {
-            values.iter().fold(sea_query::Cond::any(), |any, value| {
-                any.add(
-                    sea_query::Cond::all()
-                        .add(Expr::cust_with_values(
-                            crate::system_log::search::IdentifierColumn::ResourceId.hashed(),
-                            [value.clone()],
-                        ))
-                        .add(Expr::col(Alias::new("resource_id")).eq(value.clone())),
-                )
-            })
-        }
+        AuditCriterion::Entity(values) => keyed_in(
+            crate::system_log::search::IdentifierColumn::ResourceId.hashed(),
+            "resource_id",
+            values,
+        ),
         AuditCriterion::Action(values) => column_in("action", values),
         AuditCriterion::Outcome(values) => {
             values.iter().fold(sea_query::Cond::any(), |any, value| {
