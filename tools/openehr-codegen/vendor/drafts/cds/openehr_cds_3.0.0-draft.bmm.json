@@ -4068,7 +4068,13 @@
             "ancestors": [
                 "String"
             ],
-            "item_names": []
+            "item_names": [
+                "OBSERVATION",
+                "EVALUATION",
+                "INSTRUCTION",
+                "ACTION",
+                "ADMIN_ENTRY"
+            ]
         },
         "RULE": {
             "name": "RULE",

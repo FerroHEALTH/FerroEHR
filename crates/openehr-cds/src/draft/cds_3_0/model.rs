@@ -14944,7 +14944,28 @@ pub static TABLE: ClassTable = ClassTable {
         RmEnumeration {
             name: "RM_ENTRY_CLASS",
             underlying_type: "STRING",
-            literals: &[],
+            literals: &[
+                RmEnumLiteral {
+                    name: "OBSERVATION",
+                    value: EnumValue::Str("OBSERVATION"),
+                },
+                RmEnumLiteral {
+                    name: "EVALUATION",
+                    value: EnumValue::Str("EVALUATION"),
+                },
+                RmEnumLiteral {
+                    name: "INSTRUCTION",
+                    value: EnumValue::Str("INSTRUCTION"),
+                },
+                RmEnumLiteral {
+                    name: "ACTION",
+                    value: EnumValue::Str("ACTION"),
+                },
+                RmEnumLiteral {
+                    name: "ADMIN_ENTRY",
+                    value: EnumValue::Str("ADMIN_ENTRY"),
+                },
+            ],
         },
         RmEnumeration {
             name: "RULE_OUTCOME_KIND",

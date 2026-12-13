@@ -30,15 +30,15 @@ RETRIEVED="2026-12-13"
 # published them beside the drafts: FerroTASK rewrites them to the restructured
 # drafts and publishes them again under FerroHEALTH/FerroTASK#896 and #902.
 PINS=(
-  "1fa34b0c5454af9785d0582760b2391200c51d72 cds/SOURCES.md 31831245697c1bcab5d51b93a597fb75bab96702f7648a6ca6cfe9f8ef044e7d"
+  "1f72fd74ed4851f04d7c3c4225d510452b2c63c9 cds/SOURCES.md 31831245697c1bcab5d51b93a597fb75bab96702f7648a6ca6cfe9f8ef044e7d"
   "4674316718fa66291853a849bac12a0d1abcbd09 cds/examples/cha2ds2_vasc.module.json 14bb24d394bfbc12d100c1256cb51064d8ad048826132c9b09dfc5878eea72b2"
   "4674316718fa66291853a849bac12a0d1abcbd09 cds/examples/sepsis_screen.module.json 795a8af670708e20752fa7b49c366bbc0b3c40fa2391371845bd5cc4841cbd4c"
   "4674316718fa66291853a849bac12a0d1abcbd09 cds/examples/sepsis_screen.opt 72e3275df3ad04b0120ac809a5df766f874e886111690f77c8d7abe054c26c55"
   "4674316718fa66291853a849bac12a0d1abcbd09 cds/examples/sepsis_screen.public.jwk.json 2c17640a1d203eeb84132960d0641aca3b0cbddc9fc6d57f033a2d3f55c31afa"
-  "1fa34b0c5454af9785d0582760b2391200c51d72 cds/openehr_cds_3.0.0-draft.bmm.json 771f1e01c0543b33ada8c2fe42b8fe67645bbfd646bf2e056704c49439466b22"
-  "1fa34b0c5454af9785d0582760b2391200c51d72 proc/SOURCES.md 6ad92388c2b648bfd7b7b6df83865260f6bbb27184239ac159dae1115c9ba007"
+  "1f72fd74ed4851f04d7c3c4225d510452b2c63c9 cds/openehr_cds_3.0.0-draft.bmm.json be83b9354629d6d4fb253079435fdcb58c7a788fcf747b27c4574665b9acc0b1"
+  "1f72fd74ed4851f04d7c3c4225d510452b2c63c9 proc/SOURCES.md 6ad92388c2b648bfd7b7b6df83865260f6bbb27184239ac159dae1115c9ba007"
   "4674316718fa66291853a849bac12a0d1abcbd09 proc/examples/sepsis_screening.work_plan.json f869e1b364d27a36b02e2c806452b075a10c2a5a557248bc1495c30c88641e64"
-  "1fa34b0c5454af9785d0582760b2391200c51d72 proc/openehr_proc_2.0.0-draft.bmm.json cb055eb8ab4913f36ace72e978903b245ff5540e123fdc076df6b616ba029896"
+  "1f72fd74ed4851f04d7c3c4225d510452b2c63c9 proc/openehr_proc_2.0.0-draft.bmm.json cb055eb8ab4913f36ace72e978903b245ff5540e123fdc076df6b616ba029896"
 )
 
 pinned_require curl shasum
