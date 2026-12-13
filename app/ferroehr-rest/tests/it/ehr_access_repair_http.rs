@@ -85,14 +85,7 @@ async fn app() -> (testkit::TestDb, PgPool, Router) {
     )
     .await
     .expect("the settings commit");
-    sqlx::query(
-        "UPDATE version SET body = jsonb_set(body::jsonb, '{settings,default_access}', \
-         '\"bogus\"')::text WHERE kind = 'EHR_ACCESS' AND ehr_id = $1",
-    )
-    .bind(held)
-    .execute(&pool)
-    .await
-    .expect("store settings that do not parse");
+    common::store_default_access(&pool, held, "bogus").await;
     svc.rebuild_ehr_access_projection(Rebuild::Refill)
         .await
         .expect("the projection is rebuilt from the stored bodies");

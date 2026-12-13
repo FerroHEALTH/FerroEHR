@@ -13,12 +13,13 @@
 //! No openEHR spec governs the cascade or the foreign-key graph: our own
 //! design over the greenfield schema.
 
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::stored_text::{bind_body, body_of};
 
 /// Every EHR id in the repository.
 ///
@@ -381,12 +382,15 @@ pub async fn locked_version_bodies(
     tx: &mut PgConnection,
     vo_id: VoId,
 ) -> Result<Vec<(i32, Option<String>)>, StorageError> {
-    Ok(sqlx::query_as(
+    let rows = sqlx::query(
         "SELECT sys_version, body FROM version WHERE vo_id = $1 ORDER BY sys_version FOR UPDATE",
     )
     .bind(vo_id)
     .fetch_all(tx)
-    .await?)
+    .await?;
+    rows.iter()
+        .map(|row| Ok((row.try_get("sys_version")?, body_of(row, "body")?)))
+        .collect()
 }
 
 /// Replaces the stored body of one version of `vo_id` with `body`, its
@@ -402,17 +406,23 @@ pub async fn replace_version_body(
     body: &str,
     digest: &[u8],
 ) -> Result<(), StorageError> {
-    sqlx::query(
+    let kind: String =
+        sqlx::query_scalar("SELECT kind FROM version WHERE vo_id = $1 AND sys_version = $2")
+            .bind(vo_id)
+            .bind(sys_version)
+            .fetch_one(&mut *tx)
+            .await?;
+    let query = sqlx::query(
         "UPDATE version SET body = $3, content_digest = $4, signature = NULL, \
                 signature_client_supplied = false \
          WHERE vo_id = $1 AND sys_version = $2",
     )
     .bind(vo_id)
-    .bind(sys_version)
-    .bind(body)
-    .bind(digest)
-    .execute(tx)
-    .await?;
+    .bind(sys_version);
+    bind_body(query, &kind, Some(body))?
+        .bind(digest)
+        .execute(tx)
+        .await?;
     Ok(())
 }
 

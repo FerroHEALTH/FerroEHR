@@ -53,6 +53,7 @@ ferrohealth-health = { workspace = true, features = ["registry"] }
 ferroehr-ext = { path = "../ferroehr-ext", optional = true }
 # A stored body and an archived blob travel as shared slices.
 bytes = { workspace = true }
+flate2 = { workspace = true }
 http.workspace = true
 secrecy.workspace = true
 urlencoding.workspace = true

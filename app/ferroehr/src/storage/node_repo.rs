@@ -28,6 +28,7 @@ use crate::storage::compact::{Compact, RootIdentity};
 use crate::storage::error::StorageError;
 use crate::storage::row::ReadRow;
 use crate::storage::shared::resolved_data_text;
+use crate::storage::stored_text::body_of;
 
 /// The columns [`row_fragment`] reads after `data`, in the order every read
 /// statement selects them: the fragment's columns, the header columns, the
@@ -495,14 +496,13 @@ async fn read_root_bodies(
     .bind(&sys_versions)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
-    let mut by_key: HashMap<(Uuid, i32), Value> = rows
-        .into_iter()
-        .map(|row| {
-            let text: String = row.try_get("body")?;
+    let mut by_key: HashMap<(Uuid, i32), Value> = HashMap::with_capacity(rows.len());
+    for row in &rows {
+        if let Some(text) = body_of(row, "body")? {
             let value: Value = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
-            Ok(((row.try_get("vo_id")?, row.try_get("sys_version")?), value))
-        })
-        .collect::<Result<_, StorageError>>()?;
+            by_key.insert((row.try_get("vo_id")?, row.try_get("sys_version")?), value);
+        }
+    }
     for anchor in roots {
         if let Some(body) = by_key.remove(&(anchor.vo_id.0, anchor.sys_version)) {
             out.insert(*anchor, body);
@@ -527,13 +527,17 @@ pub async fn first_version_root(
     tx: &mut PgConnection,
     vo_id: VoId,
 ) -> Result<Option<(Option<String>, Option<String>)>, StorageError> {
-    // Two text scalars off the materialized body — never a fragment fetch and
-    // a Value parse for a two-field comparison.
+    // Two text scalars off the root row, which holds the root's own members:
+    // never an inflate and a Value parse for a two-field comparison.
     Ok(sqlx::query_as(
-        "SELECT (body)::jsonb ->> 'archetype_node_id', \
-         (body)::jsonb #>> '{category,defining_code,code_string}' \
-         FROM version WHERE vo_id = $1 AND body IS NOT NULL \
-         ORDER BY sys_version LIMIT 1",
+        "SELECT COALESCE(n.data->>'archetype_node_id', \
+                         ext.node_archetype_node_id(n.archetype, n.rm_version)), \
+                n.data #>> '{category,defining_code,code_string}' \
+         FROM (SELECT tier, vo_id, content_key FROM version \
+               WHERE vo_id = $1 AND body IS NOT NULL \
+               ORDER BY sys_version LIMIT 1) f \
+         JOIN node n ON n.tier = f.tier AND n.vo_id = f.vo_id \
+          AND n.sys_version = f.content_key AND n.num = 0",
     )
     .bind(vo_id)
     .fetch_optional(&mut *tx)

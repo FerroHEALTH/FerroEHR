@@ -2206,6 +2206,7 @@ dependencies = [
  "ferrohealth-telemetry",
  "ferrohealth-usage-report",
  "fhir-types",
+ "flate2",
  "futures",
  "hmac 0.13.0",
  "http",

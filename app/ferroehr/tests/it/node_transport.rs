@@ -128,8 +128,8 @@ async fn stored(pool: &PgPool, vo: VoId) -> Vec<Stored> {
 /// The rows the decomposition of the stored first version of `vo` cuts, as
 /// the node rebuild decomposes it.
 async fn decomposed(pool: &PgPool, vo: VoId) -> Vec<Stored> {
-    let (body, uid, template): (String, String, Option<String>) = sqlx::query_as(
-        "SELECT v.body::text, ext.version_uid(v.vo_id, v.creating_system_id, v.trunk_version, \
+    let (body, uid, template): (Vec<u8>, String, Option<String>) = sqlx::query_as(
+        "SELECT v.body, ext.version_uid(v.vo_id, v.creating_system_id, v.trunk_version, \
          v.branch_number, v.branch_version), v.template_id \
          FROM version v WHERE v.vo_id = $1 AND v.sys_version = 1",
     )
@@ -137,7 +137,8 @@ async fn decomposed(pool: &PgPool, vo: VoId) -> Vec<Stored> {
     .fetch_one(pool)
     .await
     .expect("the stored version");
-    let body: Value = serde_json::from_str(&body).expect("the body parses");
+    let body = ferroehr::storage::stored_text::inflate(&body).expect("the body inflates");
+    let body: Value = serde_json::from_slice(&body).expect("the body parses");
     let root = RootIdentity {
         version_uid: &uid,
         template_id: template.as_deref(),

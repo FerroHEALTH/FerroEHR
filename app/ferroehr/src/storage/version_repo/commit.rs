@@ -27,6 +27,7 @@ use crate::db::server_version::FindOrStore;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
+use crate::storage::stored_text::bind_body;
 
 pub(super) mod text;
 
@@ -324,12 +325,16 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
     sql.finish()
 }
 
-/// Bind the twenty parameters of `v` that [`text::version_ctes`] reads.
+/// Bind the twenty parameters of `v` that [`text::version_ctes`] reads, the
+/// body as its schema stores it ([`bind_body`]).
+///
+/// # Errors
+/// [`StorageError::BodyDeflate`] when the body does not compress.
 pub(super) fn bind_version<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     v: &FoldedVersion<'q>,
-) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
-    query
+) -> Result<sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>, StorageError> {
+    let query = query
         .bind(v.vo_id)
         .bind(v.kind)
         .bind(v.sys_version)
@@ -342,14 +347,14 @@ pub(super) fn bind_version<'q>(
         .bind(v.template_id)
         .bind(v.signature)
         .bind(v.signature_client_supplied)
-        .bind(v.stable_compatible)
-        .bind(v.body)
+        .bind(v.stable_compatible);
+    Ok(bind_body(query, v.kind, v.body)?
         .bind(v.time_committed.to_string())
         .bind(serde_json::json!(v.origins))
         .bind(super::optional_json_array(v.other_input_version_uids))
         .bind(v.content_digest)
         .bind(v.content_sys_version)
-        .bind(v.root_archetype)
+        .bind(v.root_archetype))
 }
 
 /// Bind the episodes of a placed `v` as one `bytea[]`, the parameter
@@ -500,7 +505,7 @@ pub async fn commit_folded(
             None,
         ),
         Some(v) => {
-            let query = bind_version(query, &v);
+            let query = bind_version(query, &v)?;
             let query = match &guard {
                 Some(guard) => query
                     .bind(guard.expected_head)
