@@ -9,12 +9,12 @@
 //! `org.openehr.rm.ehr.ehr_status.adoc`). No openEHR spec governs the join
 //! mechanics: our own design.
 
-use sea_query::{Alias, Expr, ExprTrait as _, JoinType, Query};
+use sea_query::{Expr, ExprTrait as _, JoinType, Query};
 
 use crate::db::iden::{Ehr, Node};
 
 use super::Builder;
-use super::expr::col;
+use super::expr::{col, iden};
 use super::from::research_objection_clear;
 
 impl Builder<'_> {
@@ -146,7 +146,7 @@ impl Builder<'_> {
         let alias = format!("qg{}", self.next_ctr());
         let mut sub = Query::select();
         sub.expr(Expr::val(1))
-            .from_as(Ehr::Table, Alias::new(alias.as_str()))
+            .from_as(Ehr::Table, iden(alias.as_str()))
             .and_where(col(&alias, Ehr::Id).eq(col(root, Node::EhrId)))
             .and_where(col(&alias, Ehr::IsQueryable).eq(true))
             .and_where(col(&alias, Ehr::RestrictedAt).is_null())
@@ -198,9 +198,9 @@ impl Builder<'_> {
         let link = col(&alias, Ehr::Id).eq(col(root, Node::EhrId));
         if self.streaming {
             self.q
-                .join_as(JoinType::Join, Ehr::Table, Alias::new(alias.as_str()), link);
+                .join_as(JoinType::Join, Ehr::Table, iden(alias.as_str()), link);
         } else {
-            self.q.from_as(Ehr::Table, Alias::new(alias.as_str()));
+            self.q.from_as(Ehr::Table, iden(alias.as_str()));
             self.q.and_where(link);
         }
         self.q.and_where(col(&alias, Ehr::IsQueryable).eq(true));

@@ -18,13 +18,13 @@
 
 use std::collections::BTreeSet;
 
-use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, JoinType, Order, Query, SelectStatement};
+use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Order, Query, SelectStatement};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{Coercion, LeafPath, PathTarget, SelectValue, StructureStep};
 use crate::db::iden::Node;
 
-use super::expr::{col, derived_col, order_coercion, type_cond};
+use super::expr::{col, derived_col, iden, order_coercion, type_cond};
 use super::from::attribute_child;
 use super::{Builder, ValueMode};
 
@@ -83,32 +83,27 @@ impl Deferred {
     ) -> SelectStatement {
         for (k, parent) in self.parents.iter().enumerate() {
             for (column, suffix) in PARENT_KEY {
-                page.expr_as(col(parent, column), Alias::new(format!("dp{k}_{suffix}")));
+                page.expr_as(col(parent, column), iden(&format!("dp{k}_{suffix}")));
             }
         }
         let mut outer = Query::select();
-        outer.column((Alias::new(PAGE), Asterisk));
+        outer.column((iden(PAGE), Asterisk));
         for (expr, alias) in self.cells {
-            outer.expr_as(expr, Alias::new(alias));
+            outer.expr_as(expr, iden(&alias));
         }
-        outer.from_subquery(page, Alias::new(PAGE));
+        outer.from_subquery(page, iden(PAGE));
         for (k, parent) in self.parents.iter().enumerate() {
             let mut key = Query::select();
             for (column, suffix) in PARENT_KEY {
                 key.expr_as(derived_col(PAGE, &format!("dp{k}_{suffix}")), column);
             }
-            outer.join_lateral(
-                JoinType::Join,
-                key,
-                Alias::new(parent.as_str()),
-                Expr::val(true),
-            );
+            outer.join_lateral(JoinType::Join, key, iden(parent.as_str()), Expr::val(true));
         }
         for (alias, rows) in self.bindings {
             outer.join_lateral(
                 JoinType::LeftJoin,
                 rows,
-                Alias::new(alias.as_str()),
+                iden(alias.as_str()),
                 Expr::val(true),
             );
         }
@@ -128,8 +123,8 @@ pub(super) fn bound_rows(
     on: Expr,
 ) -> SelectStatement {
     let mut rows = Query::select();
-    rows.column((Alias::new(inner), Asterisk))
-        .from_as(table, Alias::new(inner))
+    rows.column((iden(inner), Asterisk))
+        .from_as(table, iden(inner))
         .and_where(on)
         .offset(0);
     rows

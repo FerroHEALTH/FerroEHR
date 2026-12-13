@@ -10,11 +10,11 @@
 //! design (#5645, #5699, #6075).
 
 use sea_query::extension::postgres::PgFunc;
-use sea_query::{Alias, CommonTableExpression, Expr, ExprTrait, Query};
+use sea_query::{CommonTableExpression, Expr, ExprTrait, Query};
 use uuid::Uuid;
 
 use super::access::CARE;
-use super::expr::col;
+use super::expr::{col, iden};
 use crate::access_eval::care_tie::CareNeed;
 use crate::access_eval::condition::care::{Care, CaredEhr, CaredSubject, ProjectedCare};
 use crate::access_eval::condition::{AccessCondition, ConditionGroups};
@@ -44,11 +44,11 @@ pub(super) fn census_table(condition: &AccessCondition) -> Option<CommonTableExp
     };
     let mut row = Query::select();
     row.expr_as(
-        Expr::val(census_text(cared, condition.episodic)).cast_as(Alias::new("jsonb")),
-        Alias::new(SUBJECTS),
+        Expr::val(census_text(cared, condition.episodic)).cast_as(iden("jsonb")),
+        iden(SUBJECTS),
     );
     let mut table = CommonTableExpression::new();
-    table.query(row).table_name(Alias::new(CARED));
+    table.query(row).table_name(iden(CARED));
     Some(table)
 }
 
@@ -168,9 +168,7 @@ fn census_probe(
     test: impl FnOnce(Expr, Expr) -> Expr,
 ) -> Expr {
     let mut subjects = Query::select();
-    subjects
-        .column(Alias::new(SUBJECTS))
-        .from(Alias::new(CARED));
+    subjects.column(iden(SUBJECTS)).from(iden(CARED));
     let key = Expr::cust_with_exprs(
         "($1 || chr(31) || CASE WHEN $1 = $3 THEN lower($2) ELSE $2 END)",
         [
@@ -182,7 +180,7 @@ fn census_probe(
     let mut probe = Query::select();
     probe
         .expr(Expr::val(1))
-        .from_as(Ehr::Table, Alias::new(CARE))
+        .from_as(Ehr::Table, iden(CARE))
         .and_where(col(CARE, Ehr::Id).eq(target))
         .and_where(test(Expr::SubQuery(None, Box::new(subjects.into())), key));
     Expr::exists(probe)

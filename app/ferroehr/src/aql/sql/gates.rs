@@ -287,7 +287,7 @@ fn own_record(own: &OwnRecords, h: &str) -> sea_query::SelectStatement {
     let mut probe = sea_query::Query::select();
     probe
         .expr(Expr::val(1))
-        .from_as(Ehr::Table, sea_query::Alias::new(OWN))
+        .from_as(Ehr::Table, super::expr::iden(OWN))
         .and_where(col(OWN, Ehr::Id).eq(col(h, VoHead::EhrId)))
         .and_where(
             Expr::tuple([col(OWN, Ehr::SubjectId), col(OWN, Ehr::SubjectNamespace)]).in_tuples(

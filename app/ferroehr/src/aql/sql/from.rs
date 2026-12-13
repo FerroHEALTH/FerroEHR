@@ -28,7 +28,7 @@
 //! QUERY master03 §Variables lets any FROM variable be read and is silent on the
 //! row shape of a disjunction, so that shape is our own design.
 
-use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
+use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
 use crate::aql::error::{AqlError, AqlFeatureError, SqlError};
 use crate::aql::ir::{
@@ -38,7 +38,7 @@ use crate::aql::ir::{
 use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
 use super::contained::contained_rows;
-use super::expr::{cast, col, hot, type_cond};
+use super::expr::{cast, col, hot, iden, type_cond};
 use super::head::{HeadPlacement, bind_head, is_root_only, node_key, trunk_head_version};
 use super::{Builder, VoGroup};
 
@@ -112,7 +112,7 @@ fn folder_items_exists(parent_node: &str, child_node: &str) -> Expr {
     let sf = format!("{parent_node}_items_sf");
     let mut sub = Query::select();
     sub.expr(Expr::val(1));
-    sub.from_as(Node::Table, Alias::new(sf.as_str()));
+    sub.from_as(Node::Table, iden(sf.as_str()));
     sub.and_where(hot(&sf, Node::Tier));
     sub.and_where(col(&sf, Node::VoId).eq(col(parent_node, Node::VoId)));
     sub.and_where(col(&sf, Node::SysVersion).eq(col(parent_node, Node::SysVersion)));
@@ -631,13 +631,13 @@ impl Builder<'_> {
             self.q.join_lateral(
                 JoinType::LeftJoin,
                 sub,
-                Alias::new(alias.as_str()),
+                iden(alias.as_str()),
                 Expr::val(true),
             );
         } else {
             self.q.from_function(
                 binding_rows(table, &alias, &inner, on),
-                Alias::new(alias.as_str()),
+                iden(alias.as_str()),
             );
         }
         Ok(alias)
@@ -660,7 +660,7 @@ impl Builder<'_> {
             Some(Source::Version(_)) => self.walk_version_source(sid, contained, ehr, vo),
             Some(Source::Ehr(e)) => {
                 let alias = format!("e{sid}");
-                self.q.from_as(Ehr::Table, Alias::new(alias.as_str()));
+                self.q.from_as(Ehr::Table, iden(alias.as_str()));
                 self.ehr_alias.insert(sid, alias.clone());
                 let preds = e.predicates.clone();
                 for p in &preds {
@@ -777,7 +777,7 @@ impl Builder<'_> {
             Some(parent) if self.ctx.names_ehrs() => {
                 self.q.from_function(
                     contained_rows(&node, &parent.node, Vec::new()),
-                    Alias::new(node.as_str()),
+                    iden(node.as_str()),
                 );
                 fenced = true;
             }
@@ -788,13 +788,13 @@ impl Builder<'_> {
                 let conds = self.rm_conds(&inner, r)?;
                 self.q.from_function(
                     contained_rows(&node, &parent.node, conds),
-                    Alias::new(node.as_str()),
+                    iden(node.as_str()),
                 );
                 fenced = true;
                 kept_inside = true;
             }
             _ => {
-                self.q.from_as(Node::Table, Alias::new(node.as_str()));
+                self.q.from_as(Node::Table, iden(node.as_str()));
             }
         }
         if !fenced {
@@ -818,7 +818,7 @@ impl Builder<'_> {
             })
         } else {
             let voa = format!("v{sid}");
-            self.q.from_as(VersionRow::Table, Alias::new(voa.as_str()));
+            self.q.from_as(VersionRow::Table, iden(voa.as_str()));
             self.q.and_where(hot(&voa, VersionRow::Tier));
             self.q
                 .and_where(col(&node, Node::VoId).eq(col(&voa, VersionRow::VoId)));
@@ -906,7 +906,7 @@ impl Builder<'_> {
                 let alias = format!("x{}", self.next_ctr());
                 let mut sub = Query::select();
                 sub.expr(Expr::val(1));
-                sub.from_as(Node::Table, Alias::new(alias.as_str()));
+                sub.from_as(Node::Table, iden(alias.as_str()));
                 sub.and_where(hot(&alias, Node::Tier));
                 self.anchor_correlation(&mut sub, anchor, &alias, &r.rm_type, &r.scope)?;
                 for cond in self.rm_conds(&alias, &r)? {
@@ -991,7 +991,7 @@ impl Builder<'_> {
         scope: &VersionScope,
     ) -> String {
         let voa = format!("xv{}", self.next_ctr());
-        sub.from_as(VersionRow::Table, Alias::new(voa.as_str()));
+        sub.from_as(VersionRow::Table, iden(voa.as_str()));
         sub.and_where(hot(&voa, VersionRow::Tier));
         sub.and_where(col(alias, Node::VoId).eq(col(&voa, VersionRow::VoId)));
         sub.and_where(col(alias, Node::SysVersion).eq(node_key(&voa, scope)));
@@ -1055,20 +1055,16 @@ impl Builder<'_> {
             self.q.join_as(
                 JoinType::Join,
                 VersionRow::Table,
-                Alias::new(vo.as_str()),
+                iden(vo.as_str()),
                 vo_link,
             );
             bind_head(&mut self.q, &vo, true, self.gates, HeadPlacement::Join);
-            self.q.join_as(
-                JoinType::Join,
-                Node::Table,
-                Alias::new(node.as_str()),
-                node_link,
-            );
+            self.q
+                .join_as(JoinType::Join, Node::Table, iden(node.as_str()), node_link);
         } else {
-            self.q.from_as(VersionRow::Table, Alias::new(vo.as_str()));
+            self.q.from_as(VersionRow::Table, iden(vo.as_str()));
             bind_head(&mut self.q, &vo, true, self.gates, HeadPlacement::From);
-            self.q.from_as(Node::Table, Alias::new(node.as_str()));
+            self.q.from_as(Node::Table, iden(node.as_str()));
             self.q.and_where(vo_link);
             self.q.and_where(node_link);
         }
@@ -1096,12 +1092,11 @@ impl Builder<'_> {
             self.q.join_as(
                 JoinType::Join,
                 CommitAudit::Table,
-                Alias::new(alias.as_str()),
+                iden(alias.as_str()),
                 cond,
             );
         } else {
-            self.q
-                .from_as(CommitAudit::Table, Alias::new(alias.as_str()));
+            self.q.from_as(CommitAudit::Table, iden(alias.as_str()));
             self.q.and_where(cond);
         }
         self.audit_alias.insert(voa.to_owned(), alias.clone());
@@ -1166,16 +1161,14 @@ pub(super) fn binding_rows(
     let mut one = Query::select();
     one.expr(Expr::val(1));
     let mut rows = Query::select();
-    rows.column((Alias::new(inner), Asterisk))
-        .from_subquery(one, Alias::new(format!("{alias}_one")));
+    rows.column((iden(inner), Asterisk))
+        .from_subquery(one, iden(&format!("{alias}_one")));
     match table {
         BoundTable::Node => rows
-            .join_as(JoinType::LeftJoin, Node::Table, Alias::new(inner), on)
+            .join_as(JoinType::LeftJoin, Node::Table, iden(inner), on)
             .order_by_expr(col(inner, Node::Num), sea_query::Order::Asc),
-        BoundTable::Version => {
-            rows.join_as(JoinType::LeftJoin, VersionRow::Table, Alias::new(inner), on)
-        }
+        BoundTable::Version => rows.join_as(JoinType::LeftJoin, VersionRow::Table, iden(inner), on),
     };
     rows.offset(0);
-    sea_query::Func::cust(Alias::new("LATERAL")).arg(Expr::from(rows))
+    sea_query::Func::cust(iden("LATERAL")).arg(Expr::from(rows))
 }

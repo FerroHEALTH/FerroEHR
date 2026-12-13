@@ -15,7 +15,7 @@
 //! time.
 
 use sea_query::{
-    Alias, Expr, ExprTrait as _, Func, PostgresQueryBuilder, QueryBuilder as _, SqlWriterValues,
+    Expr, ExprTrait as _, Func, PostgresQueryBuilder, QueryBuilder as _, SqlWriterValues,
     WindowStatement,
 };
 
@@ -25,7 +25,9 @@ use crate::aql::ir::{
 };
 use crate::db::iden::{Node, VersionRow};
 
-use super::expr::{col, leaf_path_string, literal_value, order_coercion, to_jsonb, type_cond};
+use super::expr::{
+    col, iden, leaf_path_string, literal_value, order_coercion, to_jsonb, type_cond,
+};
 use super::from::BoundEdge;
 use super::{Builder, CellKind, ColumnSpec, ValueMode};
 
@@ -74,7 +76,7 @@ impl Builder<'_> {
                 } else {
                     held
                 };
-                self.q.expr_as(held, Alias::new(flag.as_str()));
+                self.q.expr_as(held, iden(flag.as_str()));
                 settled.push(flag);
             }
             // NOTE: our own design (#5639), every EHR whose data an aggregate read is accessed
@@ -84,7 +86,7 @@ impl Builder<'_> {
             } else {
                 ehr
             };
-            self.q.expr_as(ehr, Alias::new(alias.as_str()));
+            self.q.expr_as(ehr, iden(alias.as_str()));
             aliases.push(alias);
         }
         (aliases, settled)
@@ -107,10 +109,9 @@ impl Builder<'_> {
         for (i, (root, _)) in roots.iter().enumerate() {
             let vo = format!("{}{i}", super::ACCESS_VO_PREFIX);
             let sv = format!("{}{i}", super::ACCESS_SV_PREFIX);
+            self.q.expr_as(col(root, Node::VoId), iden(vo.as_str()));
             self.q
-                .expr_as(col(root, Node::VoId), Alias::new(vo.as_str()));
-            self.q
-                .expr_as(col(root, Node::SysVersion), Alias::new(sv.as_str()));
+                .expr_as(col(root, Node::SysVersion), iden(sv.as_str()));
             aliases.push((vo, sv));
         }
         aliases
@@ -130,7 +131,7 @@ impl Builder<'_> {
                 Some(first) => Expr::case(first.clone(), read).into(),
                 None => read,
             };
-            self.q.expr_as(cell, Alias::new(alias));
+            self.q.expr_as(cell, iden(alias));
         };
         column(
             Expr::cust("(SELECT rr.policy FROM request_revisions rr)"),
@@ -262,7 +263,7 @@ impl Builder<'_> {
         match self.deferred.as_mut().filter(|_| after_page) {
             Some(deferred) => deferred.cell(to_jsonb(expr), alias),
             None => {
-                self.q.expr_as(to_jsonb(expr), Alias::new(alias));
+                self.q.expr_as(to_jsonb(expr), iden(alias));
             }
         }
         Ok(())
@@ -310,7 +311,7 @@ impl Builder<'_> {
                     .into(),
                 _ => locator,
             };
-            self.q.expr_as(expr, Alias::new(sql_col.as_str()));
+            self.q.expr_as(expr, iden(sql_col.as_str()));
             sql_cols.push(sql_col);
         }
         Ok(ColumnSpec {

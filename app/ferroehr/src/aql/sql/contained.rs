@@ -4,11 +4,11 @@
 //! The FROM item of a node read inside the object of the node that contains
 //! it (`super::from`).
 
-use sea_query::{Alias, Asterisk, Expr, Query};
+use sea_query::{Asterisk, Expr, Query};
 
 use crate::db::iden::Node;
 
-use super::expr::hot;
+use super::expr::{hot, iden};
 use super::from::strict_descendant;
 
 /// The `LATERAL` FROM item of the content node `alias` contained in the node
@@ -28,13 +28,13 @@ pub(super) fn contained_rows(
 ) -> sea_query::FunctionCall {
     let inner = format!("{alias}_s");
     let mut rows = Query::select();
-    rows.column((Alias::new(inner.as_str()), Asterisk))
-        .from_as(Node::Table, Alias::new(inner.as_str()))
+    rows.column((iden(inner.as_str()), Asterisk))
+        .from_as(Node::Table, iden(inner.as_str()))
         .and_where(hot(&inner, Node::Tier))
         .and_where(strict_descendant(&inner, parent));
     for cond in conds {
         rows.and_where(Expr::cust_with_exprs("($1) IS TRUE", [cond]));
     }
     rows.offset(0);
-    sea_query::Func::cust(Alias::new("LATERAL")).arg(Expr::from(rows))
+    sea_query::Func::cust(iden("LATERAL")).arg(Expr::from(rows))
 }

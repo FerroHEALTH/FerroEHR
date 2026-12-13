@@ -19,7 +19,7 @@
 //! the head always costs less. No openEHR spec governs storage access paths:
 //! our own design.
 
-use sea_query::{Alias, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{Source, VersionScope};
@@ -27,7 +27,7 @@ use crate::db::iden::{VersionRow, VoHead};
 
 use super::Builder;
 use super::coerce::coerce_rhs;
-use super::expr::{binoper, col, version_field_expr};
+use super::expr::{binoper, col, iden, version_field_expr};
 
 /// Where [`bind_head`] puts the head row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,10 +68,10 @@ pub(super) fn bind_head(
     let cond = head_cond(&h, version_alias, latest, gates);
     match placement {
         HeadPlacement::Join => {
-            q.join_as(JoinType::Join, VoHead::Table, Alias::new(h.as_str()), cond);
+            q.join_as(JoinType::Join, VoHead::Table, iden(h.as_str()), cond);
         }
         HeadPlacement::From => {
-            q.from_as(VoHead::Table, Alias::new(h.as_str()));
+            q.from_as(VoHead::Table, iden(h.as_str()));
             q.and_where(cond);
         }
         HeadPlacement::Joined => {
@@ -92,12 +92,7 @@ pub(super) fn bind_named_head(
 ) {
     let h = head_alias(version_alias);
     let cond = head_cond(&h, version_alias, latest, gates);
-    q.join_as(
-        JoinType::Join,
-        Alias::new(rows),
-        Alias::new(h.as_str()),
-        cond,
-    );
+    q.join_as(JoinType::Join, iden(rows), iden(h.as_str()), cond);
 }
 
 /// The join condition of the head row `h` of the version row
@@ -138,8 +133,8 @@ pub(super) fn trunk_head_version(scope: &VersionScope, voa: &str, vo_id: Expr) -
     }
     let h = head_alias(&format!("{voa}_pin"));
     let mut sub = Query::select();
-    sub.column((Alias::new(h.as_str()), VoHead::TrunkHeadSysVersion))
-        .from_as(VoHead::Table, Alias::new(h.as_str()))
+    sub.column((iden(h.as_str()), VoHead::TrunkHeadSysVersion))
+        .from_as(VoHead::Table, iden(h.as_str()))
         .and_where(col(&h, VoHead::VoId).eq(vo_id));
     Some(col(voa, VersionRow::SysVersion).eq(Expr::SubQuery(None, Box::new(sub.into()))))
 }

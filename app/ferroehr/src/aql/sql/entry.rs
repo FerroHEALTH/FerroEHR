@@ -28,14 +28,14 @@
 //! (PostgreSQL 18, "Multicolumn Indexes"). No openEHR spec governs access
 //! paths: our own design.
 
-use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, Query};
+use sea_query::{Asterisk, Expr, ExprTrait as _, Query};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet};
 use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node};
 
 use super::anchor::{RangeEntry, ValueAnchor};
-use super::expr::{cast, col, hot, type_cond};
+use super::expr::{cast, col, hot, iden, type_cond};
 use super::stream::StreamPlan;
 use super::{Builder, pinned_ehr};
 
@@ -145,16 +145,16 @@ impl Builder<'_> {
         }
         let mut select = Query::select();
         if population {
-            select.column((Alias::new(node.as_str()), Asterisk));
+            select.column((iden(node.as_str()), Asterisk));
         } else {
             select
-                .column((Alias::new(node.as_str()), Node::VoId))
-                .column((Alias::new(node.as_str()), Node::SysVersion))
-                .column((Alias::new(node.as_str()), Node::Num))
+                .column((iden(node.as_str()), Node::VoId))
+                .column((iden(node.as_str()), Node::SysVersion))
+                .column((iden(node.as_str()), Node::Num))
                 .offset(0);
         }
         select
-            .from_as(Node::Table, Alias::new(node.as_str()))
+            .from_as(Node::Table, iden(node.as_str()))
             .and_where(hot(&node, Node::Tier));
         if let Some(owned) = owned {
             select.and_where(owned);
@@ -168,7 +168,7 @@ impl Builder<'_> {
         if !population {
             let rows = self.materialized(select);
             select = Query::select();
-            select.column(Asterisk).from(Alias::new(rows.as_str()));
+            select.column(Asterisk).from(iden(rows.as_str()));
         }
         let key = self.node_key_of(v);
         Ok(Some((
@@ -207,9 +207,9 @@ impl Builder<'_> {
                 cast(Expr::val(id.to_string()), "uuid")
             };
             let mut row = Query::select();
-            row.expr_as(ids, Alias::new(PIN_IDS));
+            row.expr_as(ids, iden(PIN_IDS));
             let mut cte = sea_query::CommonTableExpression::new();
-            cte.query(row).table_name(Alias::new(PIN));
+            cte.query(row).table_name(iden(PIN));
             self.named.ctes.push(cte);
             self.named.pinned = true;
         }
@@ -237,8 +237,8 @@ impl Builder<'_> {
         let alias = "named";
         let cond = self.named_owner(&col(alias, owner))?;
         let mut rows = Query::select();
-        rows.column((Alias::new(alias), Asterisk))
-            .from_as(table, Alias::new(alias))
+        rows.column((iden(alias), Asterisk))
+            .from_as(table, iden(alias))
             .and_where(cond);
         if partitioned {
             rows.and_where(hot(alias, Node::Tier));
@@ -261,7 +261,7 @@ impl Builder<'_> {
         let name = format!("ehr_rows_{}", self.named.ctes.len());
         let mut cte = sea_query::CommonTableExpression::new();
         cte.query(rows)
-            .table_name(Alias::new(name.as_str()))
+            .table_name(iden(name.as_str()))
             .materialized(true);
         self.named.ctes.push(cte);
         name

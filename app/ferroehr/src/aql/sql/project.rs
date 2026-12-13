@@ -14,7 +14,7 @@
 //! attestations, which PostgreSQL aggregates. No openEHR spec governs the
 //! projection mechanics: our own design.
 
-use sea_query::{Alias, Expr};
+use sea_query::Expr;
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{
@@ -23,7 +23,7 @@ use crate::aql::ir::{
 use crate::db::iden::Node;
 
 use super::compact::root_columns;
-use super::expr::{cast, col, leaf_path_string, order_coercion};
+use super::expr::{cast, col, iden, leaf_path_string, order_coercion};
 use super::{Builder, CellKind, ColumnRender, ColumnSpec, FragmentCell, NodeGroup, ValueMode};
 
 /// A rendered cell: its kind, its SQL columns and its fallback
@@ -139,7 +139,7 @@ impl Builder<'_> {
                     .reduce(sea_query::ExprTrait::and);
                 if let Some(cond) = cond {
                     let alias = format!("col{i}");
-                    self.q.expr_as(cond, Alias::new(alias.as_str()));
+                    self.q.expr_as(cond, iden(alias.as_str()));
                     sql_cols.push(alias);
                 }
                 !sql_cols.is_empty()
@@ -190,13 +190,13 @@ impl Builder<'_> {
                     Expr::cust_with_exprs("extract(timezone FROM $1)", [expr.clone()]),
                     "int4",
                 ),
-                Alias::new(offset.as_str()),
+                iden(offset.as_str()),
             );
-            self.q.expr_as(expr, Alias::new(value.as_str()));
+            self.q.expr_as(expr, iden(value.as_str()));
             cols.push(value);
             cols.push(offset);
         } else {
-            self.q.expr_as(expr, Alias::new(value.as_str()));
+            self.q.expr_as(expr, iden(value.as_str()));
             cols.push(value);
         }
         cols
@@ -226,7 +226,7 @@ impl Builder<'_> {
             {
                 Some(deferred) => deferred.cell(expr, &name),
                 None => {
-                    self.q.expr_as(expr, Alias::new(name.as_str()));
+                    self.q.expr_as(expr, iden(name.as_str()));
                 }
             }
         }

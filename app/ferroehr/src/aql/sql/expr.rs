@@ -14,9 +14,11 @@
 //! typed variant). Runtime functions resolve unqualified (the domain's own
 //! `search_path`, which ends in `ext, public`).
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::sync::{OnceLock, PoisonError, RwLock};
 
-use sea_query::{Alias, BinOper, Expr, ExprTrait as _, Func, IntoIden, Value};
+use sea_query::{Alias, BinOper, DynIden, Expr, ExprTrait as _, Func, IntoIden, Value};
 
 use openehr_query::lexer::CompOp;
 
@@ -29,7 +31,39 @@ use super::compact::{marked_member, root_columns, version_uid_text};
 /// A typed `"alias"."column"` reference, the column named through the schema
 /// catalog ([`crate::db::iden`]) rather than as a string.
 pub(super) fn col(alias: &str, column: impl IntoIden) -> Expr {
-    Expr::col((Alias::new(alias), column.into_iden()))
+    Expr::col((iden(alias), column.into_iden()))
+}
+
+/// The most aliases [`iden`] keeps; past it an alias is copied per use.
+const INTERNED: usize = 4096;
+
+/// The identifier `alias`, which the builder generates: kept once for the
+/// process, so naming it again allocates nothing (#7553).
+///
+/// Every alias is generated from the plan's own counters and constants,
+/// never from request text, so the set is bounded by the plan shapes; past
+/// [`INTERNED`] names an alias is copied per use. No openEHR spec governs
+/// the SQL build: our own design.
+pub(super) fn iden(alias: &str) -> DynIden {
+    static NAMES: OnceLock<RwLock<BTreeSet<&'static str>>> = OnceLock::new();
+    let names = NAMES.get_or_init(RwLock::default);
+    if let Some(name) = names
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(alias)
+    {
+        return (*name).into_iden();
+    }
+    let mut held = names.write().unwrap_or_else(PoisonError::into_inner);
+    if let Some(name) = held.get(alias) {
+        return (*name).into_iden();
+    }
+    if held.len() >= INTERNED {
+        return Alias::new(alias).into_iden();
+    }
+    let name: &'static str = Box::leak(alias.to_owned().into_boxed_str());
+    held.insert(name);
+    name.into_iden()
 }
 
 /// A typed `"alias"."name"` reference to a DERIVED column — the output of a
@@ -328,7 +362,7 @@ pub(super) fn as_text(e: Expr) -> Expr {
 
 /// A typed cast `<e>::<ty>`.
 pub(super) fn cast(e: Expr, ty: &str) -> Expr {
-    e.cast_as(Alias::new(ty))
+    e.cast_as(iden(ty))
 }
 
 /// The jsonb extraction base: `jsonb_path_query_first(<data>, jp)` when a
