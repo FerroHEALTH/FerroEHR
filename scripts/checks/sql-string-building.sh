@@ -256,7 +256,10 @@ KEYWORDS='SELECT|FROM|WHERE|ORDER[[:space:]]+BY|GROUP[[:space:]]+BY|HAVING|JOIN|
 # constant and the facts the module's constants spell. Owner ruling of
 # 2026-11-30 on #6839: the leanest design, about ten allocations a build
 # against about 310 for the typed form. Over named EHRs it writes three more
-# texts (owner ruling of 2026-12-13 on #7553), each exempted by its own needle:
+# texts (owner ruling of 2026-12-13 on #7553), each exempted by its own needle.
+# Over the population, the outer select names `q`'s own columns, the
+# builder's aliases, so the served facts `q` carries stay in it (the same
+# ruling, delegated, on #7554):
 # NOTE: the wrapper after the hoisted CTEs interpolates only builder CTE names, the exempted locator union and module constants.
 # NOTE: the served-versions read interpolates only builder CTE names, the exempted locator union and module constants.
 # NOTE: its root-archetype probe interpolates only builder CTE names, the exempted locator union and module constants.
@@ -283,7 +286,8 @@ app/ferroehr/src/storage/render/nodes.rs:out.push_str(value)
 app/ferroehr/src/aql/sql/served.rs:format!("ORDER BY {order}")
 app/ferroehr/src/aql/sql/served.rs:format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q")
 app/ferroehr/src/aql/sql/served.rs:format!(" ORDER BY {order}")
-app/ferroehr/src/aql/sql/served.rs:WITH \"q\" AS MATERIALIZED ({inner})
+app/ferroehr/src/aql/sql/served.rs:SELECT \"q\".*{selected} FROM \"q\"{tail}
+app/ferroehr/src/aql/sql/served.rs:SELECT {columns}{selected} FROM \"q\"{tail}
 app/ferroehr/src/aql/sql/served.rs:{ctes}, \"served_s\" AS ({served})
 app/ferroehr/src/aql/sql/served.rs:AS archetype FROM ({union}) AS served_a(vo_id, sys_version)
 app/ferroehr/src/aql/sql/served.rs:ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM {n} n
