@@ -28,7 +28,7 @@
 //! (PostgreSQL 18, "Multicolumn Indexes"). No openEHR spec governs access
 //! paths: our own design.
 
-use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, PgFunc, Query};
+use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, Query};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet};
@@ -44,6 +44,13 @@ const PIN: &str = "ehr_pin";
 
 /// The one column of [`PIN`].
 const PIN_IDS: &str = "ids";
+
+/// The pinned EHR's id, read from [`PIN`]'s [`PIN_IDS`].
+const READ_ID: &str = r#"(SELECT "ids" FROM "ehr_pin")"#;
+
+/// The condition that a key, `$1`, is one of the scope's ids, read from
+/// [`PIN`] as an array.
+const READ_IDS: &str = r#"$1 = ANY(CAST((SELECT "ids" FROM "ehr_pin") AS uuid[]))"#;
 
 /// The rows of the EHRs a statement names that it reads once each, as
 /// materialized CTEs ([`Builder::named_table`]).
@@ -206,15 +213,12 @@ impl Builder<'_> {
             self.named.ctes.push(cte);
             self.named.pinned = true;
         }
-        let mut pin = Query::select();
-        pin.column(Alias::new(PIN_IDS)).from(Alias::new(PIN));
-        let pin = Expr::SubQuery(None, Box::new(pin.into()));
+        // NOTE: our own design (#7553), the reader is a constant text, so a statement that
+        // names the ids several times builds no subquery per reader.
         Some(if scoped {
-            owner
-                .clone()
-                .eq(Expr::from(PgFunc::any(cast(pin, "uuid[]"))))
+            Expr::cust_with_exprs(READ_IDS, [owner.clone()])
         } else {
-            owner.clone().eq(pin)
+            owner.clone().eq(Expr::cust(READ_ID))
         })
     }
 

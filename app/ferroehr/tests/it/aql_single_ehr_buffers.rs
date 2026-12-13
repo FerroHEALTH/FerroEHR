@@ -147,11 +147,17 @@ async fn seeded(svc: &FerroEhrService, pool: &PgPool) -> EhrId {
     ehrs.first().copied().expect("a seeded EHR")
 }
 
-/// Settles the store a query is measured over: every page of the clinical
-/// relations vacuumed, so the visibility map is set and no hint bit is left
-/// for a measured read to write, and the statistics analyzed, so each run
-/// plans on the same figures (#7579).
+/// Settles the store a query is measured over: the clinical relations
+/// rewritten compactly, so their size does not depend on how far the seed's
+/// in-place updates could be pruned while it ran, then every page vacuumed,
+/// so the visibility map is set and no hint bit is left for a measured read
+/// to write, and the statistics analyzed, so each run plans on the same
+/// figures (#7579).
 async fn settle(pool: &PgPool) {
+    sqlx::raw_sql("VACUUM (FULL) clinical.version_hot")
+        .execute(pool)
+        .await
+        .expect("the store is rewritten");
     sqlx::raw_sql(
         "VACUUM (ANALYZE) clinical.version_hot, clinical.vo_head, clinical.node_hot, \
          clinical.ehr",
