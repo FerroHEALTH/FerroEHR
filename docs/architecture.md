@@ -211,8 +211,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   measured statement would use one. Projections are read from the row and
   never from the version body, whose per-row parse measured 50 to 300 times
   slower than a fragment read. Point reads do not reassemble the fragments: the
-  whole canonical body is also stored verbatim as `version.body text` and
-  served from there in one statement. Structure rows keep their own `data`
+  whole canonical body is also stored as `version.body` and served from
+  there in one statement: in the clinical schema as one gzip member of the
+  canonical bytes (`bytea`, RFC 1952, #7558), which a read inflates and a
+  client that accepts gzip receives as it is, and in the party schema as
+  `text`, which its statements read as JSON. No clinical statement parses the
+  body: the commit guard reads the root archetype and a composition's
+  category off the root node row. Structure rows keep their own `data`
   (#6210): leaving it out and reading whole structures from the body would
   save 22% of an IPS commit's WAL (225,507 to 175,405 bytes) and 42% of its
   node heap, but 90% of that is one participation list repeated on every

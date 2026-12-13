@@ -16,6 +16,11 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
+# The `gzip_member` target includes the server's storage gzip module by
+# `#[path]`, so its imports sit outside this package's own sources.
+[package.metadata.cargo-machete]
+ignored = ["crc32fast", "thiserror"]
+
 [dependencies]
 libfuzzer-sys = "0.4.13"
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -26,6 +31,11 @@ openehr-lang = { path = "../crates/openehr-lang" }
 openehr-sdt = { path = "../crates/openehr-sdt" }
 openehr-query = { path = "../crates/openehr-query" }
 openehr-rm = { path = "../crates/openehr-rm" }
+# The `gzip_member` target compiles the server's storage gzip module from its
+# source path, with the three crates that module uses.
+miniz_oxide = "0.8.9"
+crc32fast = "1.5.5"
+thiserror = "2"
 
 # The harnesses are release-optimized with debug assertions and overflow checks
 # ON: an arithmetic overflow or a debug-only invariant break is exactly the kind
@@ -88,6 +98,13 @@ bench = false
 [[bin]]
 name = "el_expression"
 path = "fuzz_targets/el_expression.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gzip_member"
+path = "fuzz_targets/gzip_member.rs"
 test = false
 doc = false
 bench = false

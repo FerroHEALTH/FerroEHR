@@ -17,6 +17,7 @@ use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::access_facts::{HeadFacts, with_episodes};
 use crate::storage::error::StorageError;
+use crate::storage::stored_text::body_of;
 
 /// Which access marks a read honours besides the restriction register, which
 /// it always honours, and the access evaluator's decision, which it always
@@ -102,19 +103,47 @@ pub async fn ehr_object_kind(
     }
 }
 
+/// The part of an `EHR_ACCESS` body [`ehr_access_excluded`] reads: whether
+/// its settings name exclusions.
+#[derive(serde::Deserialize)]
+struct AccessSettings {
+    settings: Option<Excluding>,
+}
+
+/// The exclusions of an `EHR_ACCESS` body's settings, present or not.
+#[derive(serde::Deserialize)]
+struct Excluding {
+    exclusions: Option<serde::de::IgnoredAny>,
+}
+
 /// Whether a version of the `EHR_ACCESS` of `ehr_id` carries the
 /// controller's exclusions in its settings, which only the controller reads.
 ///
 /// # Errors
-/// [`StorageError::Database`] on a driver failure.
+/// [`StorageError::Database`] on a driver failure;
+/// [`StorageError::BodyInflate`] or [`StorageError::BodyDecode`] for a
+/// stored body that does not read.
 pub async fn ehr_access_excluded(pool: &PgPool, ehr_id: EhrId) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM version v WHERE v.ehr_id = $1 AND v.kind = 'EHR_ACCESS' \
-         AND v.body IS NOT NULL AND v.body::jsonb #> '{settings,exclusions}' IS NOT NULL)",
+    let rows = sqlx::query(
+        "SELECT v.body FROM version v WHERE v.ehr_id = $1 AND v.kind = 'EHR_ACCESS' \
+         AND v.body IS NOT NULL",
     )
     .bind(ehr_id)
-    .fetch_one(&mut *acquire(pool).await?)
-    .await?)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    for row in &rows {
+        let Some(text) = body_of(row, "body")? else {
+            continue;
+        };
+        let body: AccessSettings = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+        if body
+            .settings
+            .is_some_and(|settings| settings.exclusions.is_some())
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The `sys_version`s of a version container, in order, each flagged with

@@ -27,6 +27,7 @@ use crate::db::server_version::FindOrStore;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
+use crate::storage::stored_text::bind_body;
 
 pub(super) mod text;
 
@@ -324,12 +325,13 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
     sql.finish()
 }
 
-/// Bind the twenty parameters of `v` that [`text::version_ctes`] reads.
+/// Bind the twenty parameters of `v` that [`text::version_ctes`] reads, the
+/// body as its schema stores it ([`bind_body`]).
 pub(super) fn bind_version<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     v: &FoldedVersion<'q>,
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
-    query
+    let query = query
         .bind(v.vo_id)
         .bind(v.kind)
         .bind(v.sys_version)
@@ -342,8 +344,8 @@ pub(super) fn bind_version<'q>(
         .bind(v.template_id)
         .bind(v.signature)
         .bind(v.signature_client_supplied)
-        .bind(v.stable_compatible)
-        .bind(v.body)
+        .bind(v.stable_compatible);
+    bind_body(query, v.kind, v.body)
         .bind(v.time_committed.to_string())
         .bind(serde_json::json!(v.origins))
         .bind(super::optional_json_array(v.other_input_version_uids))

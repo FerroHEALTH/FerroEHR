@@ -11,6 +11,7 @@ use sqlx::{PgConnection, Row};
 
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::stored_text::body_of;
 
 /// The preceding lineage-tip row read for the version-tree placement
 /// decision: the addressed version (`expected = Some((t, b, v))`) or the
@@ -235,8 +236,8 @@ pub async fn composer_of(
     vo_id: VoId,
     (t, b, v): (i32, i32, i32),
 ) -> Result<Option<String>, StorageError> {
-    let composer: Option<Option<String>> = sqlx::query_scalar(
-        "SELECT (body::jsonb -> 'composer')::text FROM version \
+    let row = sqlx::query(
+        "SELECT body FROM version \
          WHERE vo_id = $1 AND trunk_version = $2 AND branch_number = $3 \
            AND branch_version = $4",
     )
@@ -246,7 +247,22 @@ pub async fn composer_of(
     .bind(v)
     .fetch_optional(&mut *tx)
     .await?;
-    Ok(composer.flatten())
+    let Some(text) = row
+        .as_ref()
+        .map(|row| body_of(row, "body"))
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let body: Composed = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+    Ok(body.composer.map(|composer| composer.get().to_owned()))
+}
+
+/// The `composer` of a stored COMPOSITION body, kept as its JSON text.
+#[derive(serde::Deserialize)]
+struct Composed {
+    composer: Option<Box<serde_json::value::RawValue>>,
 }
 
 /// The template id the head of `vo_id` names, or `None` for an unknown
@@ -306,7 +322,7 @@ pub async fn dispensed(
     };
     Ok(Some(Dispensed {
         template: row.try_get("template_id")?,
-        body: row.try_get("body")?,
+        body: body_of(&row, "body")?,
         first_committed: row.try_get::<jiff_sqlx::Timestamp, _>("first")?.to_jiff(),
     }))
 }

@@ -364,15 +364,7 @@ async fn query_app_with(stored_default_access: Option<&str>) -> (testkit::TestDb
     let scheme = settings_of(&pool, ("restricted", &["bob"])).await;
     seed_scheme(&svc, ehr_id, &scheme).await;
     if let Some(stored) = stored_default_access {
-        sqlx::query(
-            "UPDATE version SET body = jsonb_set(body::jsonb, '{settings,default_access}', \
-             to_jsonb($2::text))::text WHERE kind = 'EHR_ACCESS' AND ehr_id = $1",
-        )
-        .bind(ehr_id)
-        .bind(stored)
-        .execute(&pool)
-        .await
-        .expect("store settings that do not parse");
+        common::store_default_access(&pool, ehr_id, stored).await;
         svc.rebuild_ehr_access_projection(Rebuild::Refill)
             .await
             .expect("the projection is rebuilt from the stored bodies");

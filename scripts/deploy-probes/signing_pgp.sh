@@ -111,13 +111,14 @@ probes_signing_pgp() {
   # Detection, in the mode where it is hardest to fake.
   probe "P-PGP-TAMPER" "$PROBE_BROKEN" "server" "#2163" \
     "a tampered pgp-signed version is REFUSED on read"
-  local matched after
-  probe_psql "UPDATE clinical.version
-                 SET body = (jsonb_set((body)::jsonb, '{name,value}', '\"tampered\"'))::text
+  local matched after hex
+  hex="$(tampered_status "$ehr")"
+  [[ -n "$hex" ]] && probe_psql "UPDATE clinical.version
+                 SET body = decode('$hex', 'hex')
                WHERE ehr_id = '$ehr'::uuid AND kind = 'EHR_STATUS';" >/dev/null
   matched="$(probe_psql "SELECT count(*) FROM clinical.version
                           WHERE ehr_id = '$ehr'::uuid
-                            AND (body)::jsonb #>> '{name,value}' = 'tampered';")"
+                            AND body = decode('$hex', 'hex');")"
   if [[ "${matched:-0}" = "0" ]]; then
     probe_fail "a tampered stored row" "the UPDATE matched nothing" \
       "detection was never tested — the probe could not reach the stored content"
@@ -216,13 +217,14 @@ probes_signing_rotation() {
   # the probe above and be worthless.
   probe "P-ROT-STILL-STRICT" "$PROBE_BROKEN" "server" "#2122" \
     "a tampered version still fails after rotation — the keyring is not permissive"
-  local matched after
-  probe_psql "UPDATE clinical.version
-                 SET body = (jsonb_set((body)::jsonb, '{name,value}', '\"tampered\"'))::text
+  local matched after hex
+  hex="$(tampered_status "$ehr_a")"
+  [[ -n "$hex" ]] && probe_psql "UPDATE clinical.version
+                 SET body = decode('$hex', 'hex')
                WHERE ehr_id = '$ehr_a'::uuid AND kind = 'EHR_STATUS';" >/dev/null
   matched="$(probe_psql "SELECT count(*) FROM clinical.version
                           WHERE ehr_id = '$ehr_a'::uuid
-                            AND (body)::jsonb #>> '{name,value}' = 'tampered';")"
+                            AND body = decode('$hex', 'hex');")"
   if [[ "${matched:-0}" = "0" ]]; then
     probe_fail "a tampered stored row" "the UPDATE matched nothing" \
       "permissiveness was never tested — the probe could not reach the stored content"
