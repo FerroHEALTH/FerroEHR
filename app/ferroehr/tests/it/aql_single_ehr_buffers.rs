@@ -120,7 +120,7 @@ const SHAPES: [Shape; 6] = [
 
 /// The store: [`EHRS`] EHRs of [`COMPOSITIONS`] compositions each, every
 /// third updated, analyzed; returns the first EHR.
-async fn seeded(svc: &FerroEhrService, pool: &PgPool) -> EhrId {
+pub(crate) async fn seeded(svc: &FerroEhrService, pool: &PgPool) -> EhrId {
     let mut bodies = Vec::with_capacity(TEMPLATES.len());
     for template in TEMPLATES {
         bodies.push(ckm_example(svc, template).await);

@@ -43,7 +43,7 @@ use super::head::{HeadPlacement, bind_head, is_root_only, node_key, trunk_head_v
 use super::{Builder, VoGroup};
 
 /// The correlation anchor for an `OR` / `NOT CONTAINS` `EXISTS` subquery.
-enum ExistsAnchor {
+pub(super) enum ExistsAnchor {
     /// Interval-anchored inside a node subtree of a shared versioned object:
     /// a strict descendant of the parent ([`strict_descendant`]).
     /// Carries the anchor operand's resolved types so the edge classifier can
@@ -52,12 +52,15 @@ enum ExistsAnchor {
     /// Contained in an EHR as its own versioned object: `ehr_id` join + version
     /// scope.
     Ehr(String),
+    /// Below the root, of the types `.2`, of the version row `.0` whose node
+    /// rows are keyed `.1`, when the statement binds no root node row (#7554).
+    Version(String, Expr, crate::aql::ir::TypeSet),
 }
 
 /// How a `CONTAINS` edge renders in SQL, decided from the RM relationship
 /// between the parent and child operand types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EdgeKind {
+pub(super) enum EdgeKind {
     /// Content inside the parent's own node subtree: same `(vo_id,
     /// sys_version)`, strict interval join. The child shares the parent's
     /// version group.
@@ -78,7 +81,7 @@ enum EdgeKind {
 
 /// Classifies a `CONTAINS` edge, or refuses a pair the RM defines no
 /// containment for.
-fn classify_edge(
+pub(super) fn classify_edge(
     parent: &crate::aql::ir::TypeSet,
     child: &crate::aql::ir::TypeSet,
 ) -> Result<EdgeKind, AqlError> {
@@ -221,7 +224,7 @@ pub(super) enum BoundEdge<'a> {
 }
 
 /// The sources some identified path of the query reads.
-fn referenced_sources(ir: &QueryIr) -> std::collections::BTreeSet<usize> {
+pub(super) fn referenced_sources(ir: &QueryIr) -> std::collections::BTreeSet<usize> {
     let mut out = std::collections::BTreeSet::new();
     ir.for_each_path(&mut |t| {
         out.insert(match t {
@@ -883,7 +886,7 @@ impl Builder<'_> {
     /// subtrees (each a conjunction / disjunction of `EXISTS`) and nested
     /// `[NOT] CONTAINS` within an operand. Used by both OR-containment and
     /// the generalised NOT-CONTAINS anti-join.
-    fn contained_exists(
+    pub(super) fn contained_exists(
         &mut self,
         anchor: &ExistsAnchor,
         tree: &ContainsTree,
@@ -932,7 +935,7 @@ impl Builder<'_> {
     /// strict folder-subtree interval, or the `FOLDER.items` reference
     /// resolution), or an `ehr_id` join plus version scope for a VO contained in
     /// an EHR.
-    fn anchor_correlation(
+    pub(super) fn anchor_correlation(
         &mut self,
         sub: &mut SelectStatement,
         anchor: &ExistsAnchor,
@@ -966,6 +969,18 @@ impl Builder<'_> {
                         sub.and_where(folder_items_exists(parent, alias));
                     }
                 }
+                Ok(())
+            }
+            ExistsAnchor::Version(v, key, types) => {
+                if classify_edge(types, child_types)? != EdgeKind::Structural {
+                    return Err(SqlError::Unsupported(
+                        "a reference edge below a root without its node row".to_owned(),
+                    )
+                    .into());
+                }
+                sub.and_where(col(alias, Node::VoId).eq(col(v, VersionRow::VoId)))
+                    .and_where(col(alias, Node::SysVersion).eq(key.clone()))
+                    .and_where(col(alias, Node::Num).gt(0));
                 Ok(())
             }
             ExistsAnchor::Ehr(e) => {

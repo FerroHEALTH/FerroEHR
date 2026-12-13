@@ -22,7 +22,8 @@ use sea_query::{Expr, ExprTrait as _, Order, Query, WindowStatement};
 
 use crate::aql::error::{AnalysisError, AqlError, SqlError};
 use crate::aql::ir::{
-    Coercion, EhrField, LeafPath, OrderKey, PathTarget, Source, StructureStep, VersionField,
+    Coercion, EhrField, LeafPath, OrderKey, PathTarget, QueryIr, Source, StructureStep,
+    VersionField,
 };
 use crate::db::iden::{Ehr, Node, VersionRow};
 use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
@@ -457,21 +458,8 @@ impl Builder<'_> {
     /// or mode. No openEHR spec governs the lowering: our own design.
     fn version_template_expr(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Expr> {
         if !matches!(mode, ValueMode::Value(Coercion::Text))
-            || !leaf.anchor.is_empty()
-            || leaf.root_predicate.is_some()
-            || leaf.fragment.iter().any(|s| s.predicate.is_some())
-            || !leaf
-                .fragment
-                .iter()
-                .map(|s| s.name.as_str())
-                .eq(crate::aql::constraints::TEMPLATE_PATH)
+            || !version_template_leaf(self.ir, leaf)
         {
-            return None;
-        }
-        let Some(Source::Rm(r)) = self.ir.sources.get(leaf.source.0) else {
-            return None;
-        };
-        if r.rm_type.names() != ["COMPOSITION"] {
             return None;
         }
         let voa = self.vo_alias.get(&leaf.source.0)?;
@@ -927,4 +915,19 @@ pub(super) struct ItemWalk {
     pub(super) item: Expr,
     /// The binding of each walked step to the item's own node, in step order.
     pub(super) bindings: Vec<super::StepBinding>,
+}
+
+/// Whether `leaf` is the template id of a `COMPOSITION` root, which a text
+/// comparison reads off `version.template_id` ([`Builder::data_leaf_expr`]).
+pub(super) fn version_template_leaf(ir: &QueryIr, leaf: &LeafPath) -> bool {
+    leaf.anchor.is_empty()
+        && leaf.root_predicate.is_none()
+        && leaf.fragment.iter().all(|s| s.predicate.is_none())
+        && leaf
+            .fragment
+            .iter()
+            .map(|s| s.name.as_str())
+            .eq(crate::aql::constraints::TEMPLATE_PATH)
+        && matches!(ir.sources.get(leaf.source.0),
+            Some(Source::Rm(r)) if r.rm_type.names() == ["COMPOSITION"])
 }

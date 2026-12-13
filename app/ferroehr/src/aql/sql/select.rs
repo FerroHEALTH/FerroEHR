@@ -275,6 +275,9 @@ impl Builder<'_> {
         name: String,
         leaf: &LeafPath,
     ) -> Result<ColumnSpec, AqlError> {
+        if let Some(voa) = self.unbound_root_version(leaf) {
+            return Ok(self.emit_version_object(i, name, leaf, &voa));
+        }
         let anchor = self.whole_object_alias(leaf)?;
         // A root predicate guards the projection: a row whose source node does
         // not satisfy it serves a NULL cell, never a dropped row — expressed by
@@ -321,6 +324,53 @@ impl Builder<'_> {
             sql_cols,
             reference: None,
         })
+    }
+
+    /// The version alias of `leaf` when it is a whole versioned-object root
+    /// whose node row the statement does not bind: a streaming root no
+    /// condition and no other path reads (`stream::root_node_referenced`).
+    fn unbound_root_version(&self, leaf: &LeafPath) -> Option<String> {
+        if !leaf.anchor.is_empty()
+            || leaf.root_predicate.is_some()
+            || !leaf.is_whole_object()
+            || self.node_alias.contains_key(&leaf.source.0)
+        {
+            return None;
+        }
+        self.vo_alias.get(&leaf.source.0).cloned()
+    }
+
+    /// The four locator columns of the whole root object of the version row
+    /// `voa`: its version, and the root, `num = 0`, whose anchor reads the
+    /// version's body and no node row
+    /// (`crate::storage::node_repo::read_subtrees_canonical`), so `num_cap`
+    /// is never read (#7554).
+    fn emit_version_object(
+        &mut self,
+        i: usize,
+        name: String,
+        leaf: &LeafPath,
+        voa: &str,
+    ) -> ColumnSpec {
+        let locators = [
+            ("vo", col(voa, VersionRow::VoId)),
+            ("sv", col(voa, VersionRow::SysVersion)),
+            ("num", Expr::val(0_i32)),
+            ("cap", Expr::val(0_i32)),
+        ];
+        let mut sql_cols = Vec::with_capacity(locators.len());
+        for (suffix, expr) in locators {
+            let sql_col = format!("col{i}_{suffix}");
+            self.q.expr_as(expr, iden(sql_col.as_str()));
+            sql_cols.push(sql_col);
+        }
+        ColumnSpec {
+            name,
+            path: Some(leaf_path_string(leaf)),
+            kind: CellKind::WholeObject,
+            sql_cols,
+            reference: None,
+        }
     }
 
     /// Resolves a whole-object leaf to the alias of the node it addresses:

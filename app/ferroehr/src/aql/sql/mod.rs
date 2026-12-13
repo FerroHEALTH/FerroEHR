@@ -40,6 +40,7 @@ mod from;
 mod gates;
 mod head;
 pub(crate) mod jsonpath;
+mod or_exists;
 pub mod own_records;
 mod param;
 mod pinned;
