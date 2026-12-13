@@ -80,7 +80,14 @@ impl AuditStore {
         reserved_by: Option<uuid::Uuid>,
     ) -> Result<Vec<uuid::Uuid>, AuditError> {
         let (uids, intake) = self.entry_rows(writing, records).await?;
-        crate::access_log::intake::take_in(conn, &intake, reserved_by, &BTreeSet::new()).await?;
+        crate::access_log::intake::take_in(
+            conn,
+            &intake,
+            reserved_by,
+            &BTreeSet::new(),
+            &crate::access_log::intake::tokens::KnownTokens::default(),
+        )
+        .await?;
         Ok(uids)
     }
 

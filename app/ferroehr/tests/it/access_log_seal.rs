@@ -117,6 +117,7 @@ async fn open_write_stays_unsealed() {
         &[intake],
         None,
         &std::collections::BTreeSet::from([part.as_str()]),
+        &ferroehr::access_log::intake::tokens::KnownTokens::default(),
     )
     .await
     .expect("the open write");
@@ -289,6 +290,7 @@ async fn an_inserted_record_in_a_sealed_window_is_reported() {
             &[intake],
             None,
             &std::collections::BTreeSet::new(),
+            &ferroehr::access_log::intake::tokens::KnownTokens::default(),
         )
         .await
         .expect("a write that rolls back");
@@ -441,7 +443,14 @@ async fn every_inserting_statement_takes_its_xid_before_its_first_id() {
                 std::collections::BTreeSet::new()
             };
             let mut conn = pool.acquire().await.expect("connection");
-            ferroehr::access_log::intake::take_in(&mut conn, &[intake], None, &stored).await
+            ferroehr::access_log::intake::take_in(
+                &mut conn,
+                &[intake],
+                None,
+                &stored,
+                &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+            )
+            .await
         }
     };
     write(2, true).await.expect("a first write");
@@ -564,6 +573,7 @@ async fn a_round_never_passes_a_write_holding_the_newest_xid() {
         &[intake],
         None,
         &std::collections::BTreeSet::from([part.as_str()]),
+        &ferroehr::access_log::intake::tokens::KnownTokens::default(),
     )
     .await
     .expect("the open write");

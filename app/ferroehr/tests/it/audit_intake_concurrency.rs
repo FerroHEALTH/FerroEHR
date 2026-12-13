@@ -73,7 +73,14 @@ async fn concurrent_statements_with_a_shared_part_all_commit() {
             writers.spawn(async move {
                 let entries = batch(round, writer);
                 let mut conn = pool.acquire().await.expect("a connection");
-                take_in(&mut conn, &entries, None, &BTreeSet::new()).await
+                take_in(
+                    &mut conn,
+                    &entries,
+                    None,
+                    &BTreeSet::new(),
+                    &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+                )
+                .await
             });
         }
         while let Some(written) = writers.join_next().await {

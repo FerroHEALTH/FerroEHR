@@ -425,3 +425,174 @@ proptest::proptest! {
         }
     }
 }
+
+/// An indexed read of the EHR `ehr` under the render policy `policy`, with
+/// a shared search token and the caller's token `caller`.
+fn indexed(ehr: &str, policy: &[u8], caller: &str) -> IntakeEntry {
+    let mut event = AuditEvent::new(
+        EventActionCode::Read,
+        ObjectClass::Ehr,
+        EventOutcome::Success,
+    );
+    event.user_id = "alice".to_owned();
+    event.ehr_id = Some(ehr.to_owned());
+    let retention = stated(
+        Some(jiff::civil::date(2031, 11, 8)),
+        &LogRetention::default(),
+    );
+    let mut entry =
+        entry_of(&event, None, "cdr-intake-writer.example.org", retention).expect("an entry");
+    let index = super::IndexRow {
+        action: "R",
+        outcome: 0,
+        principal: Some("alice".to_owned()),
+        patient_id: None,
+        resource_id: None,
+        request_id: None,
+        client_ip: None,
+        ehr_id: None,
+        render_policy: policy.to_vec(),
+    };
+    IntakeEntry::of(&mut entry, Some(index))
+        .expect("the intake form")
+        .with_tokens(vec![
+            super::EntryToken {
+                parameter: "type",
+                system: Some("http://terminology.hl7.org/CodeSystem/audit-event-type".to_owned()),
+                code: Some("rest".to_owned()),
+                shared: true,
+            },
+            super::EntryToken {
+                parameter: "agent.identifier",
+                system: None,
+                code: Some(caller.to_owned()),
+                shared: false,
+            },
+        ])
+}
+
+/// A render policy the store holds, by its digest.
+async fn policy(pool: &sqlx::PgPool) -> Vec<u8> {
+    sqlx::query_scalar("SELECT audit.register_render_policy('{\"intake_tokens\": true}'::jsonb)")
+        .fetch_one(pool)
+        .await
+        .expect("the render policy")
+}
+
+/// The search tokens of the entry of the EHR `ehr`, as the store keeps them.
+async fn tokens_of(pool: &sqlx::PgPool, ehr: &str) -> Vec<i32> {
+    sqlx::query_scalar(
+        "SELECT e.search_tokens FROM audit.access_log_entry e WHERE e.ehr_id = $1::uuid",
+    )
+    .bind(ehr)
+    .fetch_one(pool)
+    .await
+    .expect("the entry")
+}
+
+/// A statement that names the ids the writers learned stores the same search
+/// tokens as the statement that resolved their text (#7552).
+#[tokio::test]
+async fn learned_token_ids_store_the_tokens_their_text_resolved_to() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let policy = policy(&pool).await;
+    let known = super::gather::Known::default();
+    let mut conn = crate::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let first = "7d44b88c-4199-4bad-97dc-0000000000d1";
+    let second = "7d44b88c-4199-4bad-97dc-0000000000d2";
+    super::gather::write_known(&mut conn, &known, &[indexed(first, &policy, "nurse")], None)
+        .await
+        .expect("the first write");
+    assert!(known.tokens.held(), "the writer learned the ids");
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(second, &policy, "nurse")],
+        None,
+    )
+    .await
+    .expect("the second write, by the learned ids");
+    let tokens = tokens_of(&pool, first).await;
+    assert_eq!(
+        tokens.len(),
+        2,
+        "a shared set and the caller's token: {tokens:?}"
+    );
+    assert!(tokens.first().is_some_and(|set| *set < 0), "{tokens:?}");
+    assert_eq!(tokens_of(&pool, second).await, tokens);
+}
+
+/// A token retention deleted while a writer still knew its id is never
+/// named by that id: the generation moved, the statement is refused, and the
+/// writer writes it again from the text, under a stored token (#7552).
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test releases a token as retention does, on a raw pool connection"
+)]
+async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let policy = policy(&pool).await;
+    let known = super::gather::Known::default();
+    let mut conn = crate::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let first = "7d44b88c-4199-4bad-97dc-0000000000e1";
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(first, &policy, "leaving")],
+        None,
+    )
+    .await
+    .expect("the first write");
+    let gone = *tokens_of(&pool, first)
+        .await
+        .last()
+        .expect("the caller's token");
+    let mut tx = pool.begin().await.expect("begin");
+    for statement in [
+        "ALTER TABLE audit.access_log_entry DISABLE TRIGGER USER",
+        "UPDATE audit.access_log_entry SET search_tokens = '{}'",
+        "ALTER TABLE audit.access_log_entry ENABLE TRIGGER USER",
+        "SELECT audit.lock_search_tokens()",
+        "SELECT set_config('ferroehr.audit_reaping', 'on', true)",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *tx)
+            .await
+            .expect("retention's setting");
+    }
+    let released: i64 = sqlx::query_scalar("SELECT audit.release_search_tokens(ARRAY[$1])")
+        .bind(gone)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("retention releases the token no record names");
+    tx.commit().await.expect("commit");
+    assert!(released >= 1, "the caller's token is deleted");
+    assert!(known.tokens.held(), "the writer still knows the deleted id");
+    let second = "7d44b88c-4199-4bad-97dc-0000000000e2";
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(second, &policy, "leaving")],
+        None,
+    )
+    .await
+    .expect("the write, refused once and written again from the text");
+    let tokens = tokens_of(&pool, second).await;
+    let own = *tokens.last().expect("the caller's token");
+    assert_ne!(own, gone, "the deleted id is not named");
+    let stored: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM audit.audit_search_token t WHERE t.id = $1)",
+    )
+    .bind(own)
+    .fetch_one(&pool)
+    .await
+    .expect("the token reads");
+    assert!(stored, "the entry names a stored token");
+}

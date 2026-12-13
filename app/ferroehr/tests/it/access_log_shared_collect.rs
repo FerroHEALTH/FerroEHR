@@ -231,6 +231,7 @@ async fn the_sweep_skips_a_shared_part_an_intake_write_names() {
         &[intake],
         None,
         &std::collections::BTreeSet::new(),
+        &ferroehr::access_log::intake::tokens::KnownTokens::default(),
     )
     .await
     .expect("the intake write");
@@ -287,9 +288,15 @@ async fn a_write_waiting_on_another_raise_of_a_part_writes_its_entry() {
 
     let mut conn = pool.acquire().await.expect("connection");
     let mut raising = conn.begin().await.expect("begin");
-    ferroehr::access_log::intake::take_in(&mut raising, &[first], None, &known)
-        .await
-        .expect("the first write raises the part");
+    ferroehr::access_log::intake::take_in(
+        &mut raising,
+        &[first],
+        None,
+        &known,
+        &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+    )
+    .await
+    .expect("the first write raises the part");
     let waiting = {
         let pool = pool.clone();
         let digest = digest.clone();
@@ -303,6 +310,7 @@ async fn a_write_waiting_on_another_raise_of_a_part_writes_its_entry() {
                 &[second],
                 None,
                 &std::collections::BTreeSet::from([digest.as_str()]),
+                &ferroehr::access_log::intake::tokens::KnownTokens::default(),
             )
             .await
         })
@@ -535,6 +543,7 @@ async fn a_raise_that_meets_the_sweeps_removal_is_refused() {
                 &[second],
                 None,
                 &std::collections::BTreeSet::from([digest.as_str()]),
+                &ferroehr::access_log::intake::tokens::KnownTokens::default(),
             )
             .await
         })

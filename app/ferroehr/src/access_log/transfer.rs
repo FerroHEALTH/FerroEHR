@@ -317,6 +317,7 @@ impl Checkpoints {
             )?],
             None,
             &std::collections::BTreeSet::new(),
+            &crate::access_log::intake::tokens::KnownTokens::default(),
         )
         .await?;
         // NOTE: our own design (#5762), the audit domain's own store, whose records are this

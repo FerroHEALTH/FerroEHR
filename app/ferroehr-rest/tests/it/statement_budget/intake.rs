@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The intake statement's own budget (#5889, #6322): the one statement that
-//! writes a batch of access-log entries
-//! (`ferroehr::access_log::intake::PLAIN`) runs no nested statement and
-//! checks no foreign key per row (#5887), and its time per entry does not
-//! grow with the batch, so a batch of 512 entries costs about 16 batches of
-//! 32. The entries carry no search token here, so the statement resolves
-//! none (#7552). The statement is called directly with synthetic indexed
-//! entries. No openEHR spec governs the intake: our own design.
+//! The intake statement's own budget (#5889, #6322, #7552): the one statement
+//! that writes a batch of access-log entries
+//! (`ferroehr::access_log::intake::PLAIN`) runs no nested statement, its
+//! search tokens resolved in it, checks no foreign key per row (#5887), and
+//! its time per entry does not grow with the batch, so a batch of 512 entries
+//! costs about 16 batches of 32. The statement is called directly with
+//! synthetic indexed entries. No openEHR spec governs the intake: our own
+//! design.
 
 use std::time::{Duration, Instant};
 
@@ -75,7 +75,8 @@ async fn call(
         digest[24..].copy_from_slice(&u64::try_from(n + 1).expect("a count").to_be_bytes());
         bytes.extend([Some(policy.to_vec()), shared.map(Vec::from), Some(digest)]);
     }
-    let mut records: Vec<i32> = Vec::new();
+    let mut units: Vec<i32> = Vec::new();
+    let mut unit_entries: Vec<i32> = Vec::new();
     let mut parameters: Vec<&str> = Vec::new();
     let mut systems: Vec<Option<String>> = Vec::new();
     let mut codes: Vec<Option<String>> = Vec::new();
@@ -87,7 +88,8 @@ async fn call(
                 ("agent.identifier", "statement-budget".to_owned(), false),
                 ("entity.identifier", uuid::Uuid::now_v7().to_string(), false),
             ] {
-                records.push(record);
+                unit_entries.push(record);
+                units.push(i32::try_from(unit_entries.len()).expect("a count"));
                 parameters.push(parameter);
                 systems.push(None);
                 codes.push(Some(code));
@@ -104,12 +106,16 @@ async fn call(
         .bind(None::<uuid::Uuid>)
         .bind(Vec::<Vec<u8>>::new())
         .bind(Vec::<String>::new())
-        .bind(records)
+        .bind(units)
         .bind(parameters)
         .bind(systems)
         .bind(codes)
         .bind(shares)
-        .bind(i32::try_from(entries).expect("a count"))
+        .bind(i32::try_from(unit_entries.len()).expect("a count"))
+        .bind(unit_entries)
+        .bind(Vec::<i32>::new())
+        .bind(Vec::<i32>::new())
+        .bind(None::<i64>)
         .execute(pool)
         .await?;
     Ok(started.elapsed())

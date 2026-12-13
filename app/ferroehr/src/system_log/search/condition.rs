@@ -62,7 +62,20 @@ fn criterion_condition(criterion: &AuditCriterion) -> sea_query::Cond {
     };
     match criterion {
         AuditCriterion::Patient(values) => column_in("patient_id", values),
-        AuditCriterion::Agent(values) => column_in("principal", values),
+        // NOTE: our own design (#7552), the caller is keyed in the token index, so the key narrows
+        // through the index and the column decides.
+        AuditCriterion::Agent(values) => {
+            values.iter().fold(sea_query::Cond::any(), |any, value| {
+                any.add(
+                    sea_query::Cond::all()
+                        .add(Expr::cust_with_values(
+                            "search_keys @> audit.search_key(3, $1)",
+                            [value.clone()],
+                        ))
+                        .add(Expr::col(Alias::new("principal")).eq(value.clone())),
+                )
+            })
+        }
         // NOTE: our own design (#6202): resource_id is keyed by its hash in the token index, which
         // a long stored query name fits, so the key narrows through the index and the text decides.
         AuditCriterion::Entity(values) => {

@@ -35,9 +35,15 @@ pub(crate) async fn write(pool: &PgPool, numbers: impl Iterator<Item = u32>) {
         let mut conn = pool.acquire().await.expect("a connection");
         let mut tx = conn.begin().await.expect("begin");
         let intake = IntakeEntry::of(&mut entry(n, SYSTEM, EHR), None).expect("a stored form");
-        take_in(&mut tx, &[intake], None, &BTreeSet::new())
-            .await
-            .expect("the intake write");
+        take_in(
+            &mut tx,
+            &[intake],
+            None,
+            &BTreeSet::new(),
+            &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+        )
+        .await
+        .expect("the intake write");
         tx.commit().await.expect("commit");
     }
 }
@@ -267,9 +273,15 @@ async fn an_entry_reads_back_as_the_text_it_was_written_as() {
     };
     let intake = IntakeEntry::of(&mut written, Some(index)).expect("a stored form");
     let mut conn = pool.acquire().await.expect("a connection");
-    take_in(&mut conn, &[intake], None, &BTreeSet::new())
-        .await
-        .expect("the intake write");
+    take_in(
+        &mut conn,
+        &[intake],
+        None,
+        &BTreeSet::new(),
+        &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+    )
+    .await
+    .expect("the intake write");
     let uid = "0193f1a2-7c1e-7b4a-9f00-000000000001";
     let read = AccessLogStore::new(pool.clone())
         .read(uid)

@@ -83,27 +83,43 @@ BEGIN
 END;
 $$;
 
+-- The ITI-81 index keys of a record: audit.search_keys of its search tokens,
+-- request id and resource id, and the keys of its caller (column 3) and of
+-- its accessing party (column 4), so the GIN index answers the agent and
+-- party filters an equality reads, with no B-tree of their own.
+CREATE FUNCTION audit.record_keys(p_tokens integer[], p_request_id text, p_resource_id text,
+                                  p_principal text, p_party_id text)
+    RETURNS bigint[]
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT audit.search_keys(p_tokens, p_request_id, p_resource_id)
+           || audit.search_key(3, p_principal) || audit.search_key(4, p_party_id)
+$$;
+COMMENT ON FUNCTION audit.record_keys(integer[], text, text, text, text) IS
+    'The ITI-81 index keys of a record: audit.search_keys of its tokens, request id and resource id, and audit.search_key of its principal (3) and of its accessing party (4).';
+
+DROP INDEX audit.ix_audit_event_search_tokens;
+CREATE INDEX ix_audit_event_search_tokens ON audit.audit_event
+    USING gin (audit.record_keys(search_tokens, request_id, resource_id, principal, NULL::text))
+    WITH (fastupdate = on, gin_pending_list_limit = 512);
+
 -- Each index serves a read (#6202, #6319): ehr the person's trail and an AQL
 -- condition on the EHR; time the ITI-81 page and total and the trail across
--- EHRs; party the party filter of the ITS-REST log and an AQL condition on
--- the accessing party; retain_until the retention sweep and the shared-part
--- collection; patient and principal the ITI-81 patient and agent, newest
--- first; the GIN index the ITI-81 token parameters, address, entity and an
--- entity.identifier answered from the request or resource id.
+-- EHRs; retain_until the retention sweep and the shared-part collection;
+-- patient the ITI-81 patient, newest first; the GIN index the ITI-81 token
+-- parameters, address, agent, entity and an entity.identifier answered from
+-- the request or resource id, the party filter of the ITS-REST log and an
+-- AQL condition on the accessing party.
 CREATE INDEX ix_access_log_entry_ehr ON audit.access_log_entry (ehr_id, time_recorded, id)
     WHERE ehr_id IS NOT NULL;
 CREATE INDEX ix_access_log_entry_time ON audit.access_log_entry (time_recorded)
     INCLUDE (render_policy_id, id);
-CREATE INDEX ix_access_log_entry_party ON audit.access_log_entry (party_id, time_recorded)
-    WHERE party_id IS NOT NULL;
 CREATE INDEX ix_access_log_entry_retain_until ON audit.access_log_entry (retain_until)
     WHERE retain_until IS NOT NULL;
 CREATE INDEX ix_access_log_entry_patient ON audit.access_log_entry (patient_id, time_recorded)
     WHERE patient_id IS NOT NULL;
-CREATE INDEX ix_access_log_entry_principal ON audit.access_log_entry (principal, time_recorded)
-    WHERE principal IS NOT NULL;
 CREATE INDEX ix_access_log_entry_search_keys ON audit.access_log_entry
-    USING gin (audit.search_keys(search_tokens, request_id, resource_id))
+    USING gin (audit.record_keys(search_tokens, request_id, resource_id, principal, party_id))
     WITH (fastupdate = on, gin_pending_list_limit = 16384);
 
 -- Merges the GIN pending list of the entries' search keys into the index:
@@ -132,6 +148,47 @@ CREATE OR REPLACE VIEW audit.access_log_record AS
 COMMENT ON VIEW audit.access_log_record IS
     'The openEHR access log (draft org.openehr.rm.access_log 0.1.0): every ACCESS_LOG_ENTRY or ACCESS_LOG_TOMBSTONE no write holds, named by its id. Every reader of the log reads it here.';
 
+CREATE OR REPLACE VIEW audit.system_search AS
+    SELECT e.seq AS chain_seq, e.recorded_at, e.stored_at, e.action, e.outcome, e.principal,
+           e.patient_id, e.resource_id, e.request_id, e.client_ip, e.ehr_id, e.search_tokens,
+           audit.record_keys(e.search_tokens, e.request_id, e.resource_id, e.principal, NULL::text) AS search_keys,
+           'system'::text AS chain, e.id AS event_id
+      FROM audit.audit_event e
+     WHERE NOT EXISTS (SELECT 1 FROM audit.audit_event_hold h WHERE h.seq = e.seq);
+
+CREATE OR REPLACE VIEW audit.audit_record AS
+    SELECT e.seq AS chain_seq, e.recorded_at, e.stored_at, e.action, e.outcome, e.operation,
+           e.principal, e.patient_id, e.resource_class, e.resource_id,
+           e.client_ip, e.token_id, e.domain, e.purpose, e.legal_basis, e.result_count,
+           e.request_id, e.roles, e.origins, e.origin_count, e.category_map_digest,
+           e.acting_mode, e.assurance_level, e.assurance_value, e.professional_id,
+           e.justification, e.permit, e.issuer, e.client_id, e.ehr_id,
+           e.subject_namespace, e.subject_lookup_failed, e.review, e.category_content,
+           e.render_policy, e.token_attributes, e.search_tokens,
+           audit.record_keys(e.search_tokens, e.request_id, e.resource_id, e.principal, NULL::text) AS search_keys,
+           NULL::text AS row_part, NULL::text AS shared_part, NULL::text AS entry_type,
+           NULL::uuid AS entry_uid, NULL::uuid AS entry_ehr, NULL::smallint AS stored_form,
+           NULL::bytea AS shared_digest,
+           'system'::text AS chain
+      FROM audit.audit_event e
+     WHERE NOT EXISTS (SELECT 1 FROM audit.audit_event_hold h WHERE h.seq = e.seq)
+    UNION ALL
+    SELECT r.chain_seq, r.time_recorded, r.time_recorded, r.event_action, r.event_outcome, NULL::text,
+           r.principal, r.patient_id, NULL::text, r.resource_id,
+           r.client_ip, NULL::text, NULL::text, NULL::text, NULL::text, NULL::bigint,
+           r.request_id, NULL::jsonb, NULL::jsonb, NULL::bigint, NULL::text,
+           NULL::text, NULL::text, NULL::text, NULL::text,
+           NULL::jsonb, NULL::text, NULL::text, NULL::text, r.classified_ehr_id,
+           NULL::text, false, NULL::text, NULL::jsonb,
+           p.digest, NULL::jsonb, r.search_tokens,
+           audit.record_keys(r.search_tokens, r.request_id, r.resource_id, r.principal, r.party_id),
+           r.content, sh.content, r.record_type, r.uid, r.ehr_id, r.form,
+           r.shared,
+           'access_log'::text
+      FROM audit.access_log_record r
+      JOIN audit.audit_render_policy p ON p.id = r.render_policy_id
+      LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared;
+
 CREATE OR REPLACE VIEW audit.access_log_by_key AS
     SELECT e.id AS chain_seq, e.time_recorded AS recorded_at, e.time_recorded AS stored_at,
            e.event_action AS action, e.event_outcome AS outcome, NULL::text AS operation,
@@ -147,7 +204,8 @@ CREATE OR REPLACE VIEW audit.access_log_by_key AS
            NULL::text AS subject_namespace, false AS subject_lookup_failed,
            NULL::text AS review, NULL::jsonb AS category_content,
            p.digest AS render_policy, NULL::jsonb AS token_attributes, e.search_tokens,
-           audit.search_keys(e.search_tokens, e.request_id, e.resource_id) AS search_keys,
+           audit.record_keys(e.search_tokens, e.request_id, e.resource_id, e.principal, e.party_id)
+               AS search_keys,
            e.content AS row_part, sh.content AS shared_part, e.record_type AS entry_type,
            e.uid AS entry_uid, e.ehr_id AS entry_ehr, e.form AS stored_form,
            e.shared AS shared_digest, 'access_log'::text AS chain
@@ -168,7 +226,9 @@ CREATE FUNCTION audit.access_log_search()
     AS $$
     SELECT e.id, e.time_recorded, e.event_action, e.event_outcome, e.principal,
            e.patient_id, e.resource_id, e.request_id, e.client_ip, e.classified_ehr_id,
-           e.search_tokens, audit.search_keys(e.search_tokens, e.request_id, e.resource_id), e.id
+           e.search_tokens,
+           audit.record_keys(e.search_tokens, e.request_id, e.resource_id, e.principal, e.party_id),
+           e.id
       FROM audit.access_log_entry e
      WHERE e.render_policy_id IS NOT NULL
        AND NOT e.id = ANY (ARRAY(SELECT h.entry_id FROM audit.access_log_hold h))
@@ -207,10 +267,12 @@ BEGIN
     IF TG_OP = 'DELETE'
        AND coalesce(current_setting('ferroehr.audit_reaping', true), 'off') = 'on'
        AND NOT EXISTS (SELECT 1 FROM audit.audit_event e
-                        WHERE audit.search_keys(e.search_tokens, e.request_id, e.resource_id)
+                        WHERE audit.record_keys(e.search_tokens, e.request_id, e.resource_id,
+                                                e.principal, NULL::text)
                               @> ARRAY[OLD.id::bigint])
        AND NOT EXISTS (SELECT 1 FROM audit.access_log_entry e
-                        WHERE audit.search_keys(e.search_tokens, e.request_id, e.resource_id)
+                        WHERE audit.record_keys(e.search_tokens, e.request_id, e.resource_id,
+                                                e.principal, e.party_id)
                               @> ARRAY[OLD.id::bigint])
        AND NOT EXISTS (SELECT 1 FROM audit.audit_search_set s
                         WHERE s.tokens @> ARRAY[OLD.id]) THEN
@@ -228,24 +290,29 @@ CREATE OR REPLACE FUNCTION audit.release_search_tokens(p_tokens integer[]) RETUR
 DECLARE
     v_released bigint;
 BEGIN
+    -- The generation moves first, under its row's lock, which waits for every
+    -- intake statement naming token ids it holds in memory (#7552), so a
+    -- later one names the new generation or is refused.
+    IF cardinality(coalesce(p_tokens, '{}')) > 0 THEN
+        UPDATE audit.audit_search_token_generation SET generation = generation + 1
+         WHERE singleton;
+    END IF;
     WITH released AS (
         DELETE FROM audit.audit_search_token t
          WHERE t.id = ANY (coalesce(p_tokens, '{}'))
            AND NOT EXISTS (SELECT 1 FROM audit.audit_event e
-                            WHERE audit.search_keys(e.search_tokens, e.request_id, e.resource_id)
+                            WHERE audit.record_keys(e.search_tokens, e.request_id, e.resource_id,
+                                                    e.principal, NULL::text)
                                   @> ARRAY[t.id::bigint])
            AND NOT EXISTS (SELECT 1 FROM audit.access_log_entry e
-                            WHERE audit.search_keys(e.search_tokens, e.request_id, e.resource_id)
+                            WHERE audit.record_keys(e.search_tokens, e.request_id, e.resource_id,
+                                                    e.principal, e.party_id)
                                   @> ARRAY[t.id::bigint])
            AND NOT EXISTS (SELECT 1 FROM audit.audit_search_set s
                             WHERE s.tokens @> ARRAY[t.id])
         RETURNING 1
     )
     SELECT count(*) INTO v_released FROM released;
-    IF v_released > 0 THEN
-        UPDATE audit.audit_search_token_generation SET generation = generation + 1
-         WHERE singleton;
-    END IF;
     RETURN v_released;
 END;
 $$;
@@ -260,6 +327,9 @@ BEGIN
         GRANT EXECUTE ON FUNCTION audit.access_log_search()
             TO ferroehr_clinical, ferroehr_clinical_reader;
         GRANT EXECUTE ON FUNCTION audit.access_log_clean_pending() TO ferroehr_clinical;
+        -- The intake reads the token generation FOR SHARE, which asks an UPDATE grant on a
+        -- column; singleton cannot change (ck_audit_search_token_generation_singleton).
+        GRANT UPDATE (singleton) ON audit.audit_search_token_generation TO ferroehr_clinical;
     ELSE
         RAISE NOTICE 'the runtime roles do not exist: the grants of the access log''s search are skipped';
     END IF;
