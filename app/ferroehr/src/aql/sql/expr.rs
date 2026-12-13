@@ -14,6 +14,7 @@
 //! typed variant). Runtime functions resolve unqualified (the domain's own
 //! `search_path`, which ends in `ext, public`).
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::sync::{OnceLock, PoisonError, RwLock};
@@ -39,12 +40,20 @@ const INTERNED: usize = 4096;
 
 /// The identifier `alias`, which the builder generates: kept once for the
 /// process, so naming it again allocates nothing (#7553).
+pub(super) fn iden(alias: &str) -> DynIden {
+    match name(alias) {
+        Cow::Borrowed(name) => name.into_iden(),
+        Cow::Owned(name) => Alias::new(name).into_iden(),
+    }
+}
+
+/// The name `alias`, kept once for the process ([`iden`]).
 ///
 /// Every alias is generated from the plan's own counters and constants,
 /// never from request text, so the set is bounded by the plan shapes; past
 /// [`INTERNED`] names an alias is copied per use. No openEHR spec governs
 /// the SQL build: our own design.
-pub(super) fn iden(alias: &str) -> DynIden {
+pub(super) fn name(alias: &str) -> Cow<'static, str> {
     static NAMES: OnceLock<RwLock<BTreeSet<&'static str>>> = OnceLock::new();
     let names = NAMES.get_or_init(RwLock::default);
     if let Some(name) = names
@@ -52,18 +61,32 @@ pub(super) fn iden(alias: &str) -> DynIden {
         .unwrap_or_else(PoisonError::into_inner)
         .get(alias)
     {
-        return (*name).into_iden();
+        return Cow::Borrowed(name);
     }
     let mut held = names.write().unwrap_or_else(PoisonError::into_inner);
     if let Some(name) = held.get(alias) {
-        return (*name).into_iden();
+        return Cow::Borrowed(name);
     }
     if held.len() >= INTERNED {
-        return Alias::new(alias).into_iden();
+        return Cow::Owned(alias.to_owned());
     }
     let name: &'static str = Box::leak(alias.to_owned().into_boxed_str());
     held.insert(name);
-    name.into_iden()
+    Cow::Borrowed(name)
+}
+
+/// The name `args` writes, kept once for the process ([`name`]): written
+/// into a buffer the thread reuses, so naming it again allocates nothing.
+pub(super) fn name_of(args: std::fmt::Arguments<'_>) -> Cow<'static, str> {
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+    SCRATCH.with(|scratch| {
+        let mut scratch = scratch.borrow_mut();
+        scratch.clear();
+        let _ = scratch.write_fmt(args);
+        name(&scratch)
+    })
 }
 
 /// A typed `"alias"."name"` reference to a DERIVED column — the output of a

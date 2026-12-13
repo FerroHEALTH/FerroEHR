@@ -39,8 +39,8 @@ macro_rules! served_origins {
     };
 }
 
-/// Room for the text the wrapper writes around a statement.
-const WRAPPER_TEXT: usize = 8192;
+/// Room for the fact columns the wrapper selects.
+const SELECTED_TEXT: usize = 4096;
 
 /// The true distinct count of the served origins.
 const TOTAL: &str = concat!(
@@ -143,49 +143,55 @@ pub(super) fn wrap(
 ) -> (String, SqlxValues) {
     let mut bound: Vec<Value> = values.0.0;
     let held = bound.len().saturating_add(1);
-    let [served_head, served_tail] = SERVED_VERSIONS;
-    // NOTE: our own design (#7553), the text is written into one buffer sized for it.
-    let mut sql = String::with_capacity(inner.len().saturating_add(WRAPPER_TEXT));
-    sql.push_str("WITH \"q\" AS MATERIALIZED (");
-    sql.push_str(inner);
-    sql.push_str("), \"served_s\" AS (");
-    sql.push_str(served_head);
-    for (i, (vo, sv)) in locators.iter().enumerate() {
-        if i > 0 {
-            sql.push_str(" UNION ");
-        }
-        let _ = write!(sql, "SELECT q.\"{vo}\", q.\"{sv}\" FROM q");
-    }
-    sql.push_str(served_tail);
-    sql.push_str(") SELECT \"q\".*");
+    let union = match locators {
+        [(vo, sv)] => format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"),
+        _ => locators
+            .iter()
+            .map(|(vo, sv)| format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"))
+            .collect::<Vec<_>>()
+            .join(" UNION "),
+    };
     // NOTE: QUERY master03 §ORDER BY, no specification governs the tie order: our own design;
     // the served rows are fixed inside `q` and every fact aggregate sorts.
-    let order = |sql: &mut String| {
-        for (i, (key, ascending)) in keys.iter().enumerate() {
-            let direction = if *ascending { "ASC" } else { "DESC" };
-            let _ = write!(
-                sql,
-                "{}q.\"{key}\" {direction}",
-                if i > 0 { ", " } else { "" }
-            );
-        }
+    let order = keys
+        .iter()
+        .map(|(key, ascending)| format!("q.\"{key}\" {}", if *ascending { "ASC" } else { "DESC" }))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let window = if order.is_empty() {
+        String::new()
+    } else {
+        format!("ORDER BY {order}")
     };
+    // NOTE: our own design (#7553), each text is written into one buffer sized for it.
+    let mut selected = String::with_capacity(SELECTED_TEXT);
     for (alias, fact) in facts(held) {
-        sql.push_str(", CASE WHEN row_number() OVER (");
-        if !keys.is_empty() {
-            sql.push_str("ORDER BY ");
-            order(&mut sql);
-        }
-        let _ = write!(sql, ") = 1 THEN {fact} END AS \"{alias}\"");
+        let _ = write!(
+            selected,
+            ", CASE WHEN row_number() OVER ({window}) = 1 THEN {fact} END AS \"{alias}\""
+        );
     }
     if crate::party_binding::request::reads_door() {
         bound.push(super::shape::held_snapshot());
     }
-    sql.push_str(" FROM \"q\"");
-    if !keys.is_empty() {
-        sql.push_str(" ORDER BY ");
-        order(&mut sql);
-    }
+    let tail = if order.is_empty() {
+        String::new()
+    } else {
+        format!(" ORDER BY {order}")
+    };
+    let [served_head, served_tail] = SERVED_VERSIONS;
+    let mut sql = String::with_capacity(
+        [inner, served_head, &union, served_tail, &selected, &tail]
+            .iter()
+            .map(|piece| piece.len())
+            .sum::<usize>()
+            .saturating_add(64),
+    );
+    let _ = write!(
+        sql,
+        "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
+         SELECT \"q\".*{selected} FROM \"q\"{tail}"
+    );
     (sql, SqlxValues(Values(bound)))
 }
 

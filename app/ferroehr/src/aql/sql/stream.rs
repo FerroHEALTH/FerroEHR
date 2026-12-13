@@ -464,7 +464,7 @@ impl Builder<'_> {
                 self.q
                     .from_subquery(first.select, iden(first.alias.as_str()));
                 self.q
-                    .join_as(JoinType::Join, VoHead::Table, iden(h.as_str()), head_link);
+                    .join_as(JoinType::Join, VoHead::Table, iden(&h), head_link);
                 if entry.as_ref().is_some_and(Entry::named) {
                     // NOTE: our own design (#7553), a named EHR's version is probed by its key behind a
                     // fence, so the plan holds whatever the statistics say (#4487).
@@ -488,7 +488,7 @@ impl Builder<'_> {
                     self.q
                         .join_as(JoinType::Join, VersionRow::Table, iden(v), version_link);
                 }
-                self.joined_heads.insert(h);
+                self.joined_heads.insert(h.into_owned());
             }
             Some(first) => {
                 let link = first.link();

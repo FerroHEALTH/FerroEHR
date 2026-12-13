@@ -43,8 +43,8 @@ pub(super) enum HeadPlacement {
 }
 
 /// The alias of the head row [`bind_head`] binds for `version_alias`.
-pub(super) fn head_alias(version_alias: &str) -> String {
-    format!("{version_alias}_head")
+pub(super) fn head_alias(version_alias: &str) -> std::borrow::Cow<'static, str> {
+    super::expr::name_of(format_args!("{version_alias}_head"))
 }
 
 /// Binds the head row of the object `version_alias` belongs to into `q`, and
@@ -63,15 +63,15 @@ pub(super) fn bind_head(
     latest: bool,
     gates: super::gates::Gates<'_>,
     placement: HeadPlacement,
-) -> String {
+) -> std::borrow::Cow<'static, str> {
     let h = head_alias(version_alias);
     let cond = head_cond(&h, version_alias, latest, gates);
     match placement {
         HeadPlacement::Join => {
-            q.join_as(JoinType::Join, VoHead::Table, iden(h.as_str()), cond);
+            q.join_as(JoinType::Join, VoHead::Table, iden(&h), cond);
         }
         HeadPlacement::From => {
-            q.from_as(VoHead::Table, iden(h.as_str()));
+            q.from_as(VoHead::Table, iden(&h));
             q.and_where(cond);
         }
         HeadPlacement::Joined => {
@@ -92,7 +92,7 @@ pub(super) fn bind_named_head(
 ) {
     let h = head_alias(version_alias);
     let cond = head_cond(&h, version_alias, latest, gates);
-    q.join_as(JoinType::Join, iden(rows), iden(h.as_str()), cond);
+    q.join_as(JoinType::Join, iden(rows), iden(&h), cond);
 }
 
 /// The join condition of the head row `h` of the version row
@@ -133,8 +133,8 @@ pub(super) fn trunk_head_version(scope: &VersionScope, voa: &str, vo_id: Expr) -
     }
     let h = head_alias(&format!("{voa}_pin"));
     let mut sub = Query::select();
-    sub.column((iden(h.as_str()), VoHead::TrunkHeadSysVersion))
-        .from_as(VoHead::Table, iden(h.as_str()))
+    sub.column((iden(&h), VoHead::TrunkHeadSysVersion))
+        .from_as(VoHead::Table, iden(&h))
         .and_where(col(&h, VoHead::VoId).eq(vo_id));
     Some(col(voa, VersionRow::SysVersion).eq(Expr::SubQuery(None, Box::new(sub.into()))))
 }
@@ -171,7 +171,10 @@ impl Builder<'_> {
     /// Binds the head row of the version row `voa` and the predicates its
     /// VERSION scope selects.
     pub(super) fn push_scope(&mut self, voa: &str, scope: &VersionScope) -> Result<(), AqlError> {
-        let placement = match (self.streaming, self.joined_heads.contains(&head_alias(voa))) {
+        let placement = match (
+            self.streaming,
+            self.joined_heads.contains(&*head_alias(voa)),
+        ) {
             (_, true) => HeadPlacement::Joined,
             (true, false) => HeadPlacement::Join,
             (false, false) => HeadPlacement::From,
