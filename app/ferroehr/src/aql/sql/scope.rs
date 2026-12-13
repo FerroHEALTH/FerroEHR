@@ -97,10 +97,16 @@ impl Builder<'_> {
     /// condition. No openEHR spec governs this: our own design (#5782).
     fn accessed_ehr_ids(&self) -> Vec<Expr> {
         let probes = self.ctx.ehr_access.pinned().is_none();
+        // NOTE: our own design (#7607), the root rows of the one pinned EHR are the rows of that
+        // EHR, which its `EHR` row's own condition holds to, so they carry no copy of it.
+        let named = (!probes && !self.ehr_alias.is_empty())
+            .then_some(self.named.root_alias.as_deref())
+            .flatten();
         let roots = self
             .group_roots
             .iter()
             .filter(|root| !probes || !self.roots_linked_to_ehr.contains_key(*root))
+            .filter(|root| named != Some(root.as_str()))
             .map(|root| col(root, Node::EhrId));
         let ehrs = self
             .ehr_alias

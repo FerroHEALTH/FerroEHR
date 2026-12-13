@@ -91,7 +91,7 @@ pub(super) fn bind_named_head(
     rows: &str,
 ) {
     let h = head_alias(version_alias);
-    let cond = head_cond(&h, version_alias, latest, gates);
+    let cond = head_cond(&h, version_alias, latest, gates.of_named_rows());
     q.join_as(JoinType::Join, iden(rows), iden(&h), cond);
 }
 

@@ -77,6 +77,10 @@ pub(super) struct Gates<'a> {
     /// The templates whose COMPOSITIONs the caller's SMART scopes admit;
     /// `None` for a demographic query, whose rows belong to no EHR.
     composition_reads: Option<&'a CompositionReads>,
+    /// Whether the head rows are those of the one EHR a pinned statement
+    /// reads ([`super::Builder::named_table`]), so a pinned access condition
+    /// states the EHR on the statement's `EHR` row alone (#7607).
+    named: bool,
 }
 
 impl<'a> Gates<'a> {
@@ -108,6 +112,7 @@ impl<'a> Gates<'a> {
             caseload: caseload.filter(|_| clinical),
             care: None,
             composition_reads: None,
+            named: false,
         }
     }
 
@@ -134,6 +139,16 @@ impl<'a> Gates<'a> {
         Self { care, ..self }
     }
 
+    /// These gates over the head rows of the one EHR a pinned statement
+    /// reads.
+    #[must_use]
+    pub(super) fn of_named_rows(self) -> Self {
+        Self {
+            named: true,
+            ..self
+        }
+    }
+
     /// The predicates on the head row `h` of one versioned object.
     pub(super) fn on_head(self, h: &str) -> Vec<Expr> {
         let mut predicates = Vec::new();
@@ -150,10 +165,13 @@ impl<'a> Gates<'a> {
         // an object of a template no `composition-` read scope admits contributes no row.
         predicates.extend(self.composition_reads.and_then(|reads| reads.on_head(h)));
         // NOTE: our own design (#5513), a row the access evaluator does not admit contributes none.
-        predicates.extend(
-            self.access
-                .and_then(|access| super::access::on_head(access, h)),
-        );
+        predicates.extend(self.access.and_then(|access| {
+            if self.named {
+                super::access::on_named_head(access, h)
+            } else {
+                super::access::on_head(access, h)
+            }
+        }));
         // NOTE: EHDS Art. 3(3), an object withheld from the person contributes no row.
         if self.person_withheld {
             let until = col(h, VoHead::PersonWithheldUntil);

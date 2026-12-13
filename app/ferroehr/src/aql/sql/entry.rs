@@ -80,6 +80,8 @@ pub(super) struct Named {
     pub(super) versions: Option<&'static str>,
     /// The CTE of the root node rows the spine joins, when it joins one.
     pub(super) roots: Option<&'static str>,
+    /// The alias of the root that reads [`Self::roots`].
+    pub(super) root_alias: Option<String>,
 }
 
 /// The entry of a streaming statement: the contained source whose node rows

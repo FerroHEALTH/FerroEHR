@@ -100,6 +100,16 @@ pub(super) fn on_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
     Some(confine(condition, &target, held))
 }
 
+/// [`on_head`] on a head row of the one EHR a pinned statement reads, which
+/// the statement's `EHR` row holds to the pinned EHR (#7607): the verdict on
+/// the object alone, so the planner estimates the rows from what they hold.
+pub(super) fn on_named_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
+    match condition.pinned() {
+        Some(pinned) => super::pinned::on_named_head(pinned, h),
+        None => on_head(condition, h),
+    }
+}
+
 /// The predicate on the EHR id `target` of an EHR a query reads: an EHR no
 /// item of which the caller may read is left out; whether an item is read is
 /// [`on_head`]'s.
