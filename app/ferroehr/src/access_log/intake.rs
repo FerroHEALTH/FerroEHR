@@ -269,7 +269,7 @@ struct Columns<'e> {
 }
 
 /// The text columns of one entry in [`Columns::texts`].
-const TEXTS: usize = 19;
+const TEXTS: usize = 20;
 
 /// The byte columns of one entry in [`Columns::bytes`].
 const BYTES: usize = 8;
@@ -295,8 +295,9 @@ impl<'e> Columns<'e> {
     }
 
     /// Adds `entry`'s row, with `known`, the ids of its search tokens the
-    /// writers learned, as the text of an `integer[]`.
-    fn push(&mut self, entry: &'e IntakeEntry, known: Option<&'e str>) {
+    /// writers learned, as the text of an `integer[]`, and `units`, the
+    /// tokens the statement resolves from their text, as JSON.
+    fn push(&mut self, entry: &'e IntakeEntry, known: Option<&'e str>, units: Option<&'e str>) {
         let derived = &entry.derived;
         let index = entry.index.as_ref();
         let (uid, uid_bytes) = packed(derived.uid.as_deref());
@@ -330,6 +331,7 @@ impl<'e> Columns<'e> {
             index.and_then(|index| index.client_ip.as_deref()),
             classified,
             known,
+            units,
         ];
         self.texts.extend(texts);
         self.outcomes.push(index.map(|index| index.outcome));
@@ -365,9 +367,9 @@ macro_rules! intake_statement {
               t.v[14] AS c17, t.v[15] AS c18, \
               coalesce(t.v[16], encode(b.v[7], 'hex')::uuid::text) AS c19, t.v[17] AS c20, \
               coalesce(t.v[18], encode(b.v[8], 'hex')::uuid::text) AS c21, \
-              t.v[19]::integer[] AS c22, b.v[1] AS c23, o.n \
+              t.v[19]::integer[] AS c22, b.v[1] AS c23, t.v[20]::jsonb AS c24, o.n \
          FROM unnest($2::smallint[]) WITH ORDINALITY AS o (v, n) \
-         LEFT JOIN (SELECT (x.i - 1) / 19 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
+         LEFT JOIN (SELECT (x.i - 1) / 20 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
                       FROM unnest($1::text[]) WITH ORDINALITY AS x (v, i) GROUP BY 1) t \
                 ON t.n = o.n \
          LEFT JOIN (SELECT (y.i - 1) / 8 + 1 AS n, array_agg(y.v ORDER BY y.i) AS v \
@@ -375,13 +377,12 @@ macro_rules! intake_statement {
                 ON b.n = o.n), \
      lk AS MATERIALIZED ( \
        SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
-        WHERE cardinality($7::text[]) > 0 OR EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL)), \
+        WHERE EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL OR u.c24 IS NOT NULL)), \
      tin AS ( \
-       SELECT z.v[1]::integer AS rec, z.v[2] AS parameter, z.v[3] AS system, z.v[4] AS code, \
-              z.v[5]::boolean AS shared, z.n, \
-              audit.search_token_digest(z.v[2], z.v[3], z.v[4]) AS digest \
-         FROM (SELECT (x.i - 1) / 5 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
-                 FROM unnest($7::text[]) WITH ORDINALITY AS x (v, i) GROUP BY 1) z), \
+       SELECT (e.v ->> 0)::integer AS rec, e.v ->> 1 AS parameter, e.v ->> 2 AS system, \
+              e.v ->> 3 AS code, (e.v ->> 4)::boolean AS shared, u.n AS entry, e.k, \
+              audit.search_token_digest(e.v ->> 1, e.v ->> 2, e.v ->> 3) AS digest \
+         FROM u CROSS JOIN jsonb_array_elements(u.c24) WITH ORDINALITY AS e (v, k)), \
 ",
             $tokens,
             "     g AS MATERIALIZED ( \
@@ -389,9 +390,9 @@ macro_rules! intake_statement {
         WHERE x.singleton FOR SHARE OF x), \
      gcheck AS MATERIALIZED ( \
        SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
-                        AND (SELECT g.generation FROM g) IS DISTINCT FROM $9::bigint \
+                        AND (SELECT g.generation FROM g) IS DISTINCT FROM $7::bigint \
                    THEN audit.access_log_intake_unknown('search token generation', \
-                            $9::bigint::text, false) END AS refused), \
+                            $7::bigint::text, false) END AS refused), \
      kset AS ( \
        SELECT k.id FROM u CROSS JOIN unnest(u.c22) AS k(id) \
         WHERE (k.id < 0 AND NOT EXISTS (SELECT FROM audit.audit_search_set s WHERE s.id = -k.id)) \
@@ -403,7 +404,7 @@ macro_rules! intake_statement {
      etok AS ( \
        SELECT a.record, array_agg(a.id ORDER BY a.id) AS tokens \
          FROM (SELECT ue.record, x.id \
-                 FROM unnest($8::integer[]) WITH ORDINALITY AS ue(record, unit) \
+                 FROM (SELECT DISTINCT i.entry AS record, i.rec AS unit FROM tin i) ue \
                  JOIN tok ON tok.record = ue.unit CROSS JOIN unnest(tok.tokens) AS x(id) \
                UNION ALL \
                SELECT u.n, k.id FROM u CROSS JOIN unnest(u.c22) AS k(id)) a \
@@ -474,7 +475,8 @@ macro_rules! intake_statement {
 /// policy, shared-part and content digests and id columns as bytes in `$3`, its
 /// rows, and a hold of each under `$4` when it names a reservation (#6242).
 /// A part or policy the store does not hold, or a part removed while it was
-/// raised, is refused. An indexed entry's search tokens (`$7` to `$9`) are
+/// raised, is refused. An indexed entry's search tokens, its learned ids and
+/// the text of the others in its row, are
 /// resolved into its `search_tokens` under the writers' shared hold on the
 /// tokens, each token and set stored or found by `ON CONFLICT DO SELECT`
 /// (`PostgreSQL` 19, `INSERT`), so it nests no statement (#7552). Each
@@ -508,12 +510,14 @@ pub const PLAIN: &str = intake_statement!(
 pub const PLAIN_18: &str = intake_statement!(
     "tok AS MATERIALIZED ( \
        SELECT t.record, t.tokens::integer[] AS tokens \
-         FROM (SELECT array_agg(i.rec ORDER BY i.n) AS rec, array_agg(i.parameter ORDER BY i.n) AS parameter, \
-                      array_agg(i.system ORDER BY i.n) AS system, array_agg(i.code ORDER BY i.n) AS code, \
-                      array_agg(i.shared ORDER BY i.n) AS shared \
+         FROM (SELECT array_agg(i.rec ORDER BY i.entry, i.k) AS rec, \
+                      array_agg(i.parameter ORDER BY i.entry, i.k) AS parameter, \
+                      array_agg(i.system ORDER BY i.entry, i.k) AS system, \
+                      array_agg(i.code ORDER BY i.entry, i.k) AS code, \
+                      array_agg(i.shared ORDER BY i.entry, i.k) AS shared, max(i.rec) AS units \
                  FROM tin i HAVING count(*) > 0) a \
         CROSS JOIN LATERAL audit.search_tokens_of(a.rec, a.parameter, a.system, a.code, a.shared, \
-                                                  cardinality($8::integer[])) t), "
+                                                  a.units) t), "
 );
 
 /// Write `entries` into the intake on `conn`, in their order, in one
@@ -545,15 +549,16 @@ pub async fn take_in(
     // concurrent statements that share some take their row locks in one order.
     let mut batch = known.batch(entries)?;
     let known_ids = std::mem::take(&mut batch.known);
+    let unit_texts = std::mem::take(&mut batch.texts);
     let mut shared = BTreeMap::new();
     let mut columns = Columns::default();
-    for (entry, ids) in entries.iter().zip(&known_ids) {
+    for ((entry, ids), units) in entries.iter().zip(&known_ids).zip(&unit_texts) {
         if let Some(part) = &entry.shared
             && !stored.contains(part.hex.as_str())
         {
             shared.insert(part.digest.as_slice(), part.text.as_str());
         }
-        columns.push(entry, ids.as_deref());
+        columns.push(entry, ids.as_deref(), units.as_deref());
     }
     let (keys, texts): (Vec<&[u8]>, Vec<&str>) = shared.into_iter().unzip();
     let statement = match crate::db::server_version::FindOrStore::of(conn) {

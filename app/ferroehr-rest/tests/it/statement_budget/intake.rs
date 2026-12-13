@@ -61,14 +61,27 @@ async fn call(
     tokens: bool,
 ) -> Result<Duration, sqlx::Error> {
     let now = jiff::Timestamp::now().to_string();
-    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 19);
+    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 20);
     let mut bytes: Vec<Option<Vec<u8>>> = Vec::with_capacity(entries * 8);
+    let mut unit = 0_i32;
     for n in 0..entries {
-        let mut row: Vec<Option<String>> = vec![None; 19];
+        let mut row: Vec<Option<String>> = vec![None; 20];
         row[0] = Some("E".to_owned());
         row[2] = Some(now.clone());
         row[3] = Some("{}".to_owned());
         row[11] = Some("R".to_owned());
+        if tokens {
+            let mut units = Vec::new();
+            for (parameter, code, share) in [
+                ("type", "rest".to_owned(), true),
+                ("agent.identifier", "statement-budget".to_owned(), false),
+                ("entity.identifier", uuid::Uuid::now_v7().to_string(), false),
+            ] {
+                unit += 1;
+                units.push(serde_json::json!([unit, parameter, null, code, share]));
+            }
+            row[19] = Some(serde_json::Value::Array(units).to_string());
+        }
         texts.extend(row);
         let mut digest = vec![0_u8; 32];
         digest[24..].copy_from_slice(&u64::try_from(n + 1).expect("a count").to_be_bytes());
@@ -83,26 +96,6 @@ async fn call(
             None,
         ]);
     }
-    let mut tokens_text: Vec<Option<String>> = Vec::new();
-    let mut unit_entries: Vec<i32> = Vec::new();
-    if tokens {
-        for record in 1..=i32::try_from(entries).expect("a count") {
-            for (parameter, code, share) in [
-                ("type", "rest".to_owned(), "t"),
-                ("agent.identifier", "statement-budget".to_owned(), "f"),
-                ("entity.identifier", uuid::Uuid::now_v7().to_string(), "f"),
-            ] {
-                unit_entries.push(record);
-                tokens_text.extend([
-                    Some(unit_entries.len().to_string()),
-                    Some(parameter.to_owned()),
-                    None,
-                    Some(code),
-                    Some(share.to_owned()),
-                ]);
-            }
-        }
-    }
     let statement = statement(pool).await;
     let started = Instant::now();
     sqlx::query(statement)
@@ -112,8 +105,6 @@ async fn call(
         .bind(None::<uuid::Uuid>)
         .bind(Vec::<Vec<u8>>::new())
         .bind(Vec::<String>::new())
-        .bind(tokens_text)
-        .bind(unit_entries)
         .bind(None::<i64>)
         .execute(pool)
         .await?;
