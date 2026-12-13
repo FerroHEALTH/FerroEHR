@@ -41,7 +41,7 @@ impl AuditSender {
             let rows = stage::instrument(Stage::Entry, self.inner.store.inline_rows(conn, records));
             match rows.await {
                 Ok(Ok(entries)) => {
-                    let beside = match self.inner.store.group().beside(&entries) {
+                    let beside = match self.inner.store.group().beside(entries) {
                         Ok(beside) => Arc::new(beside),
                         Err(error) => {
                             return self
@@ -49,11 +49,7 @@ impl AuditSender {
                                 .map(|()| None);
                         }
                     };
-                    return Ok(Some(Inline {
-                        entries,
-                        count,
-                        beside,
-                    }));
+                    return Ok(Some(Inline { count, beside }));
                 }
                 Ok(Err(records)) => records,
                 Err(error) => return self.settled(count, false, None, Err(error)).map(|()| None),
@@ -87,12 +83,8 @@ impl AuditSender {
     /// intake writers what it stored, and wakes the chainer.
     #[cfg(feature = "fhir")]
     pub(crate) fn inline_committed(&self, inline: Inline) {
-        let Inline {
-            entries,
-            count,
-            beside,
-        } = inline;
-        self.inner.store.group().stored(&entries, &beside);
+        let Inline { count, beside } = inline;
+        self.inner.store.group().stored(&beside);
         // NOTE: our own design (#7557), a committed write's entries are written, so this is Ok.
         let _metered = self.settled(count, false, None, Ok(()));
     }
@@ -104,8 +96,6 @@ impl AuditSender {
 #[cfg(feature = "fhir")]
 #[derive(Debug)]
 pub(crate) struct Inline {
-    /// The intake rows of the entries.
-    entries: Vec<crate::access_log::intake::IntakeEntry>,
     /// How many records they are.
     count: u64,
     /// Their values as a guarded write's statement carries them.

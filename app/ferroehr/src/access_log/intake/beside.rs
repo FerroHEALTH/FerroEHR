@@ -47,56 +47,61 @@ pub const BESIDE_18: &str = intake_ctes!(tokens_18!(), beside_gate!());
 /// the generation they were read in.
 type Answered = (i32, Vec<i32>, Option<i64>);
 
-/// The values of the intake CTEs a guarded write's statement carries
-/// ([`BESIDE`], #7557), owned, so the write's guard holds them until its
-/// statement runs.
+/// The entries a guarded write's statement carries ([`BESIDE`], #7557), with
+/// what the writers knew stored when they were rendered, so the write's guard
+/// holds them until its statement binds them.
 #[derive(Debug)]
 pub struct BesideIntake {
-    units: Vec<tokens::Unit>,
-    resolved: std::sync::Mutex<Vec<Answered>>,
-    texts: Vec<Option<String>>,
-    outcomes: Vec<Option<i16>>,
-    bytes: Vec<Option<Vec<u8>>>,
-    keys: Vec<Vec<u8>>,
-    parts: Vec<String>,
+    entries: std::sync::Mutex<Vec<IntakeEntry>>,
+    needs: Vec<(String, super::gather::Need)>,
+    stored: BTreeSet<String>,
+    known_ids: Vec<Option<String>>,
     tokens: Vec<Option<String>>,
     generation: Option<i64>,
+    units: Vec<tokens::Unit>,
+    resolved: std::sync::Mutex<Vec<Answered>>,
 }
 
 impl BesideIntake {
     /// The placeholders [`BESIDE`] reads, `$1` to `$8`.
     pub const PARAMS: usize = 8;
 
-    /// The values that write `entries`, leaving out the parts `stored` names
-    /// and naming the token ids `known` holds, as [`super::take_in`] sends them.
+    /// The intake of `entries`, leaving out the parts `stored` names and
+    /// naming the token ids `known` holds, as [`super::take_in`] sends them.
     ///
     /// # Errors
     /// [`AccessLogError::TooMany`] when the batch holds more entries or units
     /// than an `integer` counts.
     pub fn of(
-        entries: &[IntakeEntry],
-        stored: &BTreeSet<&str>,
+        entries: Vec<IntakeEntry>,
+        stored: BTreeSet<String>,
         known: &tokens::KnownTokens,
     ) -> Result<Self, AccessLogError> {
-        let mut batch = known.batch(entries)?;
+        let mut batch = known.batch(&entries)?;
         let known_ids = std::mem::take(&mut batch.known);
-        let (columns, keys, parts) = columns_of(entries, &known_ids, stored);
         let (tokens, generation, units) = batch.values();
+        let needs = super::gather::needed(&entries)
+            .into_iter()
+            .map(|(digest, need)| (digest.to_owned(), need))
+            .collect();
         Ok(Self {
-            units,
-            resolved: std::sync::Mutex::default(),
-            texts: columns
-                .texts
-                .into_iter()
-                .map(|text| text.map(str::to_owned))
-                .collect(),
-            outcomes: columns.outcomes,
-            bytes: columns.bytes,
-            keys: keys.into_iter().map(<[u8]>::to_vec).collect(),
-            parts: parts.into_iter().map(str::to_owned).collect(),
+            stored,
+            needs,
+            entries: std::sync::Mutex::new(entries),
+            known_ids,
             tokens,
             generation,
+            units,
+            resolved: std::sync::Mutex::default(),
         })
+    }
+
+    /// The parts the entries name, with how long each must be kept, which
+    /// the writers learn once the statement committed.
+    pub(super) fn needs(&self) -> impl Iterator<Item = (&str, super::gather::Need)> {
+        self.needs
+            .iter()
+            .map(|(digest, need)| (digest.as_str(), *need))
     }
 
     /// The column of a guarded statement's last row that answers the ids its
@@ -131,19 +136,39 @@ impl BesideIntake {
         known.learn(&self.units, &resolved);
     }
 
-    /// Binds the values to `query` in placeholder order, with no
-    /// reservation (`$4`).
+    /// Binds the entries to `query` in placeholder order, with no
+    /// reservation (`$4`), and lets them go: the statement's arguments hold
+    /// them from here, so the write holds them once while it runs.
     pub fn bind<'q>(
         &'q self,
         query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+        let entries = std::mem::take(
+            &mut *self
+                .entries
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        let stored: BTreeSet<&str> = self.stored.iter().map(String::as_str).collect();
+        let (columns, keys, parts) = columns_of(&entries, &self.known_ids, &stored);
+        let owned = |texts: Vec<Option<&str>>| -> Vec<Option<String>> {
+            texts
+                .into_iter()
+                .map(|text| text.map(str::to_owned))
+                .collect()
+        };
+        let texts = owned(columns.texts);
+        let parts: Vec<String> = parts.into_iter().map(str::to_owned).collect();
+        let keys: Vec<Vec<u8>> = keys.into_iter().map(<[u8]>::to_vec).collect();
+        let (outcomes, bytes) = (columns.outcomes, columns.bytes);
+        drop(entries);
         query
-            .bind(&self.texts)
-            .bind(&self.outcomes)
-            .bind(&self.bytes)
+            .bind(texts)
+            .bind(outcomes)
+            .bind(bytes)
             .bind(None::<uuid::Uuid>)
-            .bind(&self.keys)
-            .bind(&self.parts)
+            .bind(keys)
+            .bind(parts)
             .bind(&self.tokens)
             .bind(self.generation)
     }
@@ -218,12 +243,18 @@ impl GroupWriter {
     ///
     /// # Errors
     /// As [`BesideIntake::of`].
-    pub fn beside(&self, entries: &[IntakeEntry]) -> Result<BesideIntake, AccessLogError> {
+    pub fn beside(&self, entries: Vec<IntakeEntry>) -> Result<BesideIntake, AccessLogError> {
         let today = jiff::Timestamp::now()
             .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date();
-        let stored = self.known.parts.stored(entries, today);
-        BesideIntake::of(entries, &stored, &self.known.tokens)
+        let stored = self
+            .known
+            .parts
+            .stored(&entries, today)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        BesideIntake::of(entries, stored, &self.known.tokens)
     }
 
     /// Forget every part and token id the writers learned, after a
@@ -236,8 +267,8 @@ impl GroupWriter {
 
     /// Teach the writers what a committed statement carrying `beside` stored
     /// for `entries`: the parts, and the token ids it answered.
-    pub fn stored(&self, entries: &[IntakeEntry], beside: &BesideIntake) {
-        self.known.parts.learn(entries);
+    pub fn stored(&self, beside: &BesideIntake) {
+        self.known.parts.learn_needed(beside.needs());
         beside.teach(&self.known.tokens);
     }
 }

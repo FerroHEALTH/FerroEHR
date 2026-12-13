@@ -90,11 +90,17 @@ impl StoredParts {
     /// or kept for at least as long as each entry naming it needs; a part
     /// whose need does not read is not learned.
     pub(super) fn learn(&self, entries: &[IntakeEntry]) {
+        self.learn_needed(needed(entries));
+    }
+
+    /// [`Self::learn`] of the parts `needs` names, with how long the entries
+    /// naming each need it kept ([`needed`]).
+    pub(super) fn learn_needed<'d>(&self, needs: impl IntoIterator<Item = (&'d str, Need)>) {
         let mut known = self.known();
         if known.len() > KNOWN_PARTS {
             known.clear();
         }
-        for (digest, need) in needed(entries) {
+        for (digest, need) in needs {
             let until = match need {
                 Need::Until(until) => Some(until),
                 Need::Forever => None,
