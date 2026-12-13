@@ -22,7 +22,7 @@ async fn stored_body(db: &testkit::TestDb, vo_id: &str, tree: i32) -> String {
     .fetch_one(&db.pool())
     .await
     .expect("the committed version row reads");
-    String::from_utf8(ferroehr::storage::stored_text::inflate(&member).expect("it inflates"))
+    String::from_utf8(ferroehr::storage::gzip::inflate(&member).expect("it inflates"))
         .expect("UTF-8")
 }
 
@@ -155,14 +155,11 @@ async fn a_stored_body_without_its_own_root_uid_takes_the_parse_path() {
         sqlx::query(
             "UPDATE clinical.version SET body = $1 WHERE vo_id = $2::uuid AND sys_version = 1",
         )
-        .bind(
-            ferroehr::storage::stored_text::deflate(
-                serde_json::to_string(&stored)
-                    .expect("the body serializes")
-                    .as_bytes(),
-            )
-            .expect("a gzip member"),
-        )
+        .bind(ferroehr::storage::gzip::deflate(
+            serde_json::to_string(&stored)
+                .expect("the body serializes")
+                .as_bytes(),
+        ))
         .bind(&vo)
         .execute(&db.pool())
         .await

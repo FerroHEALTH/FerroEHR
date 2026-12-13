@@ -1230,7 +1230,7 @@ async fn materialized_body_matches_node_reassembly_on_a_real_commit() {
             .fetch_one(&pool)
             .await
             .expect("status version row");
-    let body = ferroehr::storage::stored_text::inflate(
+    let body = ferroehr::storage::gzip::inflate(
         &body.expect("a content-bearing version materializes its body"),
     )
     .expect("the stored body inflates");

@@ -419,7 +419,7 @@ pub async fn replace_version_body(
     )
     .bind(vo_id)
     .bind(sys_version);
-    bind_body(query, &kind, Some(body))?
+    bind_body(query, &kind, Some(body))
         .bind(digest)
         .execute(tx)
         .await?;

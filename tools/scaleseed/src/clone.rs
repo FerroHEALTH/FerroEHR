@@ -11,7 +11,8 @@
 //! each contribution and each audit) with a fresh one minted by the server's
 //! own stamp, as a text substitution over the
 //! `COPY` lines: the identifiers are UUIDs, which occur nowhere else in a row,
-//! and the stored body carries the versioned object's id in its `uid`. The one
+//! and the stored body carries the versioned object's id in its `uid`, so a
+//! body, one gzip member, is inflated, substituted and written again. The one
 //! value that depends on the identifiers in a way a substitution cannot
 //! follow is `version.signature`, the digest of the version's canonical form
 //! (RM common master06 §Digital Signature). It is recomputed over the
@@ -60,6 +61,9 @@ const SIGNATURE_COLUMN: usize = 11;
 /// The zero-based position of `sys_version` in [`VERSION_COLUMNS`].
 const SYS_VERSION_COLUMN: usize = 4;
 
+/// The zero-based position of `body` in [`VERSION_COLUMNS`].
+const BODY_COLUMN: usize = 21;
+
 /// One prototype's rows and what a clone substitutes in them.
 #[derive(Debug)]
 pub(crate) struct Prototype {
@@ -69,6 +73,9 @@ pub(crate) struct Prototype {
     lines: BTreeMap<usize, Vec<String>>,
     /// Each version's served envelope as text, by `sys_version`.
     envelopes: BTreeMap<i32, String>,
+    /// Each version's stored body as text, by `sys_version`: the column
+    /// holds one gzip member (#7558), which a substitution cannot reach.
+    bodies: BTreeMap<i32, String>,
     /// The versioned object.
     pub(crate) vo: Uuid,
     /// The versions it holds.
@@ -139,11 +146,13 @@ impl Prototype {
         let ids = identifiers(&mut conn, ehr, vo).await?;
         drop(conn);
         let envelopes = envelopes(svc, &lines, ehr, vo).await?;
+        let bodies = bodies(&lines)?;
         let versions = i64::try_from(envelopes.len())?;
         Ok(Self {
             ids,
             lines,
             envelopes,
+            bodies,
             vo,
             versions,
         })
@@ -189,6 +198,7 @@ impl Prototype {
                     .is_some_and(|(table, _)| *table == "version")
                 {
                     swapped = self.resign(&swapped, signer, &swap)?;
+                    swapped = self.rebody(&swapped, &swap)?;
                 }
                 target.push_str(&swapped);
                 target.push('\n');
@@ -241,6 +251,64 @@ impl Prototype {
         }
         Err(anyhow!("a version line without signature"))
     }
+}
+
+impl Prototype {
+    /// The version line `line` with its body the prototype's of the same
+    /// `sys_version`, its identifiers swapped by `swap`, as one gzip member
+    /// in `COPY`'s text form of a `bytea`.
+    fn rebody(&self, line: &str, swap: &impl Fn(&str) -> String) -> anyhow::Result<String> {
+        let mut columns: Vec<&str> = line.split('\t').collect();
+        let sys_version: i32 = columns
+            .get(SYS_VERSION_COLUMN)
+            .ok_or_else(|| anyhow!("a version line without sys_version"))?
+            .parse()?;
+        let Some(text) = self.bodies.get(&sys_version) else {
+            return Ok(line.to_owned());
+        };
+        let member = ferroehr::storage::gzip::deflate(swap(text).as_bytes());
+        let mut hex = String::with_capacity(3 + 2 * member.len());
+        hex.push_str("\\\\x");
+        for byte in member {
+            for nibble in [byte >> 4, byte & 15] {
+                hex.push(char::from_digit(u32::from(nibble), 16).unwrap_or('0'));
+            }
+        }
+        let slot = columns
+            .get_mut(BODY_COLUMN)
+            .ok_or_else(|| anyhow!("a version line without body"))?;
+        *slot = &hex;
+        Ok(columns.join("\t"))
+    }
+}
+
+/// The stored body of each version line of `lines` that has one, as text,
+/// by `sys_version`.
+fn bodies(lines: &BTreeMap<usize, Vec<String>>) -> anyhow::Result<BTreeMap<i32, String>> {
+    let place = TABLES
+        .iter()
+        .position(|(table, _)| *table == "version")
+        .ok_or_else(|| anyhow!("no version table"))?;
+    let mut out = BTreeMap::new();
+    for line in lines.get(&place).into_iter().flatten() {
+        let columns: Vec<&str> = line.split('\t').collect();
+        let field = |at: usize| columns.get(at).copied().unwrap_or_default();
+        let sys_version: i32 = field(SYS_VERSION_COLUMN).parse()?;
+        let Some(hex) = field(BODY_COLUMN).strip_prefix("\\\\x") else {
+            continue;
+        };
+        let member = (0..hex.len())
+            .step_by(2)
+            .map(|at| {
+                hex.get(at..at + 2)
+                    .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                    .ok_or_else(|| anyhow!("a body that is no hex bytea"))
+            })
+            .collect::<anyhow::Result<Vec<u8>>>()?;
+        let text = String::from_utf8(ferroehr::storage::gzip::inflate(&member)?)?;
+        out.insert(sys_version, text);
+    }
+    Ok(out)
 }
 
 /// Every identifier the prototype's rows carry: its EHR, the versioned

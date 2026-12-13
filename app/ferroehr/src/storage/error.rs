@@ -117,16 +117,15 @@ pub enum StorageError {
     #[error("stored canonical body does not parse")]
     BodyDecode(#[source] serde_json::Error),
 
-    /// A stored `version.body` gzip member did not inflate to UTF-8 text —
-    /// storage corruption, never a caller error; the inflater's error is the
-    /// source.
+    /// A stored `version.body` gzip member did not inflate: storage
+    /// corruption, never a caller error; the reader's error is the source.
     #[error("stored compressed body does not inflate")]
-    BodyInflate(#[source] std::io::Error),
+    BodyInflate(#[source] crate::storage::gzip::GzipError),
 
-    /// A body about to be stored did not compress to a gzip member; the
-    /// encoder's error is the source.
-    #[error("the body to store does not compress")]
-    BodyDeflate(#[source] std::io::Error),
+    /// A stored `version.body` gzip member inflated to bytes that are not
+    /// UTF-8: storage corruption, never a caller error.
+    #[error("stored compressed body is not UTF-8 text")]
+    BodyText(#[source] std::string::FromUtf8Error),
 
     /// A body about to be stored did not serialize to canonical JSON, which a
     /// codec-produced value never does; the serializer's error is the source.
@@ -196,7 +195,7 @@ pub(crate) fn classify_storage(e: StorageError) -> ServiceError {
         | StorageError::BodyDecode(_)
         | StorageError::BodyEncode(_)
         | StorageError::BodyInflate(_)
-        | StorageError::BodyDeflate(_) => {
+        | StorageError::BodyText(_) => {
             // A `dyn Error` field records the source chain beside the message.
             let error: &(dyn std::error::Error + 'static) = &e;
             tracing::error!(error, "storage bridge: node-codec invariant violated → 500");

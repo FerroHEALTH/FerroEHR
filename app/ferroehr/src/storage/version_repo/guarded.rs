@@ -291,7 +291,7 @@ pub async fn commit_set(
         super::commit::bind_audit(query, &head.audit, plan.audit(0)).bind(guard.reservation);
     for (at, member) in members.iter().enumerate() {
         query = super::commit::bind_audit(query, &member.audit, plan.audit(at + 1));
-        query = super::commit::bind_version(query, &member.version)?.bind(member.expected_head);
+        query = super::commit::bind_version(query, &member.version).bind(member.expected_head);
         query = crate::storage::node_write::bind_node_arrays(
             query,
             &member.version.rows.iter().collect::<Vec<_>>(),

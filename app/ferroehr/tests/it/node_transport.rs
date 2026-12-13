@@ -137,7 +137,7 @@ async fn decomposed(pool: &PgPool, vo: VoId) -> Vec<Stored> {
     .fetch_one(pool)
     .await
     .expect("the stored version");
-    let body = ferroehr::storage::stored_text::inflate(&body).expect("the body inflates");
+    let body = ferroehr::storage::gzip::inflate(&body).expect("the body inflates");
     let body: Value = serde_json::from_slice(&body).expect("the body parses");
     let root = RootIdentity {
         version_uid: &uid,

@@ -53,7 +53,8 @@ ferrohealth-health = { workspace = true, features = ["registry"] }
 ferroehr-ext = { path = "../ferroehr-ext", optional = true }
 # A stored body and an archived blob travel as shared slices.
 bytes = { workspace = true }
-flate2 = { workspace = true }
+miniz_oxide = { workspace = true }
+crc32fast = { workspace = true }
 http.workspace = true
 secrecy.workspace = true
 urlencoding.workspace = true
@@ -167,6 +168,7 @@ openehr-adl = { path = "../../crates/openehr-adl" }
 openehr-query = { path = "../../crates/openehr-query" }
 
 [dev-dependencies]
+flate2 = { workspace = true }
 allocation-counter.workspace = true
 # Every feature the integration modules USE, named here rather than left to
 # unification (#3207). The `multimedia` modules reach `ferroehr_ext`

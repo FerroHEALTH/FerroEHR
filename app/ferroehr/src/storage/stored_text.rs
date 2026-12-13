@@ -14,13 +14,9 @@
 //! No openEHR spec governs how the server stores or moves the bytes: our own
 //! design.
 
-use std::io::{Read as _, Write as _};
 use std::str::Utf8Error;
 
 use bytes::Bytes;
-use flate2::Compression;
-use flate2::read::GzDecoder;
-use flate2::write::GzEncoder;
 use sqlx::postgres::PgRow;
 use sqlx::{Column as _, Row, TypeInfo as _, ValueRef as _};
 
@@ -51,16 +47,25 @@ impl StoredText {
         let compressed = raw.type_info().name() == "BYTEA";
         let held = Bytes::from_owner(Column { row, at });
         if compressed {
-            let text = Bytes::from(inflate(&held)?);
-            return Ok(Some(Self {
-                text,
-                gzip: Some(held),
-            }));
+            return Self::of_gzip(held).map(Some);
         }
         Ok(Some(Self {
             text: held,
             gzip: None,
         }))
+    }
+
+    /// The text the gzip member `member` holds, kept beside it.
+    ///
+    /// # Errors
+    /// [`StorageError::BodyInflate`] when `member` does not inflate.
+    pub fn of_gzip(member: Bytes) -> Result<Self, StorageError> {
+        Ok(Self {
+            text: Bytes::from(
+                crate::storage::gzip::inflate(&member).map_err(StorageError::BodyInflate)?,
+            ),
+            gzip: Some(member),
+        })
     }
 
     /// The bytes of the text.
@@ -137,10 +142,10 @@ pub fn body_of(row: &PgRow, column: &str) -> Result<Option<String>, StorageError
     }
     if raw.type_info().name() == "BYTEA" {
         let member: &[u8] = row.try_get(at)?;
-        let text = inflate(member)?;
+        let text = crate::storage::gzip::inflate(member).map_err(StorageError::BodyInflate)?;
         return String::from_utf8(text)
             .map(Some)
-            .map_err(|e| StorageError::BodyInflate(std::io::Error::other(e)));
+            .map_err(StorageError::BodyText);
     }
     Ok(Some(row.try_get(at)?))
 }
@@ -151,19 +156,16 @@ pub fn body_of(row: &PgRow, column: &str) -> Result<Option<String>, StorageError
 /// A clinical kind's body is one gzip member (`bytea`) and a party kind's
 /// the text itself; each schema's statements run only on its own pool, so
 /// one statement text serves both.
-///
-/// # Errors
-/// [`StorageError::BodyDeflate`] when the encoder fails.
 pub fn bind_body<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     kind: &str,
     text: Option<&'q str>,
-) -> Result<sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>, StorageError> {
-    Ok(match (is_clinical(kind), text) {
-        (true, Some(text)) => query.bind(deflate(text.as_bytes())?),
+) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    match (is_clinical(kind), text) {
+        (true, Some(text)) => query.bind(crate::storage::gzip::deflate(text.as_bytes())),
         (true, None) => query.bind(None::<Vec<u8>>),
         (false, text) => query.bind(text),
-    })
+    }
 }
 
 /// Whether versions of `kind` live in the clinical schema, whose `body` is a
@@ -171,31 +173,6 @@ pub fn bind_body<'q>(
 #[must_use]
 pub fn is_clinical(kind: &str) -> bool {
     crate::storage::ddl_template::CLINICAL.kinds.contains(&kind)
-}
-
-/// One gzip member of `text` (RFC 1952), with no file name and no time, so
-/// the same text always gives the same bytes.
-///
-/// # Errors
-/// [`StorageError::BodyDeflate`] when the encoder fails.
-pub fn deflate(text: &[u8]) -> Result<Vec<u8>, StorageError> {
-    let mut encoder = GzEncoder::new(Vec::with_capacity(text.len() >> 2), Compression::default());
-    encoder
-        .write_all(text)
-        .and_then(|()| encoder.finish())
-        .map_err(StorageError::BodyDeflate)
-}
-
-/// The text one gzip member holds.
-///
-/// # Errors
-/// [`StorageError::BodyInflate`] when `member` is no gzip member.
-pub fn inflate(member: &[u8]) -> Result<Vec<u8>, StorageError> {
-    let mut text = Vec::with_capacity(member.len().saturating_mul(5));
-    GzDecoder::new(member)
-        .read_to_end(&mut text)
-        .map_err(StorageError::BodyInflate)?;
-    Ok(text)
 }
 
 /// A non-null column of a row, as the bytes the driver received.

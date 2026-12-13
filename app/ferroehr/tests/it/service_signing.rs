@@ -857,7 +857,7 @@ async fn a_body_stored_in_an_older_member_order_keeps_its_bytes_and_verifies() {
             .await
             .expect("the stored version");
     let body = String::from_utf8(
-        ferroehr::storage::stored_text::inflate(&body).expect("the stored body inflates"),
+        ferroehr::storage::gzip::inflate(&body).expect("the stored body inflates"),
     )
     .expect("UTF-8");
 
@@ -870,7 +870,7 @@ async fn a_body_stored_in_an_older_member_order_keeps_its_bytes_and_verifies() {
     let older = serde_json::to_string(&reordered).expect("serializable");
     assert_ne!(older, body, "the reordering changes the bytes");
     sqlx::query("UPDATE version SET body = $1 WHERE kind = 'COMPOSITION'")
-        .bind(ferroehr::storage::stored_text::deflate(older.as_bytes()).expect("a gzip member"))
+        .bind(ferroehr::storage::gzip::deflate(older.as_bytes()))
         .execute(&pool)
         .await
         .expect("store the older member order");
@@ -900,7 +900,7 @@ async fn a_body_stored_in_an_older_member_order_keeps_its_bytes_and_verifies() {
             .await
             .expect("the stored version");
     let after_body = String::from_utf8(
-        ferroehr::storage::stored_text::inflate(&after_body).expect("the stored body inflates"),
+        ferroehr::storage::gzip::inflate(&after_body).expect("the stored body inflates"),
     )
     .expect("UTF-8");
     assert_eq!((after_body, after_digest), (older, digest));

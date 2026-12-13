@@ -53,7 +53,7 @@ async fn one_version(pool: &PgPool, ehr_id: EhrId, kind: &str) -> (Uuid, i32) {
 /// Replaces the stored body of one clinical version with the gzip member of
 /// `text`, the form `version.body` holds in the clinical schema.
 async fn replace_body(pool: &PgPool, text: &str, vo_id: Uuid, sys_version: i32) {
-    let member = ferroehr::storage::stored_text::deflate(text.as_bytes()).expect("a gzip member");
+    let member = ferroehr::storage::gzip::deflate(text.as_bytes());
     let affected =
         sqlx::query("UPDATE version SET body = $3 WHERE vo_id = $1 AND sys_version = $2")
             .bind(vo_id)
@@ -78,7 +78,7 @@ async fn stored_body(pool: &PgPool, vo_id: Uuid, sys_version: i32) -> String {
             .fetch_one(pool)
             .await
             .expect("the stored body reads");
-    String::from_utf8(ferroehr::storage::stored_text::inflate(&member).expect("it inflates"))
+    String::from_utf8(ferroehr::storage::gzip::inflate(&member).expect("it inflates"))
         .expect("UTF-8")
 }
 

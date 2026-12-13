@@ -54,7 +54,7 @@ async fn the_migration_builds_gzip_members_every_inflater_reads() {
                 .fetch_one(&mut conn)
                 .await
                 .expect("a member is built");
-        let inflated = ferroehr::storage::stored_text::inflate(&member).expect("it inflates");
+        let inflated = ferroehr::storage::gzip::inflate(&member).expect("it inflates");
         assert_eq!(
             plain.as_bytes(),
             inflated.as_slice(),
@@ -90,7 +90,7 @@ async fn a_commit_stores_the_body_as_a_gzip_member_a_read_serves_whole() {
         &[0x1f, 0x8b, 0x08],
         "a gzip member (RFC 1952)"
     );
-    let stored = ferroehr::storage::stored_text::inflate(&member).expect("it inflates");
+    let stored = ferroehr::storage::gzip::inflate(&member).expect("it inflates");
     let read = svc
         .read_composition_raw(ehr, ferroehr::ids::VoId(vo), None)
         .await

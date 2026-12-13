@@ -1537,11 +1537,10 @@ pub(crate) async fn store_default_access(pool: &PgPool, ehr_id: EhrId, value: &s
     .expect("the stored EHR_ACCESS bodies read");
     assert!(!rows.is_empty(), "the EHR holds an EHR_ACCESS version");
     for (vo_id, sys_version, member) in rows {
-        let text = ferroehr::storage::stored_text::inflate(&member).expect("the body inflates");
+        let text = ferroehr::storage::gzip::inflate(&member).expect("the body inflates");
         let mut body: Value = serde_json::from_slice(&text).expect("the body is JSON");
         body["settings"]["default_access"] = Value::from(value);
-        let member = ferroehr::storage::stored_text::deflate(body.to_string().as_bytes())
-            .expect("a gzip member");
+        let member = ferroehr::storage::gzip::deflate(body.to_string().as_bytes());
         sqlx::query("UPDATE version SET body = $3 WHERE vo_id = $1 AND sys_version = $2")
             .bind(vo_id)
             .bind(sys_version)

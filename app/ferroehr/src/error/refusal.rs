@@ -270,7 +270,7 @@ fn storage_message(e: &crate::storage::error::StorageError) -> String {
         | StorageError::BodyDecode(_)
         | StorageError::BodyEncode(_)
         | StorageError::BodyInflate(_)
-        | StorageError::BodyDeflate(_) => CODEC_MESSAGE.to_owned(),
+        | StorageError::BodyText(_) => CODEC_MESSAGE.to_owned(),
         StorageError::Database(_)
         | StorageError::Acquire(_)
         | StorageError::DanglingReference(_)

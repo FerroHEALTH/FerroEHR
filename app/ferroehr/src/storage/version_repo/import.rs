@@ -23,7 +23,8 @@ use uuid::Uuid;
 
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
-use crate::storage::stored_text::{bind_body, body_of, deflate, is_clinical};
+use crate::storage::gzip::deflate;
+use crate::storage::stored_text::{bind_body, body_of, is_clinical};
 use crate::storage::version_repo::optional_json_array;
 
 /// One `version` row to insert with an **explicit** `committed_at` — the
@@ -131,7 +132,7 @@ pub async fn insert_imported_vo_version(
         .bind(row.wrapped_original),
         row.kind,
         text.as_deref(),
-    )?
+    )
     // The imported body's own provenance; a body carrying no FEEDER_AUDIT was
     // created on the system that created the version (#3212).
     .bind(
@@ -302,14 +303,10 @@ pub async fn insert_versions_verbatim(
         .bind(creating)
         .bind(wrappeds);
     let query = if clinical {
-        let members = bodies
+        let members: Vec<Option<Vec<u8>>> = bodies
             .iter()
-            .map(|body| {
-                body.as_deref()
-                    .map(|text| deflate(text.as_bytes()))
-                    .transpose()
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|body| body.as_deref().map(|text| deflate(text.as_bytes())))
+            .collect();
         query.bind(members)
     } else {
         query.bind(bodies)
