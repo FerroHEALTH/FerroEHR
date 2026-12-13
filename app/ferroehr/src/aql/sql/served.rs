@@ -16,11 +16,12 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use sea_query::{Value, Values};
-use sea_query_sqlx::SqlxValues;
+use sea_query::{Asterisk, PostgresQueryBuilder, Query, Value, Values};
+use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::POLICY_REVISION_COL;
 use super::{CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
+use crate::aql::error::SqlError;
 use crate::storage::access_projection;
 use crate::storage::sql_text::SqlText;
 use crate::storage::version_repo::served::{
@@ -41,6 +42,9 @@ macro_rules! served_origins {
 
 /// Room for the fact columns the wrapper selects.
 const SELECTED_TEXT: usize = 4096;
+
+/// Room for the served versions a hoisted wrapper reads in memory.
+const HOISTED_TEXT: usize = 2048;
 
 /// The true distinct count of the served origins.
 const TOTAL: &str = concat!(
@@ -135,12 +139,13 @@ const SERVED_VERSIONS: [&str; 2] = [
 /// `policy_register::observed::reads_clinical_door`). Every piece written
 /// into the text is the statement `sea-query` rendered, an alias the builder
 /// generated or a constant of this module: no request text reaches it.
-pub(super) fn wrap(
+fn wrap(
     inner: &str,
     values: SqlxValues,
     locators: &[(String, String)],
     keys: &[(String, bool)],
-) -> (String, SqlxValues) {
+    reads: &Reads<'_>,
+) -> Result<(String, SqlxValues), SqlError> {
     let mut bound: Vec<Value> = values.0.0;
     let held = bound.len().saturating_add(1);
     let union = match locators {
@@ -185,14 +190,162 @@ pub(super) fn wrap(
             .iter()
             .map(|piece| piece.len())
             .sum::<usize>()
-            .saturating_add(64),
+            .saturating_add(HOISTED_TEXT),
     );
-    let _ = write!(
-        sql,
-        "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
-         SELECT \"q\".*{selected} FROM \"q\"{tail}"
-    );
-    (sql, SqlxValues(Values(bound)))
+    if let Some(versions) = reads.versions {
+        let ctes = inner.strip_suffix(HOISTED_TAIL).ok_or_else(|| {
+            SqlError::Unsupported("a served statement rendered without its `q`".to_owned())
+        })?;
+        let served = read_served(&union, versions, reads.roots);
+        let _ = write!(
+            sql,
+            "{ctes}, \"served_s\" AS ({served}) SELECT \"q\".*{selected} FROM \"q\"{tail}"
+        );
+    } else {
+        let _ = write!(
+            sql,
+            "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
+             SELECT \"q\".*{selected} FROM \"q\"{tail}"
+        );
+    }
+    Ok((sql, SqlxValues(Values(bound))))
+}
+
+/// The text and values of `statement` after `ctes`; when it selects its
+/// served facts (`served`, its locators and sort keys), wrapped by [`wrap`],
+/// with the CTEs hoisted beside `q` when the spine reads the version rows of
+/// named EHRs once ([`Reads::versions`]), so the served versions read them in
+/// memory.
+///
+/// # Errors
+/// [`SqlError::Unsupported`] when the hoisted text lacks its `q`, which the
+/// rendering rules out.
+pub(super) fn render(
+    ctes: Vec<sea_query::CommonTableExpression>,
+    statement: sea_query::SelectStatement,
+    served: Option<Served<'_>>,
+    reads: &Reads<'_>,
+) -> Result<(String, SqlxValues), SqlError> {
+    let Some(Served { locators, keys }) = served else {
+        return Ok(with(ctes, statement));
+    };
+    if reads.versions.is_some() {
+        let (sql, values) = hoisted(ctes, statement);
+        return wrap(&sql, values, locators, keys, reads);
+    }
+    let (sql, values) = with(ctes, statement);
+    let unread = Reads {
+        versions: None,
+        roots: None,
+    };
+    wrap(&sql, values, locators, keys, &unread)
+}
+
+/// `statement` after `ctes`, rendered.
+fn with(
+    ctes: Vec<sea_query::CommonTableExpression>,
+    statement: sea_query::SelectStatement,
+) -> (String, SqlxValues) {
+    if ctes.is_empty() {
+        return statement.build_sqlx(PostgresQueryBuilder);
+    }
+    let mut with = sea_query::WithClause::new();
+    for cte in ctes {
+        with.cte(cte);
+    }
+    statement.with(with).build_sqlx(PostgresQueryBuilder)
+}
+
+/// What a statement that selects its served facts names of its rows.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Served<'a> {
+    /// The `(vo_id, sys_version)` column pairs of the versions a row served.
+    pub(super) locators: &'a [(String, String)],
+    /// The hidden sort keys, each with whether it ascends.
+    pub(super) keys: &'a [(String, bool)],
+}
+
+/// The CTEs a statement over named EHRs reads once each, which the served
+/// versions read again in memory ([`hoisted`]).
+#[derive(Debug)]
+pub(super) struct Reads<'a> {
+    /// The CTE of the version rows the spine reads.
+    pub(super) versions: Option<&'a str>,
+    /// The CTE of the root node rows the spine joins.
+    pub(super) roots: Option<&'a str>,
+}
+
+/// The main query [`hoisted`] renders after its CTEs, which [`wrap`] replaces.
+const HOISTED_TAIL: &str = " SELECT * FROM \"q\"";
+
+/// `statement` as the CTE `q` after `ctes`, rendered as
+/// `WITH <ctes>, "q" AS MATERIALIZED (<statement>) SELECT * FROM "q"`, so the
+/// served versions [`wrap`] writes after `q` read the CTEs `q` reads.
+fn hoisted(
+    ctes: Vec<sea_query::CommonTableExpression>,
+    statement: sea_query::SelectStatement,
+) -> (String, SqlxValues) {
+    let mut with = sea_query::WithClause::new();
+    for cte in ctes {
+        with.cte(cte);
+    }
+    let mut q = sea_query::CommonTableExpression::new();
+    q.query(statement).table_name("q").materialized(true);
+    with.cte(q);
+    let mut main = Query::select();
+    main.column(Asterisk).from("q");
+    main.with(with).build_sqlx(PostgresQueryBuilder)
+}
+
+/// The served versions of the locator `union` read from the version rows
+/// `versions` the statement already holds, and each root archetype from its
+/// root node rows `roots`; a version or root they do not hold is read by key
+/// as [`SERVED_VERSIONS`] reads it (#7553).
+fn read_served(union: &str, versions: &str, roots: Option<&str>) -> String {
+    let root = |n: &str, of: &str| {
+        format!(
+            "(SELECT COALESCE(n.data->>'archetype_node_id', \
+             ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM {n} n \
+             WHERE n.vo_id = {of}.vo_id AND n.sys_version = {of}.content_key\
+             {})",
+            if n == "node" {
+                " AND n.tier = 'hot' AND n.num = 0"
+            } else {
+                ""
+            }
+        )
+    };
+    let archetype = match roots {
+        Some(roots) => format!(
+            "COALESCE({}, {})",
+            root(&format!("\"{roots}\""), "c"),
+            root("node", "c")
+        ),
+        None => root("node", "c"),
+    };
+    let held = [
+        "ehr_id",
+        "kind",
+        "template_id",
+        "origins",
+        "creating_system_id",
+    ]
+    .iter()
+    .map(|fact| format!("COALESCE(c.{fact}, p.{fact}) AS {fact}"))
+    .collect::<Vec<_>>()
+    .join(", ");
+    format!(
+        "SELECT {held}, CASE WHEN c.vo_id IS NULL THEN p.archetype ELSE {archetype} END \
+         AS archetype FROM ({union}) AS served_a(vo_id, sys_version) \
+         LEFT JOIN \"{versions}\" c ON c.vo_id = served_a.vo_id \
+         AND c.sys_version = served_a.sys_version \
+         LEFT JOIN LATERAL (SELECT v.ehr_id, v.kind, v.template_id, v.origins, \
+         v.creating_system_id, {} AS archetype FROM version v WHERE c.vo_id IS NULL \
+         AND v.tier = 'hot' AND v.vo_id = served_a.vo_id \
+         AND v.sys_version = served_a.sys_version OFFSET 0) p ON true \
+         WHERE c.vo_id IS NOT NULL OR p.ehr_id IS NOT NULL",
+        root("node", "v")
+    )
 }
 
 /// The facts the first served row carries, by column: the revisions, read

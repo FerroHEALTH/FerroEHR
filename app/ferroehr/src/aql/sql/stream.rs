@@ -501,6 +501,7 @@ impl Builder<'_> {
                 Some(rows) => {
                     self.q.from_as(rows, iden(v));
                     self.named.spine = true;
+                    self.named.versions = Some(rows);
                 }
                 None => {
                     self.q.from_as(VersionRow::Table, iden(v));
@@ -554,6 +555,7 @@ impl Builder<'_> {
             None
         };
         if let Some(rows) = named {
+            self.named.roots.get_or_insert(rows);
             let link = col(&root_alias, Node::VoId)
                 .eq(col(v, VersionRow::VoId))
                 .and(col(&root_alias, Node::SysVersion).eq(node_key(v, &root.scope)));

@@ -67,7 +67,7 @@ const SHAPES: [Shape; 6] = [
               FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(20),
-        ceiling: 472,
+        ceiling: 336,
     },
     Shape {
         name: "latest blood pressure",

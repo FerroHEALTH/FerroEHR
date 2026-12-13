@@ -76,6 +76,10 @@ pub(super) struct Named {
     pub(super) spine: bool,
     /// Whether [`PIN`] binds the named ids.
     pub(super) pinned: bool,
+    /// The CTE of the version rows the spine reads, when it reads one.
+    pub(super) versions: Option<&'static str>,
+    /// The CTE of the root node rows the spine joins, when it joins one.
+    pub(super) roots: Option<&'static str>,
 }
 
 /// The entry of a streaming statement: the contained source whose node rows

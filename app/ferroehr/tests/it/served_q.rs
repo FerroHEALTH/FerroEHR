@@ -21,6 +21,18 @@ const OPENING: &str = "MATERIALIZED (";
 /// The name PostgreSQL gives the plan of the query proper.
 const SUBPLAN: &str = "CTE q";
 
+/// The prefix of the names PostgreSQL gives the CTEs of the rows of named
+/// EHRs, which a statement that selects its served facts writes beside `q`
+/// so the facts read them too (`aql::sql::served`, #7553).
+const NAMED: &str = "CTE ehr_";
+
+/// Whether `node` is the plan of the query proper or of a CTE it reads.
+fn of_query(node: &Value) -> bool {
+    node.get("Subplan Name")
+        .and_then(Value::as_str)
+        .is_some_and(|name| name == SUBPLAN || name.starts_with(NAMED))
+}
+
 /// The text of the query proper inside `sql`.
 ///
 /// # Panics
@@ -56,7 +68,8 @@ pub(crate) fn query_text(sql: &str) -> &str {
 }
 
 /// The plan of the query proper inside `plan`, an `EXPLAIN (FORMAT JSON)`
-/// answer, in the same one-element shape.
+/// answer, in the same one-element shape, with the CTEs of named EHRs'
+/// rows written beside it ([`NAMED`]) among its subplans.
 ///
 /// # Panics
 /// When the plan carries no `CTE q` subplan.
@@ -71,9 +84,54 @@ pub(crate) fn query_plan(plan: &Value) -> Value {
             .flatten()
             .find_map(find)
     }
+    fn named<'a>(node: &'a Value, found: &mut Vec<&'a Value>) {
+        for child in node
+            .get("Plans")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if child
+                .get("Subplan Name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| name.starts_with(NAMED))
+            {
+                found.push(child);
+            }
+            named(child, found);
+        }
+    }
     let root = &plan[0]["Plan"];
     let q = find(root).unwrap_or_else(|| panic!("the plan carries no {SUBPLAN}:\n{plan:#}"));
+    let mut beside = Vec::new();
+    named(root, &mut beside);
+    let mut q = q.clone();
+    let hoisted: Vec<Value> = beside
+        .into_iter()
+        .filter(|cte| !contains(&q, cte))
+        .cloned()
+        .collect();
+    if !hoisted.is_empty() {
+        let mut plans = q
+            .get("Plans")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        plans.extend(hoisted);
+        q["Plans"] = Value::Array(plans);
+    }
     json!([{ "Plan": q }])
+}
+
+/// Whether `node`'s tree holds `wanted`.
+fn contains(node: &Value, wanted: &Value) -> bool {
+    node == wanted
+        || node
+            .get("Plans")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .any(|child| contains(child, wanted))
 }
 
 /// `plan` with the plan of the query proper removed: what the statement
@@ -85,8 +143,7 @@ pub(crate) fn beside_query(plan: &Value) -> Value {
     fn prune(node: &mut Value, found: &mut bool) {
         if let Some(children) = node.get_mut("Plans").and_then(Value::as_array_mut) {
             let before = children.len();
-            children
-                .retain(|child| child.get("Subplan Name").and_then(Value::as_str) != Some(SUBPLAN));
+            children.retain(|child| !of_query(child));
             *found |= children.len() != before;
             for child in children {
                 prune(child, found);
