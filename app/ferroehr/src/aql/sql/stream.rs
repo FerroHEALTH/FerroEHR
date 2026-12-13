@@ -473,9 +473,9 @@ impl Builder<'_> {
                     Alias::new(h.as_str()),
                     head_link,
                 );
-                if entry.is_some() {
-                    // NOTE: our own design (#7553), the version is probed by its key behind a fence, so
-                    // the plan holds whatever the statistics say (#4487).
+                if entry.as_ref().is_some_and(Entry::named) {
+                    // NOTE: our own design (#7553), a named EHR's version is probed by its key behind a
+                    // fence, so the plan holds whatever the statistics say (#4487).
                     let mut version = Query::select();
                     version
                         .column(Asterisk)

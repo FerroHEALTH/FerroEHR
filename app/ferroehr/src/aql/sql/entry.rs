@@ -80,6 +80,12 @@ impl Entry {
             .then(|| col(inner, Node::Num).eq(col(&self.alias, Node::Num)))
     }
 
+    /// Whether the item names the rows of named EHRs, a materialized CTE,
+    /// rather than the population's rows.
+    pub(super) fn named(&self) -> bool {
+        !self.rows
+    }
+
     /// The alias of the item when it holds the whole rows of the contained
     /// source `sid`.
     pub(super) fn rows_of(&self, sid: usize) -> Option<&str> {
