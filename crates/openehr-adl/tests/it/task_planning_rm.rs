@@ -54,7 +54,7 @@ definition
 \t\t\t\t\t\tbranches matches {
 \t\t\t\t\t\t\tCHOICE_BRANCH[id5] matches {
 \t\t\t\t\t\t\t\t{condition} matches {
-\t\t\t\t\t\t\t\t\tBOOLEAN_CONTEXT_EXPRESSION[id6] matches {
+\t\t\t\t\t\t\t\t\tCONTEXT_EXPRESSION[id6] matches {
 \t\t\t\t\t\t\t\t\t\texpression matches {\"score > 3\"}
 \t\t\t\t\t\t\t\t\t}
 \t\t\t\t\t\t\t\t}
@@ -104,13 +104,13 @@ fn task_planning_classes_conform_to_the_extended_model() {
         "TASK_GROUP",
         "CHOICE_GROUP",
         "PERFORMABLE_TASK",
-        "BOOLEAN_CONTEXT_EXPRESSION",
+        "CONTEXT_EXPRESSION",
     ] {
         assert!(TASK_PLANNING_RM.type_exists(rm_type), "{rm_type}");
         assert!(!ProductionRmModel.type_exists(rm_type), "{rm_type}");
     }
     assert_eq!(
-        TASK_PLANNING_RM.conforms("BOOLEAN_CONTEXT_EXPRESSION", "CONTEXT_EXPRESSION"),
+        TASK_PLANNING_RM.conforms("CHOICE_GROUP", "PLAN_ITEM"),
         Some(true)
     );
     assert_eq!(

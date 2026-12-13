@@ -8,12 +8,12 @@
 
 use crate::draft::cds_3_0::terminology::term::Term;
 
-/// CDS 3.0.0-draft, TERM_SET: The term texts in one language.
+/// The term texts in one language.
 #[doc(alias = "TERM_SET")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TermSet {
-    /// `TERM_SET.language`: An IETF BCP 47 language tag, such as `en` or `nl-NL`.
+    /// An IETF BCP 47 language tag, such as `en` or `nl-NL`.
     pub language: String,
-    /// `TERM_SET.terms`: The terms.
+    /// The terms.
     pub terms: openehr_base::containers::NonEmptyVec<Term>,
 }

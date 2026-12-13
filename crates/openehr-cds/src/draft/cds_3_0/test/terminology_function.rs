@@ -6,7 +6,7 @@
 //! The openEHR `TERMINOLOGY_FUNCTION` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, TERMINOLOGY_FUNCTION: The terminology functions of \<\<_the_terminology_functions\>\>.
+/// The terminology functions of .
 #[doc(alias = "TERMINOLOGY_FUNCTION")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TerminologyFunction {

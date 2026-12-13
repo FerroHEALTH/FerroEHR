@@ -6,16 +6,16 @@
 //! The openEHR `PARAMETER_DEFINITION` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, PARAMETER_DEFINITION: A deployment setting with a default.
+/// A deployment setting with a default.
 #[doc(alias = "PARAMETER_DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParameterDefinition {
-    /// `PARAMETER_DEFINITION.name`: The feature name.
+    /// The feature name.
     pub name: String,
-    /// `PARAMETER_DEFINITION.type`: A BMM type name of a primitive or RM data value type.
+    /// A BMM type name of a primitive or RM data value type.
     pub r#type: String,
-    /// `PARAMETER_DEFINITION.default_value`: An EL literal of `type`.
+    /// An EL literal of `type`.
     pub default_value: String,
-    /// `PARAMETER_DEFINITION.constraint`: An EL `Boolean` expression over the name `value`. A deployment value for which it is not `True` is refused at deployment.
+    /// An EL `Boolean` expression over the name `value`.
     pub constraint: Option<String>,
 }

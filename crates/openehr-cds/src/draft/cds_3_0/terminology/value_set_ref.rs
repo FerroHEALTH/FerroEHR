@@ -6,14 +6,14 @@
 //! The openEHR `VALUE_SET_REF` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, VALUE_SET_REF: A reference to a value set by canonical URL and version.
+/// A reference to a value set by canonical URL and version.
 #[doc(alias = "VALUE_SET_REF")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueSetRef {
-    /// `VALUE_SET_REF.name`: The name `in_value_set` takes.
+    /// The name `in_value_set` takes.
     pub name: String,
-    /// `VALUE_SET_REF.url`: The canonical URL, or an implicit value set URL.
+    /// The canonical URL, or an implicit value set URL.
     pub url: String,
-    /// `VALUE_SET_REF.version`: The value set version. For an implicit value set, the version of its code system.
+    /// The value set version.
     pub version: Option<String>,
 }

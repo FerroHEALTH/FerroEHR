@@ -19,6 +19,8 @@ use openehr_cds::draft::cds_3_0::result::value_state::ValueState;
 #[doc(alias = "CONTEXT_VALUE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextValue {
+    /// Identifier, which the history's events name.
+    pub uid: HierObjectId,
     /// The execution.
     pub work_plan_execution: HierObjectId,
     /// The variable's `name`.

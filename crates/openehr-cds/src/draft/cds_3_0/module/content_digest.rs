@@ -6,12 +6,12 @@
 //! The openEHR `CONTENT_DIGEST` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, CONTENT_DIGEST: A cryptographic digest with its algorithm.
+/// A cryptographic digest with its algorithm.
 #[doc(alias = "CONTENT_DIGEST")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContentDigest {
-    /// `CONTENT_DIGEST.algorithm`: `sha-256` or `sha3-512` (\<\<_digests_and_signatures\>\>).
+    /// `sha-256` or `sha3-512`.
     pub algorithm: String,
-    /// `CONTENT_DIGEST.value`: The digest in lower-case hexadecimal.
+    /// The digest in lower-case hexadecimal.
     pub value: String,
 }

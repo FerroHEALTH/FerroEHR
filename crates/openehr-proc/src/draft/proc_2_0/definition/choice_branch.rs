@@ -6,7 +6,7 @@
 //! The openEHR `CHOICE_BRANCH` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
+use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::plan_event::PlanEvent;
 use crate::draft::proc_2_0::definition::plan_item::PlanItem;
 
@@ -17,13 +17,13 @@ pub struct ChoiceBranch {
     /// Identifier, unique within the work plan.
     pub id: String,
     /// Guard for `choice_kind = condition`.
-    pub condition: Option<Box<BooleanContextExpression>>,
+    pub condition: Option<Box<ContextExpression>>,
     /// Guard for `choice_kind = value`, evaluated with the variable `selected` bound to the selector's value.
-    pub value_constraint: Option<Box<BooleanContextExpression>>,
+    pub value_constraint: Option<Box<ContextExpression>>,
     /// Guard for `choice_kind = event`.
     pub event: Option<Box<PlanEvent>>,
     /// True for the branch taken when no guard of another branch holds (an else branch).
-    pub is_default: bool,
+    pub is_default: Option<bool>,
     /// The work of the branch.
     pub body: Box<PlanItem>,
 }

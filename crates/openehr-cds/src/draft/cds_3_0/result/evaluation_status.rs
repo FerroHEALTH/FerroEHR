@@ -6,7 +6,7 @@
 //! The openEHR `EVALUATION_STATUS` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, EVALUATION_STATUS: Evaluation outcomes.
+/// Evaluation outcomes.
 #[doc(alias = "EVALUATION_STATUS")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EvaluationStatus {

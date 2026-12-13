@@ -8,25 +8,25 @@
 
 use crate::draft::cds_3_0::output::action_class::ActionClass;
 use crate::draft::cds_3_0::output::action_kind::ActionKind;
-use crate::draft::cds_3_0::output::dynamic_value::DynamicValue;
 use crate::draft::cds_3_0::output::rm_entry_class::RmEntryClass;
+use crate::draft::cds_3_0::output::value_binding::ValueBinding;
 
-/// CDS 3.0.0-draft, ACTION_DEFINITION: A proposal a rule may emit. It always reaches a person.
+/// A proposal a rule may emit.
 #[doc(alias = "ACTION_DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActionDefinition {
-    /// `ACTION_DEFINITION.name`: The action's name.
+    /// The action's name.
     pub name: String,
-    /// `ACTION_DEFINITION.kind`: What the action proposes.
+    /// What the action proposes.
     pub kind: ActionKind,
-    /// `ACTION_DEFINITION.action_class`: What kind of action it is.
+    /// What kind of action it is.
     pub action_class: ActionClass,
-    /// `ACTION_DEFINITION.rm_class`: For a `draft_entry`, the RM class of the entry it drafts.
+    /// For a `draft_entry`, the RM class of the entry it drafts.
     pub rm_class: Option<RmEntryClass>,
-    /// `ACTION_DEFINITION.template_id`: For a `draft_entry`, the template of the draft composition.
+    /// For a `draft_entry`, the template of the draft composition.
     pub template_id: Option<String>,
-    /// `ACTION_DEFINITION.plan_id`: For a `plan_activation`, the complete identifier of the work plan definition, matching the `work-plan-id` rule of \<\<_grammar\>\>, pinned in the dependency manifest.
+    /// For a `plan_activation`, the complete identifier of the work plan definition, matching the `work-plan-id` rule of , pinned in the dependency manifest.
     pub plan_id: Option<String>,
-    /// `ACTION_DEFINITION.values`: Values set by path or bound by name.
-    pub values: Option<Vec<DynamicValue>>,
+    /// Values set by path or bound by name.
+    pub values: Option<Vec<ValueBinding>>,
 }

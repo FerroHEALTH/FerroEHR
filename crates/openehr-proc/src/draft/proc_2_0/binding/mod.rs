@@ -8,6 +8,7 @@
 pub mod change_set;
 pub mod change_set_member;
 pub mod create_work_plan_execution;
+pub mod event_delivery;
 pub mod execution_tree;
 pub mod parameter_value;
 pub mod subscription;

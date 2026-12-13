@@ -7,20 +7,19 @@
 //! meta-model.
 
 use crate::draft::cds_3_0::logic::function_parameter::FunctionParameter;
-use crate::draft::cds_3_0::logic::visibility::Visibility;
 
-/// CDS 3.0.0-draft, FUNCTION_DEFINITION: A named, typed function of a module, whose body is one expression.
+/// A named, typed function of a module, whose body is one expression.
 #[doc(alias = "FUNCTION_DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionDefinition {
-    /// `FUNCTION_DEFINITION.name`: The feature name.
+    /// The feature name.
     pub name: String,
-    /// `FUNCTION_DEFINITION.parameters`: The formal parameters, in call order.
+    /// The formal parameters, in call order.
     pub parameters: Option<Vec<FunctionParameter>>,
-    /// `FUNCTION_DEFINITION.result_type`: The declared result type.
+    /// The declared result type.
     pub result_type: String,
-    /// `FUNCTION_DEFINITION.body`: EL expression text over the parameters and the module's features.
+    /// EL expression text over the parameters and the module's features.
     pub body: String,
-    /// `FUNCTION_DEFINITION.visibility`: Whether importers and task plans can call it.
-    pub visibility: Visibility,
+    /// True when importers and task plans can call it; absent: False.
+    pub public: Option<bool>,
 }

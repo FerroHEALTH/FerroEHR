@@ -9,5 +9,3 @@ pub mod fixture_answer;
 pub mod terminology_fixture;
 pub mod terminology_function;
 pub mod test_case;
-pub mod test_composition;
-pub mod test_suite;

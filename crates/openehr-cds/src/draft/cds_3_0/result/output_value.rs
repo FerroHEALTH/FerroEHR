@@ -6,18 +6,22 @@
 //! The openEHR `OUTPUT_VALUE` spec class, generated from the vendored BMM
 //! meta-model.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "adjudicated free-form JSON slots: serde_json::Value is workspace-banned (#1694); a generated carrier exists only where the spec leaves the slot open, and each adjudicated field's NOTE names its citation"
+)]
 use crate::draft::cds_3_0::result::value_state::ValueState;
 
-/// CDS 3.0.0-draft, OUTPUT_VALUE: The value of one output.
+/// The value of one output.
 #[doc(alias = "OUTPUT_VALUE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputValue {
-    /// `OUTPUT_VALUE.name`: The output's name.
+    /// The output's name.
     pub name: String,
-    /// `OUTPUT_VALUE.state`: Present, absent or unknown.
+    /// Present, absent or unknown.
     pub state: ValueState,
-    /// `OUTPUT_VALUE.value`: For a present value, the canonical JSON of an RM data value or an EL literal of a primitive, after rounding to the output's precision.
-    pub value: Option<String>,
-    /// `OUTPUT_VALUE.reasons`: For absent or unknown, the names of the features whose absent or unknown values it read.
+    /// For a present value, the value in the canonical JSON of its type, after rounding to the output's precision.
+    pub value: Option<Box<serde_json::Value>>,
+    /// For absent or unknown, the names of the features whose absent or unknown values it read.
     pub reasons: Option<Vec<String>>,
 }

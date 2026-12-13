@@ -6,14 +6,14 @@
 //! The openEHR `TERM` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, TERM: The text of one term code in one language.
+/// The text of one term code in one language.
 #[doc(alias = "TERM")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Term {
-    /// `TERM.code`: The term code.
+    /// The term code.
     pub code: String,
-    /// `TERM.text`: The short text, which for a card matches the `card-text` rule.
+    /// The short text, which for a card matches the `card-text` rule.
     pub text: String,
-    /// `TERM.description`: A longer explanation.
+    /// A longer explanation.
     pub description: Option<String>,
 }

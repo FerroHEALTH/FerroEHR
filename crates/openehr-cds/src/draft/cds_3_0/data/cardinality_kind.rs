@@ -6,7 +6,7 @@
 //! The openEHR `CARDINALITY_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, CARDINALITY_KIND: How many rows a requirement's value holds.
+/// How many rows a requirement's value holds.
 #[doc(alias = "CARDINALITY_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CardinalityKind {

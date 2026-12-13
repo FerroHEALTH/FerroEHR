@@ -6,7 +6,7 @@
 //! The openEHR `UNKNOWN_REASON` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, UNKNOWN_REASON: Why a requirement's value is unknown.
+/// Why a requirement's value is unknown.
 #[doc(alias = "UNKNOWN_REASON")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UnknownReason {

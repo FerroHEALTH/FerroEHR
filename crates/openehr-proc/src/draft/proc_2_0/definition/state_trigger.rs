@@ -6,7 +6,8 @@
 //! The openEHR `STATE_TRIGGER` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
+use crate::draft::proc_2_0::definition::confirmation_policy::ConfirmationPolicy;
+use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::trigger_edge::TriggerEdge;
 
 /// Occurs when a condition over the context becomes true (PROC TP §6.9.2).
@@ -14,7 +15,9 @@ use crate::draft::proc_2_0::definition::trigger_edge::TriggerEdge;
 #[derive(Debug, Clone, PartialEq)]
 pub struct StateTrigger {
     /// The condition.
-    pub condition: BooleanContextExpression,
+    pub condition: ContextExpression,
     /// `becomes_true`: occurs on a change from not `True` (`False`, absent or unknown) to `True` after arming; `is_true`: occurs also when the condition is `True` at arming.
-    pub edge: TriggerEdge,
+    pub edge: Option<TriggerEdge>,
+    /// Whether a move the trigger causes, when its condition reads a patient-derived variable, takes effect at once or is proposed.
+    pub confirmation: Option<ConfirmationPolicy>,
 }

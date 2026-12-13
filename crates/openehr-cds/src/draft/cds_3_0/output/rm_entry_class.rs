@@ -6,7 +6,7 @@
 //! The openEHR `RM_ENTRY_CLASS` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, RM_ENTRY_CLASS: The RM entry classes an output or action can produce.
+/// The RM entry classes an output or action can produce.
 #[doc(alias = "RM_ENTRY_CLASS")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RmEntryClass {

@@ -10,6 +10,7 @@ use crate::draft::proc_2_0::execution::task_state::TaskState;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::locatable_ref::LocatableRef;
 use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
+use openehr_base::v1_3::foundation_types::terminology::terminology_code::TerminologyCode;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
@@ -55,10 +56,14 @@ pub struct TaskExecution {
     pub owner: Option<Box<PartyProxy>>,
     /// A domain status within the lifecycle state, such as "specimen in transit" (FHIR Task `businessStatus`).
     pub business_status: Option<Box<DvCodedText>>,
-    /// Priority, from the task or its definition, or set by an operation.
-    pub priority: Option<Box<DvCodedText>>,
+    /// The priority in force.
+    pub priority: Option<Box<TerminologyCode>>,
+    /// True when a person set `priority` with `set_priority`; the engine then leaves it until a person clears the pin.
+    pub priority_pinned: Option<bool>,
     /// For a dispatch task, the identifier of its open dispatch.
     pub correlation_id: Option<String>,
+    /// For a dispatch task, the coded reason the implementation's policy refused the engine's last dispatch, until a dispatch is sent.
+    pub dispatch_refusal: Option<Box<DvCodedText>>,
     /// The EHR entries the task's performer committed; target class `ENTRY`.
     pub entries: Option<Vec<LocatableRef>>,
     /// The EHR entries the target of a dispatch task reported in its callbacks; target class `ENTRY`.

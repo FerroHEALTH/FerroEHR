@@ -6,10 +6,12 @@
 //! The openEHR `PROPOSAL` spec class, generated from the vendored BMM
 //! meta-model.
 
+use crate::draft::proc_2_0::binding::parameter_value::ParameterValue;
 use crate::draft::proc_2_0::execution::proposal_kind::ProposalKind;
 use crate::draft::proc_2_0::execution::proposal_state::ProposalState;
 use crate::draft::proc_2_0::execution::task_transition::TaskTransition;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_base::v1_3::foundation_types::terminology::terminology_code::TerminologyCode;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 
@@ -25,12 +27,20 @@ pub struct Proposal {
     pub target: HierObjectId,
     /// The kind of move.
     pub kind: ProposalKind,
+    /// What raised the move in the definition: the `id` of the plan item, task plan or branch whose specification holds it, followed by `/` and the attribute path of the start, exit, trigger, choice, priority or call within it, such as `assess/exit/events/0`.
+    pub source: String,
     /// For a move of a task, the verb it would apply.
     pub transition: Option<TaskTransition>,
     /// For `choice`, the branch it would choose.
     pub branch_id: Option<String>,
+    /// For `priority`, the priority it would set.
+    pub priority: Option<Box<TerminologyCode>>,
+    /// For `dispatch`, the call's inputs as evaluated when the engine proposed it; confirming sends exactly these and evaluates none again.
+    pub arguments: Option<Vec<ParameterValue>>,
     /// The names of the patient-derived variables the move rests on.
     pub basis: Option<Vec<String>>,
+    /// The `uid` of each `EVALUATION_RESULT` a variable of the basis was set from.
+    pub results: Option<Vec<HierObjectId>>,
     /// `pending`, `confirmed`, `rejected` or `withdrawn`.
     pub state: ProposalState,
     /// When the engine made it.

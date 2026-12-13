@@ -6,7 +6,7 @@
 //! The openEHR `RECOMMENDATION_STRENGTH` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, RECOMMENDATION_STRENGTH: Strength of recommendation, the two GRADE levels CPG-on-FHIR 2.0.0 uses.
+/// Strength of recommendation, the two GRADE levels CPG-on-FHIR 2.0.0 uses.
 #[doc(alias = "RECOMMENDATION_STRENGTH")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RecommendationStrength {

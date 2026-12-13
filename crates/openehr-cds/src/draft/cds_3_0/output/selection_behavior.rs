@@ -6,7 +6,7 @@
 //! The openEHR `SELECTION_BEHAVIOR` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, SELECTION_BEHAVIOR: How many suggestions a person may accept.
+/// How many suggestions a person may accept.
 #[doc(alias = "SELECTION_BEHAVIOR")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SelectionBehavior {

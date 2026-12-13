@@ -6,7 +6,7 @@
 //! The openEHR `DISCRETIONARY_ITEM` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
+use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::plan_item::PlanItem;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
@@ -17,7 +17,7 @@ pub struct DiscretionaryItem {
     /// The item added when a performer chooses it.
     pub item: Box<PlanItem>,
     /// Condition under which the item is offered; absent: always offered while the group is open.
-    pub applicability: Option<Box<BooleanContextExpression>>,
+    pub applicability: Option<Box<ContextExpression>>,
     /// Roles allowed to add the item; absent: the group's performer.
     pub authorised_roles: Option<Vec<DvCodedText>>,
     /// How many times the item may be added to one group execution; absent: once.

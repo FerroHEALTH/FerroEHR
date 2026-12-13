@@ -6,18 +6,16 @@
 //! The openEHR `DEFINITION` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::cds_3_0::logic::visibility::Visibility;
-
-/// CDS 3.0.0-draft, DEFINITION: A named, typed expression of a module.
+/// A named, typed expression of a module.
 #[doc(alias = "DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Definition {
-    /// `DEFINITION.name`: The feature name.
+    /// The feature name.
     pub name: String,
-    /// `DEFINITION.type`: The declared BMM type. The expression's inferred type SHALL conform to it.
+    /// The declared BMM type.
     pub r#type: String,
-    /// `DEFINITION.expression`: EL expression text.
+    /// EL expression text.
     pub expression: String,
-    /// `DEFINITION.visibility`: Whether importers and task plans can read it.
-    pub visibility: Visibility,
+    /// True when importers and task plans can read it; absent: False.
+    pub public: Option<bool>,
 }

@@ -8,8 +8,9 @@
 
 use crate::draft::proc_2_0::history::allocation_kind::AllocationKind;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
+use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A `claim`, `release`, `assign` or `reassign` request: `ALLOCATION_EVENT` without the attributes the service assigns.
+/// A `claim`, `release`, `assign` or `reassign` request.
 #[doc(alias = "UPDATE_ALLOCATION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct UpdateAllocation {
@@ -17,4 +18,6 @@ pub struct UpdateAllocation {
     pub kind: AllocationKind,
     /// The new owner, for `assigned` and `reassigned`.
     pub owner: Option<Box<PartyProxy>>,
+    /// For `assigned` and `reassigned`, the roles the caller states the new owner holds, which a service that holds no directory of people matches against the task's `PERFORMER_SPEC._roles_`.
+    pub owner_roles: Option<Vec<DvCodedText>>,
 }

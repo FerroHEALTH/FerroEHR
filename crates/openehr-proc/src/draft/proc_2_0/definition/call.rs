@@ -6,6 +6,7 @@
 //! The openEHR `CALL` spec class, generated from the vendored BMM
 //! meta-model.
 
+use crate::draft::proc_2_0::definition::decision_call::DecisionCall;
 use crate::draft::proc_2_0::definition::query_call::QueryCall;
 use crate::draft::proc_2_0::definition::system_call::SystemCall;
 
@@ -15,10 +16,18 @@ use crate::draft::proc_2_0::definition::system_call::SystemCall;
 #[doc(alias = "CALL")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Call {
+    /// The `DECISION_CALL` subtype of `CALL`.
+    DecisionCall(DecisionCall),
     /// The `QUERY_CALL` subtype of `CALL`.
     QueryCall(QueryCall),
     /// The `SYSTEM_CALL` subtype of `CALL`.
     SystemCall(SystemCall),
+}
+
+impl From<DecisionCall> for Call {
+    fn from(value: DecisionCall) -> Self {
+        Self::DecisionCall(value)
+    }
 }
 
 impl From<QueryCall> for Call {

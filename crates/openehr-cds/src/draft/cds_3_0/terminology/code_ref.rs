@@ -6,16 +6,16 @@
 //! The openEHR `CODE_REF` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, CODE_REF: A reference to one code.
+/// A reference to one code.
 #[doc(alias = "CODE_REF")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CodeRef {
-    /// `CODE_REF.name`: The name `#name` refers to.
+    /// The name `#name` refers to.
     pub name: String,
-    /// `CODE_REF.system`: The name of a code system reference.
+    /// The name of a code system reference.
     pub system: String,
-    /// `CODE_REF.code`: The code.
+    /// The code.
     pub code: String,
-    /// `CODE_REF.display`: A display text, for a reader only.
+    /// A display text, for a reader only.
     pub display: Option<String>,
 }

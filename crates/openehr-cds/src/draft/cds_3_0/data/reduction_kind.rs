@@ -6,7 +6,7 @@
 //! The openEHR `REDUCTION_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, REDUCTION_KIND: How one row is chosen from several.
+/// How one row is chosen from several.
 #[doc(alias = "REDUCTION_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ReductionKind {

@@ -23,15 +23,15 @@ pub struct ExternalVariable {
     /// Meaning of the variable.
     pub description: Option<String>,
     /// True when the value comes from or reveals patient data; drives the confirmation rule.
-    pub patient_derived: bool,
+    pub patient_derived: Option<bool>,
     /// The call that reads the value: a `QUERY_CALL`, `SYSTEM_CALL` or `DECISION_CALL`.
     pub populating_call: Call,
     /// The output of the call that gives the value.
     pub output: String,
     /// The subject data the value depends on (`DATA_REQUIREMENT` is defined by the companion CDS draft).
     pub data_requirements: Option<Vec<DataRequirement>>,
-    /// When the value is read again.
-    pub refresh: RefreshPolicy,
+    /// When the value is read again; absent: `on_use`.
+    pub refresh: Option<RefreshPolicy>,
     /// For `refresh = on_use`, how old a read may be before it is read again; absent: every use reads again.
     pub max_read_age: Option<Box<Iso8601Duration>>,
 }

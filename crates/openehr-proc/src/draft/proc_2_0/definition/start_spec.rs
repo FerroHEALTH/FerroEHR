@@ -6,8 +6,8 @@
 //! The openEHR `START_SPEC` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
 use crate::draft::proc_2_0::definition::confirmation_policy::ConfirmationPolicy;
+use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::override_policy::OverridePolicy;
 use crate::draft::proc_2_0::definition::plan_event::PlanEvent;
 use crate::draft::proc_2_0::definition::related_timing::RelatedTiming;
@@ -19,11 +19,11 @@ pub struct StartSpec {
     /// Events that must all have occurred since the item was reached.
     pub events: Option<Vec<PlanEvent>>,
     /// Conditions that must all be true.
-    pub preconditions: Option<Vec<BooleanContextExpression>>,
+    pub preconditions: Option<Vec<ContextExpression>>,
     /// Timing relative to other plan items.
     pub related: Option<Vec<RelatedTiming>>,
-    /// Whether a performer may make the item available early with `start_early`.
-    pub r#override: OverridePolicy,
-    /// Whether an enable derived from patient data takes effect at once or is proposed.
-    pub confirmation: ConfirmationPolicy,
+    /// Whether a performer may make the item available early with `start_early`; absent: `prohibited`.
+    pub r#override: Option<OverridePolicy>,
+    /// Whether an enable derived from patient data takes effect at once or is proposed; absent: `required`.
+    pub confirmation: Option<ConfirmationPolicy>,
 }

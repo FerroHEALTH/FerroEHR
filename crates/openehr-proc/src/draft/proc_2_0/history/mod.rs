@@ -7,19 +7,13 @@
 
 pub mod allocation_event;
 pub mod allocation_kind;
-pub mod context_event;
-pub mod context_event_kind;
 pub mod decision_event;
 pub mod dispatch_event;
 pub mod dispatch_kind;
 pub mod event_source;
 pub mod execution_event;
-pub mod execution_status_event;
-pub mod execution_updated_event;
 pub mod history_segment;
-pub mod item_execution_created_event;
-pub mod structure_event;
-pub mod structure_event_kind;
-pub mod task_plan_execution_created_event;
+pub mod occurrence_event;
+pub mod occurrence_kind;
+pub mod record_event;
 pub mod task_transition_event;
-pub mod work_plan_execution_created_event;

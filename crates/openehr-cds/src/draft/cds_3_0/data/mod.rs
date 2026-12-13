@@ -8,7 +8,6 @@
 pub mod cardinality_kind;
 pub mod data_requirement;
 pub mod element_binding;
-pub mod order_direction;
 pub mod order_key;
 pub mod reduction_kind;
 pub mod time_window;

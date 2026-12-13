@@ -7,25 +7,26 @@
 //! meta-model.
 
 use crate::draft::cds_3_0::output::action_class::ActionClass;
-use crate::draft::cds_3_0::output::output_target::OutputTarget;
 use crate::draft::cds_3_0::output::rm_entry_class::RmEntryClass;
 
-/// CDS 3.0.0-draft, OUTPUT_DEFINITION: A typed result of a module.
+/// A typed result of a module.
 #[doc(alias = "OUTPUT_DEFINITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputDefinition {
-    /// `OUTPUT_DEFINITION.name`: The feature name.
+    /// The feature name.
     pub name: String,
-    /// `OUTPUT_DEFINITION.type`: The BMM type of the value.
+    /// The BMM type of the value.
     pub r#type: String,
-    /// `OUTPUT_DEFINITION.expression`: EL expression text whose type conforms to `type`.
+    /// EL expression text whose type conforms to `type`.
     pub expression: String,
-    /// `OUTPUT_DEFINITION.precision`: Decimal places, 0 to 15, for a `Real` or `DV_QUANTITY` value.
+    /// Decimal places, 0 to 15, for a `Real` or `DV_QUANTITY` value.
     pub precision: Option<i32>,
-    /// `OUTPUT_DEFINITION.action_class`: What kind of action committing the output is.
-    pub action_class: ActionClass,
-    /// `OUTPUT_DEFINITION.rm_class`: The RM entry class the output is committed as, when it has a target.
+    /// What kind of action committing the output is; absent: `observation_note`.
+    pub action_class: Option<ActionClass>,
+    /// The RM entry class the output is committed as, when it has a target.
     pub rm_class: Option<RmEntryClass>,
-    /// `OUTPUT_DEFINITION.target`: Where the output is written when committed.
-    pub target: Option<OutputTarget>,
+    /// The template the output is written into when committed.
+    pub target_template_id: Option<String>,
+    /// A path from the composition root, in the `composition-path` grammar, to a node whose RM type conforms to the output's type.
+    pub target_path: Option<String>,
 }

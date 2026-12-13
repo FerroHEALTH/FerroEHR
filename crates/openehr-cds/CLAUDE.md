@@ -9,7 +9,8 @@ behind the `draft` feature.
   Change the emitter and regenerate (`/regen-codegen`); the `codegen-drift`
   CI job guards it. Ask FerroTASK for a schema change; never edit the
   vendored BMM.
-- Its tests read the vendored worked example back.
+- Its tests read a decision module in the draft's form back and check the
+  vendored worked example material.
 - `draft::cds_3_0::model::TABLE` is the draft's class table in the RM table's
   shape (`openehr_rm::v1_2::model::ClassTable`), the seam that extends the RM
   through `openehr_adl::validate::rm_extended::ExtendedRmModel`.

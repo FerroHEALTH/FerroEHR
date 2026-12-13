@@ -10,6 +10,7 @@ use crate::draft::proc_2_0::definition::definition_id::DefinitionId;
 use crate::draft::proc_2_0::execution::task_state::TaskState;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
+use openehr_base::v1_3::foundation_types::terminology::terminology_code::TerminologyCode;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
@@ -38,7 +39,7 @@ pub struct WorklistEntry {
     /// Its owner.
     pub owner: Option<Box<PartyProxy>>,
     /// Its priority.
-    pub priority: Option<Box<DvCodedText>>,
+    pub priority: Option<Box<TerminologyCode>>,
     /// Its due time.
     pub due_time: Option<Box<Iso8601DateTime>>,
     /// When it became available.
@@ -49,4 +50,6 @@ pub struct WorklistEntry {
     pub pending_proposal: Option<HierObjectId>,
     /// The `HOLD` in `open` on this task, if any.
     pub open_hold: Option<HierObjectId>,
+    /// For a dispatch task, why its dispatch was refused, as the task execution records it.
+    pub dispatch_refusal: Option<Box<DvCodedText>>,
 }

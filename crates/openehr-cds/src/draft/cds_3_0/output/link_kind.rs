@@ -6,7 +6,7 @@
 //! The openEHR `LINK_KIND` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, LINK_KIND: Kinds of card link, the CDS Hooks 2.0.1 link types.
+/// Kinds of card link, the CDS Hooks 2.0.1 link types.
 #[doc(alias = "LINK_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LinkKind {

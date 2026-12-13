@@ -6,7 +6,6 @@
 //! The openEHR `REPEAT_SPEC` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::proc_2_0::definition::boolean_context_expression::BooleanContextExpression;
 use crate::draft::proc_2_0::definition::context_expression::ContextExpression;
 use crate::draft::proc_2_0::definition::plan_event::PlanEvent;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
@@ -27,15 +26,15 @@ pub struct RepeatSpec {
     /// An event after which no further iteration starts.
     pub until: Option<Box<PlanEvent>>,
     /// Tested before each further iteration: `True` ends the repeat; `False` and an absent-driven result let the next iteration start; `unknown` defers the iteration until it is known or the item's timeout fires.
-    pub until_condition: Option<Box<BooleanContextExpression>>,
+    pub until_condition: Option<Box<ContextExpression>>,
     /// True: the iterations run at once, as instances; False: each starts after the previous one ends.
-    pub parallel: bool,
+    pub parallel: Option<bool>,
     /// For `parallel`: an expression of type `Integer` giving the number of instances, or of a `List` type giving one instance per element.
     pub instances: Option<Box<ContextExpression>>,
     /// For an `instances` list, the `LOCAL_VARIABLE` bound in each instance to its element.
     pub instance_variable: Option<String>,
     /// True: each instance's element is a `PARTY_REF` to a patient that becomes the instance's `focus`, with its EHR in the instance's `ehr_id`.
-    pub instance_is_focus: bool,
+    pub instance_is_focus: Option<bool>,
     /// For `parallel`: the repeat completes as soon as this many instances have completed, and its open instances are then ended as the open members of a parallel group with `join = count` are (BPMN 2.0.2 `completionCondition`).
     pub join_count: Option<i32>,
 }

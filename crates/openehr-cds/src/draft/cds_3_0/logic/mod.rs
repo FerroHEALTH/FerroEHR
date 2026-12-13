@@ -17,4 +17,3 @@ pub mod rule_set_policy;
 pub mod table_input;
 pub mod table_output;
 pub mod table_row;
-pub mod visibility;

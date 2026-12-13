@@ -12,30 +12,32 @@ use crate::draft::cds_3_0::result::named_value::NamedValue;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 
-/// CDS 3.0.0-draft, EVALUATION_REQUEST: A request to evaluate one module version for one subject at one instant.
+/// A request to evaluate one module version, or the modules bound to a trigger, for one subject at one instant.
 #[doc(alias = "EVALUATION_REQUEST")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluationRequest {
-    /// `EVALUATION_REQUEST.module`: The complete identifier of the module version.
-    pub module: ModuleId,
-    /// `EVALUATION_REQUEST.subject`: The EHR identifier of the subject.
+    /// The complete identifier of the module version; absent: every module the implementation binds to `context.trigger`.
+    pub module: Option<ModuleId>,
+    /// The EHR identifier of the subject.
     pub subject: HierObjectId,
-    /// `EVALUATION_REQUEST.instant`: The evaluation instant, with offset.
+    /// The evaluation instant, with offset.
     pub instant: Iso8601DateTime,
-    /// `EVALUATION_REQUEST.time_zone`: The IANA time zone name.
+    /// The IANA time zone name.
     pub time_zone: String,
-    /// `EVALUATION_REQUEST.inputs`: Supplied input values.
+    /// Supplied input values.
     pub inputs: Option<Vec<NamedValue>>,
-    /// `EVALUATION_REQUEST.parameters`: Parameter values other than the deployment's.
+    /// Parameter values other than the deployment's.
     pub parameters: Option<Vec<NamedValue>>,
-    /// `EVALUATION_REQUEST.clinical_use`: Whether the result will reach clinical care; `R-NOT-CLINICAL` checks it.
+    /// Whether the result will reach clinical care; `R-NOT-CLINICAL` checks it.
     pub clinical_use: bool,
-    /// `EVALUATION_REQUEST.requested_by`: The identity of the person or system making the request.
+    /// The identity of the person or system making the request.
     pub requested_by: String,
-    /// `EVALUATION_REQUEST.requested_time`: When the request was made, which may differ from `instant`.
+    /// When the request was made, which may differ from `instant`.
     pub requested_time: Iso8601DateTime,
-    /// `EVALUATION_REQUEST.request_id`: The caller's own identifier for the request.
+    /// The caller's own identifier for the request, such as a CDS Hooks `hookInstance` or the identifier of the task execution that makes the call.
     pub request_id: Option<String>,
-    /// `EVALUATION_REQUEST.context`: Why the call is made, and the compositions being edited.
+    /// True when the caller needs the result kept.
+    pub record: Option<bool>,
+    /// Why the call is made, and the compositions being edited.
     pub context: Option<Box<EvaluationContext>>,
 }

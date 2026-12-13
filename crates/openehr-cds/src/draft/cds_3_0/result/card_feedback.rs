@@ -6,22 +6,24 @@
 //! The openEHR `CARD_FEEDBACK` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::cds_3_0::binding::feedback_outcome::FeedbackOutcome;
+use crate::draft::cds_3_0::result::feedback_outcome::FeedbackOutcome;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// CDS 3.0.0-draft, CARD_FEEDBACK: What a person did with one card of a result.
+/// What a person did with one card of a result.
 #[doc(alias = "CARD_FEEDBACK")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardFeedback {
-    /// `CARD_FEEDBACK.card`: The card's name in the module.
+    /// The card's name in the module.
     pub card: String,
-    /// `CARD_FEEDBACK.outcome`: Accepted or overridden.
+    /// Accepted or overridden.
     pub outcome: FeedbackOutcome,
-    /// `CARD_FEEDBACK.accepted_suggestions`: The names of the suggestions accepted.
+    /// The names of the suggestions accepted.
     pub accepted_suggestions: Option<Vec<String>>,
-    /// `CARD_FEEDBACK.override_reason`: The reason given for an override.
+    /// The reason given for an override.
     pub override_reason: Option<Box<DvCodedText>>,
-    /// `CARD_FEEDBACK.outcome_time`: When the person acted.
+    /// The person's own words on the card, such as the comment a CDS Hooks override reason carries; kept with the result under the subject's protection.
+    pub comment: Option<String>,
+    /// When the person acted.
     pub outcome_time: Iso8601DateTime,
 }

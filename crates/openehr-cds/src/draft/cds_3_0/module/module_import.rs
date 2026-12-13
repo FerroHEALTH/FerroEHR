@@ -6,17 +6,17 @@
 //! The openEHR `MODULE_IMPORT` spec class, generated from the vendored BMM
 //! meta-model.
 
-use crate::draft::cds_3_0::module::input_binding::InputBinding;
 use crate::draft::cds_3_0::module::module_id::ModuleId;
+use crate::draft::cds_3_0::output::value_binding::ValueBinding;
 
-/// CDS 3.0.0-draft, MODULE_IMPORT: A pinned import of another module.
+/// A pinned import of another module.
 #[doc(alias = "MODULE_IMPORT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModuleImport {
-    /// `MODULE_IMPORT.module`: The complete identifier of the imported version.
+    /// The complete identifier of the imported version.
     pub module: ModuleId,
-    /// `MODULE_IMPORT.alias`: The name by which expressions qualify the imported module's public features.
+    /// The name by which expressions qualify the imported module's public features.
     pub alias: String,
-    /// `MODULE_IMPORT.input_bindings`: For each input of the imported module, the importer's expression that supplies it.
-    pub input_bindings: Option<Vec<InputBinding>>,
+    /// For each input of the imported module, by its name in `target`, the importer's expression that supplies it.
+    pub input_bindings: Option<Vec<ValueBinding>>,
 }

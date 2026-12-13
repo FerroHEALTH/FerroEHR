@@ -6,7 +6,7 @@
 //! The openEHR `RULE_SET_POLICY` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, RULE_SET_POLICY: Rule set policies.
+/// Rule set policies.
 #[doc(alias = "RULE_SET_POLICY")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RuleSetPolicy {

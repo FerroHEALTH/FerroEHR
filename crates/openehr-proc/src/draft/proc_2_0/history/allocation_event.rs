@@ -6,6 +6,10 @@
 //! The openEHR `ALLOCATION_EVENT` spec class, generated from the vendored BMM
 //! meta-model.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "adjudicated free-form JSON slots: serde_json::Value is workspace-banned (#1694); a generated carrier exists only where the spec leaves the slot open, and each adjudicated field's NOTE names its citation"
+)]
 use crate::draft::proc_2_0::history::allocation_kind::AllocationKind;
 use crate::draft::proc_2_0::history::event_source::EventSource;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
@@ -13,7 +17,7 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A change of who owns a task execution or a task plan execution.
+/// A change of who owns a task execution or a task plan execution; its `change` holds the new owner, or `cleared` names the owner when released.
 #[doc(alias = "ALLOCATION_EVENT")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AllocationEvent {
@@ -30,12 +34,16 @@ pub struct AllocationEvent {
     pub reason: Option<Box<DvCodedText>>,
     /// A short explanation with no clinical value and no person's name.
     pub comment: Option<String>,
-    /// The execution record.
-    pub target: HierObjectId,
+    /// For a move the engine made without a person under an authorisation of the implementation, the authorisation's identifier.
+    pub authorisation: Option<String>,
+    /// The record the event created or changed.
+    pub target: Option<HierObjectId>,
+    /// A partial instance of the target's class, with `_type`, holding each attribute the event set and its new value.
+    pub change: Option<Box<serde_json::Value>>,
+    /// The names of the target's attributes the event made absent.
+    pub cleared: Option<Vec<String>>,
     /// What happened.
     pub kind: AllocationKind,
-    /// The new owner; absent when released.
-    pub owner: Option<Box<PartyProxy>>,
-    /// The owner before the change; present when `kind` is `reassigned`, and when `kind` is `released` and the task had an owner.
-    pub previous_owner: Option<Box<PartyProxy>>,
+    /// For `assigned` and `reassigned`, the roles the service matched the new owner's `PERFORMER_SPEC` against.
+    pub owner_roles: Option<Vec<DvCodedText>>,
 }

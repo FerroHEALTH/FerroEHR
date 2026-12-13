@@ -6,12 +6,16 @@
 //! The openEHR `NAMED_VALUE` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, NAMED_VALUE: A named value written as an EL literal or as the ITS-JSON of an RM data value.
+#![expect(
+    clippy::disallowed_types,
+    reason = "adjudicated free-form JSON slots: serde_json::Value is workspace-banned (#1694); a generated carrier exists only where the spec leaves the slot open, and each adjudicated field's NOTE names its citation"
+)]
+/// A named value with its type.
 #[doc(alias = "NAMED_VALUE")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct NamedValue {
-    /// `NAMED_VALUE.name`: The input or parameter name.
+    /// The input or parameter name.
     pub name: String,
-    /// `NAMED_VALUE.value`: An EL literal, or the canonical JSON of an RM data value.
-    pub value: String,
+    /// The value in the canonical JSON of its type, with `_type`.
+    pub value: serde_json::Value,
 }

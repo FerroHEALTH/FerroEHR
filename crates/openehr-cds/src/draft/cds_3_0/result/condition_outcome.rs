@@ -8,14 +8,14 @@
 
 use crate::draft::cds_3_0::result::condition_state::ConditionState;
 
-/// CDS 3.0.0-draft, CONDITION_OUTCOME: The value of one applicability condition.
+/// The value of one applicability condition.
 #[doc(alias = "CONDITION_OUTCOME")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConditionOutcome {
-    /// `CONDITION_OUTCOME.position`: The condition's position in `applicability`, from 1.
+    /// The condition's position in `applicability`, from 1.
     pub position: i32,
-    /// `CONDITION_OUTCOME.outcome`: `True`, `False`, absent or unknown.
+    /// `True`, `False`, absent or unknown.
     pub outcome: ConditionState,
-    /// `CONDITION_OUTCOME.reasons`: For absent or unknown, the names of the features whose absent or unknown values it read.
+    /// For absent or unknown, the names of the features whose absent or unknown values it read.
     pub reasons: Option<Vec<String>>,
 }

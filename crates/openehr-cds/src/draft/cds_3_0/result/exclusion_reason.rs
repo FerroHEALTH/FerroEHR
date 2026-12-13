@@ -6,7 +6,7 @@
 //! The openEHR `EXCLUSION_REASON` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, EXCLUSION_REASON: Why the retrieve left a row out (\<\<_the_retrieve\>\>).
+/// Why the retrieve left a row out.
 #[doc(alias = "EXCLUSION_REASON")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExclusionReason {

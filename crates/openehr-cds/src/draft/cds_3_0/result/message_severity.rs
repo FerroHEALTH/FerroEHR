@@ -6,7 +6,7 @@
 //! The openEHR `MESSAGE_SEVERITY` spec class, generated from the vendored BMM
 //! meta-model.
 
-/// CDS 3.0.0-draft, MESSAGE_SEVERITY: Message severities.
+/// Message severities.
 #[doc(alias = "MESSAGE_SEVERITY")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MessageSeverity {

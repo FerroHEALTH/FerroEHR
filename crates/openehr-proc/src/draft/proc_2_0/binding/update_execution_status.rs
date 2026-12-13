@@ -9,7 +9,7 @@
 use crate::draft::proc_2_0::execution::execution_status::ExecutionStatus;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A status change of a work plan execution: `EXECUTION_STATUS_EVENT` without the attributes the service assigns.
+/// A status change of a work plan execution, which the service records as the change of the execution's `status`.
 #[doc(alias = "UPDATE_EXECUTION_STATUS")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct UpdateExecutionStatus {

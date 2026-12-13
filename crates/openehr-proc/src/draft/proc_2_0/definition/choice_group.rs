@@ -49,7 +49,7 @@ pub struct ChoiceGroup {
     /// Identifier, unique within the work plan.
     pub id: String,
     /// True when the enclosing group succeeds only if this item ends in `completed`, or in `cancelled` by an engine structural move (a branch not chosen, an exit with outcome `cancelled`, a join that completed without it); a performer may not `cancel` a required task and uses `abandon` instead.
-    pub required: bool,
+    pub required: Option<bool>,
     /// What must hold or happen before the item becomes available, beyond its place in the plan.
     pub start: Option<Box<StartSpec>>,
     /// Events or a condition that end the item while it is open.
@@ -64,8 +64,8 @@ pub struct ChoiceGroup {
     pub branches: openehr_base::containers::NonEmptyVec<ChoiceBranch>,
     /// For `choice_kind = value`: the expression whose value the branches' `value_constraint` test.
     pub selector: Option<Box<ContextExpression>>,
-    /// Whether a performer may choose another branch than the one the rule chose.
-    pub r#override: OverridePolicy,
-    /// Whether the engine's choice takes effect at once or is proposed to a performer.
-    pub confirmation: ConfirmationPolicy,
+    /// Whether a performer may choose another branch than the one the rule chose; absent: `prohibited`.
+    pub r#override: Option<OverridePolicy>,
+    /// Whether the engine's choice takes effect at once or is proposed to a performer; absent: `required`.
+    pub confirmation: Option<ConfirmationPolicy>,
 }

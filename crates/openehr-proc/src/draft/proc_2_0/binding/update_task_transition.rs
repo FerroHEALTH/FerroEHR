@@ -6,12 +6,15 @@
 //! The openEHR `UPDATE_TASK_TRANSITION` spec class, generated from the vendored BMM
 //! meta-model.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "adjudicated free-form JSON slots: serde_json::Value is workspace-banned (#1694); a generated carrier exists only where the spec leaves the slot open, and each adjudicated field's NOTE names its citation"
+)]
 use crate::draft::proc_2_0::execution::task_transition::TaskTransition;
 use openehr_base::v1_3::base_types::identification::locatable_ref::LocatableRef;
-use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
-/// A `transition` request: `TASK_TRANSITION_EVENT` without the attributes the service assigns.
+/// A `transition` request: what the caller states of the move.
 #[doc(alias = "UPDATE_TASK_TRANSITION")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct UpdateTaskTransition {
@@ -23,6 +26,6 @@ pub struct UpdateTaskTransition {
     pub comment: Option<String>,
     /// Entries the performer committed beforehand.
     pub entries: Option<Vec<LocatableRef>>,
-    /// A composition the move commits for the performer, canonical or in a Simplified Format.
-    pub composition: Option<Box<Composition>>,
+    /// A composition the move commits for the performer: a `COMPOSITION` in canonical JSON, with `_type`, or a document in the Simplified Format the request's `openehr-template-id` and `Content-Type` name (rule R11).
+    pub composition: Option<Box<serde_json::Value>>,
 }
