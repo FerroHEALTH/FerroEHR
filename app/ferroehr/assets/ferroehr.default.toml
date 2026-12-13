@@ -1989,8 +1989,9 @@ subject_namespaces = []
 # (ITS-REST `Requests_and_responses` §HTTP status codes). Optional
 # (infrastructure).
 #? timeout = "30s"
-# The largest page of rows one query execution serves; `0` means unbounded.
-# Optional (infrastructure).
+# The largest page of rows one query execution serves; a query no `LIMIT` and
+# no `fetch` bound that selects more is refused `400`, never shortened. `0`
+# means unbounded. Optional (infrastructure).
 #? max_result_rows = 10000
 
 # The commit-event outbox retention; its readers are the change-feed grants.
