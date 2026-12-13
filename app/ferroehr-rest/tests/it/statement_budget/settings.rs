@@ -39,20 +39,22 @@ struct Budget {
 /// The ceilings (#6222): the measured figures, with 3% on the WAL bytes.
 // NOTE: owner approval 2026-12-08 (#7263), the WAL ceilings take the facts index's ~185 B a
 // write, as settings writes are rare and the subjects_naming lookup it serves runs on reads.
+// NOTE: owner decision of 2026-12-12 (#7552), the WAL counts the access record's whole write,
+// its row and its search indexes, at the measured figure with the 3%.
 const BUDGETS: [Budget; 2] = [
     Budget {
         name: "a new class",
         round_trips: 15,
         nested: 5,
         class_statements: 1,
-        wal: 10339,
+        wal: 11290,
     },
     Budget {
         name: "a stored class",
         round_trips: 15,
         nested: 1,
         class_statements: 1,
-        wal: 7924,
+        wal: 8868,
     },
 ];
 

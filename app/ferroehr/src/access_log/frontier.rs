@@ -98,6 +98,7 @@ pub struct Frontier {
     marked_at: Option<std::time::Instant>,
     settled: bool,
     cleaned: i64,
+    cleaned_at: Option<std::time::Instant>,
 }
 
 /// The entries the frontier passes between two merges of the search index's
@@ -107,6 +108,11 @@ pub struct Frontier {
 /// `gin_pending_list_limit` of 16 MB, so no intake statement merges the list
 /// (audit migration 0013).
 pub const CLEAN_AFTER: i64 = 10_000;
+
+/// The least time between two merges of the search index's pending list
+/// while the logs are at rest, so a quiet log's few entries are merged in one
+/// batch rather than each round.
+pub const CLEAN_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// When a round that found a log moved takes a mark: once `every` passed
 /// since the last, or at once when the access log moved `after` ids or more.
@@ -172,30 +178,33 @@ impl Frontier {
     }
 
     /// Whether the last round found both logs where the last mark left them
-    /// and every mark passed, and the search index's pending list was merged
-    /// past the frontier: a round now finds nothing to do until a log moves
+    /// and every mark passed, and no merge of the search index's pending
+    /// list is due: a round now finds nothing to do until a log moves
     /// (#7307).
     #[must_use]
     pub fn at_rest(&self) -> bool {
-        self.settled && self.reached.access_log <= self.cleaned
+        self.settled && !self.clean_due()
     }
 
     /// Whether the search index's pending list is due a merge: the frontier
     /// passed [`CLEAN_AFTER`] entries since the last merge, or passed any
-    /// while the logs are at rest (#7552).
+    /// while the logs are at rest and [`CLEAN_IDLE`] has gone by since the
+    /// last merge (#7552).
     ///
     /// A merge of many entries writes each posting page once for all of
     /// them, where a merge each round writes it again each round.
     #[must_use]
     pub fn clean_due(&self) -> bool {
         let passed = self.reached.access_log.saturating_sub(self.cleaned);
-        passed >= CLEAN_AFTER || (self.settled && passed > 0)
+        let idle = self.cleaned_at.is_none_or(|at| at.elapsed() >= CLEAN_IDLE);
+        passed >= CLEAN_AFTER || (self.settled && passed > 0 && idle)
     }
 
     /// Notes that a merge of the pending list covered the entries up to
     /// `upto`.
     pub fn cleaned(&mut self, upto: i64) {
         self.cleaned = self.cleaned.max(upto);
+        self.cleaned_at = Some(std::time::Instant::now());
     }
 
     /// Whether the frontier of `chain` moved past the records already owed

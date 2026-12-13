@@ -22,12 +22,15 @@ use crate::access_evaluator_http::{ehr_with_composition, send};
 /// The requests of each kind measured.
 pub(super) const REQUESTS: u64 = 20;
 
-/// The most WAL bytes one access-log entry writes, by kind of request (#6322).
+/// The most WAL bytes one access-log entry writes, its row and its search
+/// indexes, by kind of request (#6322, #7552).
+// NOTE: owner decision of 2026-12-12 (#7552), an access record's budget is its whole write, set at
+// the measured figure with the suite's 16 bytes; no copy of it runs off the request path.
 const CEILINGS: [(Kind, u64); 4] = [
-    (Kind::Read, 846),
-    (Kind::Single, 927),
-    (Kind::Population, 831),
-    (Kind::Write, 1097),
+    (Kind::Read, 1306),
+    (Kind::Single, 1324),
+    (Kind::Population, 1264),
+    (Kind::Write, 1487),
 ];
 
 /// A kind of request, and how to send one.
