@@ -475,6 +475,8 @@ const CORPUS: &[&str] = &[
     "SELECT c FROM COMPOSITION c",
     "SELECT DISTINCT c/name/value FROM COMPOSITION c ORDER BY c/name/value ASC",
     "SELECT count(*), max(o/data/origin/value) FROM COMPOSITION c CONTAINS OBSERVATION o",
+    "SELECT min(o/data/origin/value), max(o/data/origin/value) FROM COMPOSITION c \
+     CONTAINS OBSERVATION o",
     "SELECT 1, 'x' FROM COMPOSITION c",
     "SELECT length(c/name/value), substring(c/name/value, 1, 2) FROM COMPOSITION c",
     "SELECT now(), current_date_time() FROM COMPOSITION c",
@@ -587,6 +589,11 @@ const IDENTIFIERS: &[&str] = &[
     "served_v",
     "served_n",
     "origins",
+    // the columns of the walk aggregates share (`aql::sql::select`)
+    "min",
+    "max",
+    "sum",
+    "count",
     // NOTE: `T` is the literal date/time separator inside the `to_char` format
     // string of QUERY master03 §Date and time functions, not an identifier.
     "T",
@@ -607,6 +614,10 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^b[0-9]+_n_pin_head$",
     r"^n[0-9]+_s$",
     r"^va[0-9]+(_(n|e))?$",
+    // The entry of a streaming statement (`aql::sql::entry`) and the walk its
+    // aggregates share (`aql::sql::select`).
+    r"^ea[0-9]+(_n)?$",
+    r"^ag[0-9]+$",
     r"^p[0-9]+$",
     r"^qg[0-9]+$",
     r"^esv[0-9]+$",
