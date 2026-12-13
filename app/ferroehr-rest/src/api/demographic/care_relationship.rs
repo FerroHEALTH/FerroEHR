@@ -322,7 +322,8 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
     crate::formats::dispatch::guard_non_templated(h)?;
     let address = parse_uid_based_id(relationship_uid(&parts)?)?;
     let read = state.backend().care_relationship_get(address).await?;
-    Ok(relationship_read(h, read.body, Some(read.revealed)))
+    let served = state.precompressed();
+    Ok(relationship_read(h, read.body, Some(read.revealed), served))
 }
 
 /// The answer to a read of one relationship version, `body`: `204` for a
@@ -332,6 +333,7 @@ pub(super) fn relationship_read(
     h: &HeaderMap,
     body: RawServiceResponse,
     care: Option<Revealed>,
+    served: negotiate::coding::Precompressed,
 ) -> Response {
     let mut out = if body.body.is_null() {
         negotiate::body::empty(StatusCode::NO_CONTENT)
@@ -341,6 +343,7 @@ pub(super) fn relationship_read(
             body,
             LOCATABLE_ROOT,
             Tree::Demographic,
+            served,
         )
     };
     audit_care(&mut out, care);

@@ -50,6 +50,7 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_its::xml::runtime::Namespace;
 
 pub(crate) mod body;
+pub(crate) mod coding;
 pub(crate) mod decode;
 pub(crate) mod prefer;
 pub(crate) mod resource;

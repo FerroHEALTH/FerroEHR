@@ -175,7 +175,13 @@ pub(crate) async fn get(
     if !reverse && held.is_empty() {
         // NOTE: a read with nothing to add serves the stored text verbatim for
         // JSON, and reads it straight into the RM type for XML.
-        return Ok(read_party_raw(kind, h, resp, profile));
+        return Ok(read_party_raw(
+            kind,
+            h,
+            resp,
+            profile,
+            state.precompressed(),
+        ));
     }
     let RawServiceResponse { body, meta } = resp;
     let mut resp = ServiceResponse {
@@ -543,6 +549,7 @@ fn read_party_raw(
     h: &HeaderMap,
     resp: RawServiceResponse,
     profile: ferroehr::config::profile::SpecProfile,
+    served: negotiate::coding::Precompressed,
 ) -> Response {
     use openehr_rm::v1_1::demographic::{agent, group, organisation, person, role};
     let root = openehr_its::xml::LOCATABLE_ROOT;
@@ -553,25 +560,35 @@ fn read_party_raw(
         kind,
     ) {
         (true, PartyKind::Agent) => {
-            negotiate::body::respond_read::<agent::Agent>(h, ok, body, root)
+            negotiate::body::respond_read::<agent::Agent>(h, ok, (body, served), root)
         }
         (true, PartyKind::Group) => {
-            negotiate::body::respond_read::<group::Group>(h, ok, body, root)
+            negotiate::body::respond_read::<group::Group>(h, ok, (body, served), root)
         }
         (true, PartyKind::Organisation) => {
-            negotiate::body::respond_read::<organisation::Organisation>(h, ok, body, root)
+            negotiate::body::respond_read::<organisation::Organisation>(h, ok, (body, served), root)
         }
         (true, PartyKind::Person) => {
-            negotiate::body::respond_read::<person::Person>(h, ok, body, root)
+            negotiate::body::respond_read::<person::Person>(h, ok, (body, served), root)
         }
-        (true, PartyKind::Role) => negotiate::body::respond_read::<role::Role>(h, ok, body, root),
-        (false, PartyKind::Agent) => negotiate::body::respond_read::<Agent>(h, ok, body, root),
-        (false, PartyKind::Group) => negotiate::body::respond_read::<Group>(h, ok, body, root),
+        (true, PartyKind::Role) => {
+            negotiate::body::respond_read::<role::Role>(h, ok, (body, served), root)
+        }
+        (false, PartyKind::Agent) => {
+            negotiate::body::respond_read::<Agent>(h, ok, (body, served), root)
+        }
+        (false, PartyKind::Group) => {
+            negotiate::body::respond_read::<Group>(h, ok, (body, served), root)
+        }
         (false, PartyKind::Organisation) => {
-            negotiate::body::respond_read::<Organisation>(h, ok, body, root)
+            negotiate::body::respond_read::<Organisation>(h, ok, (body, served), root)
         }
-        (false, PartyKind::Person) => negotiate::body::respond_read::<Person>(h, ok, body, root),
-        (false, PartyKind::Role) => negotiate::body::respond_read::<Role>(h, ok, body, root),
+        (false, PartyKind::Person) => {
+            negotiate::body::respond_read::<Person>(h, ok, (body, served), root)
+        }
+        (false, PartyKind::Role) => {
+            negotiate::body::respond_read::<Role>(h, ok, (body, served), root)
+        }
     };
     if let Some(meta) = meta.as_ref() {
         negotiate::resource::set_versioning_headers(&mut out, meta, Tree::Demographic);

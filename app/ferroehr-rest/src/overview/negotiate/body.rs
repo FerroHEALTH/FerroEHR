@@ -19,6 +19,7 @@ use openehr_its::xml::runtime::{Namespace, ToXml, XmlError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use super::coding::Precompressed;
 use super::{
     APPLICATION_JSON, APPLICATION_XML, APPLICATION_XML_V1, CANONICAL, WireFormat,
     accept_xml_namespace, resolve_accept,
@@ -133,11 +134,14 @@ where
 }
 
 /// Render a read body of the spec-typed RM object `T`, honouring `Accept` as
-/// [`respond_rm`] does, without a parse the format does not need.
+/// [`respond_rm`] does, without a parse the format does not need; a
+/// canonical JSON body stored as a gzip member goes out as that member when
+/// `precompressed` serves it, under `Content-Encoding: gzip` (RFC 9110
+/// §8.4.1) and `Vary: Accept-Encoding` (§12.5.5).
 pub(crate) fn respond_read<T>(
     headers: &HeaderMap,
     status: StatusCode,
-    read: ReadBody,
+    (read, precompressed): (ReadBody, Precompressed),
     root_tag: &str,
 ) -> Response
 where
@@ -149,7 +153,16 @@ where
         ReadBody::Value(value) => return respond_rm::<T>(headers, status, &value, root_tag),
     };
     match resolve_accept(headers, CANONICAL, WireFormat::CanonicalJson) {
-        Some(WireFormat::CanonicalJson) => body(status, APPLICATION_JSON, text.bytes().clone()),
+        Some(WireFormat::CanonicalJson) => match text.gzip() {
+            Some(member) if precompressed.serves(headers, text.len()) => {
+                let mut resp = body(status, APPLICATION_JSON, member.clone());
+                let coded = resp.headers_mut();
+                coded.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+                coded.append(header::VARY, HeaderValue::from_static("accept-encoding"));
+                resp
+            }
+            _ => body(status, APPLICATION_JSON, text.bytes().clone()),
+        },
         Some(WireFormat::CanonicalXml) => {
             match openehr_its::json::from_canonical_slice::<T>(text.bytes()) {
                 Ok(typed) => respond_xml(headers, status, &typed, root_tag),

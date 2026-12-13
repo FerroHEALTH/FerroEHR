@@ -15,6 +15,7 @@ use serde::de::DeserializeOwned;
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 
 use super::body::{empty, respond_read, respond_rm, respond_typed};
+use super::coding::Precompressed;
 use super::prefer::write_negotiated;
 
 /// Format an HTTP-date (RFC 7231 IMF-fixdate, always GMT) for `Last-Modified`.
@@ -231,7 +232,7 @@ pub(crate) fn write_read_rm<T>(
     statuses: (StatusCode, StatusCode),
     segment: Option<&str>,
     meta: &ResourceMeta,
-    read: ReadBody,
+    read: (ReadBody, Precompressed),
     root_tag: &str,
 ) -> Response
 where
@@ -286,12 +287,13 @@ pub(crate) fn read_raw_rm<T>(
     resp: RawServiceResponse,
     root_tag: &str,
     tree: Tree,
+    served: Precompressed,
 ) -> Response
 where
     T: DeserializeOwned + ToXml,
 {
     let RawServiceResponse { body, meta } = resp;
-    let mut out = respond_read::<T>(headers, StatusCode::OK, body, root_tag);
+    let mut out = respond_read::<T>(headers, StatusCode::OK, (body, served), root_tag);
     if let Some(meta) = &meta {
         set_versioning_headers(&mut out, meta, tree);
     }
