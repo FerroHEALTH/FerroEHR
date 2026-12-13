@@ -757,7 +757,7 @@ mod tests {
 
     #[test]
     fn the_unindexed_types_are_the_ehr_entry_index_exclusions() {
-        let ddl = include_str!("../../migrations/clinical/0017_ehr_entry_index.sql");
+        let ddl = include_str!("../../migrations/clinical/0018_ehr_entry_index.sql");
         let index = ddl
             .split_once("CREATE INDEX idx_node_hot_ehr_entry")
             .and_then(|(_, rest)| rest.split_once(';'))
