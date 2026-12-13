@@ -114,6 +114,29 @@ impl AuditStore {
         Ok(())
     }
 
+    /// The intake rows of `records`, which the write they record writes in
+    /// its own statement (#7557), with their render policies registered
+    /// on `conn`, a connection of the store's pool; `records` back when one
+    /// is no access-log entry, which only a held write takes.
+    ///
+    /// # Errors
+    /// As [`Self::write`].
+    #[cfg(feature = "fhir")]
+    pub async fn inline_rows(
+        &self,
+        conn: &mut PgConnection,
+        records: Vec<AuditRecord>,
+    ) -> Result<Result<Vec<IntakeEntry>, Vec<AuditRecord>>, AuditError> {
+        if !Self::only_entries(&records) {
+            return Ok(Err(records));
+        }
+        let writing = self.writing.pin();
+        Self::register_policies_on(conn, &writing, &records).await?;
+        let entered = self.with_entries(&writing, records).await?;
+        let (_, intake) = self.entry_rows(&writing, entered).await?;
+        Ok(Ok(intake))
+    }
+
     /// The intake rows of the entries `records` carry, with each one's uid,
     /// in their order. The index row is read from the record of the access,
     /// and the search tokens from the entry's projection under the policy it

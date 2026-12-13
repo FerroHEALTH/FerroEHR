@@ -24,6 +24,7 @@ use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, EventType, ObjectClass,
 };
 use crate::system_log::recorder::WriteFacts;
+use crate::system_log::reservation::Held;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::change::ready::prepare_write;
@@ -187,12 +188,12 @@ impl FerroEhrService {
                 // statement that makes the write visible inserts their reservation beside it.
                 let held = self.hold_records(&mut conn, (&facts, None)).await?;
                 crate::policy_register::observed::wrote();
-                let reservation = held.as_ref().map(|held| held.reservation);
+                let recording = held.as_ref().map(Held::recording).unwrap_or_default();
                 let outcome = if ready.needs_transaction(&signing_ctx) {
                     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-                    // NOTE: our own design (#5762), the records are held (#6256) before this commit,
-                    // and its statement inserts their reservation, so they commit with it.
-                    let written = ready.commit(&mut tx, &signing_ctx, reservation).await;
+                    // NOTE: our own design (#5762, #7557), the records are held (#6256) before this
+                    // commit and its statement inserts their reservation, or writes them itself.
+                    let written = ready.commit(&mut tx, &signing_ctx, recording).await;
                     self.seams.before_commit_check().await;
                     match written {
                         // NOTE: our own design (#6851), the transaction's last statement reads
@@ -211,7 +212,7 @@ impl FerroEhrService {
                         Err(error) => Err(error),
                     }
                 } else {
-                    ready.commit(&mut conn, &signing_ctx, reservation).await
+                    ready.commit(&mut conn, &signing_ctx, recording).await
                 };
                 if let Some(committed) = self.settle_held(&mut conn, held, outcome).await? {
                     drop(conn);
@@ -232,7 +233,7 @@ impl FerroEhrService {
     pub(in crate::service) async fn settle_held<T>(
         &self,
         conn: &mut crate::system_log::reservation::RecordedConn,
-        held: Option<crate::system_log::reservation::Held>,
+        held: Option<Held>,
         outcome: Result<T, ServiceError>,
     ) -> Result<Option<T>, ServiceError> {
         // NOTE: our own design (#6851), a fence that refused under another epoch makes the next
@@ -244,10 +245,18 @@ impl FerroEhrService {
         }
         match (outcome, held) {
             (Ok(written), held) => {
-                if let Some(held) = held {
-                    self.written_held(&held);
+                if let Some(mut held) = held {
+                    self.written_held(&mut held);
                 }
                 Ok(Some(written))
+            }
+            #[cfg(feature = "fhir")]
+            (Err(error), Some(held)) if intake_stale(&held, &error) => {
+                // NOTE: our own design (#7557), the statement named a part or token the store no
+                // longer holds and wrote nothing; the write is judged again with them as text.
+                self.forget_intake();
+                self.discard_held(conn, &held).await;
+                Ok(None)
             }
             (Err(error), Some(held)) if unwritten(&error) => {
                 self.discard_held(conn, &held).await;
@@ -411,6 +420,18 @@ fn unwritten(error: &ServiceError) -> bool {
         }
         _ => true,
     }
+}
+
+/// Whether `error` refused a statement that wrote `held`'s entries beside
+/// its CONTRIBUTION for a part or token the store no longer holds (#7557).
+#[cfg(feature = "fhir")]
+fn intake_stale(held: &Held, error: &ServiceError) -> bool {
+    let (ServiceError::Storage(StorageError::Database(error)) | ServiceError::Database(error)) =
+        error
+    else {
+        return false;
+    };
+    held.recording().intake.is_some() && crate::access_log::intake::beside::refused_stale(error)
 }
 
 /// Whether `error` is a version key refusing a second version at the place a

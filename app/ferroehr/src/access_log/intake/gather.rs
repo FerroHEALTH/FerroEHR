@@ -90,11 +90,17 @@ impl StoredParts {
     /// or kept for at least as long as each entry naming it needs; a part
     /// whose need does not read is not learned.
     pub(super) fn learn(&self, entries: &[IntakeEntry]) {
+        self.learn_needed(needed(entries));
+    }
+
+    /// [`Self::learn`] of the parts `needs` names, with how long the entries
+    /// naming each need it kept ([`needed`]).
+    pub(super) fn learn_needed<'d>(&self, needs: impl IntoIterator<Item = (&'d str, Need)>) {
         let mut known = self.known();
         if known.len() > KNOWN_PARTS {
             known.clear();
         }
-        for (digest, need) in needed(entries) {
+        for (digest, need) in needs {
             let until = match need {
                 Need::Until(until) => Some(until),
                 Need::Forever => None,
@@ -106,6 +112,11 @@ impl StoredParts {
                 (Some(kept), Some(until)) => Some(kept.max(until)),
             };
         }
+    }
+
+    /// Forgets every part.
+    pub(super) fn forget_all(&self) {
+        self.known().clear();
     }
 
     /// Forgets the parts `digests` names.
@@ -173,7 +184,7 @@ impl std::fmt::Debug for Job {
 /// What the gathered writers learned the store holds: the shared parts.
 #[derive(Debug, Default)]
 pub(super) struct Known {
-    parts: StoredParts,
+    pub(super) parts: StoredParts,
     pub(super) tokens: super::tokens::KnownTokens,
 }
 

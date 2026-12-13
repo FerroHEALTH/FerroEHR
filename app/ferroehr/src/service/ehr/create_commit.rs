@@ -136,12 +136,16 @@ impl FerroEhrService {
                 .hold_records(&mut conn, (&facts, Some(&created)))
                 .await?;
             crate::policy_register::observed::wrote();
-            let reservation = held.as_ref().map(|held| held.reservation);
             let outcome = self
                 .commit_ready_set(
                     &mut conn,
                     ready,
-                    (&signing_ctx, reservation),
+                    (
+                        &signing_ctx,
+                        held.as_ref()
+                            .map(crate::system_log::reservation::Held::recording)
+                            .unwrap_or_default(),
+                    ),
                     fence.as_deref(),
                 )
                 .await

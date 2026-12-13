@@ -112,6 +112,7 @@ mod commit_audit_golden;
 mod commit_contention;
 mod commit_directory_contention;
 mod commit_held_records;
+mod commit_inline_records;
 mod commit_lock_order;
 mod commit_status_contention;
 mod committer_binding;

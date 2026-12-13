@@ -46,7 +46,11 @@ async fn audited(pool: &PgPool) -> Arc<FerroEhrService> {
         .await
         .expect("the audit sender");
     drop(handle);
-    Arc::new(FerroEhrService::new(&DomainPools::from_shared(pool)).with_audit(sender))
+    Arc::new(
+        FerroEhrService::new(&DomainPools::from_shared(pool))
+            .with_audit(sender)
+            .with_held_records(),
+    )
 }
 
 /// A recorder primed as a protocol adapter primes it: one operation record of

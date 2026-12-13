@@ -343,7 +343,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   and the reservation commits with the write or not at all (#5747, #5762).
   A statement that writes nothing discards those records at once, and a
   connection lost while it ran leaves them to the reconciler, which releases
-  them when the reservation committed.
+  them when the reservation committed. Where the audit store shares the
+  clinical database and the records are access-log entries alone, the write
+  takes no reservation: the statement writes the entries itself, only when
+  it writes its CONTRIBUTION, so one commit makes the write and its record
+  durable (#7557).
   A CONTRIBUTION of at most eight COMPOSITION members (`SET_LIMIT`, set by
   measured planning and execution time), every modify and delete naming the
   trunk tip this server created, is planned before any read, judged on one
@@ -687,7 +691,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   row per entry, an `audit_event_hold` row per system record), the id into the
   write's own domain (`clinical/0050`, `party/0052` `audit_reservation`) in
   the write's transaction, and the chainer's next round releases them once
-  the response is built; `system_log::sender::reconciler` releases or
+  the response is built; a clinical write whose records are access-log
+  entries alone, where the audit store shares the clinical database, writes
+  them unheld in its own statement or transaction and takes no reservation
+  (#7557);
+  `system_log::sender::reconciler` releases or
   discards what a stopped replica left and removes spent reservations, and
   `scripts/checks/request-commits.sh` guards the choke point. Neither loop
   polls at rest (#7478): a write wakes its own replica's chainer, which runs

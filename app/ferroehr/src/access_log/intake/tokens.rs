@@ -204,4 +204,10 @@ impl Batch {
     pub(super) fn bound<O>(self, query: Statement<'_, O>) -> (Statement<'_, O>, Vec<Unit>) {
         (query.bind(self.texts).bind(self.generation), self.units)
     }
+
+    /// The tokens' texts and the generation the batch's ids were learned in,
+    /// as `$7` and `$8` bind them, and the batch's units.
+    pub(super) fn values(self) -> (Vec<Option<String>>, Option<i64>, Vec<Unit>) {
+        (self.texts, self.generation, self.units)
+    }
 }

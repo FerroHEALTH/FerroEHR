@@ -60,6 +60,32 @@ pub struct Guard {
     /// The `ehr` row an EHR create inserts in its statement (#6836); `None`
     /// for a write into an existing EHR.
     pub ehr: Option<Box<super::ehr_create::NewEhr>>,
+    /// The access-log entries the statement writes beside its CONTRIBUTION
+    /// in place of a reservation, so one commit makes the write and its
+    /// record durable (#7557); `None` when the records are held or none are
+    /// due.
+    pub intake: Option<std::sync::Arc<crate::access_log::intake::beside::BesideIntake>>,
+}
+
+impl Guard {
+    /// The form of the intake the statement carries on the server `conn`
+    /// reached, `None` when it carries none.
+    pub(super) fn intake_form(&self, conn: &sqlx::PgConnection) -> Option<FindOrStore> {
+        self.intake.as_ref().map(|_| FindOrStore::of(conn))
+    }
+
+    /// `query` with the leading placeholders bound: the fence check's, then
+    /// the intake's.
+    pub(super) fn bind_leading<'q>(
+        &'q self,
+        query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
+    ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+        let query = super::fence::bind(query, self.fence.as_deref());
+        match &self.intake {
+            Some(intake) => intake.bind(query),
+            None => query,
+        }
+    }
 }
 
 /// What a directory write's guarded statement requires of the EHR's
@@ -274,19 +300,21 @@ pub async fn commit_set(
         FindOrStore::of(conn),
     );
     plan.store_new(conn).await?;
-    let flags = (guard.fence.is_some(), guard.ehr.is_some());
-    let query = super::fence::bind(
-        super::ehr_create::query((members, &plan), flags, || {
+    let flags = (
+        guard.fence.is_some(),
+        guard.ehr.is_some(),
+        guard.intake_form(conn),
+    );
+    let query = guard
+        .bind_leading(super::ehr_create::query((members, &plan), flags, || {
             text::set_statement(members, &plan, flags)
-        }),
-        guard.fence.as_deref(),
-    )
-    .bind(head.id)
-    .bind(head.ehr_id)
-    .bind(guard.policy)
-    .bind(guard.definitions)
-    .bind(&guard.outbox)
-    .bind(head.time_committed.to_string());
+        }))
+        .bind(head.id)
+        .bind(head.ehr_id)
+        .bind(guard.policy)
+        .bind(guard.definitions)
+        .bind(&guard.outbox)
+        .bind(head.time_committed.to_string());
     let mut query =
         super::commit::bind_audit(query, &head.audit, plan.audit(0)).bind(guard.reservation);
     for (at, member) in members.iter().enumerate() {
@@ -312,6 +340,9 @@ pub async fn commit_set(
         );
     }
     super::ehr_create::read(&row, GuardFlags::read(&row)?, guard.ehr.is_some())?.require()?;
+    if let Some(intake) = &guard.intake {
+        intake.read(&row)?;
+    }
     for member in members {
         let v = &member.version;
         crate::storage::blob_ref::record_uris(conn, v.vo_id, v.sys_version, v.blob_uris).await?;
