@@ -1,0 +1,1 @@
+- FerroEHR moves to `ferrohealth-server` 0.16.7, whose stack adds the server's request id as the `instance` to the problem body FerroEHR writes. The details a `Prefer: return=representation` request receives and the `OperationOutcome` under the FHIR base are unchanged.
