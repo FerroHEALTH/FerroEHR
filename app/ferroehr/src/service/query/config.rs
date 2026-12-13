@@ -34,8 +34,9 @@ pub struct QueryConfig {
     /// overrun surfaces as this engine's typed refusal rather than a driver
     /// error.
     pub timeout: units::Duration,
-    /// The largest page of rows one query execution serves; `0` means
-    /// unbounded.
+    /// The largest page of rows one query execution serves; a query no `LIMIT`
+    /// and no `fetch` bound that selects more is refused `400`, never
+    /// shortened. `0` means unbounded.
     ///
     /// A query neither the AQL nor the request bounds reads one row past it and
     /// is refused with a `400` when that row arrives, so no request is an

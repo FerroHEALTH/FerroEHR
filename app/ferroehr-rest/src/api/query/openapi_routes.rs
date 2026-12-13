@@ -321,11 +321,7 @@ guarded_handler! {
                                           analysis; a `$parameter` the query \
                                           references is unbound; `ehr_id` is not a \
                                           UUID; `offset`/`fetch` are not \
-                                          non-negative integers; the page, or a query no `LIMIT` and no \
-                                          `fetch` bound, holds more rows than \
-                                          `[record.query] max_result_rows` (OUR OWN \
-                                          ceiling, never a silent subset); \
-                                          `fetch` is \
+                                          non-negative integers; `fetch` is \
                                           combined with the deprecated AQL `TOP` \
                                           (the one released prohibition); or the \
                                           `ehr_id` query parameter and the \
@@ -591,11 +587,7 @@ guarded_handler! {
                                           construct, or fails path/type analysis; a \
                                           referenced `$parameter` is unbound; \
                                           `ehr_id` is not a UUID; `offset`/`fetch` \
-                                          are not non-negative integers; the page, or a query no `LIMIT` and no \
-                                          `fetch` bound, holds more rows than \
-                                          `[record.query] max_result_rows` (OUR OWN \
-                                          ceiling, never a silent subset); \
-                                          `fetch` is \
+                                          are not non-negative integers; `fetch` is \
                                           combined with the deprecated AQL `TOP`; \
                                           the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
@@ -841,11 +833,7 @@ guarded_handler! {
                                           construct; a `$parameter` the stored \
                                           query references is unbound; `ehr_id` is \
                                           not a UUID; `offset`/`fetch` are not \
-                                          non-negative integers; the page, or a query no `LIMIT` and no \
-                                          `fetch` bound, holds more rows than \
-                                          `[record.query] max_result_rows` (OUR OWN \
-                                          ceiling, never a silent subset); \
-                                          `fetch` is \
+                                          non-negative integers; `fetch` is \
                                           combined with the deprecated AQL `TOP`; \
                                           or the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
@@ -1104,11 +1092,7 @@ guarded_handler! {
                                           construct; a `$parameter` the stored \
                                           query references is unbound; `ehr_id` is \
                                           not a UUID; `offset`/`fetch` are not \
-                                          non-negative integers; the page, or a query no `LIMIT` and no \
-                                          `fetch` bound, holds more rows than \
-                                          `[record.query] max_result_rows` (OUR OWN \
-                                          ceiling, never a silent subset); \
-                                          `fetch` is \
+                                          non-negative integers; `fetch` is \
                                           combined with the deprecated AQL `TOP`; \
                                           the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
@@ -1366,11 +1350,7 @@ guarded_handler! {
                                           construct; a `$parameter` the stored \
                                           query references is unbound; `ehr_id` is \
                                           not a UUID; `offset`/`fetch` are not \
-                                          non-negative integers; the page, or a query no `LIMIT` and no \
-                                          `fetch` bound, holds more rows than \
-                                          `[record.query] max_result_rows` (OUR OWN \
-                                          ceiling, never a silent subset); \
-                                          `fetch` is \
+                                          non-negative integers; `fetch` is \
                                           combined with the deprecated AQL `TOP`; \
                                           the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
@@ -1648,11 +1628,7 @@ guarded_handler! {
                                           construct; a `$parameter` the stored \
                                           query references is unbound; `ehr_id` is \
                                           not a UUID; `offset`/`fetch` are not \
-                                          non-negative integers; the page, or a query no `LIMIT` and no \
-                                          `fetch` bound, holds more rows than \
-                                          `[record.query] max_result_rows` (OUR OWN \
-                                          ceiling, never a silent subset); \
-                                          `fetch` is \
+                                          non-negative integers; `fetch` is \
                                           combined with the deprecated AQL `TOP`; \
                                           the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \

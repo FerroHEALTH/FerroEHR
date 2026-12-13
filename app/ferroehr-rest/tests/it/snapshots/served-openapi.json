@@ -27460,7 +27460,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: `q` is missing (the released \"required parameter is missing\" case); the AQL does not parse, uses an unsupported construct, or fails path/type analysis; a `$parameter` the query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; the page, or a query no `LIMIT` and no `fetch` bound, holds more rows than `[record.query] max_result_rows` (OUR OWN ceiling, never a silent subset); `fetch` is combined with the deprecated AQL `TOP` (the one released prohibition); or the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: `q` is missing (the released \"required parameter is missing\" case); the AQL does not parse, uses an unsupported construct, or fails path/type analysis; a `$parameter` the query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP` (the one released prohibition); or the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27652,7 +27652,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not an `AdhocQueryExecute`; `q` is missing (the released \"required parameter is missing\" case); the AQL does not parse, uses an unsupported construct, or fails path/type analysis; a referenced `$parameter` is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; the page, or a query no `LIMIT` and no `fetch` bound, holds more rows than `[record.query] max_result_rows` (OUR OWN ceiling, never a silent subset); `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted).",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not an `AdhocQueryExecute`; `q` is missing (the released \"required parameter is missing\" case); the AQL does not parse, uses an unsupported construct, or fails path/type analysis; a referenced `$parameter` is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27839,7 +27839,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; the page, or a query no `LIMIT` and no `fetch` bound, holds more rows than `[record.query] max_result_rows` (OUR OWN ceiling, never a silent subset); `fetch` is combined with the deprecated AQL `TOP`; or the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; or the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28032,7 +28032,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not a `Query`; the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; the page, or a query no `LIMIT` and no `fetch` bound, holds more rows than `[record.query] max_result_rows` (OUR OWN ceiling, never a silent subset); `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted). An EMPTY body `{}` is NOT an error.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not a `Query`; the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted). An EMPTY body `{}` is NOT an error.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28229,7 +28229,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; the page, or a query no `LIMIT` and no `fetch` bound, holds more rows than `[record.query] max_result_rows` (OUR OWN ceiling, never a silent subset); `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or `{version}` is no SEMVER version or `{major}[.{minor}]` prefix.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or `{version}` is no SEMVER version or `{major}[.{minor}]` prefix.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28432,7 +28432,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not a `Query`; the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; the page, or a query no `LIMIT` and no `fetch` bound, holds more rows than `[record.query] max_result_rows` (OUR OWN ceiling, never a silent subset); `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted); or `{version}` is no SEMVER version or `{major}[.{minor}]` prefix. An EMPTY body `{}` is NOT an error.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not a `Query`; the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted); or `{version}` is no SEMVER version or `{major}[.{minor}]` prefix. An EMPTY body `{}` is NOT an error.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29563,7 +29563,7 @@
     },
     {
       "name": "Query",
-      "description": "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST)."
+      "description": "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST). An execution serves at most `[record.query] max_result_rows` rows: a `LIMIT` or `fetch` above it, and a query no `LIMIT` and no `fetch` bound that selects more, are a `400` naming the ceiling, never a shortened answer; page with `offset` and `fetch`."
     },
     {
       "name": "ADMIN",
