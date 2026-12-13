@@ -299,8 +299,8 @@ ferrohealth-usage-report = { version = "=0.9.1", features = ["telemetry"] }
 ferrobridge-term = { version = "0.35.0", default-features = false, features = ["r4b", "smart"] }
 
 # ── Audit (FerroAUDIT, the family's shared audit library) ─────────────────────
-# The same Licensor's BUSL-1.1 code (deny.toml), pinned exactly as the family
-# integrates it. `ihe-atna` is the IHE ATNA Record Audit Event sender (ITI-20:
+# The same Licensor's code, MIT OR Apache-2.0 from 0.48.1, pinned exactly as
+# the family integrates it. `ihe-atna` is the IHE ATNA Record Audit Event sender (ITI-20:
 # the DICOM PS3.15 audit message, RFC 5424 syslog over RFC 5425 TLS, the ATX:
 # FHIR Feed) and the BALP `AuditEvent`; `ehds-logging` is the European logging
 # software component of Regulation (EU) 2025/327 (the Annex II 3.2 access
@@ -308,8 +308,8 @@ ferrobridge-term = { version = "0.35.0", default-features = false, features = ["
 # retention floor, and with `witness` the client side of the external
 # checkpoint witness), and `ihe-atna`'s `retrieve` reads the ITI-81 query and
 # writes its searchset Bundle. Features are chosen per member.
-ihe-atna = { version = "=0.48.0", default-features = false }
-ehds-logging = { version = "=0.48.0", default-features = false }
+ihe-atna = { version = "=0.48.3", default-features = false }
+ehds-logging = { version = "=0.48.3", default-features = false }
 # The generated FHIR R4 model `ihe-atna` builds on, at the version it requires:
 # the CDR's ITI-81 page holds each typed BALP `AuditEvent`, and the viewer reads
 # the searchset, each `AuditEvent` and a refusal's `OperationOutcome` through it. `r4-resources` compiles R4's resources alone;

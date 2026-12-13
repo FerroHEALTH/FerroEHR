@@ -144,7 +144,12 @@ impl AuditStore {
             )?;
             uids.push(uuid::Uuid::parse_str(entry.uid.value()).map_err(AuditError::EntryUid)?);
             let keyed = IntakeEntry::keyed(&mut entry, Some(index), &key, &self.shared_parts)?;
-            intake.push(keyed.with_tokens(entry_tokens(&entry, &policy)));
+            // NOTE: our own design (#7213), entries whose stored parts are equal under one policy
+            // have the same search tokens, so the writer derives them once.
+            let tokens = self
+                .entry_tokens
+                .get_with(keyed.token_key(), || entry_tokens(&entry, &policy));
+            intake.push(keyed.with_tokens(tokens));
         }
         Ok((uids, intake))
     }
@@ -357,15 +362,15 @@ impl AuditStore {
     }
 }
 
-/// The ITI-81 search tokens of `resource`, the rendering of `event`; none,
-/// metered and logged, when it could not be rendered, since it cannot be
-/// served either.
+/// The ITI-81 search tokens of `facts`, the search facts of the rendering
+/// of `event`; none, metered and logged, when it could not be rendered,
+/// since it cannot be served either.
 pub(super) fn tokens_of(
-    resource: Result<ihe_atna::balp::AuditEventResource, AuditError>,
+    facts: Result<Vec<ihe_atna::balp::search::SearchFact<'static>>, AuditError>,
     event: &AuditEvent,
 ) -> BTreeSet<crate::system_log::search::SearchToken> {
-    match resource {
-        Ok(resource) => crate::system_log::search::resource_tokens(resource.as_resource(), event),
+    match facts {
+        Ok(facts) => crate::system_log::search::fact_tokens(facts, event),
         Err(e) => {
             crate::telemetry::metrics::metrics()
                 .atna_audit_serialize_failed
@@ -416,6 +421,45 @@ fn row_at_statement(chain: AuditChain, chain_seq: i64) -> (String, sea_query_sql
     .build_sqlx(PostgresQueryBuilder)
 }
 
+/// The most entries' search tokens [`EntryTokens`] keeps before it starts
+/// again.
+const KEPT_TOKENS: usize = 4096;
+
+/// The search tokens of the entries a store has written, by their
+/// [`IntakeEntry::token_key`], so an entry whose stored parts another entry
+/// had under the same policy takes that entry's tokens (#7552).
+#[derive(Debug, Default)]
+pub(crate) struct EntryTokens {
+    kept: std::sync::Mutex<std::collections::BTreeMap<[u8; 32], Arc<[EntryToken]>>>,
+}
+
+impl EntryTokens {
+    /// The tokens kept for `key`, or those `derive` gives, which are then
+    /// kept.
+    fn get_with(
+        &self,
+        key: [u8; 32],
+        derive: impl FnOnce() -> Vec<EntryToken>,
+    ) -> Arc<[EntryToken]> {
+        let kept = |map: &std::collections::BTreeMap<_, Arc<[EntryToken]>>| map.get(&key).cloned();
+        let lock = || {
+            self.kept
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(tokens) = kept(&lock()) {
+            return tokens;
+        }
+        let tokens = crate::access_log::intake::shared_first(derive());
+        let mut map = lock();
+        if map.len() >= KEPT_TOKENS {
+            map.clear();
+        }
+        map.insert(key, Arc::clone(&tokens));
+        tokens
+    }
+}
+
 /// The ITI-81 search tokens of the projection of `entry`, rendered under
 /// `policy`, as the intake statement takes them (#7552). An entry that does
 /// not render has none, metered and logged, since it cannot be served either.
@@ -425,28 +469,33 @@ pub(crate) fn entry_tokens(entry: &AccessLogEntry, policy: &CompiledPolicy) -> V
         categories: &policy.categories,
     };
     // NOTE: our own design (#7213), an entry's tokens do not depend on its position.
-    let tokens = match projection.record(entry, 0) {
-        Ok((event, subject)) => tokens_of(
-            crate::system_log::fhir::to_resource(&event, &policy.context, subject.as_deref()),
-            &event,
-        ),
+    let read = projection.record(entry, 0).and_then(|(event, subject)| {
+        crate::system_log::fhir::search_facts(&event, &policy.context, subject.as_deref())
+            .map(|facts| (facts, event))
+    });
+    let (facts, event) = match read {
+        Ok(read) => read,
         Err(error) => {
             crate::telemetry::metrics::metrics()
                 .atna_audit_serialize_failed
                 .add(1, &[]);
             tracing::warn!("access-log entry written without search tokens: {error}");
-            BTreeSet::new()
+            return Vec::new();
         }
     };
-    tokens
+    let mut tokens: Vec<EntryToken> = facts
         .into_iter()
-        .map(|token| EntryToken {
-            shared: crate::system_log::store::AuditElement::shares(token.parameter),
-            parameter: token.parameter,
-            system: token.system,
-            code: token.code,
+        .filter_map(|fact| crate::system_log::search::fact_token(fact, &event))
+        .map(|(parameter, system, code)| EntryToken {
+            shared: crate::system_log::store::AuditElement::shares(parameter),
+            parameter,
+            system,
+            code,
         })
-        .collect()
+        .collect();
+    tokens.sort_unstable();
+    tokens.dedup();
+    tokens
 }
 
 #[cfg(test)]

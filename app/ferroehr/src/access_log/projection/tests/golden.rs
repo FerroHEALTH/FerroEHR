@@ -193,3 +193,43 @@ fn the_writer_renders_the_tokens_of_the_stored_entry() {
         );
     }
 }
+
+/// The writer keeps an entry's search tokens by its render policy and stored
+/// parts: entries differing only in their columns share the key, and the
+/// same parts under another policy do not (#7552).
+#[test]
+fn the_writer_keys_the_tokens_by_the_policy_and_the_stored_parts() {
+    let policy = policy();
+    for (name, event, subject) in golden_events(&policy) {
+        let later = AuditEvent {
+            timestamp: "2026-12-01T08:00:00.654321Z".parse().expect("an instant"),
+            request_id: event
+                .request_id
+                .as_ref()
+                .map(|_| "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d".to_owned()),
+            object_id: event
+                .object_id
+                .as_deref()
+                .and_then(other_version)
+                .or_else(|| event.object_id.clone()),
+            ..event.clone()
+        };
+        let mut entry = written(&event, subject);
+        let mut other = written(&later, subject);
+        other.uid = HierObjectId::new("0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f98").expect("a uid");
+        let key = |entry: &mut AccessLogEntry, index| {
+            crate::access_log::intake::IntakeEntry::of(entry, Some(index))
+                .expect("the entry is stored")
+                .token_key()
+        };
+        let first = key(&mut entry, index_of(&event));
+        assert_eq!(first, key(&mut other, index_of(&later)), "{name}: the key");
+        let mut elsewhere = index_of(&event);
+        elsewhere.render_policy = vec![1];
+        assert_ne!(
+            first,
+            key(&mut entry, elsewhere),
+            "{name}: the policy's key"
+        );
+    }
+}

@@ -59,15 +59,16 @@ pub struct IndexRow {
 }
 
 /// One ITI-81 search token of an indexed entry's projection, as
-/// `audit.search_tokens_of` takes it (#7552).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `audit.search_tokens_of` takes it (#7552); a fixed code keeps the
+/// `'static` text it is written from.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EntryToken {
     /// The ITI-81 parameter.
     pub parameter: &'static str,
     /// The system of the coding or identifier, when it names one.
-    pub system: Option<String>,
+    pub system: Option<std::borrow::Cow<'static, str>>,
     /// The code, the identifier value or the address.
-    pub code: Option<String>,
+    pub code: Option<std::borrow::Cow<'static, str>>,
     /// Whether the token belongs to the entry's shared set.
     pub shared: bool,
 }
@@ -86,15 +87,55 @@ pub struct IntakeEntry {
     index: Option<IndexRow>,
     /// The search tokens of an indexed entry's projection, which the intake
     /// statement stores the ids of on the entry's row.
-    tokens: Vec<EntryToken>,
+    tokens: Arc<[EntryToken]>,
 }
 
+/// `tokens` with the shared ones first, each part in its order, as an entry
+/// keeps them, so its shared set is one slice.
+#[must_use]
+pub fn shared_first(mut tokens: Vec<EntryToken>) -> Arc<[EntryToken]> {
+    tokens.sort_by_key(|token| !token.shared);
+    Arc::from(tokens)
+}
+
+/// The search tokens of an entry that has none.
+static NO_TOKENS: std::sync::LazyLock<Arc<[EntryToken]>> =
+    std::sync::LazyLock::new(|| Arc::from(Vec::new()));
+
 impl IntakeEntry {
-    /// The entry with the search tokens `tokens` of its projection.
+    /// The entry with the search tokens `tokens` of its projection, kept
+    /// with the shared ones first, each part in its order.
     #[must_use]
-    pub fn with_tokens(mut self, tokens: Vec<EntryToken>) -> Self {
-        self.tokens = tokens;
+    pub fn with_tokens(mut self, tokens: impl Into<Arc<[EntryToken]>>) -> Self {
+        let tokens = tokens.into();
+        self.tokens = if tokens.is_sorted_by_key(|token| !token.shared) {
+            tokens
+        } else {
+            shared_first(tokens.to_vec())
+        };
         self
+    }
+
+    /// The key the writer keeps the search tokens of this entry by: the
+    /// SHA-256 of its render policy's digest, its row part and its shared
+    /// part, each after its length, which hold all its tokens depend on.
+    #[must_use]
+    pub fn token_key(&self) -> [u8; 32] {
+        use sha2::Digest as _;
+        let policy = self
+            .index
+            .as_ref()
+            .map_or(&[][..], |index| index.render_policy.as_slice());
+        let shared = self
+            .shared
+            .as_ref()
+            .map_or(&b"-"[..], |shared| shared.hex.as_bytes());
+        let mut hasher = sha2::Sha256::new();
+        for part in [policy, self.row.as_bytes(), shared] {
+            hasher.update(u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
+            hasher.update(part);
+        }
+        hasher.finalize().into()
     }
 
     /// `entry` as the intake keeps it, with `index` when it is indexed.
@@ -181,7 +222,7 @@ impl IntakeEntry {
             shared,
             derived,
             index,
-            tokens: Vec::new(),
+            tokens: Arc::clone(&NO_TOKENS),
         })
     }
 }

@@ -22,8 +22,9 @@ use crate::access_log::store::AccessLogError;
 /// The intake statement as its parameters are bound.
 type Statement<'e, O> = sqlx::query::QueryAs<'e, sqlx::Postgres, O, sqlx::postgres::PgArguments>;
 
-/// A token as the store keys it: its parameter, system and code.
-type TokenKey = (&'static str, Option<String>, Option<String>);
+/// A token as the store keys it: its parameter, system and code, with
+/// whether it is shared, which its parameter decides.
+type TokenKey = super::EntryToken;
 
 /// The most token ids [`KnownTokens`] remembers before it starts again: the
 /// identifiers of the resources read make new tokens without end.
@@ -101,28 +102,38 @@ impl KnownTokens {
         for (position, entry) in entries.iter().enumerate() {
             let record =
                 i32::try_from(position.saturating_add(1)).map_err(AccessLogError::TooMany)?;
-            let (shared, own): (Vec<_>, Vec<_>) =
-                entry.tokens.iter().partition(|token| token.shared);
-            let mut known = Vec::new();
+            let mut known = String::new();
+            let mut name = |id: i32| {
+                if known.is_empty() {
+                    // NOTE: no specification governs this: our own design; room for a set and a
+                    // few token ids, so naming an entry's known ids rarely grows the text.
+                    known.reserve(64);
+                }
+                known.push(if known.is_empty() { '{' } else { ',' });
+                // NOTE: writing to a String cannot fail
+                // (<https://doc.rust-lang.org/std/fmt/trait.Write.html#impl-Write-for-String>).
+                let _written = std::fmt::Write::write_fmt(&mut known, format_args!("{id}"));
+            };
+            let (shared, own) = entry
+                .tokens
+                .split_at(entry.tokens.partition_point(|token| token.shared));
             if !shared.is_empty() {
-                let key: Vec<TokenKey> = shared.iter().map(|token| key_of(token)).collect();
-                if let Some(set) = ids.sets.get(&key) {
-                    known.push(-set);
+                if let Some(set) = ids.sets.get(shared) {
+                    name(-set);
                 } else {
-                    batch.unit(record, Unit::Shared(key), &shared)?;
+                    batch.unit(record, Unit::Shared(shared.to_vec()))?;
                 }
             }
             for token in own {
-                let key = key_of(token);
-                if let Some(id) = ids.own.get(&key) {
-                    known.push(*id);
+                if let Some(id) = ids.own.get(token) {
+                    name(*id);
                 } else {
-                    batch.unit(record, Unit::Own(key), &[token])?;
+                    batch.unit(record, Unit::Own(token.clone()))?;
                 }
             }
             batch.known.push((!known.is_empty()).then(|| {
-                let listed: Vec<String> = known.iter().map(i32::to_string).collect();
-                format!("{{{}}}", listed.join(","))
+                known.push('}');
+                known
             }));
         }
         Ok(batch)
@@ -164,27 +175,26 @@ impl KnownTokens {
 }
 
 impl Batch {
-    /// Adds `unit` of the entry at `record` with its `tokens`.
-    fn unit(
-        &mut self,
-        record: i32,
-        unit: Unit,
-        tokens: &[&super::EntryToken],
-    ) -> Result<(), AccessLogError> {
-        self.units.push(unit);
-        let unit = i32::try_from(self.units.len())
+    /// Adds `unit` of the entry at `record`, with its tokens.
+    fn unit(&mut self, record: i32, unit: Unit) -> Result<(), AccessLogError> {
+        let number = i32::try_from(self.units.len().saturating_add(1))
             .map_err(AccessLogError::TooMany)?
             .to_string();
+        let tokens = match &unit {
+            Unit::Shared(tokens) => tokens.as_slice(),
+            Unit::Own(token) => std::slice::from_ref(token),
+        };
         for token in tokens {
             self.texts.extend([
                 Some(record.to_string()),
-                Some(unit.clone()),
+                Some(number.clone()),
                 Some(token.parameter.to_owned()),
-                token.system.clone(),
-                token.code.clone(),
+                token.system.as_deref().map(str::to_owned),
+                token.code.as_deref().map(str::to_owned),
                 Some(token.shared.to_string()),
             ]);
         }
+        self.units.push(unit);
         Ok(())
     }
 
@@ -194,9 +204,4 @@ impl Batch {
     pub(super) fn bound<O>(self, query: Statement<'_, O>) -> (Statement<'_, O>, Vec<Unit>) {
         (query.bind(self.texts).bind(self.generation), self.units)
     }
-}
-
-/// The key of `token`.
-fn key_of(token: &super::EntryToken) -> TokenKey {
-    (token.parameter, token.system.clone(), token.code.clone())
 }

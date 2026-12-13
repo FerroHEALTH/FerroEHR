@@ -258,6 +258,10 @@ pub struct AuditStore {
     /// facts they are written from (#7103).
     #[cfg(feature = "fhir")]
     shared_parts: Arc<crate::access_log::shared_key::SharedParts>,
+    /// The search tokens of the entries written so far, by their
+    /// [`crate::access_log::intake::IntakeEntry::token_key`] (#7552).
+    #[cfg(feature = "fhir")]
+    entry_tokens: Arc<entries::EntryTokens>,
 }
 
 impl AuditStore {
@@ -281,6 +285,8 @@ impl AuditStore {
             page_shapes: Arc::default(),
             #[cfg(feature = "fhir")]
             shared_parts: Arc::default(),
+            #[cfg(feature = "fhir")]
+            entry_tokens: Arc::default(),
         }
     }
 
@@ -410,12 +416,12 @@ impl AuditStore {
         let tokens = records
             .iter()
             .map(|record| {
-                let resource = crate::system_log::fhir::to_resource(
+                let facts = crate::system_log::fhir::search_facts(
                     &record.event,
                     &compiled.context,
                     record.subject.as_deref(),
                 );
-                entries::tokens_of(resource, &record.event)
+                entries::tokens_of(facts, &record.event)
             })
             .collect();
         batch::TokenArgs::of(tokens)

@@ -452,14 +452,14 @@ fn indexed(ehr: &str, policy: &[u8], caller: &str) -> IntakeEntry {
         .with_tokens(vec![
             super::EntryToken {
                 parameter: "type",
-                system: Some("http://terminology.hl7.org/CodeSystem/audit-event-type".to_owned()),
-                code: Some("rest".to_owned()),
+                system: Some("http://terminology.hl7.org/CodeSystem/audit-event-type".into()),
+                code: Some("rest".into()),
                 shared: true,
             },
             super::EntryToken {
                 parameter: "agent.identifier",
                 system: None,
-                code: Some(caller.to_owned()),
+                code: Some(caller.to_owned().into()),
                 shared: false,
             },
         ])
