@@ -423,9 +423,7 @@ impl FerroEhrService {
         sender
             .learn_subjects(&mut *own, (&events, created.map(|(id, _)| id.as_str())))
             .await?;
-        // NOTE: our own design (#7557), an EHR create holds its records: its statement already
-        // carries two members and the new EHR, and the intake beside them passes its peak budget.
-        let inline = clinical && created.is_none() && self.inline_on(audit, own).await?;
+        let inline = clinical && self.inline_on(audit, own).await?;
         sender
             .record_or_inline(audit, (events, created), (reservation, inline))
             .await

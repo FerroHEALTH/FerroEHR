@@ -933,8 +933,29 @@ pub(super) fn order() -> impl Iterator<Item = Path> {
 /// Counts, inside a [`PATH_SPAN`] span, the `sqlx::query` events (the round
 /// trips), the `taken` events of [`ferroehr::db::acquire::HOLD`] (the release
 /// pings) and the conversion events by their `op`.
+///
+/// The `sqlx::query` events are enabled only while [`Counter::statements`]
+/// holds: sqlx formats a copy of each statement's text for an enabled event
+/// (`sqlx_core::logger::QueryLogger::finish`), which a server whose filter
+/// leaves them off never makes, so a request's allocations are measured with
+/// them off and its round trips counted in a pass of their own (#7611).
 #[derive(Clone, Default)]
-struct Counter(Arc<Mutex<Counts>>);
+struct Counter(Arc<Mutex<Counts>>, Arc<std::sync::atomic::AtomicBool>);
+
+impl Counter {
+    /// Enables the `sqlx::query` events when `on`, for the pass that counts
+    /// round trips.
+    fn statements(&self, on: bool) {
+        self.1.store(on, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Whether the `sqlx::query` events are on, so a window counts its own
+    /// round trips: a test that compares two paths in one window each, under
+    /// the same events, measures them so.
+    fn counting(&self) -> bool {
+        self.1.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
 
 /// What a [`Counter`] saw.
 #[derive(Default)]
@@ -958,8 +979,8 @@ impl Visit for Op {
     fn record_str(&mut self, field: &Field, value: &str) {
         match field.name() {
             "op" => value.clone_into(&mut self.0),
-            "db.statement" if !value.is_empty() => value.clone_into(&mut self.1),
-            "summary" if self.1.is_empty() => value.clone_into(&mut self.1),
+            "db.statement" if !value.is_empty() => self.1 = opening(value),
+            "summary" if self.1.is_empty() => self.1 = opening(value),
             _ => {}
         }
     }
@@ -1019,7 +1040,24 @@ where
     // NOTE: our own design (#6321), the stage spans are left disabled, so this
     // budget counts what the request allocates with no stage marked.
     fn enabled(&self, metadata: &tracing::Metadata<'_>, _: Context<'_, S>) -> bool {
-        metadata.target() != ferroehr::telemetry::stage::TARGET
+        let target = metadata.target();
+        target != ferroehr::telemetry::stage::TARGET
+            && (target != "sqlx::query" || self.1.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    // NOTE: our own design (#7611), the `sqlx::query` events are asked about each time, as a
+    // pass turns them on and off.
+    fn register_callsite(
+        &self,
+        metadata: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        if metadata.target() == "sqlx::query" {
+            tracing::subscriber::Interest::sometimes()
+        } else if metadata.target() == ferroehr::telemetry::stage::TARGET {
+            tracing::subscriber::Interest::never()
+        } else {
+            tracing::subscriber::Interest::always()
+        }
     }
 
     fn on_event(&self, event: &tracing::Event<'_>, ctx: Context<'_, S>) {
@@ -2023,6 +2061,9 @@ struct Measure {
     wire_each: Vec<u64>,
     /// The bytes the window moved over the database wire, by statement.
     wire: super::wire::Ledger,
+    /// The statements `PostgreSQL` ran over the window and the nested calls
+    /// among them, which [`count`] finishes once it counted the round trips.
+    seen: (Vec<super::Counted>, u64),
 }
 
 impl Measure {
@@ -2235,6 +2276,7 @@ async fn measure(
     path: Path,
 ) -> Measure {
     world.warm(app, path).await;
+    let requests = path.requests();
     drained(pool).await;
     let evicted = testkit::statements::statement_window(pool)
         .await
@@ -2243,7 +2285,6 @@ async fn measure(
     let keeper = super::wal::Keeper::hold(pool).await;
     let mut marks = vec![super::wal::insert_lsn(pool).await];
     let mut times = vec![super::wal::now(pool).await];
-    let requests = path.requests();
     let mut out = Measure {
         requests,
         ..Measure::default()
@@ -2294,21 +2335,83 @@ async fn measure(
         .filter(|s| s.query.contains("pg_notify"))
         .map(|s| s.calls)
         .sum();
-    let counts = std::mem::take(&mut *counter.0.lock().unwrap());
-    let background = background(&statements, counts.resolves);
-    out.conversions = counts.conversions;
-    out.round_trips = counts.round_trips.div_euclid(requests);
-    out.pings = counts.pings.div_euclid(requests);
-    out.nested = nested.saturating_sub(background).div_euclid(requests);
-    out.notifies = notifies.div_euclid(requests);
-    out.statements =
-        sent_ledger(&counts.sent, requests) + &nested_ledger(&statements, nested, background);
+    let costs = std::mem::take(&mut *counter.0.lock().unwrap());
     (out.wal, out.wal_ledger) = row_records(pool, &marks, &times).await;
     keeper.release().await;
     testkit::statements::assert_statements_kept(pool, evicted)
         .await
         .expect("no statement evicted while the test counted them");
+    out.conversions = costs.conversions.clone();
+    out.pings = costs.pings.div_euclid(requests);
+    out.notifies = notifies.div_euclid(requests);
+    out.seen = (statements, nested);
+    if counter.counting() {
+        finish(&mut out, &costs, requests);
+    }
     out
+}
+
+/// Finishes `m` with the round trips `counts` saw over `requests` requests,
+/// and the nested statements of its window past the background rounds'.
+fn finish(m: &mut Measure, counts: &Counts, requests: u64) {
+    let (statements, nested) = std::mem::take(&mut m.seen);
+    let background = background(&statements, counts.resolves);
+    m.round_trips = counts.round_trips.div_euclid(requests);
+    m.nested = nested.saturating_sub(background).div_euclid(requests);
+    m.statements =
+        sent_ledger(&counts.sent, requests) + &nested_ledger(&statements, nested, background);
+}
+
+/// Counts the round trips of `path` into `m`, its costs window measured
+/// ([`measure`]), and the nested statements the window ran past the
+/// background rounds' (#7611).
+///
+/// The round trips are counted on requests of their own, with the
+/// `sqlx::query` events on, after every window a test measures costs in, so
+/// the rows those requests write reach no costs window.
+async fn count(
+    (app, pool, pools): (&Router, &PgPool, &DomainPools),
+    world: &World,
+    counter: &Counter,
+    path: Path,
+    m: &mut Measure,
+) {
+    let counts = count_round_trips(app, pool, pools, world, counter, path).await;
+    finish(m, &counts, path.requests());
+}
+
+/// The [`Path::requests`] of `path` after the warm ones, with the
+/// `sqlx::query` events on: what [`Counter`] counted, round trips and token
+/// resolutions among them. They follow the window [`measure`] takes its costs
+/// in, with the events off there (#7611), and send the next fixtures.
+async fn count_round_trips(
+    app: &Router,
+    pool: &PgPool,
+    pools: &DomainPools,
+    world: &World,
+    counter: &Counter,
+    path: Path,
+) -> Counts {
+    drained(pool).await;
+    *counter.0.lock().unwrap() = Counts::default();
+    counter.statements(true);
+    let requests = path.requests();
+    for n in 0..requests {
+        let n = usize::try_from(WARM + requests + n).unwrap();
+        settle(pools).await;
+        let (status, headers, body) = exchange(app, world.call(path, n).request())
+            .instrument(tracing::info_span!(PATH_SPAN))
+            .await;
+        assert!(
+            status.is_success(),
+            "{}: {status} {}",
+            path.name(),
+            String::from_utf8_lossy(&body)
+        );
+        world.observe(path, n, &headers);
+    }
+    counter.statements(false);
+    std::mem::take(&mut *counter.0.lock().unwrap())
 }
 
 /// The round trips of a window by their statement, per request.
@@ -2430,6 +2533,9 @@ async fn measure_all(
         world.prepare(app, svc, path).await;
         let m = Box::pin(measure(app, pool, pools, wire, &world, counter, path)).await;
         measured.push((budget, m));
+    }
+    for (budget, m) in &mut measured {
+        Box::pin(count((app, pool, pools), &world, counter, budget.path, m)).await;
     }
     measured
 }
@@ -2682,6 +2788,7 @@ async fn cared_ehrs(app: &Router, pool: &PgPool, count: usize) -> Vec<(String, S
 )]
 async fn a_placed_commit_costs_its_projection_alone() {
     let counter = Counter::default();
+    counter.statements(true);
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     ferroehr::aql::sql::without_reference_cells();
@@ -2800,6 +2907,7 @@ async fn a_placed_commit_costs_its_projection_alone() {
 #[tokio::test]
 async fn a_read_under_an_episode_scope_selects_one_column_more() {
     let counter = Counter::default();
+    counter.statements(true);
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     ferroehr::aql::sql::without_reference_cells();
@@ -2890,6 +2998,7 @@ const SUBJECT_READ_ALLOCATIONS: u64 = 9;
 #[tokio::test]
 async fn a_read_in_an_ehr_with_a_subject_stays_within_its_allocations() {
     let counter = Counter::default();
+    counter.statements(true);
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     ferroehr::aql::sql::without_reference_cells();
