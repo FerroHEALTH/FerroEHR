@@ -29,6 +29,7 @@ pub mod frontier;
 pub mod gap;
 pub mod imported;
 pub mod intake;
+pub mod member;
 #[cfg(feature = "fhir")]
 pub mod projection;
 pub mod publish;

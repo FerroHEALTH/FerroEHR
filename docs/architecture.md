@@ -624,9 +624,21 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   entries, the erasure's, and the import's (`access_log::transfer`). An AQL
   statement attributes each served row to the EHR of every bound `EHR`
   source and versioned-object root (`aql::sql` `served_ehr_ids`, the list
-  the patient-scope collection reads too), so an EHR-only statement writes
-  its per-EHR entries; a management route that touches EHRs records one
-  access per EHR from the service (`emit_mark_access`, `emit_extract_audit`).
+  the patient-scope collection reads too), so an EHR-only statement names
+  its EHRs too. A statement writes one entry: of its one EHR, or, when it
+  served several, an entry that names none with one member per EHR in
+  `access_log_member` (`access_log::member`, `audit/0016_access_log_members.sql`,
+  #7667, EHDS Annex II 3.2 "every access event or group of events"). A member
+  keeps its EHR, its subject of care and its content digest, takes its
+  position from the entries' sequence after its group's, and every view of
+  the log (`access_log_record`, `access_log_by_key`, `access_log_search`,
+  `audit_record`) reads it as its group's entry under its own uid
+  (`audit.access_log_member_uid`), EHR and subject, so the trail, the ITI-81
+  search, the export, the deliveries, the seals and the verifier take it as
+  an entry; the expiry and an erasure of the group replace its members with
+  it, and an erasure of a member replaces that member alone. A management
+  route that touches EHRs records one access per EHR from the service
+  (`emit_mark_access`, `emit_extract_audit`).
   Without a key in the keyring no seal is signed, and no key of
   `[audit.access_log]` switches it (#5562). `access_log::publish` writes the
   newest signed seal every 30 seconds as its own write-once file under
@@ -645,8 +657,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `access_log::imported`). An imported entry ends at the `retain_until` it
   states and its tombstone is kept as long again, then folds, leaving its
   uid, bundle and content digest in `access_log_imported_folded`, so each
-  bundle still verifies. Every access to EHR data writes one entry per EHR
-  it reached, refusals and reads of the log included, and every record is
+  bundle still verifies. Every access to EHR data writes an entry that names
+  each EHR it reached, by itself or as a member, refusals and reads of the log included, and every record is
   durable before the response that reports its access (#5747, #5745):
   `AuditSender::record` builds the entries from the request's `AuditEvent`s
   (`access_log::entry`) and `AuditStore::write` puts every record of the

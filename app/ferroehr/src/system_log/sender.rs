@@ -859,6 +859,107 @@ mod tests {
         )
     }
 
+    /// The statement and the EHRs it served, as the middleware records them:
+    /// the operation record of request `r1` and one member event per EHR.
+    fn served(ehrs: &[uuid::Uuid]) -> Vec<AuditEvent> {
+        let mut statement = AuditEvent::new(
+            EventActionCode::Execute,
+            ObjectClass::Query,
+            EventOutcome::Success,
+        );
+        statement.request_id = Some("r1".to_owned());
+        let mut events = vec![statement];
+        for ehr in ehrs {
+            let mut member = event();
+            member.request_id = Some("r1".to_owned());
+            member.ehr_id = Some(ehr.to_string());
+            member.entry = crate::system_log::event::EntryScope::Member;
+            events.push(member);
+        }
+        events
+    }
+
+    /// The subjects of `ehrs`, each named `patient-<n>` in their order.
+    fn subjects_of(ehrs: &[uuid::Uuid]) -> records::Subjects {
+        let mut subjects = records::Subjects::default();
+        for (n, ehr) in ehrs.iter().enumerate() {
+            subjects.resolved.insert(
+                ehr.to_string(),
+                Some(ResolvedSubject {
+                    id: format!("patient-{n}"),
+                    namespace: Some("demographic".to_owned()),
+                }),
+            );
+        }
+        subjects
+    }
+
+    /// A request that served several EHRs writes one record, its statement's,
+    /// with one member per EHR in the order served, each naming its subject
+    /// (EHDS Annex II 3.2, Art. 9(2)).
+    #[test]
+    fn the_ehrs_a_statement_served_are_members_of_its_one_record() {
+        let ehrs: Vec<uuid::Uuid> = (0..3).map(|_| uuid::Uuid::now_v7()).collect();
+        let records = render_records(
+            served(&ehrs),
+            &crate::system_log::message::AuditContext::default(),
+            Some(&subjects_of(&ehrs)),
+        );
+        assert_eq!(records.len(), 1, "one record for the request");
+        let record = &records[0];
+        assert_eq!(record.event.ehr_id, None);
+        let named: Vec<(uuid::Uuid, Option<String>)> = record
+            .members
+            .iter()
+            .map(|member| (member.ehr_id, member.subject.clone()))
+            .collect();
+        let expected: Vec<(uuid::Uuid, Option<String>)> = ehrs
+            .iter()
+            .enumerate()
+            .map(|(n, ehr)| (*ehr, Some(format!("patient-{n}"))))
+            .collect();
+        assert_eq!(named, expected);
+    }
+
+    /// A request that served one EHR writes one record of that EHR, with its
+    /// subject, and no member.
+    #[test]
+    fn a_statement_that_served_one_ehr_is_the_access_to_it() {
+        let ehrs = [uuid::Uuid::now_v7()];
+        let records = render_records(
+            served(&ehrs),
+            &crate::system_log::message::AuditContext::default(),
+            Some(&subjects_of(&ehrs)),
+        );
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].event.ehr_id, Some(ehrs[0].to_string()));
+        assert_eq!(records[0].subject.as_deref(), Some("patient-0"));
+        assert!(records[0].members.is_empty());
+    }
+
+    /// A member event with no operation record of its request before it
+    /// keeps a record of its own, so no access goes unrecorded.
+    #[test]
+    fn a_member_with_no_host_keeps_its_own_record() {
+        let ehrs = [uuid::Uuid::now_v7(), uuid::Uuid::now_v7()];
+        let mut events = served(&ehrs);
+        events.remove(0);
+        let records = render_records(
+            events,
+            &crate::system_log::message::AuditContext::default(),
+            Some(&subjects_of(&ehrs)),
+        );
+        assert_eq!(records.len(), 2);
+        for (record, ehr) in records.iter().zip(&ehrs) {
+            assert_eq!(record.event.ehr_id, Some(ehr.to_string()));
+            assert_eq!(
+                record.event.entry,
+                crate::system_log::event::EntryScope::ByDomain
+            );
+            assert!(record.members.is_empty());
+        }
+    }
+
     /// A failed lookup is reported for its EHR and never memoized, so the next
     /// request asks again; a subject or its absence is memoized.
     #[tokio::test]

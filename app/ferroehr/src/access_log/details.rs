@@ -220,6 +220,23 @@ pub struct DetailsWriter {
 }
 
 impl DetailsWriter {
+    /// A writer that goes on from the tree `details`, so what it adds is
+    /// ordered among the details the tree holds.
+    ///
+    /// # Errors
+    /// [`DetailsError::Foreign`] when `details` is no access details tree.
+    pub fn of(details: Option<ItemStructure>) -> Result<Self, DetailsError> {
+        match details {
+            None => Ok(Self::default()),
+            Some(ItemStructure::ItemTree(tree)) if tree.archetype_node_id == ARCHETYPE => {
+                Ok(Self {
+                    items: tree.items.unwrap_or_default(),
+                })
+            }
+            Some(_) => Err(DetailsError::Foreign),
+        }
+    }
+
     /// Adds `value` as the element of `detail`.
     pub fn value(&mut self, detail: Detail, value: DataValue) {
         self.items.push(Item::Element(Box::new(Element {

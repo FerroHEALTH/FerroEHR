@@ -160,9 +160,9 @@ pub static ACCESS_LOG: Log = Log {
     chain: AuditChain::AccessLog,
     tag: TAG,
     sql: queries!(
-        "access_log_entry",
+        "access_log_position",
         "id",
-        "SELECT id, encode(content_digest, 'hex') FROM audit.access_log_entry \
+        "SELECT id, encode(content_digest, 'hex') FROM audit.access_log_position \
          WHERE id > $1 AND id <= $2 ORDER BY id",
         "access_log_hold",
         "entry_id",

@@ -233,6 +233,7 @@ impl AuditStore {
             event: event.clone(),
             subject: None,
             entry: None,
+            members: Vec::new(),
         };
         let writing = self.writing.pin();
         let recorded = self.with_entries(&writing, vec![record]).await?;

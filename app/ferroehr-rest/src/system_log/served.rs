@@ -8,9 +8,11 @@
 //! The handler that knows what it served sets a response extension, and the
 //! audit middleware ([`crate::system_log::middleware`]) writes one record per
 //! entry beside the operation's own, so the caller identity stays in the one
-//! place that has it. One record per EHR or party served follows IHE BALP 1.1.4
-//! §1:52.4.1.6 (one `AuditEvent` per subject) and EHDS Annex II 3.2(b) and (c);
-//! carrying the entries as a response extension is our own design.
+//! place that has it. Each EHR served is a member of the operation's one
+//! access-log entry, rendered per subject as IHE BALP 1.1.4 §1:52.4.1.6 asks
+//! (one `AuditEvent` per subject), and the entry is the record of the group
+//! of events EHDS Annex II 3.2 names; each party served is a record of its
+//! own. Carrying the entries as a response extension is our own design.
 
 use std::collections::BTreeMap;
 
@@ -18,7 +20,7 @@ use axum::response::Response;
 
 use ferroehr::system_log::categories::{AccessedContent, ContentIds};
 use ferroehr::system_log::event::{
-    AuditEvent, EventActionCode, EventOutcome, EventType, ObjectClass, QueryNaming,
+    AuditEvent, EntryScope, EventActionCode, EventOutcome, EventType, ObjectClass, QueryNaming,
 };
 
 use crate::state::AppState;
@@ -142,11 +144,14 @@ impl AuditServedParties {
     }
 }
 
-/// One access record per EHR a query served, beside the statement's own
-/// operation record.
+/// One record per EHR a query served, beside the statement's own operation
+/// record, each a member of that record's one access-log entry
+/// ([`EntryScope::Member`]).
 ///
-/// The statement record answers "who ran what"; these answer "whose record was
-/// disclosed", which is the question NEN 7513 and EHDS Art. 9 put per record.
+/// The statement record answers "who ran what"; its members answer "whose
+/// record was disclosed", which EHDS Art. 9(2) asks per person, and the
+/// entry with its members is one record of the group of events (EHDS Annex
+/// II 3.2).
 fn served_ehr_records(
     state: &AppState,
     resp: &Response,
@@ -184,6 +189,7 @@ fn served_ehr_records(
                 .audit_classify(&AccessedContent::Objects(objects.clone()), event.action)
         });
         fill_access(&mut event, access, state);
+        event.entry = EntryScope::Member;
         records.push(event);
     }
     records

@@ -412,7 +412,12 @@ fn record_intact(row: &PgRow) -> Result<bool, AuditError> {
         return Ok(false);
     }
     let record_type: &str = row.try_get("entry_type")?;
-    if record_type == "ACCESS_LOG_ENTRY" {
+    if let Some((group, member)) = crate::access_log::store::member_of(row)? {
+        let recorded: Vec<u8> = row.try_get("content_digest")?;
+        if member.digest(group).as_slice() != recorded.as_slice() {
+            return Ok(false);
+        }
+    } else if record_type == "ACCESS_LOG_ENTRY" {
         let recorded: Vec<u8> = row.try_get("content_digest")?;
         let Ok(facts) = crate::access_log::stored_form::parts::facts::facts_digest(
             row.try_get("stored_form")?,

@@ -98,7 +98,12 @@ const WAITING: &str = "SELECT \
    + (SELECT count(*) FROM audit.access_log_entry e \
         JOIN audit.delivery_cursor c ON c.sink = $1 AND c.chain = 'access_log' \
         JOIN audit.delivery_frontier f ON f.chain = 'access_log' \
-       WHERE e.id > c.through_id AND e.id <= f.through_id AND e.render_policy_id IS NOT NULL), \
+       WHERE e.id > c.through_id AND e.id <= f.through_id AND e.render_policy_id IS NOT NULL) \
+   + (SELECT count(*) FROM audit.access_log_member m \
+        JOIN audit.access_log_entry e ON e.id = m.entry_id \
+        JOIN audit.delivery_cursor c ON c.sink = $1 AND c.chain = 'access_log' \
+        JOIN audit.delivery_frontier f ON f.chain = 'access_log' \
+       WHERE m.id > c.through_id AND m.id <= f.through_id AND e.render_policy_id IS NOT NULL), \
      (SELECT count(*) FROM audit.delivery_parked p WHERE p.sink = $1)";
 
 /// What a sink delivers of one record: the FHIR document or the syslog

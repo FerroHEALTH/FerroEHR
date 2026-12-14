@@ -82,7 +82,7 @@ pub fn writes_entry(event: &AuditEvent) -> bool {
         | EntryScope::LogRead
         | EntryScope::LogChange
         | EntryScope::LogMeaning => true,
-        EntryScope::Written => false,
+        EntryScope::Written | EntryScope::Member => false,
     }
 }
 

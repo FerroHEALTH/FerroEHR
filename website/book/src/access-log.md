@@ -12,10 +12,17 @@ Every access to EHR data is recorded as an openEHR access-log entry: an
 `ACCESS_LOG_ENTRY` of the draft `org.openehr.rm.access_log` 0.1.0 model,
 FerroEHR's proposal to openEHR, which no openEHR release defines yet. Reads,
 writes, AQL queries, exports, refusals and reads of the access log itself each
-write one. An access that reaches several EHRs writes one entry per EHR, and
-the entries of one request share its request id, so a population query writes
-one entry for each EHR that contributed a row, a statement that projects
-only the EHR (`SELECT e/ehr_id/value FROM EHR e`) included.
+write one. An AQL statement writes one entry for the request. When it served
+one EHR the entry names that EHR; when it served several, the entry names
+none and carries one member per EHR that contributed a row, a statement that
+projects only the EHR (`SELECT e/ehr_id/value FROM EHR e`) included. A member
+keeps the EHR and its subject of care and nothing else, and every reader
+reads it as the entry of that EHR, under its own uid: the person's trail, the
+ITI-81 search, the export of one EHR, the deliveries and the AQL over the log
+(EHDS Annex II 3.2, "every access event or group of events"). A member is
+sealed, kept and erased as an entry is, and an erasure of one member leaves
+the request's entry and its other members as they were. The member carries
+the request's categories, origins and row count, not those of its own EHR.
 
 The administrative routes that touch an EHR write entries the same way, one
 per EHR they touched: the physical EHR delete, one EHR or in bulk; the

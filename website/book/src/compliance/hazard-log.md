@@ -71,8 +71,8 @@ Every record of a request is written into the audit store before the
 response leaves, and a request whose record cannot be written is answered
 `503`; the domain-level operations withhold their result the same way. No
 record waits in memory, so a crash, a restart or overload loses none of a
-request already answered. An AQL execution writes one record per EHR it
-served. `deployment.profile = "production"` refuses audit switched off
+request already answered. An AQL execution writes one record that names
+every EHR it served, each as a member read as the record of that EHR. `deployment.profile = "production"` refuses audit switched off
 unless it is accepted by name.
 
 **Shown by:**
