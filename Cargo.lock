@@ -4864,6 +4864,7 @@ dependencies = [
 name = "openehr-its"
 version = "0.17.0"
 dependencies = [
+ "allocation-counter",
  "async-trait",
  "axum",
  "backon",
@@ -4878,6 +4879,7 @@ dependencies = [
  "openehr-lang",
  "openehr-rm 0.17.0",
  "openehr-term",
+ "proptest",
  "quick-xml 0.42.0",
  "regex",
  "reqwest",
