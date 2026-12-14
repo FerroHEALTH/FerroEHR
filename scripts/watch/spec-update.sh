@@ -866,7 +866,13 @@ sort -t"$US" -k1,1 -k4,4r "$CANDIDATES" | awk -F"$US" '!seen[$1]++' > "$tmp/uniq
 # Keys the AMENDMENT cross-check detected — the text-has-landed evidence for
 # the auto-unblock below. Collected independently of the dedup's source
 # priority (a Jira-window hit for the same key must not mask the landing).
-amendment_keys=$(awk -F"$US" '$4 == "amendment" { print $1 }' "$CANDIDATES" | sort -u)
+# Only a branch-pinned component counts: a release-pinned one moves only to a
+# release tag (docs/VERSIONS.md, spec version policy), so text on its master
+# leaves the issue blocked until that tag exists.
+amendment_keys=$(awk -F"$US" '$4 == "amendment" { print $1 "\t" $2 }' "$CANDIDATES" |
+  while IFS=$'\t' read -r akey acomp; do
+    if [[ "$(kind_of "$acomp")" = "branch" ]]; then echo "$akey"; fi
+  done | sort -u)
 
 created=0 skipped=0 unblocked=0 routed=0
 while IFS="$US" read -r key component summary source resolved fixv comps status resolution itype jcreated fixv_plain route descr; do
