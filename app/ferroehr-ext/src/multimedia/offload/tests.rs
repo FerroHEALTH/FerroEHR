@@ -170,13 +170,19 @@ fn a_blob_two_values_reference_is_inlined_into_both() {
     }
 }
 
-#[test]
-fn expand_round_trips_offloaded_value() {
-    let s = store();
+/// A 1000-byte blob, its key, and a composition with it offloaded to `s`.
+fn offloaded(s: &BlobStore) -> (Vec<u8>, BlobKey, Value) {
     let raw = vec![0x42u8; 1000];
     let key = BlobKey::of(&raw);
     let mut comp = wrap(multimedia(1000));
-    plan_offload(&mut comp, 256, &s).unwrap();
+    plan_offload(&mut comp, 256, s).unwrap();
+    (raw, key, comp)
+}
+
+#[test]
+fn expand_round_trips_offloaded_value() {
+    let s = store();
+    let (raw, key, mut comp) = offloaded(&s);
 
     let keys = collect_expand_keys(&comp, &s);
     assert_eq!(keys, vec![(key, 1000)]);
@@ -206,10 +212,7 @@ fn expand_round_trips_offloaded_value() {
 #[test]
 fn a_declared_size_other_than_the_blob_length_refuses_the_expansion() {
     let s = store();
-    let raw = vec![0x42u8; 1000];
-    let key = BlobKey::of(&raw);
-    let mut comp = wrap(multimedia(1000));
-    plan_offload(&mut comp, 256, &s).unwrap();
+    let (raw, key, mut comp) = offloaded(&s);
     let before = comp.clone();
     let fetched = BTreeMap::from([(
         key,

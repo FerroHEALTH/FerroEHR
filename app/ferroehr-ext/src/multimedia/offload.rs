@@ -489,6 +489,15 @@ pub(super) struct Fetched {
     pub(super) size: u64,
 }
 
+/// The key of our blob a `DV_MULTIMEDIA` map references while it holds no
+/// inline `data`: the one an expansion inlines.
+fn expandable(map: &Map<String, Value>, store: &BlobStore) -> Option<BlobKey> {
+    if map.get("data").and_then(Value::as_str).is_some() {
+        return None;
+    }
+    uri_of(map).and_then(|uri| store.key_from_uri(uri))
+}
+
 /// Re-inlines externalized `DV_MULTIMEDIA` values in place from the verified
 /// blobs the caller fetched. The `uri` and integrity fields are kept (both
 /// `is_inline` and `is_external`, which the RM allows), so a later commit of
@@ -509,10 +518,10 @@ pub(super) fn apply_expand(
     let mut error: Option<MultimediaError> = None;
     let mut uses: BTreeMap<BlobKey, usize> = BTreeMap::new();
     visit_multimedia(root, &mut |map| {
-        if error.is_some() || map.get("data").and_then(Value::as_str).is_some() {
+        if error.is_some() {
             return;
         }
-        let Some(key) = uri_of(map).and_then(|uri| store.key_from_uri(uri)) else {
+        let Some(key) = expandable(map, store) else {
             return;
         };
         let Some(blob) = fetched.get(&key) else {
@@ -534,10 +543,7 @@ pub(super) fn apply_expand(
         return Err(e);
     }
     walk_multimedia(root, &mut |map| {
-        if map.get("data").and_then(Value::as_str).is_some() {
-            return;
-        }
-        let Some(key) = uri_of(map).and_then(|uri| store.key_from_uri(uri)) else {
+        let Some(key) = expandable(map, store) else {
             return;
         };
         let last = uses.get_mut(&key).is_some_and(|left| {
