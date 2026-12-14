@@ -16,6 +16,7 @@
               the canonical-JSON party and root projections render the typed value (#1694, #6003)"
 )]
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -319,7 +320,7 @@ fn merge_root_ctx_spellings(ctx_node: Option<&SimNode>, data_root: &SimNode) -> 
             merged
                 .occurrence_mut(key, None)
                 .attrs
-                .insert(String::new(), v.clone());
+                .insert(Cow::Borrowed(""), v.clone());
         }
     };
     let attr = |name: &str, suffix: &str| data_root.child(name).and_then(|n| n.attrs.get(suffix));
@@ -657,13 +658,13 @@ fn walk_template_children(
             continue;
         };
         let rel = rmpath::child_segments(node, index, child);
-        let types: std::borrow::Cow<'_, [WrapperFacts]> = match node
+        let types: Cow<'_, [WrapperFacts]> = match node
             .walk
             .as_ref()
             .and_then(|plan| plan.wrappers_of(node, index, child, ctx.slots_fingerprint()))
         {
-            Some(cached) => std::borrow::Cow::Borrowed(cached),
-            None => std::borrow::Cow::Owned(wrapper_types(&child.aql_path, rel.len(), ctx.slots())),
+            Some(cached) => Cow::Borrowed(cached),
+            None => Cow::Owned(wrapper_types(&child.aql_path, rel.len(), ctx.slots())),
         };
         for (i, occ) in sim_child.occurrences.iter().enumerate() {
             if occ.is_empty() {
@@ -959,11 +960,11 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
     if let Some(suffix) = node
         .attrs
         .keys()
-        .find(|k| !matches!(k.as_str(), "id" | "namespace" | "type" | "id_scheme"))
+        .find(|k| !matches!(k.as_ref(), "id" | "namespace" | "type" | "id_scheme"))
     {
         return Err(FlatError::UnknownSuffix {
             rm_type: "PARTY_REF".to_owned(),
-            suffix: suffix.clone(),
+            suffix: suffix.to_string(),
             path: path.to_owned(),
         });
     }

@@ -531,7 +531,9 @@ mod tests {
         let mut ctx = SimNode::default();
         for (name, index, suffix, value) in entries {
             let child = ctx.occurrence_mut(name, *index);
-            child.attrs.insert((*suffix).to_owned(), value.clone());
+            child
+                .attrs
+                .insert((*suffix).to_owned().into(), value.clone());
         }
         ctx
     }
@@ -647,18 +649,17 @@ mod tests {
     fn participation_noncompact_identifiers() {
         let mut ctx = SimNode::default();
         let node = ctx.occurrence_mut("participation_identifiers", Some(1));
-        node.attrs.insert("issuer:0".to_owned(), json!("issuer3"));
-        node.attrs
-            .insert("assigner:0".to_owned(), json!("assigner3"));
-        node.attrs.insert("id:0".to_owned(), json!("id3"));
-        node.attrs.insert("type:0".to_owned(), json!("PERSON"));
+        node.attrs.insert("issuer:0".into(), json!("issuer3"));
+        node.attrs.insert("assigner:0".into(), json!("assigner3"));
+        node.attrs.insert("id:0".into(), json!("id3"));
+        node.attrs.insert("type:0".into(), json!("PERSON"));
         ctx.occurrence_mut("participation_name", Some(1))
             .attrs
-            .insert(String::new(), json!("Lara Markham"));
+            .insert("".into(), json!("Lara Markham"));
         // master06 §Participation's index-1 example carries `participation_function:1`.
         ctx.occurrence_mut("participation_function", Some(1))
             .attrs
-            .insert(String::new(), json!("performer"));
+            .insert("".into(), json!("performer"));
         let d = resolve(Some(&ctx), "now").unwrap();
         // index 0 is an empty placeholder → one real participation at index 1.
         let with_ids: Vec<Value> = d
@@ -743,13 +744,13 @@ mod tests {
         let mut ctx = SimNode::default();
         ctx.occurrence_mut("id_scheme", None)
             .attrs
-            .insert(String::new(), json!("HOSPITAL-NS"));
+            .insert("".into(), json!("HOSPITAL-NS"));
         ctx.occurrence_mut("id_namespace", None)
             .attrs
-            .insert(String::new(), json!("HOSPITAL-NS"));
+            .insert("".into(), json!("HOSPITAL-NS"));
         let wf = ctx.occurrence_mut("work_flow_id", None);
-        wf.attrs.insert("id".to_owned(), json!("567"));
-        wf.attrs.insert("type".to_owned(), json!("ORGANISATION"));
+        wf.attrs.insert("id".into(), json!("567"));
+        wf.attrs.insert("type".into(), json!("ORGANISATION"));
         let d = resolve(Some(&ctx), "now").unwrap();
         let w = v(&d.work_flow_id.unwrap());
         assert_eq!(w["id"]["scheme"], json!("HOSPITAL-NS"));

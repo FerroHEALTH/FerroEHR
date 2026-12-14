@@ -411,8 +411,8 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::ReadFlat,
         conversions: 2,
-        least: 14_728,
-        allocations: 14_783,
+        least: 9_958,
+        allocations: 10_013,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 1_378_304,
         round_trips: 1,

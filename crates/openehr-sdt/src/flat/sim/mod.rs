@@ -24,6 +24,8 @@ pub mod doc;
 pub mod flat;
 pub mod structured;
 
+use std::borrow::Cow;
+
 use indexmap::IndexMap;
 use openehr_rm::v1_2::access::RmObject;
 use serde_json::Value;
@@ -110,8 +112,9 @@ impl PartialEq for RawDatum {
 /// One node of a simplified data instance.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SimNode {
-    /// Datum parts keyed by printed suffix chain; `""` is the bare value.
-    pub attrs: IndexMap<String, Value>,
+    /// Datum parts keyed by printed suffix chain; `""` is the bare value. A
+    /// chain the emitters write is a `'static` name, held with no copy.
+    pub attrs: IndexMap<Cow<'static, str>, Value>,
     /// The `|raw` datum, the RM object the node carries whole.
     pub raw: Option<RawDatum>,
     /// Child segments in first-seen (or template) order.
@@ -137,7 +140,8 @@ impl SimNode {
 
     /// Sets the datum part `chain` to `value`: the `|raw` datum when the
     /// chain is `raw`, a part of [`Self::attrs`] otherwise.
-    pub fn put_datum(&mut self, chain: String, value: Value) {
+    pub fn put_datum(&mut self, chain: impl Into<Cow<'static, str>>, value: Value) {
+        let chain = chain.into();
         if chain == "raw" {
             self.raw = Some(RawDatum::Json(value));
         } else {
@@ -237,7 +241,7 @@ mod tests {
         let mut root = SimNode::default();
         root.occurrence_mut("event", Some(2))
             .attrs
-            .insert(String::new(), json!("x"));
+            .insert("".into(), json!("x"));
         let child = &root.children["event"];
         assert!(child.indexed);
         assert_eq!(child.occurrences.len(), 3);
@@ -250,10 +254,10 @@ mod tests {
         let mut root = SimNode::default();
         root.occurrence_mut("event", Some(0))
             .attrs
-            .insert(String::new(), json!("a"));
+            .insert("".into(), json!("a"));
         root.occurrence_mut("event", Some(2))
             .attrs
-            .insert(String::new(), json!("b"));
+            .insert("".into(), json!("b"));
         // A trailing placeholder from a value that was skipped as absent.
         let _ = root.occurrence_mut("event", Some(4));
         let _ = root.occurrence_mut("dropped", Some(1));
@@ -268,9 +272,9 @@ mod tests {
     #[test]
     fn bare_leaf_detection() {
         let mut n = SimNode::default();
-        n.attrs.insert(String::new(), json!("2024-01-15T10:30:00Z"));
+        n.attrs.insert("".into(), json!("2024-01-15T10:30:00Z"));
         assert!(n.is_bare_leaf());
-        n.attrs.insert("magnitude".to_owned(), json!(1));
+        n.attrs.insert("magnitude".into(), json!(1));
         assert!(!n.is_bare_leaf());
     }
 }

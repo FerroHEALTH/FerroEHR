@@ -182,11 +182,11 @@ pub(crate) fn apply_container_datum_attrs(
     if let Some((chain, _)) = sim
         .attrs
         .iter()
-        .find(|(c, _)| container_datum_attr(host, c.as_str()).is_none())
+        .find(|(c, _)| container_datum_attr(host, c).is_none())
     {
         return Err(FlatError::UnknownSuffix {
             rm_type: node.rm_type.clone(),
-            suffix: chain.clone(),
+            suffix: chain.to_string(),
             path: path.to_owned(),
         });
     }
@@ -494,7 +494,7 @@ fn reject_unknown_suffixes(node: &SimNode, base: &str, path: &str) -> Result<(),
         if !is_known_suffix(base, head) {
             return Err(FlatError::UnknownSuffix {
                 rm_type: base.to_owned(),
-                suffix: key.clone(),
+                suffix: key.to_string(),
                 path: path.to_owned(),
             });
         }
