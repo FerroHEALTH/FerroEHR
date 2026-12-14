@@ -26,7 +26,7 @@ const FERROTERM_IMAGE: &str = "ghcr.io/ferrohealth/ferroterm";
 /// Tag AND index digest, the reference the overlay carries: the digest is what
 /// is pulled, so this suite measures the exact bytes a deployment runs.
 const FERROTERM_TAG: &str =
-    "0.6.0@sha256:fb1023473d8c5241c1738dbbd97fc12ea7517ae96965f886875c57418ba6d03b";
+    "0.6.1@sha256:897217b3df592cac626d2d69346e02d30bdb48fc499e8a393c43485bc6337578";
 const FERROTERM_PORT: ContainerPort = ContainerPort::Tcp(8080);
 /// The shaped code system the seed serves (`docker/terminology/seed/`).
 const SHAPED_SYSTEM: &str = "http://cnf.example.test/fhir/CodeSystem/sct-shaped";
