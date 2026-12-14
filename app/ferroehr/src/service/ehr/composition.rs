@@ -85,13 +85,19 @@ impl FerroEhrService {
             refused => refused,
         };
         let persistent = persistent_template(&composition);
+        let plain = validated.is_ok() && persistent.is_none() && envelope.attestations.is_empty();
+        let unread = std::sync::Mutex::new(self.judged_unread(ehr_id, plain)?);
         // A create a later attempt judges again could only commit after a
         // double flip of the EHR, so it keeps no copy of its content.
         let materials = Materials::new((composition, audit, envelope), false);
         let validated = std::sync::Mutex::new(Some(validated));
         let (persistent, materials, validated) = (&persistent, &materials, &validated);
+        let unread = &unread;
         self.commit_gated(&self.pool, move || {
             async move |conn| {
+                if let Some(judged) = first_attempt(unread) {
+                    return Ok(judged.create(ehr_id, materials.take()?));
+                }
                 // The EHR-existence (404), content-writability (409), restriction and
                 // persistent-sibling gates in one round trip: a COMPOSITION is EHR
                 // content (RM ehr master04 §EHR Creation / §EHR Active Status).

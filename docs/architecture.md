@@ -338,6 +338,22 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `uq_version_hot_tree`) refuse a second version at a taken place, and that
   write is judged again too. `commit_retries_total{reason}` counts both
   (#6256).
+  A COMPOSITION create of an event composition reads no gate read (#7664).
+  To qualify, the run must confirm its policy copies after it ran, the create
+  must carry no attestation and hold no transaction, and where the access
+  evaluator runs it must have judged the EHR. The write is judged on the request body
+  and this replica's copies: the EHR's verdict at its settings revision, the
+  revisions the policy and definition copies were confirmed at, and the
+  party copies the decision read. Its commit instant comes from this
+  replica's clock. Its guarded statement then also requires the EHR's
+  settings revision (`access_revision_of`) to be the one the verdict was
+  judged on. In a ride whose revisions no statement read yet, it reads them
+  through `party_door` and requires them to prove the copies current, as
+  `write_held` judges a gate read's, with the access fences read at the
+  statement's own snapshot. A statement that finds anything moved writes
+  nothing, and the run is dropped and runs once more on the gate read path
+  (`policy_register::observed::run_again`), so every refusal is that path's,
+  the hidden `404` of an EHDS Art. 8 restriction included.
   Before that statement runs, the write's audit records are written into the
   audit intake under a fresh reservation, durable when the intake returns,
   and the statement inserts the reservation into `audit_reservation` beside
@@ -666,7 +682,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   names ids of an older generation is refused and sent again as text. A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
-  statement (#6242). A write that fails refuses the request with
+  statement (#6242). A request whose entries span more than one EHR goes to
+  a writer of its own, so a population batch never shares a statement with
+  the entries of a one-EHR request (#7658). A write that fails refuses the request with
   `503`, so back-pressure replaces loss; there is no queue in memory and no
   fail mode. The records carry no foreign keys (#5887): the intake statement
   refuses a render policy or shared part the store does not hold in the

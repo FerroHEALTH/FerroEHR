@@ -5,7 +5,9 @@
 //! guarded statement (#6851, #6854): a grant withdrawn after the commit's
 //! decision and gate read, and before its statement, refuses the commit,
 //! which writes nothing, where the party and clinical domains share a
-//! database and where they are separate databases. A decision taken after
+//! database and where they are separate databases. Where they share one, a
+//! create reads no gate read and its statement finds the copies behind, so
+//! it is decided again and refused at once (#7664). A decision taken after
 //! the fence passes it. No openEHR spec governs the copies: our own design.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -281,15 +283,64 @@ async fn withdrawn_between_the_gate_and_the_commit(pools: &DomainPools) {
     );
 }
 
-/// Party and clinical domains in one database: the party commit raises the
-/// fence through the clinical door in its own transaction.
+/// The access-log entries of a granted create in `ehr`, read on `pool`.
+async fn granted_creates(pool: &PgPool, ehr: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM audit.access_log_record \
+         WHERE ehr_id = $1::uuid AND action_code = 'C' AND result_code = 'granted'",
+    )
+    .bind(ehr)
+    .fetch_one(pool)
+    .await
+    .expect("the access log")
+}
+
+/// Party and clinical domains in one database, where a create's guarded
+/// statement reads the party store's revisions itself (#7664): a grant
+/// withdrawn after the create was decided and before that statement refuses
+/// the create, which writes nothing and records no commit, and the request,
+/// decided again, answers `403` at once.
 #[tokio::test]
-async fn a_grant_withdrawn_between_the_gate_and_the_commit_refuses_it() {
+async fn a_grant_withdrawn_before_the_statement_refuses_the_create_and_writes_nothing() {
     let (_db, pool) = common::migrated_pool().await;
-    Box::pin(withdrawn_between_the_gate_and_the_commit(
-        &DomainPools::from_shared(&pool),
-    ))
-    .await;
+    let pools = DomainPools::from_shared(&pool);
+    let armed = Arc::new(AtomicBool::new(false));
+    let role = Arc::new(std::sync::Mutex::new(None));
+    let (app, _svc) = replica(&pools, Arc::clone(&armed), Arc::clone(&role), At::Gate).await;
+    let ehr = ehr_of(&app).await;
+    let person = scopes::bound(&pools.party, "bob").await;
+    scopes::grant_role(&pools.party, person, "USER").await;
+    let granted = scopes::grant(&pools.party, person).await;
+    let (status, body) = commit(&app, &ehr, "bob").await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "bob commits under his scopes: {body}"
+    );
+    let before = compositions(&pools.clinical, &ehr).await;
+    let recorded = granted_creates(&pool, &ehr).await;
+    *role.lock().expect("the role") = Some(granted);
+    armed.store(true, Ordering::Release);
+    let (status, body) = commit(&app, &ehr, "bob").await;
+    assert!(
+        !armed.load(Ordering::Acquire),
+        "the seam ran between the decision and the statement"
+    );
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "the create is decided again and refused for the grant withdrawn: {body}"
+    );
+    assert_eq!(
+        compositions(&pools.clinical, &ehr).await,
+        before,
+        "the refused create wrote no version"
+    );
+    assert_eq!(
+        granted_creates(&pool, &ehr).await,
+        recorded,
+        "the refused create recorded no commit"
+    );
 }
 
 /// Party and clinical domains in separate databases: the service copies the
