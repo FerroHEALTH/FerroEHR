@@ -143,7 +143,7 @@ rest-client = [
 ]
 
 [dev-dependencies]
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }   # `RawValue`: a contribution over pre-encoded version data
 tokio = { workspace = true }      # the async runtime the client contract tests run on
 tower.workspace = true            # `ServiceExt::oneshot`: drives a generated router without a socket
 wiremock.workspace = true         # the ITS-REST client contract tests: one mock per documented response shape

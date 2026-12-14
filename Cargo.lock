@@ -2220,7 +2220,7 @@ dependencies = [
  "jiff 1.1.1",
  "jiff-sqlx",
  "jsonschema",
- "miniz_oxide 0.8.9",
+ "miniz_oxide 0.9.1",
  "moka",
  "opendal",
  "openehr-adl",

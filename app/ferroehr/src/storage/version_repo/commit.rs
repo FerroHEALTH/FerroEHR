@@ -376,11 +376,12 @@ pub(super) fn bind_episodes<'q>(
 type ByPart<T> = [T; 3];
 
 /// The texts of one guarded shape `beside`, by part and placement, checking
-/// the access fences when `fence` (#6851) and carrying the intake of
-/// `intake`'s form (#7557).
+/// the access fences when `fence` (#6851), carrying the intake of
+/// `intake`'s form (#7557), and requiring of the store what a write judged on
+/// this replica's copies alone did not read when `unread` (#7658).
 fn guarded_texts(
     beside: super::guarded::Beside,
-    shape: (bool, Option<FindOrStore>),
+    shape: (bool, Option<FindOrStore>, bool),
 ) -> ByPart<[String; 3]> {
     SinglePart::ALL.map(|part| {
         Placement::ALL
@@ -403,9 +404,10 @@ const INTAKES: [Option<FindOrStore>; 3] = [
     Some(FindOrStore::InsertThenRead),
 ];
 
-/// [`guarded_texts`] of `beside` every way.
-fn guarded_both(beside: super::guarded::Beside) -> ByFence {
-    [false, true].map(|fence| INTAKES.map(|intake| guarded_texts(beside, (fence, intake))))
+/// [`guarded_texts`] of `beside` every way, read by a gate read when not
+/// `unread`.
+fn guarded_both(beside: super::guarded::Beside, unread: bool) -> ByFence {
+    [false, true].map(|fence| INTAKES.map(|intake| guarded_texts(beside, (fence, intake, unread))))
 }
 
 /// The texts of one folded shape, by part and placement.
@@ -431,13 +433,14 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<FindOrStore
     static STANDALONE: LazyLock<ByPart<[String; 3]>> =
         LazyLock::new(|| folded_texts(Shape::Standalone));
     static INTO: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| folded_texts(Shape::Into));
-    static GUARDED: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Nothing));
-    static STATUS: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Status));
-    static FOLDER: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Folder));
+    static GUARDED: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Nothing, false));
+    static UNREAD: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Nothing, true));
+    static STATUS: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Status, false));
+    static FOLDER: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Folder, false));
     static PARTY: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: false }, (false, None)));
+        LazyLock::new(|| guarded_texts(Beside::Party { door: false }, (false, None, false)));
     static PARTY_DOOR: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: true }, (false, None)));
+        LazyLock::new(|| guarded_texts(Beside::Party { door: true }, (false, None, false)));
     let pick = |both: &'static ByFence, guard: &super::guarded::Guard| {
         let [plain, fenced] = both;
         let [none, select, insert] = if guard.fence.is_some() { fenced } else { plain };
@@ -462,6 +465,9 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<FindOrStore
             // the clinical door, so only then does its statement require them unchanged.
             let door = guard.policy.is_some() && guard.definitions.is_some();
             (if door { &*PARTY_DOOR } else { &*PARTY }, version)
+        }
+        Folded::Guarded { version, guard, .. } if guard.unread.is_some() => {
+            (pick(&UNREAD, guard), version)
         }
         Folded::Guarded { version, guard, .. } => (pick(&GUARDED, guard), version),
     };
@@ -552,10 +558,7 @@ pub async fn commit_folded(
         known.remember(*audit.shared.digest(), *id);
     }
     if let Some(guard) = &guard {
-        super::guarded::GuardFlags::read(&row)?.require()?;
-        if let Some(intake) = &guard.intake {
-            intake.read(&row)?;
-        }
+        guarded_held(&row, guard)?;
     }
     let rows = FoldedRows {
         contribution_id: row
@@ -571,6 +574,35 @@ pub async fn commit_folded(
         crate::storage::blob_ref::record_uris(tx, vo_id, sys_version, uris).await?;
     }
     Ok(rows)
+}
+
+/// What a guarded statement's `row` says held: every requirement, else
+/// [`StorageError::GuardMoved`]; the intake it carried; and for a write
+/// proven at its own snapshot (#7664), that snapshot, which the request's
+/// later writes check their fences against.
+///
+/// # Errors
+/// [`StorageError::GuardMoved`] when a requirement moved, and a column that
+/// does not decode.
+fn guarded_held(
+    row: &sqlx::postgres::PgRow,
+    guard: &super::guarded::Guard,
+) -> Result<(), StorageError> {
+    super::guarded::GuardFlags::read(row)?.require()?;
+    if let Some(intake) = &guard.intake {
+        intake.read(row)?;
+    }
+    if guard
+        .unread
+        .as_ref()
+        .is_some_and(|unread| unread.ride.is_some())
+    {
+        let own: String = row.try_get("own_snapshot")?;
+        crate::party_binding::request::confirmed(&std::sync::Arc::new(crate::db::snapshot::read(
+            own,
+        )?));
+    }
+    Ok(())
 }
 
 /// Run a folded statement `query`, binding first what a guarded one takes

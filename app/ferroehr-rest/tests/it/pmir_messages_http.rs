@@ -275,7 +275,7 @@ async fn an_administrator_retries_and_settles_and_each_act_is_recorded() {
 }
 
 /// The instruments the access path counts on, read back by [`reruns`].
-fn instruments() -> (
+pub(crate) fn instruments() -> (
     opentelemetry_sdk::metrics::SdkMeterProvider,
     opentelemetry_sdk::metrics::InMemoryMetricExporter,
 ) {
@@ -290,7 +290,7 @@ fn instruments() -> (
 
 /// The requests run again (`access_policy_reruns_total`), every operation
 /// summed.
-fn reruns(
+pub(crate) fn reruns(
     provider: &opentelemetry_sdk::metrics::SdkMeterProvider,
     exporter: &opentelemetry_sdk::metrics::InMemoryMetricExporter,
 ) -> u64 {

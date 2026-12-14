@@ -219,10 +219,13 @@ jobs:
       # into the script (the workflow-security rule in reliability.md).
       # `nextest run --extract-to` canonicalises its destination, which must
       # already exist, and a shard that built nothing has no target directory.
+      # The hot-path statement budget is left out: it judges statement counts,
+      # not lines covered, and instrumentation stretches it from 35 s to over
+      # 560 s, past the shard budget. ci.yml runs it in the test lane (#7649).
       - run: |
           set -euo pipefail
           mkdir -p target/llvm-cov-target
-          cargo llvm-cov --no-report nextest --archive-file "$RUNNER_TEMP/coverage-tests.tar.zst" --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}"
+          cargo llvm-cov --no-report nextest --archive-file "$RUNNER_TEMP/coverage-tests.tar.zst" --no-tests=pass --profile ci --partition "hash:${SHARD}/${SHARD_COUNT}" -E 'not (package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget))'
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.shard_count }}

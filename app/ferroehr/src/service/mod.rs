@@ -54,6 +54,7 @@ pub mod list;
 pub mod observed;
 pub mod platform_service;
 pub mod response;
+mod unread;
 pub mod version_update;
 mod write;
 

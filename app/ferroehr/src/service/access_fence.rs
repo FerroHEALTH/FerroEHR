@@ -27,6 +27,7 @@ use crate::error::ServiceError;
 use crate::party_binding::fence;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
+use crate::storage::version_repo::guarded::OwnFence;
 
 use super::FerroEhrService;
 
@@ -318,6 +319,29 @@ impl FerroEhrService {
             Decision::Unconfirmed | Decision::On(None) => Fenced::Refused,
             Decision::On(Some(held)) => Fenced::Held(held),
         }
+    }
+
+    /// The fences a COMPOSITION write whose guarded statement proves its
+    /// copies held at its own snapshot reads at that snapshot (#7658): the
+    /// parties the request read the copies by, digested under the fence key
+    /// this replica holds, as [`Self::fenced`] reads them once a gate read
+    /// confirmed the copies.
+    ///
+    /// # Errors
+    /// `access-refreshing` when this replica holds no fence key, as
+    /// [`Self::fenced`] refuses.
+    pub(crate) fn fenced_at_own(&self) -> Result<OwnFence, ServiceError> {
+        let state = self
+            .grants
+            .fence_state()
+            .ok_or_else(ServiceError::access_refreshing)?;
+        Ok(OwnFence {
+            keys: crate::party_binding::request::unread::decided_parties()
+                .iter()
+                .map(|party| state.key.digest(*party))
+                .collect(),
+            epoch: state.epoch,
+        })
     }
 
     /// The fences a recorded clinical write of the running request checks

@@ -70,7 +70,7 @@ and `Retry-After`. There is no fail mode and no queue: `fail_mode` and
 | `full_verify_interval` | duration | `"7d"` | The time between two scheduled full passes over every sealed window of both logs; `"0s"` leaves the full pass to `ferroehr audit-chain verify` on demand. A run that found damage is always followed by a full pass. |
 | `max_verify_lag` | duration | `"4h"` | How long a record may wait past its chain's verification cursor before the `audit_chain` indicator reads `DEGRADED`; `"0s"` reports the lag only as the `audit_chain_verification_lag` and `audit_chain_unverified_age_seconds` metrics. Set it above `verify_interval`. |
 | `gather_window` | duration | `"0s"` | How long a gathered access-log writer waits after the first waiting entry for more before it writes them in one statement, at most one millisecond. Every request that writes an entry waits up to it. |
-| `gather_writers` | int | `2` | How many gathered access-log writes may be in flight at once, from 1 to 8, each on a connection of the audit pool. A request answers only once its entry's write is durable, so each write ends in a flush of the write-ahead log. |
+| `gather_writers` | int | `2` | How many gathered access-log writes may be in flight at once, from 1 to 8, each on a connection of the audit pool. A request answers only once its entry's write is durable, so each write ends in a flush of the write-ahead log. A request whose entries span more than one EHR, such as a population AQL query, goes to one further writer of its own, so a read of one EHR never waits behind it. |
 
 The local store is always on while auditing is: every record is written to
 it before its access is reported, and syslog and the FHIR feed deliver from

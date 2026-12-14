@@ -149,7 +149,7 @@ impl Live {
                 .and_then(|groups| groups.confined.as_deref())
                 .map(|ehrs| Value::from(ehrs.to_vec())),
             Self::PinnedEhr => pinned.map(|pinned| Value::from(pinned.ehr)),
-            Self::PinnedRevision => pinned.map(|pinned| Value::from(pinned.revision_json())),
+            Self::PinnedRevision => pinned.map(|pinned| Value::from(pinned.revision.json())),
             Self::HeldSnapshot => {
                 crate::party_binding::request::reads_door().then(super::held_snapshot)
             }

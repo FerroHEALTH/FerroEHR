@@ -149,9 +149,12 @@ where
 {
     let ((resp, access), seen) =
         ferroehr::policy_register::observed::scope(run(state, op, parts.clone(), handler)).await;
-    // NOTE: our own design (#6256), a run that reached its write is the request's answer.
+    // NOTE: our own design (#6256), a run that reached its write is the request's answer; one
+    // whose write judged on its copies alone found the store moved runs again (#7658).
     let held = if seen.wrote {
         Ok(true)
+    } else if seen.again {
+        Ok(false)
     } else {
         state.backend().policy_held(seen.observed).await
     };

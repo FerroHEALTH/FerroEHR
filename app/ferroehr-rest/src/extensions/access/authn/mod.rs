@@ -94,6 +94,9 @@ pub(crate) struct AuthLayer {
     pub(crate) rides: Arc<run::Rides>,
     /// The service a representative's subject is resolved to its EHR through.
     pub(crate) service: Arc<ferroehr::service::FerroEhrService>,
+    /// The API routes a ride's rerun is routed through again, with
+    /// [`run::rerun`] in place of this layer (#7680).
+    pub(crate) rerun: axum::Router,
 }
 
 /// The authenticated caller.
@@ -1426,6 +1429,7 @@ mod tests {
             )),
             served: Arc::new(ServedMethods::default()),
             rides: Arc::default(),
+            rerun: axum::Router::new(),
             service: Arc::new(ferroehr::service::FerroEhrService::new(
                 &ferroehr::db::domain::DomainPools::from_shared(
                     &sqlx::postgres::PgPoolOptions::new()
