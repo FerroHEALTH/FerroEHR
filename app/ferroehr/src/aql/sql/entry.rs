@@ -54,6 +54,10 @@ const ROWS: [&str; 8] = [
     "ehr_rows_7",
 ];
 
+/// A subtree's rows, each whole row `$1`, as one array in document order,
+/// `$2` ([`Builder::subtree`]).
+const SUBTREE_AGG: &str = "array_agg($1 ORDER BY $2)";
+
 /// The one column of a subtree's array ([`Builder::subtree`]).
 pub(super) const SUBTREE_ROWS: &str = "t";
 
@@ -376,7 +380,10 @@ impl Builder<'_> {
         let d = format!("{alias}_d");
         let mut rows = Query::select();
         rows.expr_as(
-            Expr::cust(format!(r#"array_agg("{d}" ORDER BY "{d}"."num")"#)),
+            Expr::cust_with_exprs(
+                SUBTREE_AGG,
+                [Expr::col(iden(d.as_str())), col(&d, Node::Num)],
+            ),
             iden(SUBTREE_ROWS),
         )
         .from_as(Node::Table, iden(d.as_str()))
