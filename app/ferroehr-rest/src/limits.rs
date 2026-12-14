@@ -8,7 +8,9 @@
 //! [`ApiConfig::body_limit`](ferroehr::config::rest::ApiConfig::body_limit)
 //! everywhere else, since an outer, tighter limit would refuse a body before an
 //! inner, wider one saw it. It buffers, so a chunked upload over the limit is a
-//! real `413`.
+//! real `413`. A canonical JSON COMPOSITION commit with multimedia offload on
+//! is buffered through the offload's spool instead, which keeps the large
+//! `DV_MULTIMEDIA.data` of the body as its decoded bytes (#5955).
 //!
 //! No openEHR spec bounds a request body — our own design. The status is
 //! RFC 9110 §15.5.14's, admitted by ITS-REST
@@ -67,8 +69,71 @@ pub(crate) async fn bounded(state: &AppState, request: Request) -> Result<Reques
     }
 
     let (parts, body) = request.into_parts();
+    #[cfg(feature = "multimedia")]
+    if let Some(spool) = spool_for(state, &parts) {
+        let (bytes, guard) = spooled(body, limit, spool).await?;
+        let mut parts = parts;
+        parts.extensions.insert(std::sync::Arc::new(guard));
+        return Ok(Request::from_parts(parts, Body::from(bytes)));
+    }
     let bytes = buffer(body, limit).await?;
     Ok(Request::from_parts(parts, Body::from(bytes)))
+}
+
+/// The spool of a COMPOSITION create or update sent as canonical JSON, when
+/// the service offloads multimedia.
+#[cfg(feature = "multimedia")]
+fn spool_for(
+    state: &AppState,
+    parts: &http::request::Parts,
+) -> Option<ferroehr_ext::multimedia::spool::BodySpool> {
+    let matched = parts.extensions.get::<axum::extract::MatchedPath>()?;
+    let relative = crate::api::Namespaces::of(&state.config().api)
+        .relative(matched.as_str())?
+        .to_owned();
+    let commit = openehr_its::rest::generated::ehr::ROUTES
+        .iter()
+        .filter(|(_, _, op)| matches!(*op, "composition_create" | "composition_update"))
+        .any(|(method, path, _)| {
+            parts.method.as_str() == *method && crate::api::normalize_path(path) == relative
+        });
+    let canonical = crate::negotiate::content_type_format(&parts.headers)
+        == Some(crate::negotiate::WireFormat::CanonicalJson);
+    if !commit || !canonical {
+        return None;
+    }
+    let length = parts
+        .headers
+        .get(CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|text| text.parse::<u64>().ok());
+    state.backend().body_spool(length)
+}
+
+/// Reads `body` under `limit` frame by frame through `spool`, with the
+/// refusals of [`buffer`].
+#[cfg(feature = "multimedia")]
+async fn spooled(
+    body: Body,
+    limit: usize,
+    mut spool: ferroehr_ext::multimedia::spool::BodySpool,
+) -> Result<(bytes::Bytes, ferroehr_ext::multimedia::spool::SpoolGuard), Box<Response>> {
+    use http_body_util::BodyExt as _;
+    let mut body = http_body_util::Limited::new(body, limit);
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|error| {
+            Box::new(if error.is::<http_body_util::LengthLimitError>() {
+                too_large(limit)
+            } else {
+                status_error_response(StatusCode::BAD_REQUEST, "request body cannot be read")
+            })
+        })?;
+        // NOTE: RFC 9110 §6.5, a trailer frame carries no content.
+        if let Ok(data) = frame.into_data() {
+            spool.feed(&data);
+        }
+    }
+    Ok(spool.finish())
 }
 
 /// Collects `body` under `limit`: over it is the `413`, any other read failure

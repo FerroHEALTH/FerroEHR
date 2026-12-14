@@ -55,7 +55,7 @@ fn a_large_data_is_spooled_as_its_bytes_in_any_framing() {
             body(&name),
             "frame {frame}"
         );
-        let blob = spools.take(&name).expect("the spooled blob");
+        let blob = spools.spooled(&name).expect("the spooled blob");
         assert_eq!(blob.size, u64::try_from(bytes.len()).expect("a length"));
         assert_eq!(blob.digest, <[u8; 32]>::from(Sha256::digest(&bytes)));
         assert_eq!(blob.chunks.concat(), bytes, "frame {frame}");
@@ -157,5 +157,5 @@ fn a_placeholder_the_body_sent_names_no_blob() {
     let spools = Spools::default();
     let forged = format!("{PLACEHOLDER}{}", uuid::Uuid::nil());
     assert_eq!(spools.size_of(&forged), None);
-    assert!(spools.take(&forged).is_none());
+    assert!(spools.spooled(&forged).is_none());
 }

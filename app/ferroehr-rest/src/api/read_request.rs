@@ -9,36 +9,19 @@ use axum::response::{IntoResponse, Response};
 use indexmap::IndexMap;
 use openehr_its::rest::routes::{Lookup, lookup};
 
-use bytes::Bytes;
-#[cfg(feature = "multimedia")]
-use std::sync::Arc;
-
 use crate::api::RequestParts;
-use crate::state::AppState;
 
 /// Decompose a whole axum [`Request`](axum::extract::Request) into the
 /// [`RequestParts`] snapshot an operation handler consumes.
 ///
 /// It takes the whole request because `bytes::Bytes` has no `ToSchema`, so a
-/// bare body extractor cannot appear in a documented handler. A canonical
-/// JSON COMPOSITION commit body has its large multimedia data spooled as it
-/// streams in, so the body and the text of its data are never held together
-/// (#5955).
+/// bare body extractor cannot appear in a documented handler.
 ///
 /// # Errors
 ///
 /// [`UnreadableRequest`] when a path parameter or the body cannot be read; the
 /// operation must not run on what was read instead.
 pub(crate) async fn into_parts(
-    state: &AppState,
-    request: axum::extract::Request,
-) -> Result<RequestParts, UnreadableRequest> {
-    snapshot(Some(state), request).await
-}
-
-/// [`into_parts`], with no body spooled without a `state`.
-async fn snapshot(
-    state: Option<&AppState>,
     request: axum::extract::Request,
 ) -> Result<RequestParts, UnreadableRequest> {
     let (mut parts, body) = request.into_parts();
@@ -55,20 +38,15 @@ async fn snapshot(
         Lookup::Matched(route) => Some(route),
         Lookup::MethodNotAllowed { .. } | Lookup::NotFound => None,
     };
-    let headers = parts.headers;
     #[cfg(feature = "multimedia")]
-    let (body, spooled) = match state.and_then(|s| spool_for(s, route.as_ref(), &headers)) {
-        Some(spool) => {
-            let (body, guard) = spooled_body(spool, body).await?;
-            (body, Some(Arc::new(guard)))
-        }
-        None => (whole_body(body).await?, None),
-    };
-    #[cfg(not(feature = "multimedia"))]
-    let body = {
-        let _: Option<&AppState> = state;
-        whole_body(body).await?
-    };
+    let spooled = parts
+        .extensions
+        .get::<std::sync::Arc<ferroehr_ext::multimedia::spool::SpoolGuard>>()
+        .cloned();
+    let headers = parts.headers;
+    let body = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .map_err(UnreadableRequest::from_body)?;
     Ok(RequestParts {
         path,
         query,
@@ -79,50 +57,6 @@ async fn snapshot(
         #[cfg(feature = "multimedia")]
         spooled,
     })
-}
-
-/// The whole body, read at once.
-async fn whole_body(body: axum::body::Body) -> Result<Bytes, UnreadableRequest> {
-    axum::body::to_bytes(body, usize::MAX)
-        .await
-        .map_err(UnreadableRequest::from_body)
-}
-
-/// The spool for the body of a COMPOSITION create or update sent as canonical
-/// JSON, when the service offloads multimedia.
-#[cfg(feature = "multimedia")]
-fn spool_for(
-    state: &AppState,
-    route: Option<&openehr_its::rest::routes::RouteMatch>,
-    headers: &http::HeaderMap,
-) -> Option<ferroehr_ext::multimedia::spool::BodySpool> {
-    let commit = route
-        .is_some_and(|r| matches!(r.operation_id, "composition_create" | "composition_update"));
-    if !commit
-        || crate::negotiate::content_type_format(headers)
-            != Some(crate::negotiate::WireFormat::CanonicalJson)
-    {
-        return None;
-    }
-    let length = headers
-        .get(http::header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<u64>().ok());
-    state.backend().body_spool(length)
-}
-
-/// The body read frame by frame through `spool`.
-#[cfg(feature = "multimedia")]
-async fn spooled_body(
-    mut spool: ferroehr_ext::multimedia::spool::BodySpool,
-    body: axum::body::Body,
-) -> Result<(Bytes, ferroehr_ext::multimedia::spool::SpoolGuard), UnreadableRequest> {
-    use futures::StreamExt as _;
-    let mut frames = body.into_data_stream();
-    while let Some(frame) = frames.next().await {
-        spool.feed(&frame.map_err(UnreadableRequest::from_body)?);
-    }
-    Ok(spool.finish())
 }
 
 /// A request [`into_parts`] cannot snapshot, answered with its own status.
@@ -185,7 +119,7 @@ mod tests {
         let router = Router::new().route(
             "/x/{id}",
             axum::routing::any(|request: axum::extract::Request| async move {
-                match snapshot(None, request).await {
+                match into_parts(request).await {
                     Ok(_) => http::StatusCode::OK.into_response(),
                     Err(unreadable) => unreadable.into_response(),
                 }
@@ -241,7 +175,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_outside_a_route_is_a_500() {
         let Err(unreadable) =
-            snapshot(None, axum::extract::Request::new(axum::body::Body::empty())).await
+            into_parts(axum::extract::Request::new(axum::body::Body::empty())).await
         else {
             panic!("a request no route matched recorded no path parameters to read");
         };

@@ -435,7 +435,7 @@ pub(super) fn plan_offload_typed(
         let Some(data) = value.data.take() else {
             return Ok(());
         };
-        let (digest, size, data) = if let Some(spooled) = spools.take(&data) {
+        let (digest, size, data) = if let Some(spooled) = spools.spooled(&data) {
             (
                 spooled.digest,
                 spooled.size,

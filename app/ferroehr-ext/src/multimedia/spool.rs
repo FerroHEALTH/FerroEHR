@@ -10,8 +10,9 @@
 //! small rewritten body, and each string a `data` member holds that decodes
 //! past the offload threshold goes to a spool as its decoded bytes, with a
 //! placeholder in its place. The commit's plan takes the spooled bytes by the
-//! placeholder ([`Spools::take`]) and uploads them, so the bytes of a blob are
-//! held once, decoded, and no text of them at all.
+//! placeholder and uploads them, so the bytes of a blob are held once,
+//! decoded, and no text of them at all. They stay spooled until the request
+//! ends, so a request that runs again finds them again.
 //!
 //! A string the spool cannot reproduce exactly, one with an escape, a character
 //! outside standard base64 or padding before its end, is given back as the text
@@ -81,10 +82,15 @@ impl Spools {
         self.lock().get(token).map(|spooled| spooled.size)
     }
 
-    /// Takes the blob `text` names out of the spool, when it names one.
-    pub(super) fn take(&self, text: &str) -> Option<Spooled> {
+    /// The blob `text` names, when it names one. It stays spooled until its
+    /// request ends, so a request that runs again finds it again.
+    pub(super) fn spooled(&self, text: &str) -> Option<Spooled> {
         let token = Self::token(text)?;
-        self.lock().remove(token)
+        self.lock().get(token).map(|held| Spooled {
+            digest: held.digest,
+            size: held.size,
+            chunks: held.chunks.clone(),
+        })
     }
 
     /// The base64 text of the blob `text` names: the text the body carried.
@@ -208,7 +214,7 @@ struct DataString {
 }
 
 /// A canonical JSON request body read as it streams in, its large `data`
-/// strings spooled ([`Spools`]).
+/// strings spooled.
 pub struct BodySpool {
     spools: Spools,
     /// The base64 length past which a `data` string decodes past the
@@ -435,7 +441,7 @@ impl BodySpool {
         let mut text = std::mem::take(&mut data.window);
         let mut used = 0;
         let mut whole = true;
-        for window in text.chunks_exact(WINDOW) {
+        for window in text.as_chunks::<WINDOW>().0 {
             if data.padded || !decode_into(data, window) {
                 whole = false;
                 break;

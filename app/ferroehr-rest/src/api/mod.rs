@@ -414,7 +414,7 @@ macro_rules! guarded_handler {
             axum::extract::State(state): axum::extract::State<$crate::state::AppState>,
             request: axum::extract::Request,
         ) -> axum::response::Response {
-            match $crate::api::read_request::into_parts(&state, request).await {
+            match $crate::api::read_request::into_parts(request).await {
                 Ok(parts) => $crate::api::guarded_dispatch(state, $op, parts, $handler).await,
                 Err(unreadable) => axum::response::IntoResponse::into_response(unreadable),
             }
