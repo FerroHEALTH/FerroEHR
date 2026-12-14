@@ -558,7 +558,7 @@ dependencies = [
  "addr2line",
  "cfg-if",
  "libc",
- "miniz_oxide",
+ "miniz_oxide 0.8.9",
  "object 0.37.3",
  "rustc-demangle",
  "windows-link",
@@ -643,7 +643,16 @@ version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef6e59298da389bc0649c7463856b34c6e17fe542f88939426ede4436c6b1195"
 dependencies = [
- "bitfields-impl",
+ "bitfields-impl 1.0.3",
+]
+
+[[package]]
+name = "bitfields"
+version = "3.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc060e0c6ccf1573af560ead0cf52a802771658ee29a1f28336103070e450eb1"
+dependencies = [
+ "bitfields-impl 3.2.4",
 ]
 
 [[package]]
@@ -655,6 +664,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "thiserror",
+]
+
+[[package]]
+name = "bitfields-impl"
+version = "3.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "647e44daa78d36c85ef0e949be07bec8d3371b2ad992ba333ccdfc967f951c42"
+dependencies = [
+ "derive_more",
+ "getset",
+ "proc-macro2",
+ "quote",
+ "rustversion",
+ "strum",
+ "strum_macros",
+ "syn 3.0.10",
  "thiserror",
 ]
 
@@ -890,6 +916,15 @@ name = "buffer-redux"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "431a9cc8d7efa49bc326729264537f5e60affce816c66edf434350778c9f4f54"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "buffer-redux"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "065008c35b5530c4006ef0558859da3c04aa0078a463bbc09654b35d08e82177"
 dependencies = [
  "memchr",
 ]
@@ -2220,7 +2255,7 @@ dependencies = [
  "jiff 1.1.1",
  "jiff-sqlx",
  "jsonschema",
- "miniz_oxide",
+ "miniz_oxide 0.8.9",
  "moka",
  "opendal",
  "openehr-adl",
@@ -2234,7 +2269,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "pem",
- "pgp",
+ "pgp 0.22.1",
  "pprof",
  "proptest",
  "quick-xml 0.42.0",
@@ -2470,7 +2505,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9aedd86554b82fc50bcf537587ae205199c7cd37ab770a2ea0eadb4367ee3498"
 dependencies = [
  "aws-lc-rs",
- "pgp",
+ "pgp 0.21.1",
  "rand 0.8.7",
  "thiserror",
  "zeroize",
@@ -2775,12 +2810,12 @@ checksum = "b7ac824320a75a52197e8f2d787f6a38b6718bb6897a35142d749af3c0e8f4fe"
 
 [[package]]
 name = "flate2"
-version = "1.1.9"
+version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "843fba2746e448b37e26a819579957415c8cef339bf08564fe8b7ddbd959573c"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
  "crc32fast",
- "miniz_oxide",
+ "miniz_oxide 0.9.1",
  "zlib-rs",
 ]
 
@@ -3073,6 +3108,17 @@ dependencies = [
  "r-efi 6.0.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "getset"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f44bc5025378c345a2ac9b9522255226fa256ddf005b2670cac0e4304ea4dda7"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4298,6 +4344,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
 dependencies = [
  "adler2",
+]
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
  "simd-adler32",
 ]
 
@@ -5320,10 +5375,10 @@ dependencies = [
  "aes-kw",
  "argon2 0.5.3",
  "base64 0.22.1",
- "bitfields",
+ "bitfields 1.0.3",
  "block-padding",
  "blowfish",
- "buffer-redux",
+ "buffer-redux 1.1.0",
  "byteorder",
  "bytes",
  "camellia",
@@ -5332,6 +5387,75 @@ dependencies = [
  "cipher",
  "const-oid 0.9.6",
  "crc24",
+ "curve25519-dalek",
+ "cx448",
+ "derive_builder",
+ "derive_more",
+ "des",
+ "digest 0.10.7",
+ "dsa",
+ "eax",
+ "ecdsa",
+ "ed25519-dalek",
+ "elliptic-curve",
+ "flate2",
+ "generic-array",
+ "hex",
+ "hkdf 0.12.4",
+ "idea",
+ "k256",
+ "log",
+ "md-5 0.10.6",
+ "memchr",
+ "nom 8.0.0",
+ "num-bigint-dig",
+ "num-traits",
+ "num_enum",
+ "ocb3",
+ "p256",
+ "p384",
+ "p521",
+ "rand 0.8.7",
+ "replace_with",
+ "ripemd",
+ "rsa 0.9.10",
+ "sha1 0.10.7",
+ "sha1-checked",
+ "sha2 0.10.9",
+ "sha3",
+ "signature 2.2.0",
+ "smallvec",
+ "snafu",
+ "subtle",
+ "twofish",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
+name = "pgp"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95380663707de1f3dadd9217979d0df1283ad006c78c08beddd926908c0916d6"
+dependencies = [
+ "aead",
+ "aes",
+ "aes-gcm",
+ "aes-kw",
+ "argon2 0.5.3",
+ "base64 0.22.1",
+ "bitfields 3.2.4",
+ "block-padding",
+ "blowfish",
+ "buffer-redux 2.0.0",
+ "byteorder",
+ "bytes",
+ "camellia",
+ "cast5",
+ "cfb-mode",
+ "cipher",
+ "const-oid 0.9.6",
+ "crc",
  "curve25519-dalek",
  "cx448",
  "derive_builder",
