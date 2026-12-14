@@ -469,12 +469,19 @@ macro_rules! intake_ctes {
         WHERE s.digest = n.digest AND s.retain_until < n.until \
           AND n.digest NOT IN (SELECT b.digest FROM batch b) \
        RETURNING s.digest), \
+     coding AS ( \
+       INSERT INTO audit.access_log_coding (key, action_terminology, action_code, \
+         result_terminology, result_code) \
+       SELECT DISTINCT audit.access_log_coding_key(u.c10, u.c11, u.c12, u.c13), \
+              u.c10, u.c11, u.c12, u.c13 \
+         FROM u WHERE num_nonnulls(u.c10, u.c11, u.c12, u.c13) > 0 ORDER BY 1 \
+       ON CONFLICT (key) DO NOTHING), \
      written AS ( \
-       INSERT INTO audit.access_log_entry (record_type, uid, time_recorded, content, shared, \
-         content_digest, ehr_id, party_id, retain_until, action_terminology, action_code, \
-         result_terminology, result_code, event_action, event_outcome, principal, patient_id, \
-         resource_id, request_id, client_ip, classified_ehr_id, render_policy_id, search_tokens) \
-       SELECT u.c1, u.c2::uuid, u.c3::timestamptz, u.c4, \
+       INSERT INTO audit.access_log_entry (uid, time_recorded, content, shared, \
+         content_digest, ehr_id, party_id, retain_until, coding, event_action, event_outcome, \
+         principal, patient_id, resource_id, request_id, client_ip, classified, \
+         render_policy_id, search_tokens) \
+       SELECT u.c2::uuid, u.c3::timestamptz, u.c4, \
               CASE WHEN u.c5 IS NOT NULL \
                         AND inbatch.digest IS NULL \
                         AND (held.digest IS NULL \
@@ -484,7 +491,12 @@ macro_rules! intake_ctes {
                             held.digest IS NOT NULL) \
                    ELSE u.c5 END, \
               u.c6, audit.access_log_canonical_uuid(u.c7), u.c8, u.c9::date, \
-              u.c10, u.c11, u.c12, u.c13, u.c14, u.c15, u.c16, u.c17, u.c18, u.c19, u.c20, u.c21, \
+              audit.access_log_coding_key(u.c10, u.c11, u.c12, u.c13), \
+              u.c14, u.c15, u.c16, u.c17, u.c18, u.c19, u.c20, \
+              CASE WHEN u.c21 IS NULL THEN false \
+                   WHEN audit.access_log_canonical_uuid(u.c21) \
+                        IS NOT DISTINCT FROM audit.access_log_canonical_uuid(u.c7) THEN true \
+                   ELSE audit.access_log_intake_classified_elsewhere() END, \
               CASE WHEN u.c23 IS NOT NULL AND policy.digest IS NULL \
                    THEN octet_length(audit.access_log_intake_unknown( \
                             'render policy', encode(u.c23, 'hex'), false)) \
