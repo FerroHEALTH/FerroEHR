@@ -16,7 +16,7 @@
 #
 # What you must set
 #
-# This file lists 768 keys. A deployment that holds real data sets the 8 below,
+# This file lists 769 keys. A deployment that holds real data sets the 8 below,
 # the only live lines; every other key is optional and runs on the built-in
 # default its `#?` line shows, or stays unset where its note says so.
 #
@@ -119,6 +119,10 @@ profile = "sandbox"
 #? compression = true
 # The smallest response body that is compressed. Optional (infrastructure).
 #? compression_min_size = "1KiB"
+# The level gzip and Brotli compress at, 1 to 9: 3 by default, which spends
+# about 15% less encoder CPU than 6 for 1 to 9% more bytes. Optional
+# (infrastructure).
+#? compression_level = 3
 # Whether a request body in `Content-Encoding: gzip` or `br` is decoded before
 # a handler reads it. On, any other coding is refused `415` with
 # `Accept-Encoding` (RFC 9110 §15.5.16, RFC 7694 §3), and `body_limit` holds

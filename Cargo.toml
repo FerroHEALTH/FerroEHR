@@ -270,8 +270,10 @@ ferrohealth-health = { version = "=0.1.1", default-features = false }
 # that TLS, TLS 1.3 alone unless `min_version` is lowered, and gives the
 # healthcheck its listener's versions; 0.16.4 publishes the key exchange test
 # peer the tests take (`test-peer`); 0.16.5 installs its provider as the
-# rustls process default in `run::Run`. Verified on crates.io 2026-12-10.
-ferrohealth-server = { version = "=0.16.7", default-features = false }
+# rustls process default in `run::Run`; 0.17.0 adds `compression_level`, the
+# level a response is compressed at, 3 by default. Verified on crates.io
+# 2026-12-14.
+ferrohealth-server = { version = "=0.17.0", default-features = false }
 # The family's telemetry (FerroSYS): the `[telemetry]` section, the console,
 # the one OpenTelemetry provider read by Prometheus and pushed over OTLP, the
 # request log with its `http.server.request.duration` histogram, and the panic
@@ -283,8 +285,9 @@ ferrohealth-telemetry = { version = "=0.6.5", features = ["axum", "otlp", "prome
 # latency window the request log fills (`telemetry`, its `Recorder`), and the
 # start and daily reporter over FerroEHR's PostgreSQL state store; 0.8.0 speaks
 # TLS 1.3 alone to the collector unless `[usage_report] min_version` lowers it.
-# 0.9.1 requires rustls 0.23.48. Verified on crates.io 2026-12-10.
-ferrohealth-usage-report = { version = "=0.9.1", features = ["telemetry"] }
+# 0.9.1 requires rustls 0.23.48; 0.10.0 builds on `ferrohealth-server` 0.17.
+# Verified on crates.io 2026-12-14.
+ferrohealth-usage-report = { version = "=0.10.0", features = ["telemetry"] }
 
 # ── Terminology (the client of the one FHIR terminology server) ───────────────
 # FerroBRIDGE's FHIR terminology client: `$lookup`, `$validate-code`,
