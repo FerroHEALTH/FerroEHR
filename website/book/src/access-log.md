@@ -21,8 +21,11 @@ reads it as the entry of that EHR, under its own uid: the person's trail, the
 ITI-81 search, the export of one EHR, the deliveries and the AQL over the log
 (EHDS Annex II 3.2, "every access event or group of events"). A member is
 sealed, kept and erased as an entry is, and an erasure of one member leaves
-the request's entry and its other members as they were. The member carries
-the request's categories, origins and row count, not those of its own EHR.
+the request's entry and its other members as they were. A member carries
+none of the facts the request read from every EHR it reached (the
+categories, the origins, the row count, the confidentiality and the review
+level), so one person's record never shows what another's held; the
+request's entry keeps them.
 
 The administrative routes that touch an EHR write entries the same way, one
 per EHR they touched: the physical EHR delete, one EHR or in bulk; the

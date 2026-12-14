@@ -77,11 +77,21 @@ impl Member {
     /// `entry`, the member's record as its row renders it (the group's entry
     /// under the member's uid and EHR), with the member's subject of care
     /// and lookup flag in its access details, as the drain writes them for
-    /// the entry of one EHR.
+    /// the entry of one EHR, and none of the facts the group read from every
+    /// EHR it reached.
+    ///
+    /// The group's categories, origins, row counts, confidentiality and
+    /// review level are read from the data of all its EHRs, so a member
+    /// carries none of them: one person's record never shows what another's
+    /// held (GDPR Art. 9(1), EHDS Art. 9(2)). The group keeps them (EHDS
+    /// Annex II 3.2(c) and (e)).
     ///
     /// # Errors
     /// [`MemberError::Details`] when the entry's access details do not read.
     pub fn dressed(&self, mut entry: AccessLogEntry) -> Result<AccessLogEntry, MemberError> {
+        entry.items = None;
+        entry.outcome.delivered = None;
+        entry.security_labels = None;
         entry.other_details = with_subject(entry.other_details.take(), self)?;
         Ok(entry)
     }
@@ -178,8 +188,23 @@ pub fn belongs(uid: uuid::Uuid, group: uuid::Uuid) -> bool {
     position(uid).is_some_and(|(_, tail)| tail == group.as_bytes()[9..])
 }
 
-/// `details` with the member's subject of care and lookup flag added, as the
-/// drain writes them for the entry of one EHR.
+/// The access details the group read from the data of all its EHRs, which
+/// no member carries ([`Member::dressed`]).
+#[cfg(feature = "fhir")]
+const GROUP_FACTS: &[crate::access_log::details::Detail] = &[
+    crate::access_log::details::Detail::ResultCount,
+    crate::access_log::details::Detail::Origin,
+    crate::access_log::details::Detail::OriginCount,
+    crate::access_log::details::Detail::CategoryContent,
+    crate::access_log::details::Detail::Review,
+    crate::access_log::details::Detail::Summary,
+    crate::access_log::details::Detail::Subject,
+    crate::access_log::details::Detail::SubjectLookupFailed,
+];
+
+/// `details` without the group's facts ([`GROUP_FACTS`]), with the member's
+/// subject of care and lookup flag added, as the drain writes them for the
+/// entry of one EHR.
 #[cfg(feature = "fhir")]
 fn with_subject(
     details: Option<ItemStructure>,
@@ -188,6 +213,7 @@ fn with_subject(
 {
     use crate::access_log::details::{Detail, DetailsWriter};
     let mut tree = DetailsWriter::of(details).map_err(MemberError::Details)?;
+    tree.remove(GROUP_FACTS);
     if let Some(subject) = &member.subject {
         tree.identifier(
             Detail::Subject,

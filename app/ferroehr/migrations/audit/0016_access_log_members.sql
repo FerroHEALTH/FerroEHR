@@ -161,6 +161,65 @@ $$;
 COMMENT ON FUNCTION audit.access_log_member_uid(uuid, bigint) IS
     'The uid of the member at p_id of the group whose entry''s uid is p_group (access_log::member::uid).';
 
+-- The document of a member as access_log::member::Member::dressed renders
+-- it, from p_doc, its group's document under the member's uid and EHR:
+-- without the facts the group read from every EHR it reached (its items, the
+-- delivered count, the security labels and the access details result count,
+-- origin, origin count, category content, review and summary), with the
+-- member's subject of care and lookup flag in its access details. The AQL
+-- over the log reads a member's access details through it.
+CREATE FUNCTION audit.access_log_member_document(p_doc jsonb, p_subject text,
+                                                 p_namespace text, p_failed boolean)
+    RETURNS jsonb
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT CASE WHEN p_doc OPERATOR(pg_catalog.->>) '_type' OPERATOR(pg_catalog.<>) 'ACCESS_LOG_ENTRY'
+                THEN p_doc
+           ELSE pg_catalog.jsonb_set(
+                    (p_doc OPERATOR(pg_catalog.-) ARRAY['items', 'security_labels'])
+                        #- '{outcome,delivered}',
+                    '{other_details}',
+                    coalesce(p_doc OPERATOR(pg_catalog.->) 'other_details', '{}'::jsonb)
+                    OPERATOR(pg_catalog.||) pg_catalog.jsonb_build_object('items',
+                        coalesce((SELECT pg_catalog.jsonb_agg(i.v ORDER BY i.code, i.n)
+                                    FROM (SELECT x.v, x.v OPERATOR(pg_catalog.->>) 'archetype_node_id' AS code,
+                                                 x.n
+                                            FROM pg_catalog.jsonb_array_elements(
+                                                     p_doc OPERATOR(pg_catalog.#>) '{other_details,items}')
+                                                 WITH ORDINALITY AS x (v, n)
+                                           WHERE NOT (x.v OPERATOR(pg_catalog.->>) 'archetype_node_id'
+                                                      OPERATOR(pg_catalog.=) ANY (ARRAY['id22', 'id23',
+                                                          'id27', 'id28', 'id29', 'id31', 'id38',
+                                                          'id40']))
+                                          UNION ALL
+                                          SELECT pg_catalog.jsonb_build_object(
+                                                     '_type', 'ELEMENT',
+                                                     'name', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_TEXT', 'value', 'subject'),
+                                                     'archetype_node_id', 'id22',
+                                                     'value', pg_catalog.jsonb_strip_nulls(
+                                                         pg_catalog.jsonb_build_object(
+                                                             '_type', 'DV_IDENTIFIER',
+                                                             'issuer', p_namespace,
+                                                             'id', p_subject))),
+                                                 'id22', 0::bigint
+                                           WHERE p_subject IS NOT NULL
+                                          UNION ALL
+                                          SELECT pg_catalog.jsonb_build_object(
+                                                     '_type', 'ELEMENT',
+                                                     'name', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_TEXT',
+                                                         'value', 'subject lookup failed'),
+                                                     'archetype_node_id', 'id23',
+                                                     'value', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_BOOLEAN', 'value', true)),
+                                                 'id23', 0::bigint
+                                           WHERE p_failed) AS i), '[]'::jsonb)),
+                    true) END
+$$;
+COMMENT ON FUNCTION audit.access_log_member_document(jsonb, text, text, boolean) IS
+    'The document of a member from its group''s document under the member''s uid and EHR, as access_log::member::Member::dressed renders it.';
+
 -- Discards the records held under reservations that never committed, the
 -- members of a held entry with it.
 CREATE OR REPLACE FUNCTION audit.audit_intake_discard(p_ids uuid[]) RETURNS bigint

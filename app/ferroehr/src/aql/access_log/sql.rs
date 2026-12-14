@@ -441,8 +441,13 @@ enum Part {
 
 macro_rules! document {
     () => {
-        "audit.access_log_document(r.content, sh.content, r.record_type, \
-         r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id)"
+        "CASE WHEN r.member_group IS NULL \
+              THEN audit.access_log_document(r.content, sh.content, r.record_type, \
+                   r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id) \
+              ELSE audit.access_log_member_document( \
+                   audit.access_log_document(r.content, sh.content, r.record_type, \
+                   r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id), \
+                   r.member_subject, r.member_namespace, r.member_failed) END"
     };
 }
 

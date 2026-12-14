@@ -237,6 +237,15 @@ impl DetailsWriter {
         }
     }
 
+    /// Removes every element of each of `details`.
+    pub fn remove(&mut self, details: &[Detail]) {
+        self.items.retain(|item| {
+            !details
+                .iter()
+                .any(|detail| node(item) == detail.code())
+        });
+    }
+
     /// Adds `value` as the element of `detail`.
     pub fn value(&mut self, detail: Detail, value: DataValue) {
         self.items.push(Item::Element(Box::new(Element {
