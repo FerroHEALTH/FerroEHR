@@ -128,10 +128,15 @@ pub fn example_composition_tree(
             root: wt.tree.rm_type.clone(),
         });
     }
-    let flat = example_composition_flat(wt, level);
-    let doc = crate::flat::sim::flat::parse_flat(&flat)?;
     let options = BuildOptions::for_template(wt);
-    let mut tree = composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options)?;
+    // The FLAT document and its tree are dropped before the fills, so the
+    // example's peak holds only the built tree.
+    let mut tree = {
+        let flat = example_composition_flat(wt, level);
+        let doc = crate::flat::sim::flat::parse_flat(&flat)?;
+        drop(flat);
+        composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options)?
+    };
     for fill in mandatory_fills(&wt.tree)? {
         for_each_in_tree(&mut *tree, &fill.owner, &mut |obj| {
             if !obj.is_set(&fill.stub.attr) {
