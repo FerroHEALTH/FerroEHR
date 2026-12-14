@@ -19,7 +19,7 @@ use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 pub struct CreateWorkPlanExecution {
     /// The work plan definition.
     pub definition: DefinitionId,
-    /// The subject; absent under `/ehr/{ehr_id}`, where the EHR's subject is meant.
+    /// The subject; for an individual subject, the subject of the EHR `openehr-ehr-id` names, which it may leave out (rule R9).
     pub subject: Option<Box<PartyProxy>>,
     /// The IANA time zone; absent, the deployment's default.
     pub time_zone: Option<String>,
