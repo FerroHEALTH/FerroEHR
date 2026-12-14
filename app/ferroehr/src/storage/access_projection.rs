@@ -283,6 +283,16 @@ pub(crate) fn observe_revisions(row: &sqlx::postgres::PgRow) -> Result<(), sqlx:
             Err(error) => return Err(error),
         }
     }
+    observe_party_revisions(row)
+}
+
+/// Notes the party store's revisions a ride's statement read through the
+/// clinical door ([`party_revisions!`], #6320), and nothing outside a ride or
+/// for a row that selects none.
+///
+/// # Errors
+/// [`sqlx::Error`] when the column does not decode.
+pub(crate) fn observe_party_revisions(row: &sqlx::postgres::PgRow) -> Result<(), sqlx::Error> {
     // Outside a ride no statement selects them, and a missing column's error is an allocation.
     let party = if crate::party_binding::request::riding() {
         match row.try_get::<Option<(i64, bool, i64)>, _>(PARTY_REVISIONS) {

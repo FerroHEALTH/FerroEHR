@@ -339,6 +339,8 @@ struct Budget {
 // NOTE: our own design (#7533), the release pings are exact, as Linux and macOS count them alike.
 // NOTE: owner decision of 2026-12-12 (#7552), the WAL of a path that writes an access record
 // counts the record's whole write, its row and its search indexes, at the measured figure.
+// NOTE: owner-delegated decision of 2026-12-14 (#7212), the template example and the stored query
+// read and list carry the party door's call, one nested statement, for one round trip fewer.
 // NOTE: owner decision of 2026-12-13 (#7611), a window measures its costs with the
 // `sqlx::query` events off, as a server pays them, and its round trips in a pass of their own.
 const BUDGETS: [Budget; 44] = [
@@ -800,9 +802,9 @@ const BUDGETS: [Budget; 44] = [
         least: 3_563,
         allocations: 3_623,
         peak_bytes: 154_000,
-        round_trips: 3,
-        pings: 3,
-        nested: 2,
+        round_trips: 2,
+        pings: 2,
+        nested: 1,
         notifies: 0,
         wal: 1059,
         wire: 3024,
@@ -826,9 +828,9 @@ const BUDGETS: [Budget; 44] = [
         least: 661,
         allocations: 721,
         peak_bytes: 72_000,
-        round_trips: 2,
-        pings: 2,
-        nested: 0,
+        round_trips: 1,
+        pings: 1,
+        nested: 1,
         notifies: 0,
         wal: 1208,
         wire: 1241,
@@ -839,9 +841,9 @@ const BUDGETS: [Budget; 44] = [
         least: 619,
         allocations: 679,
         peak_bytes: 72_000,
-        round_trips: 2,
-        pings: 2,
-        nested: 0,
+        round_trips: 1,
+        pings: 1,
+        nested: 1,
         notifies: 0,
         wal: 960,
         wire: 983,

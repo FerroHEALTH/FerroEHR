@@ -1,0 +1,1 @@
+- The template example (`GET /definition/template/adl1.4/{template_id}/example`) and the stored query read and list read the party store's revisions inside their one clinical statement, so each sends one database round trip fewer and takes one pooled connection fewer per request.
