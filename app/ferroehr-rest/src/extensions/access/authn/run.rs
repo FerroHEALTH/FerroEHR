@@ -222,11 +222,11 @@ async fn riding(
     // NOTE: our own design (#6320), a ride decides on the party copies as they stand, and its
     // answer leaves only once they held the store's revisions its clinical statement read.
 
-    // The rerun keeps the request's extensions (its matched route and request id) and an AQL
-    // POST's body, the same bytes.
+    // NOTE: our own design (#7680), the rerun keeps the request line, the headers and what the
+    // server stack put in, and is routed again, so no copy of the extension map is made.
     let again = {
         let _copies = stage::enter(Stage::Copies);
-        parts.clone()
+        Again::of(&parts)
     };
     let door = Some(layer.service.grants().held_snapshot());
     let bindings = Some(Arc::clone(layer.service.bindings()));
@@ -259,18 +259,99 @@ async fn riding(
     // the request runs on the path that reads the store's revisions first.
     drop((resp, records));
     ferroehr::telemetry::access_path::count_policy_rerun(op);
-    Box::pin(decided(
-        &layer,
-        access,
-        Request::from_parts(again, kept.map_or_else(Body::empty, Body::from)),
-        &mut next,
-    ))
-    .await
+    let rerun = again.request(
+        kept,
+        RerunOf {
+            layer: layer.clone(),
+            access,
+        },
+    );
+    Box::pin(onward(&mut layer.rerun.clone(), rerun)).await
+}
+
+/// What a ride keeps to run its request once more (#7680): the request line
+/// as the API router received it, every header, and what the server stack
+/// above the router put in. The router builds its own extensions again when
+/// the rerun is routed ([`rerun`]).
+#[derive(Debug)]
+struct Again {
+    method: http::Method,
+    uri: http::Uri,
+    version: http::Version,
+    headers: http::HeaderMap,
+    id: Option<ferrohealth_telemetry::request_log::RequestId>,
+    client: Option<ferrohealth_server::client_address::ClientAddress>,
+    peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
+}
+
+impl Again {
+    /// What a rerun of the request `parts` needs.
+    fn of(parts: &http::request::Parts) -> Self {
+        let extensions = &parts.extensions;
+        Self {
+            method: parts.method.clone(),
+            uri: extensions
+                .get::<axum::extract::OriginalUri>()
+                .map_or_else(|| parts.uri.clone(), |original| original.0.clone()),
+            version: parts.version,
+            headers: parts.headers.clone(),
+            id: extensions.get().cloned(),
+            client: extensions.get().copied(),
+            peer: extensions.get().copied(),
+        }
+    }
+
+    /// The rerun's request, with the body `kept` and what decides it again,
+    /// `rerun`.
+    fn request(self, kept: Option<Bytes>, rerun: RerunOf) -> Request {
+        let mut req = Request::new(kept.map_or_else(Body::empty, Body::from));
+        *req.method_mut() = self.method;
+        *req.uri_mut() = self.uri;
+        *req.version_mut() = self.version;
+        *req.headers_mut() = self.headers;
+        let extensions = req.extensions_mut();
+        if let Some(id) = self.id {
+            extensions.insert(id);
+        }
+        if let Some(client) = self.client {
+            extensions.insert(client);
+        }
+        if let Some(peer) = self.peer {
+            extensions.insert(peer);
+        }
+        extensions.insert(rerun);
+        req
+    }
+}
+
+/// What a rerun is decided again by: the layer and the verified caller of
+/// the ride the store overtook.
+#[derive(Clone)]
+pub(crate) struct RerunOf {
+    layer: AuthLayer,
+    access: Access,
+}
+
+/// The layer of the router a ride's rerun is routed through (#7680): it
+/// decides the routed request again on the path that reads the party store
+/// first, in place of the authentication a first run passes. A request that
+/// is no rerun is answered `500`, since only a ride sends one here.
+pub(crate) async fn rerun(mut req: Request, mut next: Next) -> Response {
+    let Some(RerunOf { layer, access }) = req.extensions_mut().remove::<RerunOf>() else {
+        return crate::overview::error::status_error_response(
+            http::StatusCode::INTERNAL_SERVER_ERROR,
+            "a request reached the rerun router without a ride",
+        );
+    };
+    Box::pin(decided(&layer, access, req, &mut next)).await
 }
 
 /// The request of the verified `access` bound, granted, gated and served:
 /// everything of it that rests on the party copies.
-async fn decided(layer: &AuthLayer, access: Access, mut req: Request, next: &mut Next) -> Response {
+async fn decided<S>(layer: &AuthLayer, access: Access, mut req: Request, next: &mut S) -> Response
+where
+    S: tower::Service<Request, Response = Response, Error = std::convert::Infallible>,
+{
     let (auth, live) = (&layer.authenticator, layer.service.grants());
     match stage::instrument(Stage::Bind, auth.bind(access)).await {
         Ok(Authenticated { principal, fresh }) => {
@@ -402,8 +483,15 @@ fn judged(
 
 /// The rest of the stack run on `req`, through `next` without spending it,
 /// so a ride's rerun takes the same `next` (#6320).
-async fn onward(next: &mut Next, req: Request) -> Response {
-    match stage::instrument(Stage::Below, tower::Service::call(next, req)).await {
+async fn onward<S>(next: &mut S, req: Request) -> Response
+where
+    S: tower::Service<Request, Response = Response, Error = std::convert::Infallible>,
+{
+    let ready = match std::future::poll_fn(|cx| next.poll_ready(cx)).await {
+        Ok(()) => next,
+        Err(never) => match never {},
+    };
+    match stage::instrument(Stage::Below, tower::Service::call(ready, req)).await {
         Ok(resp) => resp,
         Err(never) => match never {},
     }

@@ -36,6 +36,8 @@
               cfg(test)-only, so #[expect] would be unfulfilled in the non-test build"
 )]
 
+mod routed;
+
 use std::sync::Arc;
 
 use axum::Router;
@@ -43,7 +45,7 @@ use axum::extract::State;
 use axum::middleware::from_fn_with_state;
 use axum::response::Response;
 use ferroehr::telemetry::stage::{self, Stage};
-use ferrohealth_server::caller_rate::{self, CallerKey, CallerLimit};
+use ferrohealth_server::caller_rate::{CallerKey, CallerLimit};
 use ferrohealth_server::health::Health;
 use ferrohealth_server::panic::PanicBody;
 use ferrohealth_server::refusal::RefusalBody;
@@ -185,20 +187,13 @@ pub fn routes(state: AppState, authenticator: &Arc<Authenticator>) -> Router {
     // NOTE: the overview's SHOULD-`501` (`Requests_and_responses.md` §HTTP
     // Methods) is honoured for a recognised but unimplemented operation via
     // `ApiError::NotImplemented`.
-    let api = crate::api::api_router(&namespaces)
-        .method_not_allowed_fallback(error::method_not_allowed_handler)
-        .layer(axum::middleware::from_fn(release_after_handler));
-    // Added before the authentication layer, which in axum's outermost-last
-    // ordering puts it inside: the subject it keys on exists only after auth.
-    let api = match cfg.server.caller_rate {
-        Some(rate) => api
-            .layer(from_fn_with_state(
-                CallerLimit::new(rate),
-                caller_rate::limit,
-            ))
-            .layer(axum::middleware::from_fn(caller_key)),
-        None => api,
-    };
+    let limit = cfg.server.caller_rate.map(CallerLimit::new);
+    let api = routed::routed(&namespaces, limit.clone());
+    // NOTE: our own design (#7680), a ride's rerun is routed through the same routes again, below
+    // the limits and the audit, so routing builds its own extensions and nothing records twice.
+    let rerun = routed::routed(&namespaces, limit)
+        .layer(axum::middleware::from_fn(authn::run::rerun))
+        .with_state(state.clone());
     let api = api.layer(from_fn_with_state(
         authn::AuthLayer {
             authenticator: Arc::clone(authenticator),
@@ -218,6 +213,7 @@ pub fn routes(state: AppState, authenticator: &Arc<Authenticator>) -> Router {
             served: Arc::new(crate::api::served::ServedMethods::new(&namespaces)),
             rides: Arc::new(authn::run::Rides::new(&namespaces)),
             service: state.backend_handle(),
+            rerun,
         },
         |layer: State<authn::AuthLayer>,
          req: axum::extract::Request,

@@ -163,6 +163,7 @@ mod reference_pages;
 mod release_before_render;
 mod repeated_member_names_http;
 mod representation_http;
+mod ride_rerun_http;
 mod sandbox_seed_http;
 mod scim_endpoint;
 mod scim_protocol;
