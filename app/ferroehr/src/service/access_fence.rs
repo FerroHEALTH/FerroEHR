@@ -202,14 +202,13 @@ impl FerroEhrService {
     /// handing its connection back between looks
     /// ([`crate::db::acquire::handoff`]).
     ///
-    /// The first look, after the fences committed, names each session of the
-    /// clinical role that holds a snapshot (a statement running) or a
-    /// transaction id (a transaction that wrote, between its statements or in
-    /// its commit) by its process and the start of its transaction
-    /// (PostgreSQL 19, "The Cumulative Statistics System", `pg_stat_activity`);
-    /// the wait lasts until none of those transactions remains. A statement
-    /// that starts later reads the fences; the clinical writes, and the look,
-    /// run as the clinical role, which sees its own sessions.
+    /// The first look, after the fences committed, names each clinical-role
+    /// session holding a snapshot (a statement running) or a transaction id
+    /// (a transaction that wrote) by its process and transaction start
+    /// (PostgreSQL 19, "The Cumulative Statistics System", `pg_stat_activity`),
+    /// but an AQL read running with no transaction id
+    /// ([`crate::aql::exec::READ_MARK`]); the wait lasts until none remains.
+    /// A later statement reads the fences; the look runs as the clinical role.
     ///
     /// # Errors
     /// A retryable `503` when a look fails or the bound passes.
@@ -224,8 +223,11 @@ impl FerroEhrService {
              FROM pg_stat_activity a \
              WHERE a.datname = current_database() AND a.usename = current_user \
                AND a.pid <> pg_backend_pid() \
-               AND (a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL)",
+               AND (a.backend_xmin IS NOT NULL OR a.backend_xid IS NOT NULL) \
+               AND NOT coalesce(a.backend_xid IS NULL AND a.state = 'active' \
+                                 AND starts_with(a.query, $1), false)",
         )
+        .bind(crate::aql::exec::READ_MARK)
         .fetch_one(
             &mut *acquire(&self.pool)
                 .await

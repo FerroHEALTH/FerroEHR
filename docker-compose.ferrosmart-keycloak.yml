@@ -16,7 +16,7 @@
 # scopes, written into the ID Token's `roles`; and the demo user
 # clinician/clinician. FerroSMART's side is the environment below, the
 # setup FerroSMART documents for Keycloak:
-# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.12.1/docs/architecture.md#1316-upstream-providers-keycloak
+# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.12.2/docs/architecture.md#1316-upstream-providers-keycloak
 #
 # Keycloak runs in development mode (`start-dev`) with its data in the
 # container, on plain http at http://localhost:8380 in the issuer's network
@@ -29,7 +29,7 @@ services:
       - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROSMART_KEYCLOAK_PORT:-8380}:8380"
 
   ferrosmart-keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
     network_mode: service:identity-issuer
     command: ["start-dev", "--import-realm", "--http-port=8380"]
     environment:

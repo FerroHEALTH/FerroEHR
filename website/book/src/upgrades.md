@@ -140,7 +140,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.1.9-rc10 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 44.1.10-rc10 \
   -n ferroehr -f my-values.yaml | less
 ```
 
