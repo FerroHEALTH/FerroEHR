@@ -72,18 +72,22 @@ impl Exposure {
         self.held().entries.saturating_add(count) <= REDO_MAX
     }
 
-    /// Keeps `entries`, which answered before their flush.
+    /// Keeps `entries`, which answered before their flush, and wakes the
+    /// watch when it kept none before them.
     pub(super) fn expose(&self, entries: Vec<IntakeEntry>) {
         if entries.is_empty() {
             return;
         }
         let mut held = self.held();
+        let first = held.batches.is_empty();
         held.next = held.next.saturating_add(1);
         let number = held.next;
         held.entries = held.entries.saturating_add(entries.len());
         held.batches.push_back((number, entries));
         drop(held);
-        self.wake.notify_one();
+        if first {
+            self.wake.notify_one();
+        }
     }
 
     /// The number of the newest kept batch, `None` when none is kept.
