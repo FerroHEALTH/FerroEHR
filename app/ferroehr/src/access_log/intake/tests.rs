@@ -55,11 +55,11 @@ fn job(
 fn only_entries_of_more_than_one_ehr_are_a_population_request() {
     let one = "7d44b88c-4199-4bad-97dc-0000000000e1";
     let other = "7d44b88c-4199-4bad-97dc-0000000000e2";
-    assert!(!super::spans_ehrs(&[]));
-    assert!(!super::spans_ehrs(&[intake(one)]));
-    assert!(!super::spans_ehrs(&[intake(one), intake(one)]));
-    assert!(super::spans_ehrs(&[intake(one), intake(other)]));
-    assert!(super::spans_ehrs(&[
+    assert!(!super::gather::spans_ehrs(&[]));
+    assert!(!super::gather::spans_ehrs(&[intake(one)]));
+    assert!(!super::gather::spans_ehrs(&[intake(one), intake(one)]));
+    assert!(super::gather::spans_ehrs(&[intake(one), intake(other)]));
+    assert!(super::gather::spans_ehrs(&[
         intake(one),
         intake(one),
         intake(other)

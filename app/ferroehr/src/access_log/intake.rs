@@ -699,14 +699,6 @@ pub struct GroupWriter {
     known: Arc<Known>,
 }
 
-/// Whether `entries` span more than one EHR: the entries of a population
-/// request, which a writer of their own takes (#7658).
-fn spans_ehrs(entries: &[IntakeEntry]) -> bool {
-    let mut ehrs = entries.iter().map(|entry| entry.derived.ehr_id.as_deref());
-    ehrs.next()
-        .is_some_and(|first| ehrs.any(|ehr| ehr != first))
-}
-
 impl GroupWriter {
     /// Spawn the writers over `pool` on the running runtime, as many as
     /// `[audit.store]` keeps by default, writing what waits at once.
@@ -723,23 +715,15 @@ impl GroupWriter {
         let window = gathering.window.min(GATHER_WINDOW_MAX);
         let writers = gathering.writers.clamp(1, GATHER_WRITERS_MAX);
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
-        let queue = Arc::new(tokio::sync::Mutex::new(queue));
-        let (population, population_queue) = tokio::sync::mpsc::channel(QUEUE);
+        let (population, apart) = tokio::sync::mpsc::channel(QUEUE);
         let known = Arc::new(Known::default());
-        for _ in 0..writers {
-            tokio::spawn(gather(
-                pool.clone(),
-                Arc::clone(&queue),
-                Arc::clone(&known),
-                window,
-            ));
+        for (queue, count) in [(queue, writers), (apart, 1)] {
+            let queue = Arc::new(tokio::sync::Mutex::new(queue));
+            for _ in 0..count {
+                let (pool, queue, known) = (pool.clone(), Arc::clone(&queue), Arc::clone(&known));
+                tokio::spawn(gather(pool, queue, known, window));
+            }
         }
-        tokio::spawn(gather(
-            pool.clone(),
-            Arc::new(tokio::sync::Mutex::new(population_queue)),
-            Arc::clone(&known),
-            window,
-        ));
         Self {
             jobs,
             population,
@@ -780,7 +764,7 @@ impl GroupWriter {
         if entries.is_empty() {
             return Ok(());
         }
-        let jobs = if spans_ehrs(&entries) {
+        let jobs = if gather::spans_ehrs(&entries) {
             &self.population
         } else {
             &self.jobs
