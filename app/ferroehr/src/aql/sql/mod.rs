@@ -740,11 +740,18 @@ impl Builder<'_> {
             b.q.distinct();
         }
         let served_facts = !locators.is_empty();
-        let visible = (served_facts && b.named.versions.is_none() && b.deferred.is_none())
+        // NOTE: our own design (#7553), a page whose steps bind after it holds its served facts
+        // too: the wrap selects them through, and the rows name the cells bound after it.
+        let mut visible = (served_facts && b.named.versions.is_none())
             .then(|| b.held_facts())
             .flatten();
         let statement = match b.deferred.take() {
-            Some(deferred) => deferred.wrap(b.q, &keys),
+            Some(deferred) => {
+                if let Some(columns) = visible.as_mut() {
+                    columns.extend(deferred.cell_aliases().map(|alias| alias.to_owned().into()));
+                }
+                deferred.wrap(b.q, &keys)
+            }
             None => b.q,
         };
         let named = std::mem::take(&mut b.named);

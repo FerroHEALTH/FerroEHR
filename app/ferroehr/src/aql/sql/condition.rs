@@ -228,7 +228,7 @@ impl Builder<'_> {
                     }
                 }
                 bindings.from_function(
-                    binding_rows(BoundTable::Node, &alias, &inner, on),
+                    binding_rows(&BoundTable::Node, &alias, &inner, on),
                     iden(alias.as_str()),
                 );
                 self.step_bindings.push(StepBinding {

@@ -68,6 +68,12 @@ impl Deferred {
         self.aliases.contains(alias)
     }
 
+    /// The aliases of the cells selected after the page, in the order the
+    /// wrapped statement selects them.
+    pub(super) fn cell_aliases(&self) -> impl Iterator<Item = &str> {
+        self.cells.iter().map(|(_, alias)| alias.as_str())
+    }
+
     /// Selects `expr` as `alias` after the page.
     pub(super) fn cell(&mut self, expr: Expr, alias: &str) {
         self.cells.push((expr, alias.to_owned()));

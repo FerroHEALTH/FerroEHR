@@ -480,10 +480,17 @@ impl Builder<'_> {
             }
             let alias = format!("n{sid}");
             let inner = format!("{alias}_s");
+            let subtree = entry
+                .as_ref()
+                .and_then(|entry| entry.subtree_of(*sid))
+                .map(str::to_owned)
+                .map(|item| self.subtree(&item));
             let mut sub = Query::select();
-            sub.column((iden(inner.as_str()), Asterisk))
-                .from_as(Node::Table, iden(inner.as_str()))
-                .offset(0);
+            sub.column((iden(inner.as_str()), Asterisk)).offset(0);
+            match &subtree {
+                Some(rows) => sub.from_function(subtree_rows(rows), iden(inner.as_str())),
+                None => sub.from_as(Node::Table, iden(inner.as_str())),
+            };
             sub.and_where(hot(&inner, Node::Tier));
             if let Some(bound) = entry.as_ref().and_then(|entry| entry.bound(*sid, &inner)) {
                 sub.and_where(bound);
@@ -502,6 +509,9 @@ impl Builder<'_> {
                 .join_lateral(JoinType::Join, sub, iden(alias.as_str()), Expr::val(true));
             for cond in self.rm_conds(&alias, &r)? {
                 self.q.and_where(cond);
+            }
+            if let Some(rows) = subtree {
+                self.named.subtrees.insert(alias.clone(), rows);
             }
             self.node_alias.insert(*sid, alias);
         }
@@ -740,4 +750,10 @@ impl Builder<'_> {
             }
         }
     }
+}
+
+/// The node rows of the subtree array `rows` ([`Builder::subtree`]), as a
+/// function a FROM item reads.
+pub(super) fn subtree_rows(rows: &str) -> sea_query::FunctionCall {
+    sea_query::Func::cust(iden("unnest")).arg(col(rows, iden(super::entry::SUBTREE_ROWS)))
 }

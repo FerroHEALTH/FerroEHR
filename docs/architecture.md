@@ -268,7 +268,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `idx_node_hot_ehr_entry` (#7553) keys an EHR's rows by class and archetype
   parts (entity, major, concept) and carries the version, the nested-set
   interval and the start time, so a statement over named EHRs reads the
-  EHR's entries and roots index-only, and a population subsumption takes a
+  EHR's entries and roots index-only, and reads each entry's subtree in one
+  range of the primary key, from which the entry and every path step below
+  it bind in memory; a population subsumption takes a
   skip scan over the EHRs; it leaves out the ELEMENT rows, which are reached
   through the nested-set range of the primary key, and the data-structure
   classes (`ITEM_*`, `HISTORY`, the events, `EVENT_CONTEXT`, `ACTIVITY`), which
