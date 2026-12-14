@@ -62,7 +62,7 @@ threads-required = "num-test-threads"
 max-threads = 1
 
 [[profile.default.overrides]]
-filter = 'package(ferroehr) & binary(it) & (test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | test(=access_delay_sinks::the_syslog_feed_carries_a_record_about_a_held_composition) | test(=access_delay_sinks::the_fhir_feed_carries_a_record_about_a_held_composition)) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
+filter = 'package(ferroehr) & kind(lib) & test(=access_log::intake::redo::tests::a_server_crash_takes_no_answered_entry) | package(ferroehr) & binary(it) & (test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | test(=access_delay_sinks::the_syslog_feed_carries_a_record_about_a_held_composition) | test(=access_delay_sinks::the_fhir_feed_carries_a_record_about_a_held_composition)) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
 test-group = 'isolated-cluster'
 
 # The tests whose figures are the runner's rates (#7228): the steady-load
@@ -94,7 +94,7 @@ test-group = 'containers'
 retries = 1
 
 [[profile.ci.overrides]]
-filter = 'package(ferroehr) & binary(it) & (test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | test(=access_delay_sinks::the_syslog_feed_carries_a_record_about_a_held_composition) | test(=access_delay_sinks::the_fhir_feed_carries_a_record_about_a_held_composition)) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
+filter = 'package(ferroehr) & kind(lib) & test(=access_log::intake::redo::tests::a_server_crash_takes_no_answered_entry) | package(ferroehr) & binary(it) & (test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | test(=access_delay_sinks::the_syslog_feed_carries_a_record_about_a_held_composition) | test(=access_delay_sinks::the_fhir_feed_carries_a_record_about_a_held_composition)) | package(ferroehr-rest) & binary(it) & (test(=statement_budget::commits::a_read_commits_only_its_access_log_entries) | test(=statement_budget::wal::a_composition_commit_stays_within_its_wal_ceiling))'
 test-group = 'isolated-cluster'
 
 [[profile.ci.overrides]]

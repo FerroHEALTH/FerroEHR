@@ -260,7 +260,7 @@ each other record once, into `audit.audit_event` with an intake row naming
 it; no request waits on a chain. A request whose records are all access-log
 entries hands them to a small set of writers. Each writer writes everything
 waiting in one statement that commits on its own, with the entries' search
-tokens, and answers each request once that commit is durable, so under load
+tokens, and answers each request once that commit is done, so under load
 one commit serves many requests. An entry is in every read of the log from
 that commit on: the commit writes the entry's row with its search tokens and
 the search indexes, and the audit task merges the token index's pending list
@@ -268,6 +268,43 @@ in the background, so no request waits on that merge.
 
 A system record is written the same way, once, into `audit.audit_event`,
 by one statement per batch, and is in every read from its commit on.
+
+### When a record is durable
+
+The EHDS Regulation asks for a record of "every access event or group of
+events" (Regulation (EU) 2025/327, Annex II 3.2), for tools to review it
+(3.3), for retention by origin and category (3.4) and for the person's
+information about access, available for at least three years (Art. 9(2)).
+The GDPR asks for security appropriate to the risk, including the
+availability of personal data after an incident (Art. 32(1)(b) and (c)).
+Neither text says when a record must reach the disk, and neither adopted
+EHDS implementing act adds a timing. The Commission's common
+specifications for Annex II (Art. 36, due by 26 March 2027) are where one
+could appear; their adoption triggers a review of this design.
+
+`[audit.store] read_durability` sets the timing for the records of
+requests that write nothing: reads, searches and refusals. A record that
+commits with a clinical write is always flushed before the answer, in the
+write's own commit.
+
+- **`wal_writer`** (the default): the request answers once its entry is
+  committed, and PostgreSQL's WAL writer flushes it within three times
+  `wal_writer_delay`, 600 ms at the default of 200 ms (PostgreSQL
+  documentation, "Asynchronous Commit"). A database crash in that window
+  loses the commit but corrupts nothing. FerroEHR keeps each entry it
+  answered so until the database has flushed it, and when it sees that the
+  database crashed (an unlogged token that crash recovery and a failover
+  empty) it writes every entry the log lost again, flushed. If FerroEHR
+  stopped in the same crash, for example on a power failure of the host,
+  the next start writes an entry into the access log naming the interval
+  in which entries may be missing (operation `audit_access_log_gap`), and
+  the sealer seals it like any other. No loss is silent.
+- **`before_answer`**: the request answers once its entry is flushed. Use it
+  when your own policy or national law asks for durability before the
+  answer; on a busy database it costs most of a read's time.
+
+The records of operations that touch no personal health data, such as
+template reads, never wait for the flush. Authentication records do.
 
 A round on every replica's audit runtime, the **chainer**, moves the
 frontier of both logs, owes the records below it to the configured feeds,

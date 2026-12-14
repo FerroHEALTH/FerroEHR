@@ -55,6 +55,7 @@ pub(crate) mod inline;
 mod live;
 pub mod reconciler;
 mod records;
+pub mod recovery;
 
 use background::Background;
 use categories::Classifiers;
@@ -493,6 +494,14 @@ impl AuditHandle {
     /// forwarders and their clearings. A record the chainer did not link waits
     /// in the intake for the next chainer, of this replica or another.
     pub async fn shutdown(self, timeout: Duration) {
+        if tokio::time::timeout(timeout, self.behind.retire_gathered())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                "the access-log writer did not confirm its entries durable within {timeout:?}"
+            );
+        }
         self.chainer.stop(timeout).await;
         for worker in self.workers {
             worker.abort();
@@ -613,6 +622,14 @@ pub const SUBJECTS: u64 = 100_000;
 /// purposes, so one lookup serves every later record).
 type SubjectCache = moka::future::Cache<String, Option<ResolvedSubject>>;
 
+/// An empty subject memo: at most [`SUBJECTS`] EHRs, each kept an hour.
+fn subject_cache() -> SubjectCache {
+    moka::future::Cache::builder()
+        .max_capacity(SUBJECTS)
+        .time_to_live(Duration::from_hours(1))
+        .build()
+}
+
 /// Logs at `WARN` each sink the store still holds a cursor of that the
 /// configuration no longer names, with how many records it has not
 /// received: the cursor and its parked records stay until an operator
@@ -729,13 +746,11 @@ pub async fn start(
             context: live,
             store,
             resolver: resolver.filter(|_| config.resolve_subject),
-            subjects: moka::future::Cache::builder()
-                .max_capacity(SUBJECTS)
-                .time_to_live(Duration::from_hours(1))
-                .build(),
+            subjects: subject_cache(),
             wakes: wakes.clone(),
         }),
     };
+    workers.push(recovery::spawn(&sender));
     Ok((
         sender,
         AuditHandle {

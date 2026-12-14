@@ -43,6 +43,7 @@ mod access_fence;
 mod access_fence_listen;
 mod access_log_aql;
 mod access_log_checkpoint;
+mod access_log_crash_gap;
 mod access_log_gaps;
 mod access_log_imported;
 mod access_log_retention;

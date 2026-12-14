@@ -66,16 +66,20 @@ pub struct StoreConfig {
     pub gather_window: Duration,
     /// How many gathered access-log writes may be in flight at once, each on
     /// a connection of the audit pool (`FERROEHR__AUDIT__STORE__GATHER_WRITERS`),
-    /// from 1 to 8. A request waits for the write its entries ride in, and
-    /// each write ends in a flush of the write-ahead log. Default 2.
+    /// from 1 to 8, under `read_durability = "before_answer"`, where a request
+    /// waits for the flush of the write its entries ride in. Under
+    /// `"wal_writer"` one writer writes, since no write waits for a flush.
+    /// Default 2.
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub gather_writers: u16,
     /// When an access record that commits with no write of its own (a read,
     /// a search, a refusal) is durable (`FERROEHR__AUDIT__STORE__READ_DURABILITY`):
-    /// `before_answer` answers once its commit is flushed to the write-ahead
-    /// log, `wal_writer` once it is committed, leaving the flush to the
-    /// write-ahead log writer. A record that commits with a write is always
-    /// durable before the answer. Default `before_answer`.
+    /// `wal_writer` answers once it is committed and leaves the flush to the
+    /// write-ahead log writer, keeping the record to write again after a
+    /// database crash and writing a gap entry when a crash stopped it too;
+    /// `before_answer` answers once its commit is flushed. A record that
+    /// commits with a write is always durable before the answer. Default
+    /// `wal_writer` (Regulation (EU) 2025/327 states no timing, #7674).
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub read_durability: ReadDurability,
 }
@@ -89,11 +93,11 @@ pub struct StoreConfig {
 pub enum ReadDurability {
     /// The answer waits for the record's commit to be flushed
     /// (`synchronous_commit = on`).
-    #[default]
     BeforeAnswer,
     /// The answer waits for the record's commit; the write-ahead log writer
     /// flushes it within `wal_writer_delay` (`synchronous_commit = off`,
     /// `PostgreSQL` docs §28.4 Asynchronous Commit).
+    #[default]
     WalWriter,
 }
 
@@ -114,7 +118,7 @@ impl Default for StoreConfig {
             // Two, so one slow flush of the write-ahead log never holds every
             // request, and each write still gathers several requests (#6058).
             gather_writers: 2,
-            read_durability: ReadDurability::BeforeAnswer,
+            read_durability: ReadDurability::WalWriter,
         }
     }
 }

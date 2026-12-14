@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::redo::Exposure;
 use super::{IntakeEntry, take_in};
 use crate::access_log::store::AccessLogError;
 use crate::db::acquire::acquire;
@@ -189,7 +190,7 @@ pub(super) async fn gather(
     queue: std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Job>>>,
     known: std::sync::Arc<Known>,
     window: std::time::Duration,
-    durability: ReadDurability,
+    exposure: Option<std::sync::Arc<Exposure>>,
 ) {
     loop {
         let mut waiting = queue.lock().await;
@@ -212,7 +213,7 @@ pub(super) async fn gather(
             jobs.push(job);
         }
         drop(waiting);
-        write_jobs(&pool, &known, jobs, count, durability).await;
+        write_jobs(&pool, &known, jobs, count, exposure.as_deref()).await;
     }
 }
 
@@ -224,13 +225,21 @@ pub(super) async fn gather(
 /// refuses only its own request. Any other failure leaves the outcome of the
 /// statement unknown, or no statement ran, and every job is refused: none is
 /// written twice and none is answered as written when it may not be.
+///
+/// With an `exposure` the statement answers before its flush while the
+/// exposure has room, and every entry written so is kept in it before its
+/// request is answered.
 pub(super) async fn write_jobs(
     pool: &sqlx::PgPool,
     known: &Known,
     jobs: Vec<Job>,
     count: usize,
-    durability: ReadDurability,
+    exposure: Option<&Exposure>,
 ) {
+    let durability = match exposure {
+        Some(exposure) if exposure.room(count) => ReadDurability::WalWriter,
+        _ => ReadDurability::BeforeAnswer,
+    };
     let mut entries = Vec::with_capacity(count);
     let mut spans = Vec::with_capacity(jobs.len());
     let mut answers = Vec::with_capacity(jobs.len());
@@ -248,16 +257,38 @@ pub(super) async fn write_jobs(
                 error = %refused,
                 "the gathered access-log intake write was refused; writing each request on its own"
             );
-            for (answer, span) in answers.into_iter().zip(spans) {
-                let own = match entries.get(span) {
+            let mut owns = Vec::with_capacity(answers.len());
+            for span in &spans {
+                owns.push(match entries.get(span.clone()) {
                     Some(own) => write_retrying(pool, known, own, durability).await,
                     None => Err(AccessLogError::Gathered(None)),
-                };
+                });
+            }
+            if durability == ReadDurability::WalWriter
+                && let Some(exposure) = exposure
+            {
+                let written: Vec<bool> = owns.iter().map(Result::is_ok).collect();
+                let mut kept = Vec::new();
+                for (index, entry) in entries.into_iter().enumerate() {
+                    let job = spans.iter().position(|span| span.contains(&index));
+                    if job.is_some_and(|job| written.get(job) == Some(&true)) {
+                        kept.push(entry);
+                    }
+                }
+                exposure.expose(kept);
+            }
+            for (answer, own) in answers.into_iter().zip(owns) {
                 // NOTE: our own design (#5770), a request that stopped waiting needs no answer.
                 let _gone = answer.send(own.map_err(std::sync::Arc::new));
             }
         }
         written => {
+            if written.is_ok()
+                && durability == ReadDurability::WalWriter
+                && let Some(exposure) = exposure
+            {
+                exposure.expose(entries);
+            }
             let written = written.map_err(std::sync::Arc::new);
             for answer in answers {
                 // NOTE: our own design (#5770), a request that stopped waiting needs no answer.

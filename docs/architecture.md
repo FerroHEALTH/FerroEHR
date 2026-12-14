@@ -647,7 +647,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   uid, bundle and content digest in `access_log_imported_folded`, so each
   bundle still verifies. Every access to EHR data writes one entry per EHR
   it reached, refusals and reads of the log included, and every record is
-  durable before the response that reports its access (#5747, #5745):
+  committed before the response that reports its access (#5747, #5745);
+  when it is durable is the next paragraph's.
   `AuditSender::record` builds the entries from the request's `AuditEvent`s
   (`access_log::entry`) and `AuditStore::write` puts every record of the
   request, with each entry's index row (the record's search columns and its
@@ -668,7 +669,42 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
   statement (#6242). A write that fails refuses the request with
   `503`, so back-pressure replaces loss; there is no queue in memory and no
-  fail mode. The records carry no foreign keys (#5887): the intake statement
+  fail mode.
+  **When a record is durable (#7674).** Regulation (EU) 2025/327 asks a
+  record of "every access event or group of events" (Annex II 3.2),
+  review (3.3), retention (3.4) and the person's information for at least
+  three years (Art. 9(2)), and GDPR Art. 32(1)(b), (c) and 32(2) security
+  appropriate to the risk; neither states when the record must reach disk,
+  and no adopted implementing act adds a timing. The Art. 36 common
+  specifications, due by 26 March 2027, are where one could appear: their
+  adoption triggers a re-read of this decision. A record that commits with
+  a write is durable before the answer, in the write's own commit. Under
+  `[audit.store] read_durability = "wal_writer"`, the default, the gathered
+  intake statement of every other request's entries (`access_log::intake::durability`)
+  commits with `synchronous_commit` off for its own transaction, and one
+  writer writes them, since no statement waits for a flush: the request
+  answers once the entry is committed, and the WAL writer flushes it within
+  three times `wal_writer_delay` (PostgreSQL docs §28.4). The writer keeps
+  each entry so answered (at most 65,536; a batch past that is written
+  flushed) until a round of its watch reads the server's flush past the
+  insert position it read after the answer (`access_log::intake::redo`). The
+  unlogged `audit.access_log_boot` token, which crash recovery and a
+  failover empty and a clean shutdown keeps, tells the watch the server
+  crashed; it then writes every kept entry the log no longer holds again,
+  flushed. Each writer marks in `audit.access_log_durability` how far its
+  answers are durable, under the token it saw, every 5 s while it keeps
+  entries and every 30 s at rest, and removes its row in a flushed commit
+  when it stops, which flushes everything it answered. A row unmarked for
+  90 s under another token than the server's now is a writer a crash
+  stopped too: `system_log::sender::recovery`, at start and every 5
+  minutes, writes an access-log entry for it naming the interval from its
+  durable mark to the new token's creation (operation
+  `audit_access_log_gap`, outcome failed, `EntryScope::LogMeaning`), sealed
+  in the chain like any other, so no loss is silent. `"before_answer"`
+  keeps the flush before the answer. The records of operations that touch
+  no personal electronic health data (the System domain, never an
+  authentication) always commit without waiting for the flush
+  (`system_log::store::durability`). The records carry no foreign keys (#5887): the intake statement
   refuses a render policy or shared part the store does not hold in the
   statement that writes the rows, and takes no lock on a part it names
   (#6241): a part the batch carries is stored or raised by an upsert, the

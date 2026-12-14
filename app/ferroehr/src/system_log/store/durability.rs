@@ -12,6 +12,19 @@ use sqlx::postgres::{PgConnection, Postgres};
 use super::AuditRecord;
 use crate::system_log::event::{AccessDomain, ObjectClass};
 
+impl super::AuditStore {
+    /// Stops the gathered writer's watch once every entry it answered before
+    /// its flush is durable (#7674); call it before the process ends.
+    #[cfg_attr(
+        not(feature = "fhir"),
+        expect(clippy::unused_async, reason = "a slim build has no gathered writer")
+    )]
+    pub async fn retire_gathered(&self) {
+        #[cfg(feature = "fhir")]
+        self.group.retire().await;
+    }
+}
+
 /// Whether every one of `records` is a system record of an operation that
 /// touches no personal electronic health data: no access-log entry, no
 /// subject, the system domain, and no authentication, whose record stays

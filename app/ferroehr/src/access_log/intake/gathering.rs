@@ -60,6 +60,14 @@ impl Gathered {
         }
     }
 
+    /// Stops the started writer's durability watch once every entry it
+    /// answered is durable; a writer never started has none.
+    pub async fn retire(&self) {
+        if let Some(writer) = self.writer.get() {
+            writer.retire().await;
+        }
+    }
+
     /// The writer over `pool`, started on the running runtime on first use.
     pub fn writer(&self, pool: &sqlx::PgPool) -> &super::GroupWriter {
         self.writer

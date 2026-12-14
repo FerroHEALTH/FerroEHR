@@ -698,6 +698,7 @@ fn columns_of<'e>(
 pub struct GroupWriter {
     jobs: tokio::sync::mpsc::Sender<Job>,
     known: Arc<Known>,
+    watch: Option<Arc<redo::Watch>>,
 }
 
 impl GroupWriter {
@@ -714,20 +715,42 @@ impl GroupWriter {
     #[must_use]
     pub fn spawn_gathering(pool: &sqlx::PgPool, gathering: Gathering) -> Self {
         let window = gathering.window.min(GATHER_WINDOW_MAX);
-        let writers = gathering.writers.clamp(1, GATHER_WRITERS_MAX);
+        // NOTE: our own design (#7674), a statement that waits for no flush holds no request
+        // behind a slow one (#6058), and one writer gathers the most entries into each commit.
+        let writers = match gathering.durability {
+            ReadDurability::WalWriter => 1,
+            ReadDurability::BeforeAnswer => gathering.writers.clamp(1, GATHER_WRITERS_MAX),
+        };
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
         let queue = Arc::new(tokio::sync::Mutex::new(queue));
         let known = Arc::new(Known::default());
+        let exposure = (gathering.durability == ReadDurability::WalWriter)
+            .then(|| Arc::new(redo::Exposure::default()));
         for _ in 0..writers {
             tokio::spawn(gather(
                 pool.clone(),
                 Arc::clone(&queue),
                 Arc::clone(&known),
                 window,
-                gathering.durability,
+                exposure.clone(),
             ));
         }
-        Self { jobs, known }
+        let watch = exposure.map(|exposure| {
+            Arc::new(redo::Watch::spawn(
+                pool.clone(),
+                exposure,
+                Arc::clone(&known),
+            ))
+        });
+        Self { jobs, known, watch }
+    }
+
+    /// Stops the watch of the entries answered before their flush, once each
+    /// is durable (#7674); a writer that answers after the flush has none.
+    pub async fn retire(&self) {
+        if let Some(watch) = &self.watch {
+            watch.retire().await;
+        }
     }
 
     /// Write `entries`, held under `reserved_by`, on `conn`, which holds no
@@ -790,6 +813,7 @@ pub mod beside;
 pub mod durability;
 mod gather;
 pub mod gathering;
+pub mod redo;
 pub mod tokens;
 
 #[cfg(test)]

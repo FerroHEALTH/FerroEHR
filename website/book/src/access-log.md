@@ -102,6 +102,9 @@ authentication, a template or party operation, an application activity.
 The entry is written with every other record of its request in one database
 transaction before the response leaves, and an access whose entry cannot be
 written is refused with `503` ([how a record is written](audit.md#how-a-record-is-written)).
+A read's entry is committed before the response and, by default, flushed to
+disk within a fraction of a second after it; a database crash in between
+loses no entry for good ([when a record is durable](audit.md#when-a-record-is-durable)).
 
 ### The access log details
 

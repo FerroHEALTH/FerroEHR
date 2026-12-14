@@ -34,7 +34,7 @@ fn read_entry(ehr: &str, object: bool) -> AccessLogEntry {
 }
 
 /// The intake form of a granted read of the EHR `ehr`.
-fn intake(ehr: &str) -> IntakeEntry {
+pub(super) fn intake(ehr: &str) -> IntakeEntry {
     IntakeEntry::of(&mut read_entry(ehr, true), None).expect("the intake form")
 }
 
@@ -68,7 +68,7 @@ async fn a_refused_entry_refuses_only_its_own_request() {
         &super::gather::Known::default(),
         vec![first, bad, last],
         4,
-        crate::system_log::config::ReadDurability::BeforeAnswer,
+        None,
     )
     .await;
     assert!(
@@ -114,7 +114,7 @@ async fn a_failure_with_no_answer_refuses_every_request() {
         &super::gather::Known::default(),
         vec![first, second],
         2,
-        crate::system_log::config::ReadDurability::BeforeAnswer,
+        None,
     )
     .await;
     assert!(first_answer.await.expect("an answer").is_err());
