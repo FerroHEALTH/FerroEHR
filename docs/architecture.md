@@ -130,7 +130,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   hashed every composition root (489 against 1 719 buffers on the storage
   bench, #4944). `db::parent_statistics` analyzes what autovacuum has not:
   the partitioned parents, and every table whose changed rows passed
-  autovacuum's analyze point, after the migrations and every hour, and every
+  autovacuum's analyze point, after the migrations, at boot, 1, 5 and 15
+  minutes later and then every hour (#7687), and every
   table after an archive load or a `scaleseed` seed, since autovacuum reaches a bulk-loaded
   table only on its next visit (PostgreSQL 18, §14.4.9 Run ANALYZE
   Afterwards, §24.1.6 The Autovacuum Daemon; #7488); the serving roles hold

@@ -24,8 +24,10 @@
 //! autovacuum, on every table whose changed rows passed the point at which
 //! autovacuum would analyze it, and on `ehr` while autovacuum has never
 //! analyzed it: a table below the autoanalyze threshold (50 rows plus 10 %)
-//! would otherwise stay without statistics. It runs after the migrations and
-//! every [`REFRESH_INTERVAL`] in [`scheduled`]. After a bulk load, an archive
+//! would otherwise stay without statistics. [`scheduled`] runs it at boot, 1,
+//! 5 and 15 minutes later, so a server that starts on an empty or young store
+//! plans on its parents' statistics within minutes of its first writes, and
+//! then every [`REFRESH_INTERVAL`] (#7687). After a bulk load, an archive
 //! load or a `scaleseed` seed, [`refresh_loaded`] analyzes every table of the
 //! stores it wrote, since a backend reports its changed rows to the
 //! statistics a moment after its writes commit (§27.2 The Cumulative
@@ -44,8 +46,17 @@ use crate::db::domain::{Domain, DomainPools};
 /// The stores whose partitioned parents the AQL and storage statements join.
 pub const STORES: [Domain; 2] = [Domain::Clinical, Domain::Party];
 
-/// How often [`scheduled`] refreshes the parents' statistics.
+/// How often [`scheduled`] refreshes the parents' statistics once the early
+/// refreshes have run.
 pub const REFRESH_INTERVAL: Duration = Duration::from_hours(1);
+
+/// When [`scheduled`] refreshes after boot, as offsets from it.
+pub const EARLY_REFRESHES: [Duration; 4] = [
+    Duration::ZERO,
+    Duration::from_mins(1),
+    Duration::from_mins(5),
+    Duration::from_mins(15),
+];
 
 /// The tables one [`refresh`] analyzed, and the ones its role may not.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -201,17 +212,30 @@ pub fn report(outcome: &Result<Refreshed, DbError>) {
     }
 }
 
-/// Refresh the parents' statistics now and then every [`REFRESH_INTERVAL`].
-#[expect(
-    clippy::infinite_loop,
-    reason = "a detached background task with no shutdown channel: it ends when \
-              the runtime drops it, as `crate::support::watch` does"
-)]
+/// Refresh the parents' statistics at each of [`EARLY_REFRESHES`] and then
+/// every [`REFRESH_INTERVAL`].
 pub async fn scheduled(pools: DomainPools) {
-    let mut ticks = tokio::time::interval(REFRESH_INTERVAL);
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        ticks.tick().await;
+    refreshing(&EARLY_REFRESHES, REFRESH_INTERVAL, || async {
         report(&refresh_pools(&pools).await);
+    })
+    .await;
+}
+
+/// Run `refresh` at each offset of `early` from now, then every `then` after
+/// the last of them. It ends only when the runtime drops it, as
+/// `crate::support::watch` does.
+pub async fn refreshing<R: Future<Output = ()>>(
+    early: &[Duration],
+    then: Duration,
+    mut refresh: impl FnMut() -> R,
+) {
+    let start = tokio::time::Instant::now();
+    let last = early.last().copied().unwrap_or_default();
+    let later = std::iter::successors(Some(last.saturating_add(then)), |at| {
+        Some(at.saturating_add(then))
+    });
+    for offset in early.iter().copied().chain(later) {
+        tokio::time::sleep_until(start + offset).await;
+        refresh().await;
     }
 }
