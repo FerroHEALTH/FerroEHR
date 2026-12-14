@@ -1893,3 +1893,34 @@ fn emergency(reason: &str) -> ferroehr::access_eval::justification::Justificatio
         reason: ferroehr::access_eval::justification::Reason::new(reason).expect("a reason"),
     }
 }
+
+/// A template read touches no personal health data, so its record is written
+/// by the one batched insert committed asynchronously (#7674), and it is
+/// stored like any other.
+#[tokio::test]
+async fn a_record_of_no_health_data_is_stored_by_its_asynchronous_insert() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let store = store_over(&pool);
+    let mut event = AuditEvent::new(
+        EventActionCode::Read,
+        ObjectClass::Template,
+        EventOutcome::Success,
+    );
+    "alice".clone_into(&mut event.user_id);
+    event.object_id = Some("vital_signs.v1".to_owned());
+    event.event_type = Some(EventType::rest("definition_template_adl1.4_get"));
+    store
+        .write(vec![record(&event, None)], &[])
+        .await
+        .expect("the asynchronous write");
+    let stored: Vec<(Option<String>, String)> =
+        sqlx::query_as("SELECT resource_id, resource_class FROM audit.audit_event")
+            .fetch_all(&pool)
+            .await
+            .expect("rows");
+    assert_eq!(
+        stored,
+        vec![(Some("vital_signs.v1".to_owned()), "template".to_owned())]
+    );
+}

@@ -99,8 +99,13 @@ use ferrohealth_smart::assurance::AssuranceLevel;
 /// 1-based position), `$57` to `$60`, and `audit.search_tokens_of` resolves
 /// them into its `search_tokens` in the same statement (#6633); its id is in
 /// `$52`, and `$54` is the level each record is recorded for review at.
-const INSERT_BATCH: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
-     tok AS MATERIALIZED (SELECT t.record, t.tokens FROM audit.search_tokens_of($39::integer[], \
+macro_rules! system_insert {
+    ($own:expr) => {
+        concat!(
+            "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
+     tok AS MATERIALIZED (SELECT t.record, t.tokens",
+            $own,
+            " FROM audit.search_tokens_of($39::integer[], \
      $57::text[], $58::text[], $59::text[], $60::boolean[], $61::integer) t), \
      written AS (INSERT INTO audit.audit_event (id, recorded_at, action, outcome, \
      event_code, operation, principal, patient_id, resource_class, resource_id, \
@@ -133,7 +138,19 @@ const INSERT_BATCH: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_c
      JOIN tok ON tok.record = u.ord \
      RETURNING seq) \
      INSERT INTO audit.audit_event_hold (seq, reserved_by) \
-     SELECT w.seq, $53::uuid FROM written w WHERE $53::uuid IS NOT NULL";
+     SELECT w.seq, $53::uuid FROM written w WHERE $53::uuid IS NOT NULL"
+        )
+    };
+}
+
+/// The system intake's batched insert, committed as the session commits.
+const INSERT_BATCH: &str = system_insert!("");
+
+/// [`INSERT_BATCH`] committed asynchronously, for records of no personal
+/// health data (`durability::touch_no_health_data`): the setting is made in
+/// `tok`, which every row joins (`PostgreSQL` docs §28.4).
+const INSERT_BATCH_ASYNC: &str =
+    system_insert!(", pg_catalog.set_config('synchronous_commit', 'off', true) AS durability");
 
 /// Hands the columns a stored record is read back from, in the order the
 /// ITI-81 search and the FHIR Feed select them, to `$then` as identifiers.
@@ -539,12 +556,12 @@ impl AuditStore {
                 .await;
         }
         if Self::one_statement(&writing, &records) {
-            self.take_in(conn, &writing, records, ends, Some(reservation))
+            self.take_in(conn, &writing, records, ends, Some(reservation), true)
                 .await?;
             return Ok(());
         }
         let mut tx = conn.begin().await?;
-        self.take_in(&mut tx, &writing, records, ends, Some(reservation))
+        self.take_in(&mut tx, &writing, records, ends, Some(reservation), true)
             .await?;
         // NOTE: our own design (#5762), the audit domain's own store, whose records are this
         // transaction's rows; a held row waits for its release, which marks it.
@@ -578,14 +595,14 @@ impl AuditStore {
         }
         let mut conn = acquire(&self.pool).await?;
         let flushed = reserved_by.is_some() || !durability::touch_no_health_data(&records);
-        if flushed && Self::one_statement(&writing, &records) {
+        if Self::one_statement(&writing, &records) {
             return self
-                .take_in(&mut conn, &writing, records, ends, reserved_by)
+                .take_in(&mut conn, &writing, records, ends, reserved_by, flushed)
                 .await;
         }
         let mut tx = durability::begin(&mut conn, flushed).await?;
         let (ids, wrote) = self
-            .take_in(&mut tx, &writing, records, ends, reserved_by)
+            .take_in(&mut tx, &writing, records, ends, reserved_by, true)
             .await?;
         // NOTE: our own design (#5762), the audit domain's own store, whose records are this
         // transaction's rows.
@@ -601,8 +618,8 @@ impl AuditStore {
     }
 
     /// Whether `records` are system records under one policy, written by the
-    /// one batched insert, which is atomic and durable on its own with
-    /// `synchronous_commit` on, so they need no transaction (#6633).
+    /// one batched insert, which is atomic on its own and sets its own commit
+    /// mode, so they need no transaction (#6633).
     fn one_statement(writing: &Pinned, records: &[AuditRecord]) -> bool {
         #[cfg(feature = "fhir")]
         let entries = records.iter().any(|record| {
@@ -635,6 +652,7 @@ impl AuditStore {
         policy: Vec<u8>,
         tokens: batch::TokenArgs,
         reserved_by: Option<Uuid>,
+        flushed: bool,
     ) -> Result<Vec<Uuid>, AuditError> {
         let mut c = BatchColumns::with_capacity(records.len());
         let stored_at = content_digest::to_microsecond(jiff::Timestamp::now());
@@ -643,70 +661,74 @@ impl AuditStore {
         }
         let ids = c.ids.clone();
         let digests = c.content_digests(&policy)?;
-        sqlx::query(INSERT_BATCH)
-            .bind(c.recorded_at)
-            .bind(c.actions)
-            .bind(c.outcomes)
-            .bind(c.event_codes)
-            .bind(c.operations)
-            .bind(c.principals)
-            .bind(c.patient_ids)
-            .bind(c.resource_classes)
-            .bind(c.resource_ids)
-            .bind(c.client_ips)
-            .bind(c.token_ids)
-            .bind(c.domains)
-            .bind(c.purposes)
-            .bind(c.legal_bases)
-            .bind(c.result_counts)
-            .bind(c.request_ids)
-            .bind(c.roles)
-            .bind(c.origins)
-            .bind(c.origin_counts)
-            .bind(c.categories)
-            .bind(c.bases)
-            .bind(c.evidence)
-            .bind(c.digests)
-            .bind(c.modes)
-            .bind(c.levels)
-            .bind(c.values)
-            .bind(c.professionals)
-            .bind(c.justifications)
-            .bind(c.ends)
-            .bind(c.stated)
-            .bind(c.permits)
-            .bind(c.issuers)
-            .bind(c.clients)
-            .bind(c.ehr_ids)
-            .bind(c.namespaces)
-            .bind(c.lookups_failed)
-            .bind(c.contents)
-            .bind(policy)
-            .bind(tokens.records)
-            .bind(c.bindings)
-            .bind(c.parties)
-            .bind(c.groups)
-            .bind(c.providers)
-            .bind(c.representations)
-            .bind(c.externals)
-            .bind(c.agreements)
-            .bind(c.actor_chains)
-            .bind(c.facilities)
-            .bind(c.details)
-            .bind(c.summaries)
-            .bind(c.token_attributes)
-            .bind(c.ids)
-            .bind(reserved_by)
-            .bind(c.reviews)
-            .bind(c.stored_at)
-            .bind(digests)
-            .bind(tokens.parameters)
-            .bind(tokens.systems)
-            .bind(tokens.codes)
-            .bind(tokens.shared)
-            .bind(tokens.count)
-            .execute(&mut *conn)
-            .await?;
+        sqlx::query(if flushed {
+            INSERT_BATCH
+        } else {
+            INSERT_BATCH_ASYNC
+        })
+        .bind(c.recorded_at)
+        .bind(c.actions)
+        .bind(c.outcomes)
+        .bind(c.event_codes)
+        .bind(c.operations)
+        .bind(c.principals)
+        .bind(c.patient_ids)
+        .bind(c.resource_classes)
+        .bind(c.resource_ids)
+        .bind(c.client_ips)
+        .bind(c.token_ids)
+        .bind(c.domains)
+        .bind(c.purposes)
+        .bind(c.legal_bases)
+        .bind(c.result_counts)
+        .bind(c.request_ids)
+        .bind(c.roles)
+        .bind(c.origins)
+        .bind(c.origin_counts)
+        .bind(c.categories)
+        .bind(c.bases)
+        .bind(c.evidence)
+        .bind(c.digests)
+        .bind(c.modes)
+        .bind(c.levels)
+        .bind(c.values)
+        .bind(c.professionals)
+        .bind(c.justifications)
+        .bind(c.ends)
+        .bind(c.stated)
+        .bind(c.permits)
+        .bind(c.issuers)
+        .bind(c.clients)
+        .bind(c.ehr_ids)
+        .bind(c.namespaces)
+        .bind(c.lookups_failed)
+        .bind(c.contents)
+        .bind(policy)
+        .bind(tokens.records)
+        .bind(c.bindings)
+        .bind(c.parties)
+        .bind(c.groups)
+        .bind(c.providers)
+        .bind(c.representations)
+        .bind(c.externals)
+        .bind(c.agreements)
+        .bind(c.actor_chains)
+        .bind(c.facilities)
+        .bind(c.details)
+        .bind(c.summaries)
+        .bind(c.token_attributes)
+        .bind(c.ids)
+        .bind(reserved_by)
+        .bind(c.reviews)
+        .bind(c.stored_at)
+        .bind(digests)
+        .bind(tokens.parameters)
+        .bind(tokens.systems)
+        .bind(tokens.codes)
+        .bind(tokens.shared)
+        .bind(tokens.count)
+        .execute(&mut *conn)
+        .await?;
         Ok(ids)
     }
 

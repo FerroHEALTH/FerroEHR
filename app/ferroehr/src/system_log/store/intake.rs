@@ -72,7 +72,8 @@ impl AuditStore {
     /// Write `records` into the intake on `conn`, each with its retention end
     /// (`ends`, one per record, or empty); returns each record's id, the
     /// entry's uid for an access the log covers. The caller's transaction,
-    /// or a lone system statement's own, commits them.
+    /// or a lone system statement's own, commits them; a lone statement
+    /// leaves its flush to the write-ahead log writer unless `flushed`.
     ///
     /// # Errors
     /// [`AuditError::RetentionEnds`] when `ends` is neither empty nor one end
@@ -85,6 +86,7 @@ impl AuditStore {
         records: Vec<AuditRecord>,
         ends: &[RecordEnd],
         reserved_by: Option<Uuid>,
+        flushed: bool,
     ) -> Result<(Vec<Uuid>, Chains), AuditError> {
         if !ends.is_empty() && ends.len() != records.len() {
             return Err(AuditError::RetentionEnds {
@@ -130,7 +132,10 @@ impl AuditStore {
         for (((_, start, end), policy), tokens) in runs.iter().zip(digests).zip(tokens) {
             let run = records.get(*start..*end).unwrap_or_default();
             let run_ends = ends.get(*start..*end).unwrap_or_default();
-            ids.extend(Self::insert_rows(conn, run, run_ends, policy, tokens, reserved_by).await?);
+            ids.extend(
+                Self::insert_rows(conn, run, run_ends, policy, tokens, reserved_by, flushed)
+                    .await?,
+            );
         }
         #[cfg(feature = "fhir")]
         {

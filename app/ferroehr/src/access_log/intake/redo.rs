@@ -35,7 +35,8 @@ use crate::system_log::config::ReadDurability;
 /// flushed before it answers, so no answered entry is ever dropped unkept.
 pub(super) const REDO_MAX: usize = 65_536;
 
-/// How often the watch reads the flush while it keeps entries.
+/// How often the watch reads the flush while it keeps entries, and how long
+/// after its first entry it reads it first.
 const ACTIVE: Duration = Duration::from_millis(200);
 
 /// How often the watch marks its row while it keeps none, so a starting
@@ -73,7 +74,7 @@ impl Exposure {
     }
 
     /// Keeps `entries`, which answered before their flush, and wakes the
-    /// watch when it kept none before them.
+    /// watch from its idle wait when it kept none before them.
     pub(super) fn expose(&self, entries: Vec<IntakeEntry>) {
         if entries.is_empty() {
             return;
@@ -225,7 +226,9 @@ async fn watch(
                 }
                 return;
             }
-            () = exposure.wake.notified() => {}
+            // NOTE: our own design (#7674), a first entry starts the round one period later,
+            // since no flush can be confirmed before a cut is taken and a period has passed.
+            () = exposure.wake.notified() => continue,
             () = tokio::time::sleep(wait) => {}
         }
         if let Err(error) = tick(&pool, &exposure, &known, &mut round).await {
