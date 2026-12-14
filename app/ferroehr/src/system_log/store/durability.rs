@@ -56,3 +56,43 @@ pub(super) async fn begin(
     }
     Ok(tx)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{AuditRecord, touch_no_health_data};
+    use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, ObjectClass};
+
+    fn record(action: EventActionCode, object: ObjectClass) -> AuditRecord {
+        AuditRecord {
+            event: AuditEvent::new(action, object, EventOutcome::Success),
+            subject: None,
+            entry: None,
+        }
+    }
+
+    /// A template read answers before its flush; an authentication, an EHR
+    /// read and a party read do not.
+    #[test]
+    fn only_records_of_no_health_data_skip_the_flush() {
+        assert!(touch_no_health_data(&[record(
+            EventActionCode::Read,
+            ObjectClass::Template
+        )]));
+        for object in [
+            ObjectClass::Authentication,
+            ObjectClass::Composition,
+            ObjectClass::Demographic,
+        ] {
+            assert!(
+                !touch_no_health_data(&[record(EventActionCode::Read, object)]),
+                "{object:?}"
+            );
+        }
+        let mut subject = record(EventActionCode::Read, ObjectClass::Template);
+        subject.subject = Some("patient-42".to_owned());
+        assert!(
+            !touch_no_health_data(&[subject]),
+            "a record naming a subject"
+        );
+    }
+}
