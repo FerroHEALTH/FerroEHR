@@ -119,15 +119,14 @@ fn a_decision_module_reads_and_writes_back_unchanged() {
 
 /// The vendored module `text` read as a [`DecisionModule`], with the
 /// document it was read from.
-fn worked(text: &str) -> (DecisionModule, Value) {
-    let value: Value = serde_json::from_str(text).expect("the vendored module is JSON");
-    let module = serde_json::from_value(value.clone()).expect("the worked module reads");
-    (module, value)
+fn worked(text: &str) -> Result<(DecisionModule, Value), serde_json::Error> {
+    let value: Value = serde_json::from_str(text)?;
+    Ok((serde_json::from_value(value.clone())?, value))
 }
 
 #[test]
 fn the_cha2ds2_vasc_module_reads_and_writes_back_unchanged() {
-    let (module, value) = worked(CHA2DS2_VASC);
+    let (module, value) = worked(CHA2DS2_VASC).expect("the worked module reads");
     assert_eq!(module.id.value, "org.example::cha2ds2_vasc.v1.0.0-rc.1");
     assert_eq!(
         module.test_cases.as_deref().unwrap_or_default().len(),
@@ -143,7 +142,7 @@ fn the_cha2ds2_vasc_module_reads_and_writes_back_unchanged() {
 
 #[test]
 fn the_sepsis_screen_module_reads_and_writes_back_unchanged() {
-    let (module, value) = worked(SEPSIS_SCREEN);
+    let (module, value) = worked(SEPSIS_SCREEN).expect("the worked module reads");
     assert_eq!(module.id.value, "org.example::sepsis_screen.v1.2.0");
     assert_eq!(
         module.test_cases.as_deref().unwrap_or_default().len(),
@@ -159,7 +158,7 @@ fn the_sepsis_screen_module_reads_and_writes_back_unchanged() {
 
 #[test]
 fn the_sepsis_screen_module_is_signed_under_the_vendored_public_key() {
-    let (module, _) = worked(SEPSIS_SCREEN);
+    let (module, _) = worked(SEPSIS_SCREEN).expect("the worked module reads");
     let authentication = module
         .authentication
         .as_deref()
@@ -219,7 +218,7 @@ fn the_sepsis_screen_module_pins_the_vendored_template_by_digest() {
 fn the_worked_plan_calls_the_sepsis_screen_module() {
     let plan: Value =
         serde_json::from_str(SEPSIS_SCREENING_PLAN).expect("the vendored plan is JSON");
-    let (module, _) = worked(SEPSIS_SCREEN);
+    let (module, _) = worked(SEPSIS_SCREEN).expect("the worked module reads");
     let id = module.id.value;
     assert!(
         plan.to_string()
