@@ -116,7 +116,7 @@ services:
     security_opt:
       - no-new-privileges:true
     profiles: [keycloak]
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
     # Root only because a fresh named volume is root-owned; no capability.
     user: "0"
     entrypoint: ["bash", "/usr/local/bin/keycloak-tls.sh"]
@@ -133,8 +133,8 @@ services:
       - no-new-privileges:true
     profiles: [keycloak]
     # Digest-pinned quay.io/keycloak/keycloak:26.8.2 (current release, re-pointed upstream), resolved
-    # 2026-12-08 (docs.docker.com/build/building/best-practices).
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    # 2026-12-14 (docs.docker.com/build/building/best-practices).
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
     command: ["start-dev", "--import-realm"]
     depends_on:
       keycloak-tls:
