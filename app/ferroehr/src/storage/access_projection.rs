@@ -226,6 +226,19 @@ pub struct Revision {
 }
 
 impl Revision {
+    /// The revision as `access_revision_of` renders it, the JSON array
+    /// `[<ordinal>, <namespace>, <id>]`, for a statement to compare.
+    #[must_use]
+    pub fn json(&self) -> String {
+        let subject = self.subject.as_ref();
+        serde_json::json!([
+            self.settings,
+            subject.map(|s| s.namespace.as_str()),
+            subject.map(|s| s.id.as_str()),
+        ])
+        .to_string()
+    }
+
     /// The revision a row selecting `access_revision!` holds: the JSON array
     /// `[<ordinal>, <namespace>, <id>]` from the clinical schema, `NULL` from
     /// the party schema.

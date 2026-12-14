@@ -165,6 +165,20 @@ impl FerroEhrService {
             && self.access_policy.holds(policy))
     }
 
+    /// The policy and definition revisions this replica's copies are known
+    /// to hold, which a write judged on them alone requires the store still
+    /// to be at (#7658): the policy revision the registers and the access
+    /// policy were both confirmed at, and the definition copies' revision.
+    #[must_use]
+    pub(crate) fn copies_revisions(&self) -> (i64, i64) {
+        (
+            self.registers
+                .confirmed()
+                .min(self.access_policy.confirmed()),
+            self.definitions.revision(),
+        )
+    }
+
     /// Refuse a write whose decision rested on policy or definition copies
     /// behind the revisions its own gate read found (#6256), before anything
     /// is written: the request runs once more behind [`Self::confirm_policy`].

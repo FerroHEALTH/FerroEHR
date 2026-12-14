@@ -120,6 +120,26 @@ pub(crate) async fn app_over_pools(
     Arc<ferroehr::service::FerroEhrService>,
     Router,
 ) {
+    Box::pin(app_seamed(mapping, (db, pool), pools, None)).await
+}
+
+/// What a test runs between a guarded write's judgement and its statement.
+pub(crate) type Step =
+    Arc<dyn Fn() -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
+/// [`app_over_pools`] running `after_gate`, when given, between each guarded
+/// write's judgement and its statement.
+pub(crate) async fn app_seamed(
+    mapping: ferroehr::party_binding::BindingMapping,
+    (db, pool): (testkit::TestDb, PgPool),
+    pools: &ferroehr::db::domain::DomainPools,
+    after_gate: Option<Step>,
+) -> (
+    testkit::TestDb,
+    PgPool,
+    Arc<ferroehr::service::FerroEhrService>,
+    Router,
+) {
     let audit = ferroehr::system_log::config::AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
         ..common::local_audit()
@@ -133,12 +153,14 @@ pub(crate) async fn app_over_pools(
     let (sender, _handle): (_, AuditHandle) = start(audit, None, pool.clone())
         .await
         .expect("the audit sender");
-    let svc = Arc::new(
-        ferroehr::service::FerroEhrService::new(pools)
-            .with_binding_mapping(mapping)
-            .with_audit(sender)
-            .with_audit_store(AuditStore::new(pool.clone())),
-    );
+    let svc = ferroehr::service::FerroEhrService::new(pools)
+        .with_binding_mapping(mapping)
+        .with_audit(sender)
+        .with_audit_store(AuditStore::new(pool.clone()));
+    let svc = Arc::new(match after_gate {
+        Some(step) => svc.with_after_gate_seam(move || step()),
+        None => svc,
+    });
     svc.prepare_fences()
         .await
         .expect("the access fences prepare, as the server's boot does");

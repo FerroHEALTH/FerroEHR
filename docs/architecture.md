@@ -338,6 +338,22 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `uq_version_hot_tree`) refuse a second version at a taken place, and that
   write is judged again too. `commit_retries_total{reason}` counts both
   (#6256).
+  A COMPOSITION create of an event composition reads no gate read (#7664).
+  To qualify, the run must confirm its policy copies after it ran, the create
+  must carry no attestation and hold no transaction, and where the access
+  evaluator runs it must have judged the EHR. The write is judged on the request body
+  and this replica's copies: the EHR's verdict at its settings revision, the
+  revisions the policy and definition copies were confirmed at, and the
+  party copies the decision read. Its commit instant comes from this
+  replica's clock. Its guarded statement then also requires the EHR's
+  settings revision (`access_revision_of`) to be the one the verdict was
+  judged on. In a ride whose revisions no statement read yet, it reads them
+  through `party_door` and requires them to prove the copies current, as
+  `write_held` judges a gate read's, with the access fences read at the
+  statement's own snapshot. A statement that finds anything moved writes
+  nothing, and the run is dropped and runs once more on the gate read path
+  (`policy_register::observed::run_again`), so every refusal is that path's,
+  the hidden `404` of an EHDS Art. 8 restriction included.
   Before that statement runs, the write's audit records are written into the
   audit intake under a fresh reservation, durable when the intake returns,
   and the statement inserts the reservation into `audit_reservation` beside

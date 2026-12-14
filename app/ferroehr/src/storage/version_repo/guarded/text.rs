@@ -94,6 +94,79 @@ fn lead_ctes(sql: &mut SqlText, ehr: Token, lead: Lead) -> (&'static str, bool, 
     }
 }
 
+/// What a guarded statement checks beside the requirements every one reads.
+#[derive(Debug, Clone, Copy)]
+struct Checks {
+    /// The access fences (#6851).
+    fence: bool,
+    /// For a write judged on this replica's copies alone, the first of its
+    /// [`UNREAD_PARAMS`] placeholders (#7658).
+    unread: Option<usize>,
+}
+
+/// The placeholders the requirements of a write judged on this replica's
+/// copies alone read ([`unread_held`]), bound after the fence check's and the
+/// intake's (#7658).
+pub(in crate::storage::version_repo) const UNREAD_PARAMS: usize = 8;
+
+/// Writes to `sql` what a write judged on this replica's copies alone, with
+/// no gate read, requires of the store in EHR `ehr` (#7658), from the
+/// leading placeholder `$first`: the settings revision its verdict was judged
+/// on, unless `NULL`, is the one `access_revision_of` reads, and, when
+/// `$first + 5` holds, the party store's revisions the door reads against the
+/// facts snapshot `$first + 1` prove the copies its decision rested on held:
+/// the newest grant stamp below `$first + 2` and the newest binding stamp
+/// below `$first + 4`, each unless `NULL`, and no caller facts stamp unseen
+/// when `$first + 3` holds, as `party_binding::request::write_held` judges a
+/// gate read's. Its access fences are [`fence_at_own`]'s.
+fn unread_held(sql: &mut SqlText, ehr: Token, first: usize) {
+    sql.push("COALESCE((")
+        .leading(first)
+        .push(
+            "::jsonb IS NULL OR COALESCE((SELECT ar.revision FROM access_revision_of ar \
+             WHERE ar.ehr_id = ",
+        )
+        .token(ehr)
+        .push(")::jsonb, '[null, null, null]'::jsonb) = ")
+        .leading(first)
+        .push("::jsonb) AND (NOT ")
+        .leading(first + 5)
+        .push("::bool OR (SELECT (pr.grants < ")
+        .leading(first + 2)
+        .push("::bigint OR ")
+        .leading(first + 2)
+        .push("::bigint IS NULL) AND NOT (pr.facts_behind AND ")
+        .leading(first + 3)
+        .push("::bool) AND (pr.bindings < ")
+        .leading(first + 4)
+        .push("::bigint OR ")
+        .leading(first + 4)
+        .push("::bigint IS NULL) FROM party_door.party_revisions(")
+        .leading(first + 1)
+        .push("::pg_snapshot) pr)), false)");
+}
+
+/// Writes to `sql` whether the access fences of the digests at the leading
+/// placeholder `$first + 6`, unless `NULL`, hold in the epoch `$first + 7`
+/// at the statement's own snapshot, as `fence::held` reads them at a gate
+/// read's, for a write whose statement proves its copies held at that
+/// snapshot ([`unread_held`], #7658).
+fn fence_at_own(sql: &mut SqlText, first: usize) {
+    sql.push("(")
+        .leading(first + 6)
+        .push("::bytea[] IS NULL OR NOT EXISTS (SELECT 1 FROM access_fence f WHERE f.key = ANY(")
+        .leading(first + 6)
+        .push(
+            "::bytea[] || '\\x00000000000000000000000000000000'::bytea) \
+             AND CASE WHEN f.epoch = ",
+        )
+        .leading(first + 7)
+        .push(
+            "::bigint THEN NOT pg_visible_in_snapshot(f.xact, pg_current_snapshot()) \
+             ELSE f.key = '\\x00000000000000000000000000000000'::bytea END))",
+        );
+}
+
 /// The leading CTEs of a guarded statement and its gate `g`: per `lead`, the
 /// EHR row `ehr` read `FOR SHARE` (the lock a concurrent `EHR_STATUS` flip
 /// waits on), or `FOR UPDATE` by the `status` commit that flips it, which
@@ -108,8 +181,9 @@ fn guard_ctes(
     ehr: Token,
     targets: &[(Token, Token)],
     time: Token,
-    ((policy, definitions), lead, fence): ((Token, Token), Lead, bool),
+    ((policy, definitions), lead, checks): ((Token, Token), Lead, Checks),
 ) {
+    let Checks { fence, unread } = checks;
     let (writable, revised, gated) = lead_ctes(sql, ehr, lead);
     for (i, (vo, _)) in targets.iter().enumerate() {
         sql.push(", t")
@@ -157,12 +231,21 @@ fn guard_ctes(
             .push(" t), true)");
     }
     sql.push(") AS order_held, ");
-    if fence {
-        fence::held(sql);
-    } else {
-        sql.push("true");
+    match (fence, unread) {
+        (true, _) => fence::held(sql),
+        (false, Some(first)) => fence_at_own(sql, first),
+        (false, None) => {
+            sql.push("true");
+        }
     }
     sql.push(" AS fence_held, ");
+    match unread {
+        Some(first) => unread_held(sql, ehr, first),
+        None => {
+            sql.push("true");
+        }
+    }
+    sql.push(" AS unread_held, ");
     if revised {
         sql.push("(SELECT p.policy FROM p) AS policy_now, (SELECT p.definitions FROM p)");
     } else {
@@ -179,7 +262,7 @@ fn guard_ctes(
         .push(gated)
         .push(
             " WHERE k.ehr_held AND k.tip_held AND k.mark_held AND k.policy_held AND k.order_held \
-             AND k.fence_held",
+             AND k.fence_held AND k.unread_held",
         );
     if let Lead::Create { first } = lead {
         sql.push(ehr_create::FREE_HELD).push(" )");
@@ -312,17 +395,23 @@ fn reservation_cte(sql: &mut SqlText, reservation: Token) {
         .push("::uuid IS NOT NULL )");
 }
 /// The text of a guarded statement, its leading placeholders those of the
-/// fence check when `fence` ([`fence::PARAMS`]) and then, when `intake` names
+/// fence check when `fence` ([`fence::PARAMS`]), then, when `intake` names
 /// the server's form, those of the intake it carries
-/// ([`crate::access_log::intake::beside::BesideIntake::PARAMS`]).
-fn opened(fence: bool, intake: Option<FindOrStore>) -> SqlText {
+/// ([`crate::access_log::intake::beside::BesideIntake::PARAMS`]), and last,
+/// when `unread`, those of [`unread_held`], with what the statement checks.
+fn opened(fence: bool, intake: Option<FindOrStore>, unread: bool) -> (SqlText, Checks) {
     let fenced = if fence { fence::PARAMS } else { 0 };
     let carried = if intake.is_some() {
         crate::access_log::intake::beside::BesideIntake::PARAMS
     } else {
         0
     };
-    SqlText::after(fenced + carried)
+    let unread_params = if unread { UNREAD_PARAMS } else { 0 };
+    let checks = Checks {
+        fence,
+        unread: unread.then_some(fenced + carried + 1),
+    };
+    (SqlText::after(fenced + carried + unread_params), checks)
 }
 
 /// The intake CTEs of the access-log entries a guarded statement writes
@@ -349,7 +438,7 @@ fn flags_row(
 ) {
     sql.push(
         " SELECT k.ehr_held, k.tip_held, k.mark_held, k.policy_held, k.order_held, \
-         k.fence_held, k.policy_now, k.definitions_now, ",
+         k.fence_held, k.unread_held, k.policy_now, k.definitions_now, ",
     )
     .push(audit)
     .push(".id AS commit_audit_id, ")
@@ -445,15 +534,15 @@ fn audit_cte(
 /// definition revision, `$31` the outbox envelope, `$32` the audit
 /// reservation and the node arrays from `$33`; then the columns of
 /// [`status_ctes`], a [`super::DirectorySlot`], or the key-space flag and reverse
-/// targets of [`party_ctes`]; then the episodes `placement` writes; and last,
-/// when `fence`, the digests and revision of [`fence::held`].
-/// Every insert reads from the one before it, so nothing is written unless
+/// targets of [`party_ctes`]; then the episodes `placement` writes; the
+/// fence check's, the intake's and an unread write's placeholders lead
+/// ([`opened`]). Every insert reads from the one before it, so nothing is written unless
 /// every requirement holds; the last row names a flag per requirement.
 pub(in crate::storage::version_repo) fn statement(
     beside: Beside,
     placement: head_upsert::Placement,
     plan: &SharedPlan,
-    (fence, intake): (bool, Option<FindOrStore>),
+    (fence, intake, unread): (bool, Option<FindOrStore>, bool),
 ) -> String {
     let after_nodes = 33 + crate::storage::node_write::node_array_count();
     let beside_params = match beside {
@@ -472,13 +561,13 @@ pub(in crate::storage::version_repo) fn statement(
         Beside::Folder => Lead::Directory { first: after_nodes },
         Beside::Nothing => Lead::Content,
     };
-    let mut sql = opened(fence, intake);
+    let (mut sql, checks) = opened(fence, intake, unread);
     guard_ctes(
         &mut sql,
         Token::Param(7),
         &[(Token::Param(8), Token::Param(28))],
         Token::Param(22),
-        ((Token::Param(29), Token::Param(30)), lead, fence),
+        ((Token::Param(29), Token::Param(30)), lead, checks),
     );
     plan.ctes(&mut sql, &[1], ", ");
     sql.push(", ");
@@ -577,13 +666,13 @@ pub(super) fn set_statement(
         .map(|i| (Token::Param(base(i) + 5), Token::Param(base(i) + 25)))
         .collect();
     let firsts: Vec<usize> = std::iter::once(7).chain((0..n).map(base)).collect();
-    let mut sql = opened(fence, intake);
+    let (mut sql, checks) = opened(fence, intake, false);
     guard_ctes(
         &mut sql,
         Token::Param(2),
         &targets,
         Token::Param(6),
-        ((Token::Param(3), Token::Param(4)), lead, fence),
+        ((Token::Param(3), Token::Param(4)), lead, checks),
     );
     plan.ctes(&mut sql, &firsts, ", ");
     sql.push(", ");
