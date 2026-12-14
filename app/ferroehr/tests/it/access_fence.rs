@@ -506,6 +506,93 @@ async fn a_change_answers_after_the_clinical_transactions_in_flight() {
     stuck.rollback().await.expect("rolled back");
 }
 
+/// A change's answer does not wait for an AQL read running beside it, which
+/// lands no write, and still waits for a running statement without the read
+/// mark and for a marked one inside a transaction that wrote (#7643).
+#[tokio::test]
+async fn a_change_answers_without_waiting_for_an_aql_read_in_flight() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = Arc::new(FerroEhrService::new(&DomainPools::from_shared(&pool)));
+    svc.prepare_fences().await.expect("the fences prepare");
+    let pools = DomainPools::from_shared(&pool);
+    let mark = ferroehr::aql::exec::READ_MARK;
+    let running = |sql: String| {
+        let clinical = pools.clinical.clone();
+        tokio::spawn(async move {
+            let mut conn = ferroehr::db::acquire::acquire(&clinical)
+                .await
+                .expect("a connection");
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&mut *conn)
+                .await
+                .expect("the statement runs to its end");
+        })
+    };
+    let started = |svc: &Arc<FerroEhrService>| {
+        let svc = Arc::clone(svc);
+        tokio::spawn(async move { svc.answer_fences().await })
+    };
+
+    let read = running(format!("{mark}SELECT pg_sleep(3)"));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let answered = std::time::Instant::now();
+    svc.answer_fences()
+        .await
+        .expect("the change answers while the read runs");
+    assert!(
+        answered.elapsed() < Duration::from_millis(1500) && !read.is_finished(),
+        "the answer does not wait for the AQL read: {:?}",
+        answered.elapsed()
+    );
+    read.await.expect("the read ends");
+
+    let unmarked = running("SELECT pg_sleep(1.5)".to_owned());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let answering = started(&svc);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        !answering.is_finished(),
+        "the answer waits for a running statement without the mark"
+    );
+    unmarked.await.expect("the statement ends");
+    answering
+        .await
+        .expect("the answer task")
+        .expect("then the change answers");
+
+    let clinical = pools.clinical.clone();
+    let marked_in_written = tokio::spawn(async move {
+        let mut conn = ferroehr::db::acquire::acquire(&clinical)
+            .await
+            .expect("a connection");
+        let mut written = sqlx::Connection::begin(&mut *conn)
+            .await
+            .expect("a transaction");
+        sqlx::query("SELECT pg_current_xact_id()")
+            .execute(&mut *written)
+            .await
+            .expect("it holds a transaction id");
+        sqlx::query(sqlx::AssertSqlSafe(format!("{mark}SELECT pg_sleep(1.5)")))
+            .execute(&mut *written)
+            .await
+            .expect("the marked statement runs");
+        written.commit().await.expect("the commit lands");
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let answering = started(&svc);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        !answering.is_finished(),
+        "the answer waits for a marked statement of a transaction that holds an id"
+    );
+    marked_in_written.await.expect("the transaction ends");
+    answering
+        .await
+        .expect("the answer task")
+        .expect("then the change answers");
+}
+
 /// The party roles cannot write the mode row, nor change a key, except
 /// through the function the service calls at boot.
 #[tokio::test]
