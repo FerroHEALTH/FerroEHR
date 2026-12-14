@@ -633,7 +633,7 @@ pub async fn take_in_unindexed(
 /// as the ids `known` holds, and as text otherwise, which the statement
 /// resolves and `known` then learns (#7552). On a connection outside a
 /// transaction the statement commits on its own, flushed before it answers
-/// unless `durability` leaves the flush to the write-ahead log writer.
+/// unless `durability` answers before the flush.
 ///
 /// # Errors
 /// The store errors when the statement fails.
@@ -692,9 +692,11 @@ fn columns_of<'e>(
 ///
 /// Requests hand their entries to one writer, which writes every entry
 /// waiting when its previous write returned in one statement that commits on
-/// its own, and answers each request once that commit is durable. Under load one commit, and one flush of the
-/// write-ahead log, serves many requests; alone, a request waits for its own
-/// statement only. No specification governs it: our own design.
+/// its own, and answers each request once that commit is durable, or under
+/// `[audit.store] read_durability = "after_answer"` once it is committed,
+/// its flush following (`redo`, #7674). Under load one commit, and one flush
+/// of the write-ahead log, serves many requests; alone, a request waits for
+/// its own statement only. No specification governs it: our own design.
 #[derive(Debug, Clone)]
 pub struct GroupWriter {
     jobs: tokio::sync::mpsc::Sender<Job>,
@@ -719,13 +721,13 @@ impl GroupWriter {
         // NOTE: our own design (#7674), a statement that waits for no flush holds no request
         // behind a slow one (#6058), and one writer gathers the most entries into each commit.
         let writers = match gathering.durability {
-            ReadDurability::WalWriter => 1,
+            ReadDurability::AfterAnswer => 1,
             ReadDurability::BeforeAnswer => gathering.writers.clamp(1, GATHER_WRITERS_MAX),
         };
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
         let queue = Arc::new(tokio::sync::Mutex::new(queue));
         let known = Arc::new(Known::default());
-        let exposure = (gathering.durability == ReadDurability::WalWriter)
+        let exposure = (gathering.durability == ReadDurability::AfterAnswer)
             .then(|| Arc::new(redo::Exposure::default()));
         for _ in 0..writers {
             tokio::spawn(gather(

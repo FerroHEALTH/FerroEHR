@@ -237,7 +237,7 @@ pub(super) async fn write_jobs(
     exposure: Option<&Exposure>,
 ) {
     let durability = match exposure {
-        Some(exposure) if exposure.room(count) => ReadDurability::WalWriter,
+        Some(exposure) if exposure.room(count) => ReadDurability::AfterAnswer,
         _ => ReadDurability::BeforeAnswer,
     };
     let mut entries = Vec::with_capacity(count);
@@ -264,7 +264,7 @@ pub(super) async fn write_jobs(
                     None => Err(AccessLogError::Gathered(None)),
                 });
             }
-            if durability == ReadDurability::WalWriter
+            if durability == ReadDurability::AfterAnswer
                 && let Some(exposure) = exposure
             {
                 let written: Vec<bool> = owns.iter().map(Result::is_ok).collect();
@@ -284,7 +284,7 @@ pub(super) async fn write_jobs(
         }
         written => {
             if written.is_ok()
-                && durability == ReadDurability::WalWriter
+                && durability == ReadDurability::AfterAnswer
                 && let Some(exposure) = exposure
             {
                 exposure.expose(entries);

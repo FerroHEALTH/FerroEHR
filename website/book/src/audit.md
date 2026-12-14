@@ -287,12 +287,15 @@ requests that write nothing: reads, searches and refusals. A record that
 commits with a clinical write is always flushed before the answer, in the
 write's own commit.
 
-- **`wal_writer`** (the default): the request answers once its entry is
-  committed, and PostgreSQL's WAL writer flushes it within three times
-  `wal_writer_delay`, 600 ms at the default of 200 ms (PostgreSQL
-  documentation, "Asynchronous Commit"). A database crash in that window
-  loses the commit but corrupts nothing. FerroEHR keeps each entry it
-  answered so until the database has flushed it, and when it sees that the
+- **`after_answer`** (the default): the request answers once its entry is
+  committed asynchronously (PostgreSQL documentation, "Asynchronous
+  Commit"), and is in every read from then on. Right after the answer
+  FerroEHR flushes the write-ahead log on a connection of its own, one
+  flush for every entry answered meanwhile, usually within a few
+  milliseconds; a clinical write that commits at the same moment shares
+  that flush, as it does under `before_answer`. A database crash between
+  the answer and the flush loses the commit but corrupts nothing. FerroEHR
+  keeps each entry it answered so until its flush returned, and when it sees that the
   database crashed (an unlogged token that crash recovery and a failover
   empty) it writes every entry the log lost again, flushed. If FerroEHR
   stopped in the same crash, for example on a power failure of the host,

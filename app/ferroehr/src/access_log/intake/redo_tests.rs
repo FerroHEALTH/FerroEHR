@@ -73,7 +73,7 @@ async fn a_server_crash_takes_no_answered_entry() {
         Gathering {
             window: Duration::ZERO,
             writers: 2,
-            durability: ReadDurability::WalWriter,
+            durability: ReadDurability::AfterAnswer,
         },
     );
     let mut answered = Vec::new();

@@ -724,7 +724,7 @@ async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
     assert_stored(&pool, own, gone).await;
 }
 
-/// A write under `read_durability = "wal_writer"` stores its entry, and the
+/// A write under `read_durability = "after_answer"` stores its entry, and the
 /// asynchronous commit it sets holds for its own statement alone: the
 /// connection's setting is unchanged after it.
 #[tokio::test]
@@ -742,7 +742,7 @@ async fn an_asynchronous_write_stores_its_entry_and_leaves_the_session_setting()
         &known,
         &[indexed(ehr, &policy, "nurse")],
         None,
-        crate::system_log::config::ReadDurability::WalWriter,
+        crate::system_log::config::ReadDurability::AfterAnswer,
     )
     .await
     .expect("the asynchronous write");

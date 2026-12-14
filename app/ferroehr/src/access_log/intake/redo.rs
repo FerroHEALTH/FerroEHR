@@ -1,18 +1,19 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The entries the gathered writers answered before their flush, kept until
-//! the server has flushed them and written again after a crash (#7674).
+//! The entries the gathered writer answered before their flush, kept until
+//! the read lane has flushed them and written again after a crash (#7674).
 //!
-//! Under `[audit.store] read_durability = "wal_writer"` an entry answers once
-//! its statement committed; PostgreSQL flushes the commit within three times
-//! `wal_writer_delay`, and a crash in that window loses it (`PostgreSQL` docs
-//! §28.4 Asynchronous Commit). A writer keeps each entry it answered so until
-//! it reads the server's flush past the insert position it read after the
-//! answer. A crash of the server empties the unlogged boot token
-//! (`audit.access_log_boot`), and the writer that sees a new token writes
-//! every entry it keeps that the log no longer holds again, durably. The
-//! writer records how far its answers are durable in
+//! Under `[audit.store] read_durability = "after_answer"` an entry answers once
+//! its statement committed asynchronously (`PostgreSQL` docs §28.4
+//! Asynchronous Commit). The writer then wakes the watch, which flushes the
+//! write-ahead log through every commit answered before it on a connection
+//! of its own, so the read lane's flushes go on as under `before_answer` and
+//! a clinical write's commit shares them, and forgets the entries that flush
+//! covers. A crash of the server before the flush empties the unlogged boot
+//! token (`audit.access_log_boot`), and the watch that sees a new token
+//! writes every entry it keeps that the log no longer holds again, flushed.
+//! The watch records how far its answers are durable in
 //! `audit.access_log_durability`, so a crash that stops the writer too is
 //! found at the next start and written into the log as a gap
 //! (`crate::system_log::sender::recovery`). No specification governs it:
@@ -28,15 +29,25 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use super::IntakeEntry;
 use super::gather::{Known, write_known};
 use crate::access_log::store::AccessLogError;
-use crate::db::acquire::acquire;
+use crate::db::acquire::{Checkout, acquire};
 use crate::system_log::config::ReadDurability;
+
+/// Flushes the write-ahead log through a record of its own and reads the
+/// server's boot token.
+// NOTE: PostgreSQL docs "Replication Management Functions", a non-transactional message with
+// flush true is flushed before the call returns, and with it every record before it.
+const FLUSH: &str = "SELECT pg_catalog.pg_logical_emit_message(false, 'ferroehr.access_log', \
+     ''::text, true)::text, (SELECT b.token FROM audit.access_log_boot b)";
+
+/// Reads the server's boot token, flushing nothing.
+const TOKEN: &str = "SELECT NULL::text, (SELECT b.token FROM audit.access_log_boot b)";
 
 /// The most entries a writer keeps unflushed; a batch past it is written
 /// flushed before it answers, so no answered entry is ever dropped unkept.
 pub(super) const REDO_MAX: usize = 65_536;
 
-/// How often the watch reads the flush while it keeps entries, and how long
-/// after its first entry it reads it first.
+/// How long the watch waits to flush again after a round that failed while
+/// it keeps entries.
 const ACTIVE: Duration = Duration::from_millis(200);
 
 /// How often the watch marks its row while it keeps none, so a starting
@@ -74,21 +85,18 @@ impl Exposure {
     }
 
     /// Keeps `entries`, which answered before their flush, and wakes the
-    /// watch from its idle wait when it kept none before them.
+    /// watch to flush them.
     pub(super) fn expose(&self, entries: Vec<IntakeEntry>) {
         if entries.is_empty() {
             return;
         }
         let mut held = self.held();
-        let first = held.batches.is_empty();
         held.next = held.next.saturating_add(1);
         let number = held.next;
         held.entries = held.entries.saturating_add(entries.len());
         held.batches.push_back((number, entries));
         drop(held);
-        if first {
-            self.wake.notify_one();
-        }
+        self.wake.notify_one();
     }
 
     /// The number of the newest kept batch, `None` when none is kept.
@@ -96,7 +104,7 @@ impl Exposure {
         self.held().batches.back().map(|(number, _)| *number)
     }
 
-    /// Forgets the batches up to `through`, which the server flushed.
+    /// Forgets the batches up to `through`, which the read lane flushed.
     fn confirm(&self, through: u64) {
         let mut held = self.held();
         while held
@@ -149,14 +157,6 @@ pub async fn boot_token(conn: &mut PgConnection) -> Result<uuid::Uuid, AccessLog
     Ok(token)
 }
 
-/// The flush position the watch waits for, and what it confirms.
-#[derive(Debug, Clone)]
-struct Cut {
-    through: u64,
-    at: jiff::Timestamp,
-    lsn: String,
-}
-
 /// The running watch of one gathered writer.
 #[derive(Debug)]
 pub(super) struct Watch {
@@ -190,9 +190,11 @@ impl Watch {
 struct Round {
     run: uuid::Uuid,
     boot: Option<uuid::Uuid>,
-    cut: Option<Cut>,
     durable_through: jiff::Timestamp,
     marked: Option<tokio::time::Instant>,
+    /// The connection the watch flushes on, kept while it flushes round
+    /// after round.
+    conn: Option<Checkout>,
 }
 
 /// The watch's loop until it is retired.
@@ -205,10 +207,15 @@ async fn watch(
     let mut round = Round {
         run: uuid::Uuid::now_v7(),
         boot: None,
-        cut: None,
         durable_through: jiff::Timestamp::now(),
         marked: None,
+        conn: None,
     };
+    // NOTE: our own design (#7674), the token is read before the first answer where it can be,
+    // so a crash before the first round is told from a first sight of the server.
+    if let Ok(mut conn) = acquire(&pool).await {
+        round.boot = boot_token(&mut conn).await.ok();
+    }
     loop {
         let wait = if exposure.newest().is_some() {
             ACTIVE
@@ -226,9 +233,7 @@ async fn watch(
                 }
                 return;
             }
-            // NOTE: our own design (#7674), a first entry starts the round one period later,
-            // since no flush can be confirmed before a cut is taken and a period has passed.
-            () = exposure.wake.notified() => continue,
+            () = exposure.wake.notified() => {}
             () = tokio::time::sleep(wait) => {}
         }
         if let Err(error) = tick(&pool, &exposure, &known, &mut round).await {
@@ -237,43 +242,56 @@ async fn watch(
     }
 }
 
-/// One round: confirm what the server flushed, write again what a crash
-/// took, and mark the row when due.
+/// One round on the watch's connection, which it keeps while it flushes:
+/// [`settle`], and the connection closed when the round failed.
 async fn tick(
     pool: &sqlx::PgPool,
     exposure: &Exposure,
     known: &Known,
     round: &mut Round,
 ) -> Result<(), AccessLogError> {
-    let newest = exposure.newest();
-    let at = jiff::Timestamp::now();
-    let mut conn = acquire(pool).await?;
-    let (lsn, reached, token): (String, Option<bool>, Option<uuid::Uuid>) = sqlx::query_as(
-        "SELECT pg_catalog.pg_current_wal_insert_lsn()::text, \
-                pg_catalog.pg_current_wal_flush_lsn() >= $1::pg_lsn, \
-                (SELECT b.token FROM audit.access_log_boot b)",
-    )
-    .bind(round.cut.as_ref().map(|cut| cut.lsn.clone()))
-    .fetch_one(&mut *conn)
-    .await?;
-    let token = match token {
-        Some(token) => token,
-        None => boot_token(&mut conn).await?,
+    let mut conn = match round.conn.take() {
+        Some(conn) => conn,
+        None => acquire(pool).await?,
     };
-    if round.boot.is_some_and(|seen| seen != token) {
-        redo(&mut conn, exposure, known).await?;
-        round.cut = None;
-        round.durable_through = at;
-    } else {
-        if let (Some(cut), Some(true)) = (round.cut.take(), reached) {
-            exposure.confirm(cut.through);
-            round.durable_through = cut.at;
+    match settle(&mut conn, exposure, known, round).await {
+        Ok(flushed) => {
+            if flushed {
+                round.conn = Some(conn);
+            }
+            Ok(())
         }
-        round.cut = newest.map(|through| Cut { through, at, lsn });
-        if newest.is_none() {
-            round.durable_through = at;
+        Err(error) => {
+            conn.close_on_drop();
+            Err(error)
         }
     }
+}
+
+/// Flushes through every kept entry and forgets them, writes again what a
+/// crash took, and marks the row when due; returns whether it flushed.
+async fn settle(
+    conn: &mut PgConnection,
+    exposure: &Exposure,
+    known: &Known,
+    round: &mut Round,
+) -> Result<bool, AccessLogError> {
+    let at = jiff::Timestamp::now();
+    let newest = exposure.newest();
+    let (_, token): (Option<String>, Option<uuid::Uuid>) =
+        sqlx::query_as(if newest.is_some() { FLUSH } else { TOKEN })
+            .fetch_one(&mut *conn)
+            .await?;
+    let token = match token {
+        Some(token) => token,
+        None => boot_token(conn).await?,
+    };
+    if round.boot.is_some_and(|seen| seen != token) {
+        redo(conn, exposure, known).await?;
+    } else if let Some(through) = newest {
+        exposure.confirm(through);
+    }
+    round.durable_through = at;
     round.boot = Some(token);
     let due = if exposure.newest().is_some() {
         MARK
@@ -281,10 +299,10 @@ async fn tick(
         IDLE
     };
     if round.marked.is_none_or(|marked| marked.elapsed() >= due) {
-        mark(&mut conn, round).await?;
+        mark(conn, round).await?;
         round.marked = Some(tokio::time::Instant::now());
     }
-    Ok(())
+    Ok(newest.is_some())
 }
 
 /// Writes every kept entry the log no longer holds again, flushed before it
@@ -367,7 +385,10 @@ async fn finish(
     round: &mut Round,
 ) -> Result<(), AccessLogError> {
     tick(pool, exposure, known, round).await?;
-    let mut conn = acquire(pool).await?;
+    let mut conn = match round.conn.take() {
+        Some(conn) => conn,
+        None => acquire(pool).await?,
+    };
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     sqlx::query("SET LOCAL synchronous_commit = on")
         .execute(&mut *tx)

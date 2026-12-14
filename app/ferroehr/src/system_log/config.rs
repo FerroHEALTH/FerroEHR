@@ -68,18 +68,19 @@ pub struct StoreConfig {
     /// a connection of the audit pool (`FERROEHR__AUDIT__STORE__GATHER_WRITERS`),
     /// from 1 to 8, under `read_durability = "before_answer"`, where a request
     /// waits for the flush of the write its entries ride in. Under
-    /// `"wal_writer"` one writer writes, since no write waits for a flush.
-    /// Default 2.
+    /// `"after_answer"` one writer writes, since no request waits for a
+    /// flush. Default 2.
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub gather_writers: u16,
     /// When an access record that commits with no write of its own (a read,
     /// a search, a refusal) is durable (`FERROEHR__AUDIT__STORE__READ_DURABILITY`):
-    /// `wal_writer` answers once it is committed and leaves the flush to the
-    /// write-ahead log writer, keeping the record to write again after a
-    /// database crash and writing a gap entry when a crash stopped it too;
-    /// `before_answer` answers once its commit is flushed. A record that
-    /// commits with a write is always durable before the answer. Default
-    /// `wal_writer` (Regulation (EU) 2025/327 states no timing, #7674).
+    /// `after_answer` answers once it is committed and flushes it right after,
+    /// one flush for every record answered meanwhile, keeping the record to
+    /// write again after a database crash and writing a gap entry when a
+    /// crash stopped `FerroEHR` too; `before_answer` answers once its commit
+    /// is flushed. A record that commits with a write is always durable
+    /// before the answer. Default `after_answer` (Regulation (EU) 2025/327
+    /// states no timing, #7674).
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub read_durability: ReadDurability,
 }
@@ -94,11 +95,11 @@ pub enum ReadDurability {
     /// The answer waits for the record's commit to be flushed
     /// (`synchronous_commit = on`).
     BeforeAnswer,
-    /// The answer waits for the record's commit; the write-ahead log writer
-    /// flushes it within `wal_writer_delay` (`synchronous_commit = off`,
-    /// `PostgreSQL` docs §28.4 Asynchronous Commit).
+    /// The answer waits for the record's commit (`synchronous_commit = off`,
+    /// `PostgreSQL` docs §28.4 Asynchronous Commit); the read lane flushes
+    /// it right after, with every record answered meanwhile.
     #[default]
-    WalWriter,
+    AfterAnswer,
 }
 
 impl Default for StoreConfig {
@@ -118,7 +119,7 @@ impl Default for StoreConfig {
             // Two, so one slow flush of the write-ahead log never holds every
             // request, and each write still gathers several requests (#6058).
             gather_writers: 2,
-            read_durability: ReadDurability::WalWriter,
+            read_durability: ReadDurability::AfterAnswer,
         }
     }
 }

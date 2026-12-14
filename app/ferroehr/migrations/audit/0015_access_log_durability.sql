@@ -3,13 +3,12 @@
 
 -- audit: what a server crash may have taken from the access log (#7674).
 --
--- Under [audit.store] read_durability = "wal_writer" a read's entry answers
--- once committed, and PostgreSQL flushes it within three times
--- wal_writer_delay; a crash in that window loses the commit (PostgreSQL 19
--- docs, "Asynchronous Commit"). Each running writer keeps the entries it
--- answered until it sees them flushed, and records here how far its answers
--- are durable, so a crash that took the writer down too is written into the
--- log as a gap, never lost silently.
+-- Under [audit.store] read_durability = "after_answer" a read's entry answers
+-- once committed asynchronously and is flushed right after; a crash in
+-- between loses the commit (PostgreSQL 19 docs, "Asynchronous Commit"). Each
+-- running writer keeps the entries it answered until it flushed them, and
+-- records here how far its answers are durable, so a crash that took the
+-- writer down too is written into the log as a gap, never lost silently.
 --
 -- access_log_boot is UNLOGGED on purpose: PostgreSQL empties an unlogged
 -- table in crash recovery and keeps it across a clean shutdown (docs,

@@ -679,15 +679,22 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   specifications, due by 26 March 2027, are where one could appear: their
   adoption triggers a re-read of this decision. A record that commits with
   a write is durable before the answer, in the write's own commit. Under
-  `[audit.store] read_durability = "wal_writer"`, the default, the gathered
-  intake statement of every other request's entries (`access_log::intake::durability`)
-  commits with `synchronous_commit` off for its own transaction, and one
-  writer writes them, since no statement waits for a flush: the request
-  answers once the entry is committed, and the WAL writer flushes it within
-  three times `wal_writer_delay` (PostgreSQL docs §28.4). The writer keeps
-  each entry so answered (at most 65,536; a batch past that is written
-  flushed) until a round of its watch reads the server's flush past the
-  insert position it read after the answer (`access_log::intake::redo`). The
+  `[audit.store] read_durability = "after_answer"`, the default, the
+  gathered intake statement of every other request's entries
+  (`access_log::intake::durability`) commits with `synchronous_commit` off
+  for its own transaction, and one writer writes them, since no statement
+  waits for a flush: the request answers once the entry is committed
+  (PostgreSQL docs §28.4), and the entry is visible from then on. Each
+  answer wakes the writer's watch (`access_log::intake::redo`), which
+  flushes the WAL through every commit answered before it with a
+  non-transactional `pg_logical_emit_message(..., flush => true)` on a
+  connection it keeps while busy, one flush for all the entries answered
+  meanwhile. The read lane thus flushes as often as under `before_answer`,
+  and a clinical write's synchronous commit joins those flushes in
+  PostgreSQL's group commit; left to the WAL writer, each write flushed on
+  its own and measured slower. The writer
+  keeps each entry so answered (at most 65,536; a batch past that is
+  written flushed) until the flush that covers it returns. The
   unlogged `audit.access_log_boot` token, which crash recovery and a
   failover empty and a clean shutdown keeps, tells the watch the server
   crashed; it then writes every kept entry the log no longer holds again,
