@@ -19,7 +19,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion, VersionPattern};
-use openehr_sdt::flat::example::{DetailLevel, ExampleType};
+use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType};
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -106,7 +106,7 @@ impl FerroEhrService {
         template_id: String,
         detail_level: Option<String>,
         kind: Option<String>,
-    ) -> Result<Value, ServiceError> {
+    ) -> Result<Example, ServiceError> {
         let level =
             DetailLevel::from_query(detail_level.as_deref()).map_err(ServiceError::precondition)?;
         let kind = ExampleType::from_query(kind.as_deref()).map_err(ServiceError::precondition)?;
@@ -135,7 +135,7 @@ impl FerroEhrService {
         template_id: String,
         detail_level: Option<String>,
         kind: Option<String>,
-    ) -> Result<Value, ServiceError> {
+    ) -> Result<Example, ServiceError> {
         let level =
             DetailLevel::from_query(detail_level.as_deref()).map_err(ServiceError::precondition)?;
         let kind = ExampleType::from_query(kind.as_deref()).map_err(ServiceError::precondition)?;

@@ -550,7 +550,9 @@ fn a_party_template_has_an_example_party_at_every_level() {
                 party["archetype_details"]["template_id"]["value"],
                 format!("synthetic.{}.v1", class.to_ascii_lowercase())
             );
-            let instance = example_instance(&wt, level).expect("example_instance");
+            let instance = example_instance(&wt, level)
+                .expect("example_instance")
+                .into_value();
             assert_eq!(instance, party, "{class}@{level:?}: one generator");
         }
     }
@@ -646,6 +648,8 @@ fn a_composition_template_has_no_example_party() {
         Err(FlatError::NotAPartyTemplate { root }) => assert_eq!(root, "COMPOSITION"),
         other => panic!("expected NotAPartyTemplate, got {other:?}"),
     }
-    let instance = example_instance(&wt, DetailLevel::Required).expect("a COMPOSITION example");
+    let instance = example_instance(&wt, DetailLevel::Required)
+        .expect("a COMPOSITION example")
+        .into_value();
     assert_eq!(instance["_type"], "COMPOSITION");
 }

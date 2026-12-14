@@ -201,7 +201,8 @@ async fn seed_template(svc: &FerroEhrService, template: &str) -> (String, Value)
     let payload = svc
         .template_adl14_example(template_id.clone(), Some("medium".to_owned()), None)
         .await
-        .expect("the template generates an example composition");
+        .expect("the template generates an example composition")
+        .into_value();
     (template_id, payload)
 }
 

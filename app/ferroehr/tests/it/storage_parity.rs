@@ -152,7 +152,8 @@ pub(crate) async fn seed_typed_value_compositions(svc: &FerroEhrService) {
         let example = svc
             .template_adl14_example(template_id, Some("medium".to_owned()), None)
             .await
-            .expect("the template generates an example");
+            .expect("the template generates an example")
+            .into_value();
         svc.create_composition(ehr_id, uv(&example, "249", None))
             .await
             .expect("the example commits");

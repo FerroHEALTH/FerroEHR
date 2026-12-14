@@ -4,8 +4,8 @@
 #![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
 //! The canonical JSON of every generated example COMPOSITION of the vendored
 //! CKM templates, pinned byte for byte under `snapshots/examples/`, one file
-//! per template and detail level, and the `type=output` form at `medium`
-//! (#7574). The files are not named `.json`,
+//! per template and detail level, and the `type=output` form at `medium`,
+//! as the REST example operation writes them from the built tree (#7574). The files are not named `.json`,
 //! so the validation corpus walk does not read them as records.
 //!
 //! `write_the_example_fixtures` rewrites them for a deliberate change.
@@ -13,9 +13,10 @@
 use std::path::{Path, PathBuf};
 
 use openehr_its::opt14;
-use openehr_sdt::flat::example::{DetailLevel, apply_output_uid, example_composition};
+use openehr_sdt::flat::example::{DetailLevel, example_composition_tree};
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use serde_json::Value;
 
 /// The three levels of `example_detail_level`.
 const LEVELS: [(DetailLevel, &str); 3] = [
@@ -58,19 +59,21 @@ fn examples() -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (stem, wt) in templates() {
         for (level, name) in LEVELS {
-            let Ok(example) = example_composition(&wt, level) else {
+            let Ok(example) = example_composition_tree(&wt, level) else {
                 continue;
             };
             out.push((
                 format!("{stem}.{name}.golden"),
-                openehr_its::json::to_canonical_json(&example),
+                example.to_json().unwrap_or_else(|e| panic!("{stem}: {e}")),
             ));
         }
-        if let Ok(mut example) = example_composition(&wt, DetailLevel::Medium) {
-            apply_output_uid(&mut example, &wt.template_id);
+        if let Ok(mut example) = example_composition_tree(&wt, DetailLevel::Medium) {
+            example
+                .apply_output_uid(&wt.template_id)
+                .unwrap_or_else(|e| panic!("{stem}: {e}"));
             out.push((
                 format!("{stem}.output.golden"),
-                openehr_its::json::to_canonical_json(&example),
+                example.to_json().unwrap_or_else(|e| panic!("{stem}: {e}")),
             ));
         }
     }
@@ -87,6 +90,40 @@ fn every_example_matches_its_fixture() {
             .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
         assert!(pinned == text, "{file} differs from its fixture");
     }
+}
+
+/// The parsed fixture `file`.
+fn parsed(file: &str) -> Value {
+    let path = fixtures().join(file);
+    let text =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {file}: {e}"))
+}
+
+/// The output form is the `medium` example plus its `uid`, member for
+/// member: the typed tree places the `uid` in declaration order, where the
+/// value path appended it last, and JSON object members carry no order
+/// (RFC 8259 §4), which `Value`'s equality ignores.
+#[test]
+fn the_output_form_is_the_medium_example_with_its_uid() {
+    let mut compared = 0;
+    for (stem, _) in templates() {
+        let output = format!("{stem}.output.golden");
+        if !fixtures().join(&output).exists() {
+            continue;
+        }
+        let mut expected = parsed(&format!("{stem}.medium.golden"));
+        let output = parsed(&output);
+        let Some(uid) = output.get("uid").cloned() else {
+            panic!("{stem}: the output form carries no uid");
+        };
+        if let Value::Object(map) = &mut expected {
+            map.insert("uid".to_owned(), uid);
+        }
+        assert_eq!(output, expected, "{stem}");
+        compared += 1;
+    }
+    assert!(compared >= 10, "{compared} output forms compared");
 }
 
 #[test]
