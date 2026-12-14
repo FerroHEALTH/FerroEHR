@@ -301,14 +301,14 @@ pub fn metric_detail_view(body: &serde_json::Value) -> MetricDetailView {
     let samples = body
         .get("measurements")
         .and_then(serde_json::Value::as_array)
-        .map(|items| {
+        .map_or_default(|items| {
             items
                 .iter()
                 .map(|item| MetricSample {
                     labels: item
                         .get("labels")
                         .and_then(serde_json::Value::as_object)
-                        .map(|labels| {
+                        .map_or_default(|labels| {
                             labels
                                 .iter()
                                 .map(|(k, v)| match v.as_str() {
@@ -317,16 +317,14 @@ pub fn metric_detail_view(body: &serde_json::Value) -> MetricDetailView {
                                 })
                                 .collect::<Vec<_>>()
                                 .join(", ")
-                        })
-                        .unwrap_or_default(),
+                        }),
                     value: item
                         .get("value")
                         .and_then(serde_json::Value::as_f64)
                         .unwrap_or_default(),
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     MetricDetailView {
         name: text("name"),
         kind: text("metric_type"),
@@ -382,14 +380,13 @@ pub async fn fetch_metric_names() -> Result<Option<Vec<String>>, ViewerError> {
     let mut names: Vec<String> = value
         .get("names")
         .and_then(serde_json::Value::as_array)
-        .map(|items| {
+        .map_or_default(|items| {
             items
                 .iter()
                 .filter_map(serde_json::Value::as_str)
                 .map(str::to_owned)
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     names.sort();
     Ok(Some(names))
 }

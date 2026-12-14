@@ -377,8 +377,8 @@ fn format_object(value: &Value) -> (String, Option<String>) {
         }
         "DV_MULTIMEDIA" => format_multimedia(value),
         "DV_INTERVAL" => {
-            let lower = value.get("lower").map(format_value).unwrap_or_default();
-            let upper = value.get("upper").map(format_value).unwrap_or_default();
+            let lower = value.get("lower").map_or_default(format_value);
+            let upper = value.get("upper").map_or_default(format_value);
             (format!("{} – {}", lower.0, upper.0), None)
         }
         "CODE_PHRASE" => (code_of(Some(value)).unwrap_or_default(), None),
@@ -421,7 +421,7 @@ fn format_object(value: &Value) -> (String, Option<String>) {
 /// and the symbol's code as the row's code.
 fn format_ordinal(value: &Value) -> (String, Option<String>) {
     let symbol = value.get("symbol");
-    let symbol_text = symbol.map(|s| field_text(s, "value")).unwrap_or_default();
+    let symbol_text = symbol.map_or_default(|s| field_text(s, "value"));
     let ordinal = field_text(value, "value");
     let text = if symbol_text.is_empty() {
         ordinal
@@ -439,8 +439,7 @@ fn format_multimedia(value: &Value) -> (String, Option<String>) {
     let size = field_text(value, "size");
     let uri = value
         .get("uri")
-        .map(|uri| field_text(uri, "value"))
-        .unwrap_or_default();
+        .map_or_default(|uri| field_text(uri, "value"));
     let bytes = if size.is_empty() {
         String::new()
     } else {
@@ -499,7 +498,7 @@ fn scalar_text(value: &Value) -> String {
 
 /// One named field as display text (empty when absent).
 fn field_text(value: &Value, field: &str) -> String {
-    value.get(field).map(scalar_text).unwrap_or_default()
+    value.get(field).map_or_default(scalar_text)
 }
 
 /// `"a b"`, skipping either side when empty.

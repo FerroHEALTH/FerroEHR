@@ -73,19 +73,15 @@ fn balp_event_rows(f: &Balp) -> Vec<Row> {
         ),
         (
             "action, loss: the openEHR action is written in no code system of its own",
-            doc["subtype"]
-                .as_array()
-                .map(|subtypes| {
-                    subtypes
-                        .iter()
-                        .filter_map(|s| s["system"].as_str())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default()
-                == [
-                    "http://hl7.org/fhir/restful-interaction",
-                    "urn:openehr:its-rest:operation",
-                ],
+            doc["subtype"].as_array().map_or_default(|subtypes| {
+                subtypes
+                    .iter()
+                    .filter_map(|s| s["system"].as_str())
+                    .collect::<Vec<_>>()
+            }) == [
+                "http://hl7.org/fhir/restful-interaction",
+                "urn:openehr:its-rest:operation",
+            ],
         ),
         (
             "action, loss: export folds into R",

@@ -156,8 +156,7 @@ fn completed_attestation_is_in_bmm_attribute_order() {
     .expect("a complete, well-typed UPDATE_ATTESTATION partial");
     let keys: Vec<&str> = att
         .as_object()
-        .map(|m| m.keys().map(String::as_str).collect())
-        .unwrap_or_default();
+        .map_or_default(|m| m.keys().map(String::as_str).collect());
     assert_eq!(
         keys,
         vec![

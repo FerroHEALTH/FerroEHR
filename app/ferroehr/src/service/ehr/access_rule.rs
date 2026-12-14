@@ -102,8 +102,7 @@ impl SettingsCaller {
     #[must_use]
     pub fn is_gate_keeper(&self, settings: Option<&EhrAccessSettings>) -> bool {
         settings
-            .map(EhrAccessSettings::gate_keepers)
-            .unwrap_or_default()
+            .map_or_default(EhrAccessSettings::gate_keepers)
             .iter()
             .any(|keeper| match keeper {
                 PartyProxy::PartySelf(_) => self.subject,

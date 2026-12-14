@@ -55,8 +55,7 @@ impl Posted {
     #[must_use]
     pub fn text(&self, name: &str) -> String {
         self.get(name)
-            .map(|value| value.trim().to_owned())
-            .unwrap_or_default()
+            .map_or_default(|value| value.trim().to_owned())
     }
 
     /// Every value posted as `name`, in order.
@@ -85,8 +84,7 @@ impl Posted {
         // may sit outside it in tree order (`form=`), always wins whatever the field order.
         self.get("intent")
             .or_else(|| self.get("default-intent"))
-            .map(|value| value.trim().to_owned())
-            .unwrap_or_default()
+            .map_or_default(|value| value.trim().to_owned())
     }
 
     /// Every field, in the order posted.
@@ -106,7 +104,7 @@ pub fn posted() -> Option<Posted> {
 /// request posted no form or no such field.
 #[must_use]
 pub fn text(name: &str) -> String {
-    posted().map(|posted| posted.text(name)).unwrap_or_default()
+    posted().map_or_default(|posted| posted.text(name))
 }
 
 /// The form the page answers, when the request posted one asking `intent`.

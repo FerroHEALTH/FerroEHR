@@ -168,11 +168,7 @@ pub async fn update_composition(
     // since this page loaded); give it a friendly prefix, the CDR diagnostic
     // appended verbatim.
     if response.is(http::StatusCode::PRECONDITION_FAILED) {
-        let detail = response
-            .ok()
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
+        let detail = response.ok().err().map_or_default(|e| e.to_string());
         return Err(ViewerError::Invalid(tr_served_with(
             Msg::CompositionChangedSincePageLoadedReload,
             &[("detail", detail.clone().into())],

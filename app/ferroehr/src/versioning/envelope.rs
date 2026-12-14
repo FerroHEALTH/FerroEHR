@@ -135,7 +135,7 @@ impl Member {
             && let Ok(root) = serde_json::from_str::<Root<'_>>(text)
         {
             return Ok(Self {
-                rm_type: root.rm_type.map(Cow::into_owned).unwrap_or_default(),
+                rm_type: root.rm_type.map_or_default(Cow::into_owned),
                 is_modifiable: root.is_modifiable,
                 data,
             });

@@ -293,7 +293,7 @@ fn read(body: &str) -> Result<Read, serde_json::Error> {
     let made = doc
         .get("versions")
         .and_then(Value::as_array)
-        .map(|versions| {
+        .map_or_default(|versions| {
             versions
                 .iter()
                 .map(|version| Made {
@@ -302,8 +302,7 @@ fn read(body: &str) -> Result<Read, serde_json::Error> {
                     namespace: field(version, "/namespace"),
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     Ok(Read {
         committed: text("/audit/time_committed/value").unwrap_or_default(),
         committer: committer_label(|key| text(&format!("/audit/committer/{key}"))),
@@ -791,12 +790,8 @@ async fn choices(ehr_id: &str, drafts: &[Draft]) -> Result<Choices, ViewerError>
             .iter()
             .map(|row| {
                 (
-                    row.first()
-                        .map(crate::bff::ehrs::cell_text)
-                        .unwrap_or_default(),
-                    row.get(1)
-                        .map(crate::bff::ehrs::cell_text)
-                        .unwrap_or_default(),
+                    row.first().map_or_default(crate::bff::ehrs::cell_text),
+                    row.get(1).map_or_default(crate::bff::ehrs::cell_text),
                 )
             })
             .collect();
@@ -833,8 +828,7 @@ async fn read_new(ehr_id: String) -> Form<NewForm> {
     }
     let description = posted
         .as_ref()
-        .map(|posted| posted.text("description"))
-        .unwrap_or_default();
+        .map_or_default(|posted| posted.text("description"));
     let mut refused = None;
     if posted
         .as_ref()

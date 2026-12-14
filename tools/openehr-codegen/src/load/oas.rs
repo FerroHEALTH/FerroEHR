@@ -136,8 +136,7 @@ impl Oas {
         schema
             .get("allOf")
             .and_then(Value::as_array)
-            .map(|members| members.iter().filter_map(Self::ref_name).collect())
-            .unwrap_or_default()
+            .map_or_default(|members| members.iter().filter_map(Self::ref_name).collect())
     }
 
     /// The component schemas (`#/components/schemas`), in document order.
@@ -146,8 +145,7 @@ impl Oas {
         self.root
             .pointer("/components/schemas")
             .and_then(Value::as_object)
-            .map(|m| m.iter().map(|(k, v)| (k.clone(), v)).collect())
-            .unwrap_or_default()
+            .map_or_default(|m| m.iter().map(|(k, v)| (k.clone(), v)).collect())
     }
 
     /// Resolve a local `$ref` (`#/components/...`) to the pointed-at value.
@@ -278,8 +276,7 @@ impl Oas {
         op.get("requestBody")
             .map(|rb| self.resolve(rb))
             .and_then(|rb| rb.get("content")?.as_object())
-            .map(|content| content.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|content| content.keys().cloned().collect())
     }
 
     /// Every response keyed by a numeric status, ascending, with the media
@@ -303,18 +300,16 @@ impl Oas {
                 let media = resp
                     .get("content")
                     .and_then(Value::as_object)
-                    .map(|content| {
+                    .map_or_default(|content| {
                         content
                             .iter()
                             .filter_map(|(mt, mv)| Some((mt.clone(), mv.get("schema")?.clone())))
                             .collect()
-                    })
-                    .unwrap_or_default();
+                    });
                 let headers = resp
                     .get("headers")
                     .and_then(Value::as_object)
-                    .map(|h| h.keys().cloned().collect())
-                    .unwrap_or_default();
+                    .map_or_default(|h| h.keys().cloned().collect());
                 Some(Response {
                     status,
                     component,

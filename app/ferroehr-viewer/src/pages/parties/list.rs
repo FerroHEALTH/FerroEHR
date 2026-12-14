@@ -118,7 +118,7 @@ fn index_table(rows: &[Indexed]) -> Html {
                 t(&row.key),
                 cell(&columns[1], t(&row.value)),
                 cell(&columns[2], on),
-                cell(&columns[3], t(row.kind.map(kind_words).unwrap_or_default()))
+                cell(&columns[3], t(row.kind.map_or_default(kind_words)))
             ))
         })
         .collect();
@@ -233,8 +233,7 @@ async fn read_parties() -> Option<PartiesModel> {
         None => (None, None),
     };
     let find = crate::posted::posted_for("find")
-        .map(|posted| posted.text("find").trim().to_owned())
-        .unwrap_or_default();
+        .map_or_default(|posted| posted.text("find").trim().to_owned());
     let listed = read_listed(root, &find).await;
     let index = tag_index()
         .await
@@ -271,10 +270,7 @@ fn table(rows: &[ListedParty]) -> Html {
                 Some(name) => title_cell(None, href.as_deref(), t(name), Some(short(&party.uid))),
                 None => title_cell(None, href.as_deref(), short(&party.uid), None),
             };
-            let kind = cell(
-                &columns[1],
-                t(party.kind.map(kind_words).unwrap_or_default()),
-            );
+            let kind = cell(&columns[1], t(party.kind.map_or_default(kind_words)));
             let committed = cell(&columns[2], ago(&party.committed));
             h(format!("<tr>{title}{kind}{committed}</tr>"))
         })

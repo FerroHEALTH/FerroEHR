@@ -557,8 +557,7 @@ fn union_coded_lists(children: &mut [WebTemplateNode], keep: usize, drop: usize)
     let drop_list = children[drop]
         .inputs
         .first()
-        .map(|i| i.list.clone())
-        .unwrap_or_default();
+        .map_or_default(|i| i.list.clone());
     if let Some(input) = children[keep].inputs.first_mut() {
         for cv in drop_list {
             if !input.list.iter().any(|existing| existing.value == cv.value) {

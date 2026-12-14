@@ -366,13 +366,11 @@ impl SchemaDescriptor {
         let publisher = self
             .meta_data()
             .get(META_MODEL_PUBLISHER)
-            .map(String::as_str)
-            .unwrap_or_default();
+            .map_or_default(String::as_str);
         let name = self
             .meta_data()
             .get(META_SCHEMA_NAME)
-            .map(String::as_str)
-            .unwrap_or_default();
+            .map_or_default(String::as_str);
         format!("{publisher}_{name}").to_lowercase()
     }
 }

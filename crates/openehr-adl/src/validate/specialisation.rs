@@ -70,14 +70,11 @@ pub(super) fn validate_against_flat_parent<'a>(
 fn value_set_members(
     term: &openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology,
 ) -> std::collections::BTreeMap<String, Vec<String>> {
-    term.value_sets
-        .as_ref()
-        .map(|vs| {
-            vs.values()
-                .map(|set| (set.id.clone(), set.members.to_vec()))
-                .collect()
-        })
-        .unwrap_or_default()
+    term.value_sets.as_ref().map_or_default(|vs| {
+        vs.values()
+            .map(|set| (set.id.clone(), set.members.to_vec()))
+            .collect()
+    })
 }
 
 /// Mutable state threaded through the specialisation walk. The archetype data is

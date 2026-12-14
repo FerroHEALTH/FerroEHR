@@ -89,7 +89,7 @@ fn parse_contribution(body: &str) -> Result<ContributionState, ViewerError> {
     let versions = doc
         .get("versions")
         .and_then(Value::as_array)
-        .map(|refs| {
+        .map_or_default(|refs| {
             refs.iter()
                 .map(|reference| ContributionVersion {
                     rm_type: reference
@@ -100,8 +100,7 @@ fn parse_contribution(body: &str) -> Result<ContributionState, ViewerError> {
                     version_uid: super::json_str(reference, &["id", "value"]),
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     Ok(ContributionState {
         body: crate::bff::pretty_body(body, crate::format::ReprFormat::CanonicalJson),
         uid: crate::uid::uid_value_of_document(&doc),

@@ -62,8 +62,7 @@ fn master05_rows(text: &str) -> Vec<(String, String, KeyForm)> {
         } else if STRUCTURAL.contains(&section.as_str()) {
             let flat = cells
                 .first()
-                .map(|c| c.trim_matches('`').replace("\\|", "|"))
-                .unwrap_or_default();
+                .map_or_default(|c| c.trim_matches('`').replace("\\|", "|"));
             let (form, key) = if let Some(suffix) = flat.strip_prefix('|') {
                 (KeyForm::Suffix, suffix.to_owned())
             } else if let Some(step) = flat.trim_start_matches('/').strip_suffix(":i") {

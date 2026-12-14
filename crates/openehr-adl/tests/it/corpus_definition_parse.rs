@@ -71,7 +71,7 @@ fn definitions_parse(art: &SourceArtefact, src: &str) -> Result<(), String> {
         if let Some(def) = a.definition.as_ref() {
             let body = src.get(def.bytes.clone()).unwrap_or_default();
             openehr_adl::parse::parse_definition_body(body, Dialect::Adl2)
-                .map_err(|errs| errs.first().map(ToString::to_string).unwrap_or_default())?;
+                .map_err(|errs| errs.first().map_or_default(ToString::to_string))?;
         }
     }
     Ok(())

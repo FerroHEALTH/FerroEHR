@@ -80,8 +80,7 @@ fn shared_limit(node: &WebTemplateNode) -> Option<(f64, String)> {
 /// The units a limit's constraint lists.
 fn units_of(limit: &WebTemplateNode) -> Vec<String> {
     input_with_suffix(limit, "unit")
-        .map(|i| i.list.iter().map(|cv| cv.value.clone()).collect())
-        .unwrap_or_default()
+        .map_or_default(|i| i.list.iter().map(|cv| cv.value.clone()).collect())
 }
 
 /// The magnitude range a limit's constraint gives `unit`.

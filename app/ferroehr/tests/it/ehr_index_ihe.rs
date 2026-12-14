@@ -124,12 +124,11 @@ async fn resolved(svc: &FerroEhrService, subject: SubjectRef) -> Result<Vec<Stri
         .unwrap()
         .get("rows")
         .and_then(Value::as_array)
-        .map(|rows| {
+        .map_or_default(|rows| {
             rows.iter()
                 .filter_map(|row| row.get(0).and_then(Value::as_str).map(str::to_owned))
                 .collect()
-        })
-        .unwrap_or_default())
+        }))
 }
 
 /// Subject cohorts on, nothing suppressed.

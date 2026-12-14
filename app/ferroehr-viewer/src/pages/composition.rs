@@ -1046,8 +1046,7 @@ async fn read_edit(ehr_id: String, uid: String) -> Form<Editor, ()> {
                     .parse::<u64>()
                     .unwrap_or(0)
             })
-            .map(|version| version.version_id)
-            .unwrap_or_default(),
+            .map_or_default(|version| version.version_id),
         Err(error) => {
             return Form::Refused(Refused::new(
                 tr(RecordsMsg::CompositionHistoryRefused),

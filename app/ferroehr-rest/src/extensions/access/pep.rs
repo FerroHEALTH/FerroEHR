@@ -280,8 +280,7 @@ fn reads_of(principal: &Principal) -> CompositionReads {
     let scopes = principal
         .access
         .caller()
-        .map(ferrohealth_smart::resource::Caller::openehr_scopes)
-        .unwrap_or_default();
+        .map_or_default(ferrohealth_smart::resource::Caller::openehr_scopes);
     // NOTE: master08 §Resource Scopes, a pattern matches its own text, so a read grant
     // counts for the caller when it covers the template its pattern names.
     let counted = scopes.iter().filter_map(|scope| {

@@ -437,20 +437,14 @@ where
         None => None,
     };
     let rows = list_stored_queries().await;
-    let mut versions: Vec<StoredQueryRow> = rows
-        .as_ref()
-        .map(|rows| {
-            rows.iter()
-                .filter(|row| row.name == name)
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut versions: Vec<StoredQueryRow> = rows.as_ref().map_or_default(|rows| {
+        rows.iter()
+            .filter(|row| row.name == name)
+            .cloned()
+            .collect()
+    });
     versions.sort_by(|a, b| newest_first(&a.version, &b.version));
-    let latest = versions
-        .first()
-        .map(|row| row.version.clone())
-        .unwrap_or_default();
+    let latest = versions.first().map_or_default(|row| row.version.clone());
     let version = if version.is_empty() {
         latest.clone()
     } else {
@@ -691,8 +685,7 @@ async fn read_definition(name: String, version: String) -> Page<Definition> {
         let saved = versions
             .iter()
             .find(|row| row.version == version)
-            .map(|row| row.saved.clone())
-            .unwrap_or_default();
+            .map_or_default(|row| row.saved.clone());
         let latest = versions
             .first()
             .map(|row| row.version.clone())
@@ -808,15 +801,13 @@ async fn read_run(name: String, version: String) -> Page<Run> {
         });
         let typed = posted
             .as_ref()
-            .map(|posted| posted.text("run_version"))
-            .unwrap_or_default();
+            .map_or_default(|posted| posted.text("run_version"));
         let values: Vec<(String, String)> = crate::aql_text::placeholders(&aql)
             .into_iter()
             .map(|param| {
                 let value = posted
                     .as_ref()
-                    .map(|posted| posted.text(&format!("p-{param}")))
-                    .unwrap_or_default();
+                    .map_or_default(|posted| posted.text(&format!("p-{param}")));
                 (param, value)
             })
             .collect();

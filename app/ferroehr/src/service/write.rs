@@ -188,7 +188,7 @@ impl FerroEhrService {
                 // statement that makes the write visible inserts their reservation beside it.
                 let held = self.hold_records(&mut conn, (&facts, None)).await?;
                 crate::policy_register::observed::wrote();
-                let recording = held.as_ref().map(Held::recording).unwrap_or_default();
+                let recording = held.as_ref().map_or_default(Held::recording);
                 let outcome = if ready.needs_transaction(&signing_ctx) {
                     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
                     // NOTE: our own design (#5762, #7557), the records are held (#6256) before this

@@ -285,8 +285,7 @@ impl FerroEhrService {
         let path = self
             .binding
             .patient_identifier_path()
-            .map(|(_, path)| path.to_owned())
-            .unwrap_or_default();
+            .map_or_default(|(_, path)| path.to_owned());
         let mut work = Work::new(self, message, path);
         for event in &message.events {
             work.event(&mut tx, event).await?;

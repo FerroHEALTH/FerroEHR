@@ -37,8 +37,7 @@ pub enum Token {
     // ── ADL / cADL / BEL keywords (adl_keywords.g4, base_expressions.g4):
     // exact literals outrank the identifier regexes by logos priority ──
     /// `matches` / `is_in` / `∈` (`SYM_MATCHES`).
-    #[token("matches", ignore(case))]
-    #[token("is_in", ignore(case))]
+    #[regex("matches|is_in", ignore(case))]
     #[token("\u{2208}")]
     SymMatches,
     /// `∉` — "not in" (`~matches` is lexed as `SymNot` `SymMatches`).

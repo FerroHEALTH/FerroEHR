@@ -348,7 +348,7 @@ if in_files "$RUST_PAGE"; then
   while read -r v; do
     case "$v" in "$channel"|"${channel%.*}"|"$msrv") continue ;; *) ;; esac
     report "$RUST_PAGE" "names Rust \`$v\`, which is neither the toolchain channel ($channel) nor the MSRV ($msrv)"
-  done < <(grep -ohE '1\.[0-9]{2}(\.[0-9]+)?' "$RUST_PAGE" | sort -u)
+  done < <(grep -ohE '1\.[0-9]{2,}(\.[0-9]+)?' "$RUST_PAGE" | sort -u)
 fi
 
 # ── 3c. banned phrases with a recorded refutation ────────────────────────────

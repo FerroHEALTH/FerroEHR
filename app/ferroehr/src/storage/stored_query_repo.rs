@@ -410,12 +410,7 @@ pub async fn list(
             Some(pattern.name().to_owned()),
         ),
         None => (
-            Some(
-                pattern
-                    .map(QueryNamePattern::name)
-                    .unwrap_or_default()
-                    .to_owned(),
-            ),
+            Some(pattern.map_or_default(QueryNamePattern::name).to_owned()),
             pattern.map(|pattern| format!("{DEFAULT_NAMESPACE}::{}", pattern.name())),
         ),
     };

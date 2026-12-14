@@ -207,8 +207,7 @@ fn term_matches(term: &Term, resource: &Resource, schema: &ResourceSchema) -> bo
                     .attributes()
                     .get("schemas")
                     .and_then(Value::as_array)
-                    .map(|s| s.iter().collect())
-                    .unwrap_or_default();
+                    .map_or_default(|s| s.iter().collect());
                 test_values(&schemas, AttributeType::String, false, &expression.test)
             }
             Target::Attribute(resolved) => {

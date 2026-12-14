@@ -1146,14 +1146,11 @@ fn present(rows: Vec<overrides::AccountedInvariant>) -> Vec<AccountedInvariant> 
                 class: a.class,
                 name: a.name,
                 venue,
-                site: a.realization.map(|r| r.site.to_owned()).unwrap_or_default(),
+                site: a.realization.map_or_default(|r| r.site.to_owned()),
                 citation: a.realization.map_or_else(String::new, |r| {
                     format!("{}/{}", overrides::class_doc_dir(r.spec_file), r.spec_file)
                 }),
-                reason: a
-                    .realization
-                    .map(|r| r.reason.to_owned())
-                    .unwrap_or_default(),
+                reason: a.realization.map_or_default(|r| r.reason.to_owned()),
             }
         })
         .collect()
@@ -1676,7 +1673,7 @@ fn class_function_status(
 ) -> Option<(BTreeSet<String>, BTreeSet<String>)> {
     let stem = name.to_lowercase();
     let sibling = bodies.get(&format!("{stem}_impl"))?;
-    let own = bodies.get(&stem).map(String::as_str).unwrap_or_default();
+    let own = bodies.get(&stem).map_or_default(String::as_str);
     let declared: BTreeSet<String> = class.functions.iter().map(|f| f.name.clone()).collect();
     let found = declared
         .iter()
@@ -1790,9 +1787,8 @@ fn bodies_of<'a>(name: &str, bodies: &'a BTreeMap<String, String>) -> [&'a str; 
     [
         bodies
             .get(&format!("{stem}_impl"))
-            .map(String::as_str)
-            .unwrap_or_default(),
-        bodies.get(&stem).map(String::as_str).unwrap_or_default(),
+            .map_or_default(String::as_str),
+        bodies.get(&stem).map_or_default(String::as_str),
     ]
 }
 

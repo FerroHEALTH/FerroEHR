@@ -326,18 +326,16 @@ async fn the_result_export_serves_the_rows_on_screen() {
         .expect("the RESULT_SET rows")
         .iter()
         .map(|row| {
-            row.as_array()
-                .map(|cells| {
-                    cells
-                        .iter()
-                        .map(|cell| match cell {
-                            serde_json::Value::String(s) => s.clone(),
-                            serde_json::Value::Null => String::new(),
-                            other => other.to_string(),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default()
+            row.as_array().map_or_default(|cells| {
+                cells
+                    .iter()
+                    .map(|cell| match cell {
+                        serde_json::Value::String(s) => s.clone(),
+                        serde_json::Value::Null => String::new(),
+                        other => other.to_string(),
+                    })
+                    .collect()
+            })
         })
         .collect();
     assert_eq!(

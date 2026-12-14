@@ -463,8 +463,7 @@ fn query_value(location: &str, name: &str) -> String {
         .expect("an absolute Location")
         .query_pairs()
         .find(|(key, _)| key == name)
-        .map(|(_, value)| value.into_owned())
-        .unwrap_or_default()
+        .map_or_default(|(_, value)| value.into_owned())
 }
 
 /// Signs in through the provider as a browser does, and returns the

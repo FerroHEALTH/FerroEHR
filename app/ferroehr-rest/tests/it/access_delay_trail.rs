@@ -193,8 +193,7 @@ async fn recorded(app: &Router, user: &str, vo: &str) -> Vec<String> {
     let bundle: Value = serde_json::from_str(&body).expect("searchset");
     bundle["entry"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+        .map_or_default(Vec::as_slice)
         .iter()
         .filter(|entry| entry["resource"].to_string().contains(vo))
         .map(|entry| {

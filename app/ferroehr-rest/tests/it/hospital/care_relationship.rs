@@ -420,13 +420,12 @@ fn shown(answer: &Answer) -> Vec<String> {
         .json()
         .get("relationships")
         .and_then(Value::as_array)
-        .map(|list| {
+        .map_or_default(|list| {
             list.iter()
                 .filter_map(|body| body["uid"]["value"].as_str())
                 .map(vo_of)
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     ids.sort();
     ids
 }
@@ -478,13 +477,12 @@ fn shown_versions(answer: &Answer) -> Vec<String> {
         .json()
         .get("relationships")
         .and_then(Value::as_array)
-        .map(|list| {
+        .map_or_default(|list| {
             list.iter()
                 .filter_map(|body| body["uid"]["value"].as_str())
                 .map(str::to_owned)
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     ids.sort();
     ids
 }

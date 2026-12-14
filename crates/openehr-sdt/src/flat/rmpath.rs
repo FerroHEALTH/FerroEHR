@@ -19,9 +19,7 @@ use openehr_rm::v1_2::paths::{PathSegment, RmPath};
 /// Parse a relative RM path (`/attr[pred]/attr2/…`) into its segments; a parse
 /// error yields no segments, so the path locates nothing.
 pub(crate) fn parse(rel: &str) -> Vec<PathSegment> {
-    rel.parse::<RmPath>()
-        .map(|p| p.segments)
-        .unwrap_or_default()
+    rel.parse::<RmPath>().map_or_default(|p| p.segments)
 }
 
 /// The segments from `parent_aql` to `child_aql`, compared step by step as

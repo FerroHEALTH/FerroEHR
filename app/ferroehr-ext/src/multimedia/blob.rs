@@ -146,7 +146,7 @@ impl fmt::Display for BlobOp {
 /// A blob-store operation the backend failed, with the backend's error as its
 /// source.
 #[derive(Debug, thiserror::Error)]
-#[error("the multimedia blob store failed to {op}{}", key.map(|k| format!(" blob {k}")).unwrap_or_default())]
+#[error("the multimedia blob store failed to {op}{}", key.map_or_default(|k| format!(" blob {k}")))]
 pub struct BlobError {
     op: BlobOp,
     key: Option<BlobKey>,

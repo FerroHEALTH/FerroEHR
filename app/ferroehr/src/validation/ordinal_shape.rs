@@ -164,7 +164,7 @@ mod tests {
         xsi_type: Option<&str>,
         symbol_type: Option<&str>,
     ) -> String {
-        let typed = |t: Option<&str>| t.map(|t| format!(" xsi:type=\"{t}\"")).unwrap_or_default();
+        let typed = |t: Option<&str>| t.map_or_default(|t| format!(" xsi:type=\"{t}\""));
         format!(
             "<?xml version=\"1.0\"?>\
              <template xmlns=\"{namespace}\" \

@@ -421,14 +421,13 @@ impl Walker<'_> {
 fn table_description(described: Option<&str>, node: &Value, shape: Shape, path: &str) -> String {
     described
         .or_else(|| node.get("description").and_then(Value::as_str))
-        .map(|text| {
+        .map_or_default(|text| {
             let header = match shape {
                 Shape::Array => format!("[[{path}]]"),
                 Shape::Table | Shape::Named => format!("[{path}]"),
             };
             clean(paragraph(text), &header)
         })
-        .unwrap_or_default()
 }
 
 /// `path` and `name`, dotted.
@@ -445,8 +444,7 @@ fn first_paragraph(member: &Value, name: &str) -> String {
     member
         .get("description")
         .and_then(Value::as_str)
-        .map(|text| clean(paragraph(text), name))
-        .unwrap_or_default()
+        .map_or_default(|text| clean(paragraph(text), name))
 }
 
 /// The first paragraph of `text`, without a closing sentence that only

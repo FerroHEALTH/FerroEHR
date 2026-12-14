@@ -91,8 +91,7 @@ fn referenced_id(reference: &str) -> String {
 fn event(kind: ChangeKind, identity: &PatientIdentity) -> FeedEvent {
     let id = identity
         .id()
-        .map(|id| id.expose_secret().to_owned())
-        .unwrap_or_default();
+        .map_or_default(|id| id.expose_secret().to_owned());
     FeedEvent {
         kind,
         identifiers: identity

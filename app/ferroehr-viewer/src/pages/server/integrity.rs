@@ -60,12 +60,7 @@ struct Integrity {
 async fn read_integrity() -> Tabbed<Integrity> {
     load_tab(ServerTab::Integrity, || async {
         let posted = crate::posted::posted();
-        let text = |key: &str| {
-            posted
-                .as_ref()
-                .map(|posted| posted.text(key))
-                .unwrap_or_default()
-        };
+        let text = |key: &str| posted.as_ref().map_or_default(|posted| posted.text(key));
         let scope = Scope {
             ehr_id: text("ehr_id"),
             vo_id: text("vo_id"),
@@ -127,7 +122,7 @@ fn scope_form(scope: &Scope, refusal: Option<&Refused>) -> Html {
         None,
         ferrohealth_ui::view::surface::section_intro(tr(ConsoleMsg::IntegrityScopeIntro))
             .then(form)
-            .then(refusal.map(Refused::view).unwrap_or_default()),
+            .then(refusal.map_or_default(Refused::view)),
     )
 }
 

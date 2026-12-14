@@ -187,7 +187,7 @@ pub fn assemble_from<S: std::hash::BuildHasher>(
         .transpose()
         .map_err(|source| {
             ConfigError::Load(ferrohealth_config::error::ConfigError::Read {
-                path: file.map(Path::to_path_buf).unwrap_or_default(),
+                path: file.map_or_default(Path::to_path_buf),
                 source,
             })
         })?;

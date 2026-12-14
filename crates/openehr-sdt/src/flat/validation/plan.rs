@@ -180,7 +180,7 @@ impl NodeWalk {
             let next = child_groups.len();
             let gi = *child_idx.entry(key).or_insert(next);
             if gi == next {
-                let segments = key.strip_prefix(aql).map(rmpath::parse).unwrap_or_default();
+                let segments = key.strip_prefix(aql).map_or_default(rmpath::parse);
                 child_groups.push(ChildGroup {
                     members: Vec::new(),
                     segments,
@@ -199,7 +199,7 @@ impl NodeWalk {
             let next = slot_groups.len();
             let gi = *slot_idx.entry(key).or_insert(next);
             if gi == next {
-                let segments = key.strip_prefix(aql).map(rmpath::parse).unwrap_or_default();
+                let segments = key.strip_prefix(aql).map_or_default(rmpath::parse);
                 slot_groups.push(SlotGroup {
                     allowed: Vec::new(),
                     path: slot.path.clone(),

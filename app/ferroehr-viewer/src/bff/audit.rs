@@ -148,8 +148,7 @@ fn window_start() -> String {
         .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date()
         .checked_sub(jiff::Span::new().days(30))
-        .map(|day| day.to_string())
-        .unwrap_or_default()
+        .map_or_default(|day| day.to_string())
 }
 
 /// An ITI-81 `searchset` entry that is no `AuditEvent` and no search outcome.
@@ -233,18 +232,14 @@ fn audit_row(event: &AuditEvent) -> Result<AuditRow, ViewerError> {
     };
     // The concrete operation: the last subtype coding (the ITS-REST
     // operation id, or the DCM login kind on authentication records).
-    let operation = event
-        .subtype
-        .last()
-        .map(|coding| {
-            let code = text_of(coding.code.as_ref().map(|code| &code.value));
-            match code.as_str() {
-                "110122" => "login".to_owned(),
-                "110123" => "logout".to_owned(),
-                _ => code,
-            }
-        })
-        .unwrap_or_default();
+    let operation = event.subtype.last().map_or_default(|coding| {
+        let code = text_of(coding.code.as_ref().map(|code| &code.value));
+        match code.as_str() {
+            "110122" => "login".to_owned(),
+            "110123" => "logout".to_owned(),
+            _ => code,
+        }
+    });
     let outcome_code = text_of(event.outcome.as_ref().map(|code| &code.value));
     let (outcome, success) = match outcome_code.as_str() {
         "0" => ("success".to_owned(), true),
@@ -261,8 +256,7 @@ fn audit_row(event: &AuditEvent) -> Result<AuditRow, ViewerError> {
         .find(|agent| {
             agent.requestor.value == Some(true) && !identifier_of(agent.who.as_ref()).is_empty()
         })
-        .map(|agent| identifier_of(agent.who.as_ref()))
-        .unwrap_or_default();
+        .map_or_default(|agent| identifier_of(agent.who.as_ref()));
     // Entities: the patient (audit-entity-type 1) and the data object (2).
     let entity_value = |code: &str| {
         event
@@ -276,8 +270,7 @@ fn audit_row(event: &AuditEvent) -> Result<AuditRow, ViewerError> {
                     .and_then(|c| c.value.as_deref())
                     == Some(code)
             })
-            .map(|entity| identifier_of(entity.what.as_ref()))
-            .unwrap_or_default()
+            .map_or_default(|entity| identifier_of(entity.what.as_ref()))
     };
     let refused = |e| ViewerError::failed(tr(ConsoleMsg::AuditeventBundleJson), e);
     let raw = serde_json::to_string_pretty(&event.to_json().map_err(refused)?)

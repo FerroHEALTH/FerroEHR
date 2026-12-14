@@ -680,8 +680,7 @@ fn app_b_reference_lists_split_on_lf_into_keyed_entries() {
     let left: Vec<&String> = desc
         .other_details
         .as_ref()
-        .map(|o| o.keys().collect())
-        .unwrap_or_default();
+        .map_or_default(|o| o.keys().collect());
     assert!(
         left.is_empty(),
         "every standardised item is consumed from other_details: {left:?}"

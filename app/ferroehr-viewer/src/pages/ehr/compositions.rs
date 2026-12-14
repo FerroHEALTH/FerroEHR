@@ -193,7 +193,7 @@ async fn read_page(ehr_id: String) -> EhrModel<Panel> {
                 page.rows
                     .iter()
                     .map(|row| {
-                        let text = |at: usize| row.get(at).map(cell_text).unwrap_or_default();
+                        let text = |at: usize| row.get(at).map_or_default(cell_text);
                         Row {
                             uid: text(0),
                             name: text(1),

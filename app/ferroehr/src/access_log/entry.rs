@@ -456,18 +456,14 @@ fn item(event: &AuditEvent) -> Option<AccessedItem> {
         }
         _ => None,
     };
-    let categories = event
-        .category
-        .as_ref()
-        .map(|category| {
-            category
-                .classification
-                .categories()
-                .keys()
-                .map(|category| coded_text(category.system(), category.code(), category.code()))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+    let categories = event.category.as_ref().map_or_default(|category| {
+        category
+            .classification
+            .categories()
+            .keys()
+            .map(|category| coded_text(category.system(), category.code(), category.code()))
+            .collect::<Vec<_>>()
+    });
     if object.is_none() && version_id.is_none() && categories.is_empty() {
         return None;
     }
@@ -558,8 +554,7 @@ fn authorisations(event: &AuditEvent) -> Vec<AccessAuthorisation> {
     let mut authorisations = event
         .decided
         .as_ref()
-        .map(|decided| decided.grounds.clone())
-        .unwrap_or_default();
+        .map_or_default(|decided| decided.grounds.clone());
     let kind = authorisation;
     let binding = event.binding.as_ref();
     if let Some(agreement) = binding.and_then(|binding| binding.agreement.as_ref()) {

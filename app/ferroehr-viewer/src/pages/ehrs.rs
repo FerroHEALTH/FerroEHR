@@ -105,8 +105,8 @@ fn rows_of(page: &ResultPage) -> Vec<(String, String)> {
         .iter()
         .map(|row| {
             (
-                row.first().map(cell_text).unwrap_or_default(),
-                row.get(1).map(cell_text).unwrap_or_default(),
+                row.first().map_or_default(cell_text),
+                row.get(1).map_or_default(cell_text),
             )
         })
         .filter(|(ehr_id, _)| !ehr_id.is_empty())

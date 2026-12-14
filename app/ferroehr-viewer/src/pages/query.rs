@@ -855,17 +855,13 @@ fn draft_of_query(query: &BuilderQuery) -> Draft {
             .iter()
             .map(|column| (column.aql_path.clone(), column.alias.clone()))
             .collect(),
-        root: query.criteria.as_ref().map(group_of).unwrap_or_default(),
+        root: query.criteria.as_ref().map_or_default(group_of),
         order: query
             .order_by
             .first()
-            .map(|rule| rule.aql_path.clone())
-            .unwrap_or_default(),
+            .map_or_default(|rule| rule.aql_path.clone()),
         descending: query.order_by.first().is_some_and(|rule| rule.descending),
-        limit: query
-            .limit
-            .map(|limit| limit.to_string())
-            .unwrap_or_default(),
+        limit: query.limit.map_or_default(|limit| limit.to_string()),
     }
 }
 
@@ -893,9 +889,7 @@ fn view_group(group: &UiGroup, key: &str, number: u32, offered: &[Leaf]) -> Cond
             let op = if ops.iter().any(|(key, _)| *key == condition.op) {
                 condition.op.clone()
             } else {
-                ops.first()
-                    .map(|(key, _)| (*key).to_owned())
-                    .unwrap_or_default()
+                ops.first().map_or_default(|(key, _)| (*key).to_owned())
             };
             let operand = match (leaf, rm_type) {
                 (Some(leaf), "DV_CODED_TEXT" | "DV_ORDINAL") if !leaf.codes.is_empty() => {
@@ -1125,15 +1119,12 @@ struct Build {
 async fn read_build() -> Build {
     let posted = crate::posted::posted();
     let templates = crate::bff::templates::list_templates().await;
-    let mut ids: Vec<String> = templates
-        .as_ref()
-        .map(|rows| {
-            rows.iter()
-                .filter(|row| row.is_composition())
-                .map(|row| row.template_id.clone())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut ids: Vec<String> = templates.as_ref().map_or_default(|rows| {
+        rows.iter()
+            .filter(|row| row.is_composition())
+            .map(|row| row.template_id.clone())
+            .collect()
+    });
     ids.sort();
     ids.dedup();
     let mut lifted = None;
@@ -1151,16 +1142,14 @@ async fn read_build() -> Build {
             let template = posted.text("template");
             let paths: Vec<String> = offered(&template)
                 .await
-                .map(|leaves| leaves.into_iter().map(|leaf| leaf.path).collect())
-                .unwrap_or_default();
+                .map_or_default(|leaves| leaves.into_iter().map(|leaf| leaf.path).collect());
             draft_of_post(posted, &paths)
         }
         None => Draft {
             template: crate::request::query("template").unwrap_or_default(),
             shape: "data".to_owned(),
             columns: crate::request::query("path")
-                .map(|path| vec![(path, String::new())])
-                .unwrap_or_default(),
+                .map_or_default(|path| vec![(path, String::new())]),
             limit: "50".to_owned(),
             ..Draft::default()
         },
@@ -1583,8 +1572,7 @@ mod tests {
         UiCond {
             path: leaves()
                 .get(path_of)
-                .map(|leaf| leaf.path.clone())
-                .unwrap_or_default(),
+                .map_or_default(|leaf| leaf.path.clone()),
             op: op.to_owned(),
             value: value.to_owned(),
         }
@@ -1635,10 +1623,7 @@ mod tests {
             template: "Vital signs.v1".to_owned(),
             shape: "data".to_owned(),
             columns: vec![(
-                leaves()
-                    .first()
-                    .map(|leaf| leaf.path.clone())
-                    .unwrap_or_default(),
+                leaves().first().map_or_default(|leaf| leaf.path.clone()),
                 "systolic".to_owned(),
             )],
             root: UiGroup {

@@ -82,8 +82,7 @@ pub async fn list_templates() -> Result<Vec<TemplateRow>, ViewerError> {
         .map_err(|e| ViewerError::failed(tr_served(Msg::TemplateListJson), e))?;
     let rows = value
         .as_array()
-        .map(|items| items.iter().map(template_row).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().map(template_row).collect());
     Ok(rows)
 }
 
@@ -150,8 +149,7 @@ pub async fn list_adl2_templates() -> Result<Vec<TemplateRow>, ViewerError> {
         .map_err(|e| ViewerError::failed(tr_served(Msg::Adl2TemplateListJson), e))?;
     let rows = value
         .as_array()
-        .map(|items| items.iter().map(template_row).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().map(template_row).collect());
     Ok(rows)
 }
 

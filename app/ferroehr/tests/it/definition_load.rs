@@ -360,20 +360,18 @@ fn the_binary_carries_the_default_definitions_and_no_lane_copies_them() {
         .expect("deploy/definitions is readable")
         .flat_map(|dir| {
             let dir = dir.expect("an entry").path();
-            std::fs::read_dir(&dir)
-                .map(|entries| {
-                    entries
-                        .map(|entry| entry.expect("an entry").path())
-                        .filter(|path| path.extension().is_some_and(|ext| ext == "adls"))
-                        .map(|path| {
-                            path.strip_prefix(&root)
-                                .expect("under the root")
-                                .display()
-                                .to_string()
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default()
+            std::fs::read_dir(&dir).map_or_default(|entries| {
+                entries
+                    .map(|entry| entry.expect("an entry").path())
+                    .filter(|path| path.extension().is_some_and(|ext| ext == "adls"))
+                    .map(|path| {
+                        path.strip_prefix(&root)
+                            .expect("under the root")
+                            .display()
+                            .to_string()
+                    })
+                    .collect::<Vec<_>>()
+            })
         })
         .collect();
     on_disk.sort();

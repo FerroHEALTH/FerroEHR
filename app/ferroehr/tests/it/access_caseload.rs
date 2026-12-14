@@ -151,8 +151,7 @@ async fn column(
         let outcome = Box::pin(svc.execute_aql(aql, None, &request)).await?;
         Ok(outcome.result_set.to_value().unwrap()["rows"]
             .as_array()
-            .map(|rows| rows.iter().map(|row| row[0].clone()).collect())
-            .unwrap_or_default())
+            .map_or_default(|rows| rows.iter().map(|row| row[0].clone()).collect()))
     };
     Box::pin(with_request_access(Arc::clone(access), run)).await
 }

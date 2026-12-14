@@ -197,8 +197,7 @@ impl Work<'_> {
         let named = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?;
         let survivor_identifiers = self
             .announcement(&survivor)
-            .map(|announced| announced.identifiers.clone())
-            .unwrap_or_default();
+            .map_or_default(|announced| announced.identifiers.clone());
         let survivor_person =
             plan::resolve(tx, survivor_known.as_ref(), &survivor_identifiers, named).await?;
         // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4, the deprecated Patient may carry none of its former

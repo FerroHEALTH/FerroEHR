@@ -67,8 +67,7 @@ fn objects_at_mut<'a>(
     };
     let children: Vec<&'a mut dyn RmObject> = if obj.items(&segment.attribute).is_some() {
         obj.items_mut(&segment.attribute)
-            .map(Iterator::collect)
-            .unwrap_or_default()
+            .map_or_default(Iterator::collect)
     } else {
         obj.object_mut(&segment.attribute).into_iter().collect()
     };

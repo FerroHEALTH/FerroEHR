@@ -45,7 +45,7 @@ impl CareQuery {
     /// A `400` naming the first parameter outside its form, given twice, or
     /// missing.
     pub(super) fn parse(query: Option<&str>) -> Result<Self, RestError> {
-        let pairs = query.map(query_pairs).unwrap_or_default();
+        let pairs = query.map_or_default(query_pairs);
         let named = |name: &str| pairs.iter().any(|(key, _)| key == name);
         match (named("subject_id"), named("carer")) {
             (true, false) => {
@@ -81,7 +81,7 @@ impl CareQuery {
 /// # Errors
 /// A `400` naming the first parameter outside that form, or given twice.
 pub(super) fn span(query: Option<&str>) -> Result<CareSpan, RestError> {
-    let pairs = query.map(query_pairs).unwrap_or_default();
+    let pairs = query.map_or_default(query_pairs);
     checked(&pairs, &["at", "all"])?;
     span_of(&pairs)
 }

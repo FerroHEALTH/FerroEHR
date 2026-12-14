@@ -227,18 +227,16 @@ impl BmmSchema {
         let includes = doc
             .get("includes")
             .and_then(Value::as_object)
-            .map(|m| {
+            .map_or_default(|m| {
                 m.values()
                     .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
                     .collect()
-            })
-            .unwrap_or_default();
+            });
 
         let packages = doc
             .get("packages")
             .and_then(Value::as_object)
-            .map(|m| m.values().map(parse_package).collect())
-            .unwrap_or_default();
+            .map_or_default(|m| m.values().map(parse_package).collect());
 
         // `class_definitions` and `primitive_types` both, for ancestor flattening and
         // type resolution.
@@ -298,13 +296,11 @@ fn collect_class_packages(p: &BmmPackage, out: &mut BTreeMap<String, String>) {
 }
 
 fn str_vec(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
+    v.and_then(Value::as_array).map_or_default(|a| {
+        a.iter()
+            .filter_map(|x| x.as_str().map(str::to_string))
+            .collect()
+    })
 }
 
 fn parse_package(node: &Value) -> BmmPackage {
@@ -317,8 +313,7 @@ fn parse_package(node: &Value) -> BmmPackage {
     let packages = node
         .get("packages")
         .and_then(Value::as_object)
-        .map(|m| m.values().map(parse_package).collect())
-        .unwrap_or_default();
+        .map_or_default(|m| m.values().map(parse_package).collect());
     BmmPackage {
         name,
         classes,
@@ -346,7 +341,7 @@ fn parse_class(node: &Value) -> BmmClass {
     let generic_params = node
         .get("generic_parameter_defs")
         .and_then(Value::as_object)
-        .map(|m| {
+        .map_or_default(|m| {
             m.values()
                 .map(|n| BmmGenericParam {
                     name: n
@@ -360,16 +355,14 @@ fn parse_class(node: &Value) -> BmmClass {
                         .map(str::to_string),
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
 
     // Properties: preserve declaration order. serde_json with `preserve_order`
     // keeps object key order, so the map iterates in file order.
     let properties = node
         .get("properties")
         .and_then(Value::as_object)
-        .map(|m| m.values().map(parse_property).collect())
-        .unwrap_or_default();
+        .map_or_default(|m| m.values().map(parse_property).collect());
 
     let enumeration = parse_enumeration(node);
     let constants = parse_constants(node);
@@ -396,7 +389,7 @@ fn parse_class(node: &Value) -> BmmClass {
 fn parse_constants(node: &Value) -> Vec<BmmConstant> {
     node.get("constants")
         .and_then(Value::as_object)
-        .map(|m| {
+        .map_or_default(|m| {
             m.values()
                 .map(|c| BmmConstant {
                     name: c
@@ -417,7 +410,6 @@ fn parse_constants(node: &Value) -> Vec<BmmConstant> {
                 })
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// Parse the class's `invariants` object (name → assertion-expression string)
@@ -425,12 +417,11 @@ fn parse_constants(node: &Value) -> Vec<BmmConstant> {
 fn parse_invariants(node: &Value) -> BTreeMap<String, String> {
     node.get("invariants")
         .and_then(Value::as_object)
-        .map(|m| {
+        .map_or_default(|m| {
             m.iter()
                 .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// Parses the enumeration facet of a `P_BMM_ENUMERATION_INTEGER` or

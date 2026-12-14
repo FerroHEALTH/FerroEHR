@@ -181,8 +181,7 @@ impl TerminologyExpander for FerroEhrService {
 fn codes_of(extract: super::types::TerminologyExtract) -> Vec<String> {
     extract
         .terms
-        .map(|terms| terms.into_keys().collect())
-        .unwrap_or_default()
+        .map_or_default(|terms| terms.into_keys().collect())
 }
 
 /// The value-set URL a FHIR `TERMINOLOGY('expand', …)` names. QUERY master03

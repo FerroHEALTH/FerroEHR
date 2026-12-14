@@ -891,8 +891,7 @@ async fn read_edit(ehr_id: String) -> Form<Editor, ()> {
     let changed = stripped(&working) != stripped(&original);
     let intent = posted
         .as_ref()
-        .map(crate::posted::Posted::intent)
-        .unwrap_or_default();
+        .map_or_default(crate::posted::Posted::intent);
     let mut unsaved = None;
     if intent == "save" || intent == "overwrite" {
         let version = if intent == "overwrite" {
@@ -924,14 +923,9 @@ async fn read_edit(ehr_id: String) -> Form<Editor, ()> {
                         .iter()
                         .map(|row| Choice {
                             uid: crate::uid::container_uid_of(
-                                &row.first()
-                                    .map(crate::bff::ehrs::cell_text)
-                                    .unwrap_or_default(),
+                                &row.first().map_or_default(crate::bff::ehrs::cell_text),
                             ),
-                            name: row
-                                .get(1)
-                                .map(crate::bff::ehrs::cell_text)
-                                .unwrap_or_default(),
+                            name: row.get(1).map_or_default(crate::bff::ehrs::cell_text),
                         })
                         .collect()
                 })

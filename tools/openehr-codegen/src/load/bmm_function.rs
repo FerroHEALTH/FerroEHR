@@ -42,15 +42,14 @@ pub(crate) struct BmmParameter {
 pub(super) fn parse_functions(node: &Value) -> Vec<BmmFunction> {
     node.get("functions")
         .and_then(Value::as_object)
-        .map(|m| {
+        .map_or_default(|m| {
             m.iter()
                 .map(|(name, f)| BmmFunction {
                     name: name.clone(),
                     parameters: f
                         .get("parameters")
                         .and_then(Value::as_object)
-                        .map(parse_parameters)
-                        .unwrap_or_default(),
+                        .map_or_default(parse_parameters),
                     result: f.get("result").map(parse_result_type),
                     is_nullable: f
                         .get("is_nullable")
@@ -59,7 +58,6 @@ pub(super) fn parse_functions(node: &Value) -> Vec<BmmFunction> {
                 })
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// The `parameters` of a function, in declaration order: a single parameter

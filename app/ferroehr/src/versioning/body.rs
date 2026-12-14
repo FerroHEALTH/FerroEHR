@@ -267,8 +267,7 @@ impl Body {
                 let kept: Vec<PartyRelationship> = p
                     .relationships
                     .take()
-                    .map(Vec::from)
-                    .unwrap_or_default()
+                    .map_or_default(Vec::from)
                     .into_iter()
                     .enumerate()
                     .filter(|(ordinal, _)| !ordinals.contains(ordinal))

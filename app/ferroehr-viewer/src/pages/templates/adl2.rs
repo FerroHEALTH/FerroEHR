@@ -95,8 +95,7 @@ pub(super) async fn read_adl2_template(
     let listed = list_adl2_templates().await;
     let ids: Vec<String> = listed
         .as_ref()
-        .map(|rows| rows.iter().map(|row| row.template_id.clone()).collect())
-        .unwrap_or_default();
+        .map_or_default(|rows| rows.iter().map(|row| row.template_id.clone()).collect());
     let versions = family_versions(&ids, &stem);
     let (latest, several) = (versions.last().cloned(), versions.len() > 1);
     let release = asked_release

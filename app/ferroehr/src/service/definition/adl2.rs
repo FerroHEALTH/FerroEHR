@@ -230,9 +230,7 @@ impl FerroEhrService {
                 Missing::Template,
                 format!(
                     "ADL2 template {template_id}{}",
-                    version
-                        .map(|v| format!(" at version {v}"))
-                        .unwrap_or_default()
+                    version.map_or_default(|v| format!(" at version {v}"))
                 ),
             )
         })

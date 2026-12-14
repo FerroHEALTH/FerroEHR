@@ -154,8 +154,7 @@ fn key_string(k: &OdinKey) -> String {
 fn read_class(body: &indexmap::IndexMap<String, OdinValue>) -> BmmClass {
     let ancestors = body
         .get("ancestors")
-        .map(string_list)
-        .unwrap_or_default()
+        .map_or_default(string_list)
         .into_iter()
         .map(|s| s.to_uppercase())
         .collect();

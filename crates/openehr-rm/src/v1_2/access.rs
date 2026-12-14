@@ -308,10 +308,7 @@ impl Partial {
     }
 
     fn take(&mut self, i: usize) -> Slot {
-        self.slots
-            .get_mut(i)
-            .map(std::mem::take)
-            .unwrap_or_default()
+        self.slots.get_mut(i).map_or_default(std::mem::take)
     }
 
     fn unset(&self, attribute: &'static str) -> AccessError {

@@ -231,9 +231,7 @@ async fn confirmed_gate(
     };
     // NOTE: our own design (#6256), a set that does not plan names no targets; its
     // refusal answers once the EHR is known to exist.
-    let targets = planned
-        .map(|(_, _, plan)| plan_targets(plan))
-        .unwrap_or_default();
+    let targets = planned.map_or_default(|(_, _, plan)| plan_targets(plan));
     let ask = Ask {
         ehr_id,
         targets: &targets,

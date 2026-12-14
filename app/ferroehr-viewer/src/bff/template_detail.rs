@@ -71,11 +71,7 @@ pub fn template_detail_from_opt(source: String) -> Result<TemplateDetail, Viewer
         meta: TemplateMeta {
             template_id: opt.template_id.value.clone(),
             concept: opt.concept.clone(),
-            uid: opt
-                .uid
-                .as_ref()
-                .map(|u| u.value().to_owned())
-                .unwrap_or_default(),
+            uid: opt.uid.as_ref().map_or_default(|u| u.value().to_owned()),
             language: opt.language.code_string.clone(),
             version: web_template.version.clone(),
             languages: web_template.languages.clone(),

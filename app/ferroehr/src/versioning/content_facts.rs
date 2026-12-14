@@ -59,15 +59,13 @@ impl<'a> ContentFacts<'a> {
                 context
                     .health_care_facility
                     .as_deref()
-                    .map(identified)
-                    .unwrap_or_default(),
+                    .map_or_default(identified),
                 CONTEXT_FACILITY,
             ),
             None => (
                 origin
                     .and_then(|details| details.location.as_deref())
-                    .map(identified)
-                    .unwrap_or_default(),
+                    .map_or_default(identified),
                 FEEDER_FACILITY,
             ),
         };

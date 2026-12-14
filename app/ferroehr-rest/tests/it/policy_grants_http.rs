@@ -151,8 +151,7 @@ async fn write(
     let uid = headers
         .get(header::ETAG)
         .and_then(|etag| etag.to_str().ok())
-        .map(|etag| etag.trim_start_matches("W/").trim_matches('"').to_owned())
-        .unwrap_or_default();
+        .map_or_default(|etag| etag.trim_start_matches("W/").trim_matches('"').to_owned());
     (status, uid, text)
 }
 

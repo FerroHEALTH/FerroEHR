@@ -81,8 +81,7 @@ async fn members(app: &Router, client: &str, id: &str) -> Vec<String> {
     assert_eq!(status, StatusCode::OK, "{body}");
     let mut ids: Vec<String> = body["members"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+        .map_or_default(Vec::as_slice)
         .iter()
         .map(|member| member["value"].as_str().expect("a value").to_owned())
         .collect();

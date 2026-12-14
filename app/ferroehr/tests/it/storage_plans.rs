@@ -264,8 +264,7 @@ pub(crate) fn render(scans: &[Scan]) -> String {
                 scan.index.as_deref().unwrap_or("(no index)"),
                 scan.index_cond
                     .as_deref()
-                    .map(|cond| format!(" {cond}"))
-                    .unwrap_or_default(),
+                    .map_or_default(|cond| format!(" {cond}")),
                 scan.rows,
                 scan.loops,
                 if scan.executed {
@@ -1738,7 +1737,7 @@ async fn a_chain_of_path_bindings_is_estimated_at_the_rows_it_reads() {
         assert!(
             root.get("JIT").is_none(),
             "#4430, #4431: {name} is not JIT-compiled: {}",
-            root.get("JIT").map(Value::to_string).unwrap_or_default()
+            root.get("JIT").map_or_default(Value::to_string)
         );
         let cost = root
             .pointer("/Plan/Total Cost")

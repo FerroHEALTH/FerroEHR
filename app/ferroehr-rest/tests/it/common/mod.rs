@@ -1206,10 +1206,7 @@ pub(crate) async fn open_configured_key_spaces(config: &AppConfig) {
     let spaces: Vec<String> = ferroehr::config::binding::key_issuers(&resolved)
         .into_iter()
         .collect();
-    let pools = TEST_POOLS
-        .lock()
-        .map(|pools| pools.clone())
-        .unwrap_or_default();
+    let pools = TEST_POOLS.lock().map_or_default(|pools| pools.clone());
     let spaces: Vec<&str> = spaces.iter().map(String::as_str).collect();
     for pool in &pools {
         // A database whose test dropped it answers no query and serves no
