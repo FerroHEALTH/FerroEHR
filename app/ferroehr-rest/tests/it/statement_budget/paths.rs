@@ -343,6 +343,8 @@ struct Budget {
 // read and list carry the party door's call, one nested statement, for one round trip fewer.
 // NOTE: owner decision of 2026-12-13 (#7611), a window measures its costs with the
 // `sqlx::query` events off, as a server pays them, and its round trips in a pass of their own.
+// NOTE: our own design (#7664), a plain COMPOSITION create reads no gate read, one round trip
+// fewer.
 const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::CommitJson,
@@ -351,7 +353,7 @@ const BUDGETS: [Budget; 44] = [
         least: 13_911,
         allocations: 13_971,
         peak_bytes: 1_190_233,
-        round_trips: 3,
+        round_trips: 2,
         pings: 2,
         nested: 1,
         notifies: 0,
@@ -364,7 +366,7 @@ const BUDGETS: [Budget; 44] = [
         least: 34_705,
         allocations: 34_765,
         peak_bytes: 1_192_535,
-        round_trips: 3,
+        round_trips: 2,
         pings: 2,
         nested: 1,
         notifies: 0,
@@ -377,7 +379,7 @@ const BUDGETS: [Budget; 44] = [
         least: 26_602,
         allocations: 26_662,
         peak_bytes: 1_255_562,
-        round_trips: 3,
+        round_trips: 2,
         pings: 2,
         nested: 1,
         notifies: 0,
@@ -867,7 +869,7 @@ const BUDGETS: [Budget; 44] = [
         least: 32_012,
         allocations: 32_072,
         peak_bytes: 1_255_568,
-        round_trips: 3,
+        round_trips: 2,
         pings: 2,
         nested: 1,
         notifies: 0,
