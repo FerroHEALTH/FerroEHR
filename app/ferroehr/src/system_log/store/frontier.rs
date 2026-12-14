@@ -191,9 +191,9 @@ fn measured(log: &Log, started: std::time::Instant, sealed: &Result<bool, AuditE
 }
 
 impl AuditStore {
-    /// This store's gathered write waiting up to `window` after the first
-    /// entry for more (`[audit.store] gather_window`); set before the first
-    /// write.
+    /// This store's gathered writes as `gathering` sets them
+    /// (`[audit.store] gather_window` and `gather_writers`); set before the
+    /// first write.
     #[must_use]
     #[cfg_attr(
         not(feature = "fhir"),
@@ -203,10 +203,15 @@ impl AuditStore {
             reason = "a slim build writes no entry through the gathered writer"
         )
     )]
-    pub fn with_gather_window(mut self, window: std::time::Duration) -> Self {
+    pub fn with_gathering(
+        mut self,
+        gathering: crate::access_log::intake::gathering::Gathering,
+    ) -> Self {
         #[cfg(feature = "fhir")]
         {
-            self.group = std::sync::Arc::new(crate::access_log::intake::Gathered::new(window));
+            self.group = std::sync::Arc::new(crate::access_log::intake::gathering::Gathered::new(
+                gathering,
+            ));
         }
         self
     }

@@ -33,7 +33,8 @@ use crate::access_log::stored_form;
 use crate::access_log::stored_form::parts::Derived;
 use crate::digest::{hex, sha256};
 use crate::telemetry::stage::{self, Stage};
-use gather::{Job, Known, QUEUE, WRITERS, gather};
+use gather::{Job, Known, QUEUE, gather};
+use gathering::{GATHER_WINDOW_MAX, GATHER_WRITERS_MAX, Gathering};
 /// The ITI-81 index row of an entry: what the search filters on and the
 /// render policy its projection is written under.
 #[derive(Debug, Clone)]
@@ -670,11 +671,6 @@ fn columns_of<'e>(
     (columns, keys, texts)
 }
 
-/// The longest gather window a deployment may set
-/// (`[audit.store] gather_window`): each request that writes an entry waits
-/// up to it, against a read target of 15 ms (#6242).
-pub const GATHER_WINDOW_MAX: std::time::Duration = std::time::Duration::from_millis(1);
-
 /// The gathered intake write (#5770).
 ///
 /// Requests hand their entries to one writer, which writes every entry
@@ -689,22 +685,24 @@ pub struct GroupWriter {
 }
 
 impl GroupWriter {
-    /// Spawn the writer over `pool` on the running runtime.
+    /// Spawn the writers over `pool` on the running runtime, as many as
+    /// `[audit.store]` keeps by default, writing what waits at once.
     #[must_use]
     pub fn spawn(pool: &sqlx::PgPool) -> Self {
-        Self::spawn_gathering(pool, std::time::Duration::ZERO)
+        Self::spawn_gathering(pool, Gathering::default())
     }
 
-    /// The writers over `pool`, each waiting up to `window` after the first
-    /// waiting entry for more before it writes, at most
-    /// [`GATHER_WINDOW_MAX`].
+    /// The writers over `pool` that `gathering` sets, the window at most
+    /// [`GATHER_WINDOW_MAX`] and between one and [`GATHER_WRITERS_MAX`]
+    /// writers.
     #[must_use]
-    pub fn spawn_gathering(pool: &sqlx::PgPool, window: std::time::Duration) -> Self {
-        let window = window.min(GATHER_WINDOW_MAX);
+    pub fn spawn_gathering(pool: &sqlx::PgPool, gathering: Gathering) -> Self {
+        let window = gathering.window.min(GATHER_WINDOW_MAX);
+        let writers = gathering.writers.clamp(1, GATHER_WRITERS_MAX);
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
         let queue = Arc::new(tokio::sync::Mutex::new(queue));
         let known = Arc::new(Known::default());
-        for _ in 0..WRITERS {
+        for _ in 0..writers {
             tokio::spawn(gather(
                 pool.clone(),
                 Arc::clone(&queue),
@@ -764,33 +762,9 @@ impl GroupWriter {
     }
 }
 
-/// The gathered writer of a store, started on first use, waiting up to its
-/// window after the first entry for more.
-#[derive(Debug, Default)]
-pub struct Gathered {
-    writer: std::sync::OnceLock<GroupWriter>,
-    window: std::time::Duration,
-}
-
-impl Gathered {
-    /// A writer not yet started, gathering for up to `window`.
-    #[must_use]
-    pub fn new(window: std::time::Duration) -> Self {
-        Self {
-            writer: std::sync::OnceLock::new(),
-            window,
-        }
-    }
-
-    /// The writer over `pool`, started on the running runtime on first use.
-    pub fn writer(&self, pool: &sqlx::PgPool) -> &GroupWriter {
-        self.writer
-            .get_or_init(|| GroupWriter::spawn_gathering(pool, self.window))
-    }
-}
-
 pub mod beside;
 mod gather;
+pub mod gathering;
 pub mod tokens;
 
 #[cfg(test)]
