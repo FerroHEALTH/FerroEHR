@@ -2480,9 +2480,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-secret"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19300614da2ee96deb154c40ff231a1d8296147e8194f7ab5472e21245095d87"
+checksum = "4d48edde6f326fdfd77b06e8938fe7ca28ae11a9924fb25f54c6e36206f27217"
 dependencies = [
  "schemars 1.2.3",
  "secrecy",
