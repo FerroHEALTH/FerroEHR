@@ -767,7 +767,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let pools = pools::connect(&config, pools::Opening::Serving).await?;
     let pool = pools.clinical.clone();
     // The partitioned parents' planner statistics, which autovacuum never
-    // collects: at boot, then hourly (#4453).
+    // collects: at boot, 1, 5 and 15 minutes later, then hourly (#4453, #7687).
     let parent_statistics = tokio::spawn(db::parent_statistics::scheduled(pools.clone()));
 
     // The declared deployment posture, over the clusters the pools actually
