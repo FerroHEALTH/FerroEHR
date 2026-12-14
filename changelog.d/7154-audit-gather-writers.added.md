@@ -1,0 +1,1 @@
+- **`[audit.store] gather_writers`** sets how many gathered access-log writes may be in flight at once, from 1 to 8 (default 2, as before). Each write ends in a flush of the write-ahead log that the requests it carries wait for, so a deployment can measure its read latency against its own storage. The book now documents `gather_window` beside it.

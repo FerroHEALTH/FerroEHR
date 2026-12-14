@@ -148,6 +148,13 @@ impl FerroEhrConfig {
                 crate::access_log::intake::GATHER_WINDOW_MAX
             )));
         }
+        let writers = self.audit.store.gather_writers;
+        if !(1..=crate::access_log::intake::GATHER_WRITERS_MAX).contains(&writers) {
+            errors.push(ConfigError::semantic(format!(
+                "audit.store.gather_writers is {writers}; it must be from 1 to {}",
+                crate::access_log::intake::GATHER_WRITERS_MAX
+            )));
+        }
     }
 
     /// `[audit.syslog]` names a `tls://` address, and its

@@ -24,14 +24,6 @@ pub(super) const GATHER_MAX: usize = 512;
 /// How many jobs may wait for the writers before a request waits to queue.
 pub(super) const QUEUE: usize = 4096;
 
-/// How many gathered writes may be in flight at once, each on its own
-/// connection.
-///
-/// Two, so one slow flush of the write-ahead log never holds every request.
-/// More writers send more statements of fewer entries, which costs the store
-/// more for each entry and puts more commits behind each flush (#6058).
-pub(super) const WRITERS: usize = 2;
-
 /// The shared parts the gathered writes stored, each with the `retain_until`
 /// the store keeps it until at least (`None` for no end), so a later write
 /// sends only the parts it does not know stored (#6005).

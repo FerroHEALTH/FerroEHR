@@ -67,3 +67,22 @@ fn a_gather_window_above_one_millisecond_is_refused() {
         .to_string();
     assert!(refused.contains("audit.store.gather_window"), "{refused}");
 }
+
+/// `[audit.store] gather_writers` is accepted from one to eight and refused
+/// outside it by name.
+#[test]
+fn a_gather_writer_count_outside_one_to_eight_is_refused() {
+    let mut config = standalone();
+    for writers in [1, 8] {
+        config.audit.store.gather_writers = writers;
+        assert!(config.validate().is_ok(), "{writers} writers");
+    }
+    for writers in [0, 9] {
+        config.audit.store.gather_writers = writers;
+        let refused = config
+            .validate()
+            .expect_err("a writer count outside 1 to 8")
+            .to_string();
+        assert!(refused.contains("audit.store.gather_writers"), "{refused}");
+    }
+}
