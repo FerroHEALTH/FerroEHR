@@ -203,10 +203,15 @@ impl AuditStore {
             reason = "a slim build writes no entry through the gathered writer"
         )
     )]
-    pub fn with_gathering(mut self, gathering: crate::access_log::intake::Gathering) -> Self {
+    pub fn with_gathering(
+        mut self,
+        gathering: crate::access_log::intake::gathering::Gathering,
+    ) -> Self {
         #[cfg(feature = "fhir")]
         {
-            self.group = std::sync::Arc::new(crate::access_log::intake::Gathered::new(gathering));
+            self.group = std::sync::Arc::new(crate::access_log::intake::gathering::Gathered::new(
+                gathering,
+            ));
         }
         self
     }

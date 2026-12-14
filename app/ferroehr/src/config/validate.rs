@@ -140,19 +140,21 @@ impl FerroEhrConfig {
 
     /// Every emergency purpose code must also be an agreed purpose code.
     fn validate_audit(&self, errors: &mut Vec<ConfigError>) {
-        if self.audit.store.gather_window.get() > crate::access_log::intake::GATHER_WINDOW_MAX {
+        if self.audit.store.gather_window.get()
+            > crate::access_log::intake::gathering::GATHER_WINDOW_MAX
+        {
             errors.push(ConfigError::semantic(format!(
                 "audit.store.gather_window is {:?}; it may be at most {:?}, since each request \
                  that writes an access-log entry waits up to the window",
                 self.audit.store.gather_window,
-                crate::access_log::intake::GATHER_WINDOW_MAX
+                crate::access_log::intake::gathering::GATHER_WINDOW_MAX
             )));
         }
         let writers = self.audit.store.gather_writers;
-        if !(1..=crate::access_log::intake::GATHER_WRITERS_MAX).contains(&writers) {
+        if !(1..=crate::access_log::intake::gathering::GATHER_WRITERS_MAX).contains(&writers) {
             errors.push(ConfigError::semantic(format!(
                 "audit.store.gather_writers is {writers}; it must be from 1 to {}",
-                crate::access_log::intake::GATHER_WRITERS_MAX
+                crate::access_log::intake::gathering::GATHER_WRITERS_MAX
             )));
         }
     }

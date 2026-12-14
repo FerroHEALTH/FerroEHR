@@ -250,7 +250,7 @@ pub struct AuditStore {
     releases: Arc<intake::Releases>,
     /// The gathered intake write of the entries, started on first use.
     #[cfg(feature = "fhir")]
-    group: Arc<crate::access_log::intake::Gathered>,
+    group: Arc<crate::access_log::intake::gathering::Gathered>,
     /// The ITI-81 statements of each search shape this store has run.
     #[cfg(feature = "fhir")]
     page_shapes: Arc<page_shapes::PageShapes>,
