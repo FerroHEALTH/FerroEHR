@@ -97,6 +97,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 readonly ROOT
 readonly PREFIX=ferroehr-perf
 readonly NETWORK="${PREFIX}-net"
+# The volume of the certificate every PostgreSQL of the run serves TLS under,
+# and the file of the CA that signed it (db_tls).
+readonly DB_TLS="${PREFIX}-db-tls"
 # The head's first instance's containers; the base's carry the suffix -base,
 # and instance n after the first adds -n (instance_suffix).
 readonly PG="${PREFIX}-postgres"
@@ -124,6 +127,7 @@ readonly BASE_TREE="$ROOT/target/perf-base"
 readonly POPULATION_AQL="SELECT e/ehr_id/value FROM EHR e LIMIT 20"
 OUT="${PERF_OUT:-$ROOT/target/perf}"
 readonly OUT
+readonly DB_CA="$OUT/db-tls/ca.crt"
 # shellcheck source=scripts/perf/access-seed.sh
 source "$ROOT/scripts/perf/access-seed.sh"
 # shellcheck source=scripts/perf/replicas.sh
@@ -201,6 +205,8 @@ teardown() {
     done
   done
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
+  docker volume rm "$DB_TLS" >/dev/null 2>&1 || true
+  rm -f "$DB_CA"
 }
 
 # signing_key: the OpenPGP keys the access log seals each append with,
@@ -269,6 +275,47 @@ published_port() {
   echo "$mapped"
 }
 
+# db_tls <pg-image>: the CA and the one certificate every PostgreSQL of the
+# run serves TLS 1.3 under, made once a run by <pg-image>'s openssl into the
+# volume DB_TLS, with the CA's key discarded. The certificate names every
+# instance's container and the loopback the tools reach the published port
+# at, and the CA is copied to DB_CA, which each client verifies the server
+# with (sslmode=verify-full). No specification governs this: our own design.
+db_tls() {
+  local pg_image="$1" arm n count names="DNS:localhost,IP:127.0.0.1"
+  [[ -s "$DB_CA" ]] && docker volume inspect "$DB_TLS" >/dev/null 2>&1 && return 0
+  count=$(instance_count)
+  for arm in head base; do
+    for ((n = 1; n <= count; n++)); do
+      names+=",DNS:$PG$(instance_suffix "$arm" "$n")"
+    done
+  done
+  docker volume rm "$DB_TLS" >/dev/null 2>&1 || true
+  docker volume create "$DB_TLS" >/dev/null
+  mkdir -p "$(dirname "$DB_CA")"
+  # shellcheck disable=SC2016 # the script runs in the container, which expands it
+  docker run --rm --network none --user root -e "SANS=$names" -v "$DB_TLS:/tls" --entrypoint sh \
+    "$pg_image" -c 'set -eu
+      work=$(mktemp -d)
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 \
+        -subj "/CN=FerroEHR perf gate database CA" \
+        -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
+        -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
+      openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+        -subj "/CN=ferroehr-perf-postgres" -keyout /tls/server.key -out "$work/server.csr" 2>/dev/null
+      printf "%s\n" "subjectAltName = $SANS" "basicConstraints = critical, CA:FALSE" \
+        "keyUsage = critical, digitalSignature" "extendedKeyUsage = serverAuth" >"$work/server.ext"
+      openssl x509 -req -in "$work/server.csr" -CA "$work/ca.crt" -CAkey "$work/ca.key" \
+        -set_serial "0x$(openssl rand -hex 8)" -days 2 -extfile "$work/server.ext" \
+        -out /tls/server.crt 2>/dev/null
+      chmod 0600 /tls/server.key
+      chmod 0644 /tls/server.crt
+      chown postgres:postgres /tls/server.key /tls/server.crt
+      cat "$work/ca.crt"
+      rm -rf "$work"' >"$DB_CA" || die "the database certificate was not made"
+  chmod 0644 "$DB_CA"
+}
+
 # postgres_start <pg-image> <suffix> <flag>...: the PostgreSQL of one instance,
 # started in the background with the given settings on the gate's network.
 # The cluster lives in memory (#5866): every request commits before it
@@ -279,10 +326,13 @@ postgres_start() {
   local pg_image="$1" suffix="$2"
   shift 2
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+  db_tls "$pg_image"
   docker run -d --name "$PG$suffix" --network "$NETWORK" -p 127.0.0.1::5432 \
-    --tmpfs /var/lib/postgresql:rw,mode=0755 \
+    --tmpfs /var/lib/postgresql:rw,mode=0755 -v "$DB_TLS:/etc/postgresql/tls:ro" \
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
-    -e PG_INIT_DB=ferroehr "$pg_image" -c shared_preload_libraries=pg_stat_statements \
+    -e PG_INIT_DB=ferroehr "$pg_image" -c ssl=on -c ssl_min_protocol_version=TLSv1.3 \
+    -c ssl_cert_file=/etc/postgresql/tls/server.crt -c ssl_key_file=/etc/postgresql/tls/server.key \
+    -c shared_preload_libraries=pg_stat_statements \
     -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
     "$@" >/dev/null
   STARTED=1
@@ -304,6 +354,8 @@ postgres_start_together() {
   mapfile -t head_flags < <(postgres_log_flags "$head_pg_image")
   mapfile -t base_flags < <(postgres_log_flags "$base_pg_image")
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+  # Made before the starts, which would otherwise each make it at once.
+  db_tls "$head_pg_image"
   for arm in head base; do
     for ((n = 1; n <= count; n++)); do
       suffix=$(instance_suffix "$arm" "$n")
@@ -349,7 +401,8 @@ up() {
   local -a process=(--network "$NETWORK" --read-only --tmpfs /tmp --cap-drop ALL
     --security-opt no-new-privileges:true
     -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml
-    -e "FERROEHR__DATABASE__URL=postgres://ferroehr:${PG_SECRET}@${pg}:5432/ferroehr"
+    -e "FERROEHR__DATABASE__URL=postgres://ferroehr:${PG_SECRET}@${pg}:5432/ferroehr?sslmode=verify-full&sslrootcert=/etc/ferroehr/db-ca.crt"
+    -v "$DB_CA:/etc/ferroehr/db-ca.crt:ro"
     -e FERROEHR__USAGE_REPORT__ENABLED=false
     -e FERROEHR__TELEMETRY__FILTER=warn
     -v "$tree/perf/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro"
@@ -370,7 +423,7 @@ up() {
     "$image" >/dev/null
   http_port=$(published_port "$server" 8080)
   SERVER_URL="http://127.0.0.1:${http_port}"
-  DATABASE_URL="postgres://postgres:${PG_SUPER_SECRET}@127.0.0.1:${pg_port}/ferroehr"
+  DATABASE_URL="postgres://postgres:${PG_SUPER_SECRET}@127.0.0.1:${pg_port}/ferroehr?sslmode=verify-full&sslrootcert=${DB_CA}"
   TARGET=(--container "$(docker inspect -f '{{.Id}}' "$server")")
   wait_for "FerroEHR$suffix" 120 curl -fsS "$SERVER_URL/health/readiness"
   # A tree whose SCIM clients are grants in the CDR grants its client through
