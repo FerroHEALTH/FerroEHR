@@ -58,7 +58,8 @@ async fn naming(pool: &sqlx::PgPool, text: &str) -> i64 {
 
 /// A stopped writer under another boot token, a crash since, gets one gap
 /// entry naming the interval from its durable mark; one under the current
-/// token, no crash since, gets none; both rows leave, and a pass that finds
+/// token, no crash since, gets none; both rows leave (the running writer's
+/// own row stays), and a pass that finds
 /// nothing more writes nothing, so the boot-time pass and a later one write
 /// the gap once between them.
 #[tokio::test]
@@ -80,10 +81,13 @@ async fn a_crash_after_a_stopped_writer_leaves_a_gap_entry() {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
     let gap = "2026-12-14T10:00:00.250000Z/";
     loop {
-        let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.access_log_durability")
-            .fetch_one(&pool)
-            .await
-            .expect("the rows read");
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit.access_log_durability \
+              WHERE last_seen < now() - interval '1 minute'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the rows read");
         if rows == 0 && naming(&pool, gap).await == 1 {
             break;
         }

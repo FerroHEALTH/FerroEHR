@@ -393,13 +393,12 @@ impl<'e> Columns<'e> {
 /// The intake's common table expressions with `$tokens`, those that resolve
 /// the batch's search tokens into `tok (record, tokens)`, and `$gate` closing
 /// the entries' and the tokens' sources: empty, or the condition a statement
-/// that writes beside them holds them to; `$own` adds columns to the first.
+/// that writes beside them holds them to; `$own` adds columns to `gcheck`,
+/// which every written row joins.
 macro_rules! intake_ctes {
     ($tokens:expr, $gate:expr, $own:expr) => {
         concat!(
-            "own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken",
-            $own,
-            "), \
+            "own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
      u AS MATERIALIZED ( \
        SELECT CASE t.v[1] WHEN 'E' THEN 'ACCESS_LOG_ENTRY' WHEN 'T' THEN 'ACCESS_LOG_TOMBSTONE' \
                    ELSE t.v[1] END AS c1, \
@@ -441,7 +440,9 @@ macro_rules! intake_ctes {
        SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
                         AND (SELECT tg.generation FROM tg) IS DISTINCT FROM $8::bigint \
                    THEN audit.access_log_intake_unknown('search token generation', \
-                            $8::bigint::text, false) END AS refused), \
+                            $8::bigint::text, false) END AS refused",
+            $own,
+            "), \
      etok AS ( \
        SELECT a.record, array_agg(a.id ORDER BY a.id) AS tokens \
          FROM (SELECT ue.record, x.id \

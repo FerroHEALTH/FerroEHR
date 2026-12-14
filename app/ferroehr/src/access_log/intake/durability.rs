@@ -8,8 +8,8 @@
 use crate::db::server_version::FindOrStore;
 use crate::system_log::config::ReadDurability;
 
-/// The setting that commits an intake statement asynchronously, read in the
-/// statement's first common table expression so it holds for its own commit
+/// The setting that commits an intake statement asynchronously, set in a
+/// common table expression every written row joins, so it holds for its own commit
 /// (`PostgreSQL` docs §28.4 Asynchronous Commit, §19.5.1 `synchronous_commit`).
 macro_rules! asynchronous {
     () => {
