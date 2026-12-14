@@ -18,7 +18,9 @@
 //! type and archetype conditions on the same rows, and adds none, since the
 //! source keeps all of its own conditions. The archetype's parts are keys of
 //! `idx_node_hot_ehr_entry`, so within named EHRs the range holds the EHR's
-//! rows of the archetype alone, read index-only (#7553).
+//! rows of the archetype alone, read index-only (#7553). Each row's subtree is
+//! then read in one range of `node_hot_pkey`, and the source and every step
+//! below it bind from those rows in memory ([`Builder::subtree`]).
 //!
 //! A clinical statement over the population that streams toward its LIMIT
 //! reads the source's rows themselves: the item is those rows, unfenced, and the source
@@ -52,6 +54,9 @@ const ROWS: [&str; 8] = [
     "ehr_rows_7",
 ];
 
+/// The one column of a subtree's array ([`Builder::subtree`]).
+pub(super) const SUBTREE_ROWS: &str = "t";
+
 /// The CTE that binds the ids of the EHRs a statement names, once.
 const PIN: &str = "ehr_pin";
 
@@ -82,6 +87,10 @@ pub(super) struct Named {
     pub(super) roots: Option<&'static str>,
     /// The alias of the root that reads [`Self::roots`].
     pub(super) root_alias: Option<String>,
+    /// The node aliases bound inside the subtree of the entry's row, each
+    /// with the alias of the array that holds that subtree's rows
+    /// ([`Builder::subtree`]).
+    pub(super) subtrees: std::collections::BTreeMap<String, String>,
 }
 
 /// The entry of a streaming statement: the contained source whose node rows
@@ -107,6 +116,13 @@ impl Entry {
     pub(super) fn bound(&self, sid: usize, inner: &str) -> Option<Expr> {
         (self.source == sid && !self.rows)
             .then(|| col(inner, Node::Num).eq(col(&self.alias, Node::Num)))
+    }
+
+    /// The alias of the item when it names the node rows of named EHRs and
+    /// the contained source `sid` binds them: the item then carries each
+    /// row's subtree interval ([`Builder::subtree`]).
+    pub(super) fn subtree_of(&self, sid: usize) -> Option<&str> {
+        (self.source == sid && self.named()).then_some(self.alias.as_str())
     }
 
     /// Whether the item names the rows of named EHRs, a materialized CTE,
@@ -178,6 +194,7 @@ impl Builder<'_> {
                 .column((iden(node.as_str()), Node::VoId))
                 .column((iden(node.as_str()), Node::SysVersion))
                 .column((iden(node.as_str()), Node::Num))
+                .column((iden(node.as_str()), Node::NumCap))
                 .offset(0);
         }
         select
@@ -347,6 +364,34 @@ impl Builder<'_> {
                 .and_where(of_type);
         }
         self.materialized(rows)
+    }
+
+    /// Joins the node rows of the subtree of each row of the entry's item
+    /// `item`, as one array per row, and returns the array's alias: the
+    /// source the item names and every step below it then read their rows
+    /// from it in memory, one range of `node_hot_pkey` a row where each step
+    /// would probe the index again (#7553).
+    pub(super) fn subtree(&mut self, item: &str) -> String {
+        let alias = format!("{item}_t");
+        let d = format!("{alias}_d");
+        let mut rows = Query::select();
+        rows.expr_as(
+            Expr::cust(format!(r#"array_agg("{d}" ORDER BY "{d}"."num")"#)),
+            iden(SUBTREE_ROWS),
+        )
+        .from_as(Node::Table, iden(d.as_str()))
+        .and_where(hot(&d, Node::Tier))
+        .and_where(col(&d, Node::VoId).eq(col(item, Node::VoId)))
+        .and_where(col(&d, Node::SysVersion).eq(col(item, Node::SysVersion)))
+        .and_where(col(&d, Node::Num).gte(col(item, Node::Num)))
+        .and_where(col(&d, Node::Num).lte(col(item, Node::NumCap)));
+        self.q.join_lateral(
+            sea_query::JoinType::Join,
+            rows,
+            iden(alias.as_str()),
+            Expr::val(true),
+        );
+        alias
     }
 
     /// Names `rows` as a materialized CTE of the statement and returns its

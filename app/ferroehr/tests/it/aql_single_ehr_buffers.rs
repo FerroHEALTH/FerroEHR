@@ -78,7 +78,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
               ORDER BY o/data[at0001]/events[at0006]/time/value DESC",
         fetch: Some(5),
-        ceiling: 388,
+        ceiling: 122,
     },
     Shape {
         name: "temperature trend",
@@ -88,7 +88,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(50),
-        ceiling: 380,
+        ceiling: 120,
     },
     Shape {
         name: "problem list",
@@ -98,7 +98,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS EVALUATION ev[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(50),
-        ceiling: 409,
+        ceiling: 268,
     },
     Shape {
         name: "latest pulse",
@@ -108,7 +108,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
               ORDER BY o/data[at0002]/events[at0003]/time/value DESC",
         fetch: Some(1),
-        ceiling: 325,
+        ceiling: 137,
     },
     Shape {
         name: "count",
@@ -375,6 +375,35 @@ fn rescanned(node: &Value, rows: f64, out: &mut Vec<String>) {
     }
 }
 
+/// The generic plan of `shape` over `ehr`, executed (`EXPLAIN ANALYZE`) in a
+/// rolled-back transaction.
+async fn explained(pool: &PgPool, shape: &Shape, ehr: EhrId) -> Value {
+    let aql = shape.aql.replace("$ehr_uid", &format!("'{}'", ehr.0));
+    let mut tx = crate::storage_plans::explain_tx(pool).await;
+    sqlx::query("SET LOCAL plan_cache_mode = force_generic_plan")
+        .execute(&mut *tx)
+        .await
+        .expect("generic plans");
+    let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), shape.fetch);
+    let plan: Value = sqlx::query_scalar_with(
+        sqlx::AssertSqlSafe(format!("{}{}", crate::storage_plans::EXPLAIN, prepared.sql)),
+        prepared.values,
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap_or_else(|e| panic!("explain {}: {e}", shape.name));
+    tx.rollback().await.expect("roll the explain back");
+    plan
+}
+
+/// The listed shape named `name`.
+fn shape(name: &str) -> &'static Shape {
+    SHAPES
+        .iter()
+        .find(|shape| shape.name == name)
+        .unwrap_or_else(|| panic!("the {name} shape is listed"))
+}
+
 /// The chart query joins the pinned EHR's rows it reads once by hash: no CTE
 /// of them is scanned again for each row of another, as a nested loop over
 /// one estimated row does (#7607).
@@ -384,28 +413,116 @@ async fn a_single_ehr_query_scans_each_of_its_ctes_once() {
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     let ehr = Box::pin(seeded(&svc, &pool)).await;
-    let Some(chart) = SHAPES.iter().find(|shape| shape.name == "chart") else {
-        panic!("the chart shape is listed");
-    };
-    let aql = chart.aql.replace("$ehr_uid", &format!("'{}'", ehr.0));
-    let mut tx = crate::storage_plans::explain_tx(&pool).await;
-    sqlx::query("SET LOCAL plan_cache_mode = force_generic_plan")
-        .execute(&mut *tx)
-        .await
-        .expect("generic plans");
-    let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), chart.fetch);
-    let plan: Value = sqlx::query_scalar_with(
-        sqlx::AssertSqlSafe(format!("{}{}", crate::storage_plans::EXPLAIN, prepared.sql)),
-        prepared.values,
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .expect("explain the chart statement");
-    tx.rollback().await.expect("roll the explain back");
+    let plan = explained(&pool, shape("chart"), ehr).await;
     let mut found = Vec::new();
     rescanned(&plan[0]["Plan"], 20.0, &mut found);
     assert!(
         found.is_empty(),
         "the chart statement rescans its CTEs: {found:?}"
     );
+}
+
+/// The scans of `relation` a plan ran once or more, as `relation index`
+/// lines.
+fn read_scans(plan: &Value, relation: &str) -> Vec<String> {
+    crate::storage_plans::scans(plan)
+        .iter()
+        .filter(|scan| scan.relation.starts_with(relation) && scan.loops > 0.0)
+        .map(|scan| format!("{} {}", scan.relation, scan.index.as_deref().unwrap_or("-")))
+        .collect()
+}
+
+/// A query led by its entry reads the node rows of each entry's subtree in
+/// one range of `node_hot_pkey`, and its source and every step below it bind
+/// those rows in memory: the plan probes the node relation for the entries,
+/// their subtrees, and the steps outside the entry alone (#7553).
+#[tokio::test]
+async fn an_entry_led_query_reads_each_entrys_subtree_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let ehr = Box::pin(seeded(&svc, &pool)).await;
+    // The entry's range, its subtrees, and for the problem list the
+    // composition's root and its context, bound after the page.
+    for (name, reads) in [
+        ("latest blood pressure", 2),
+        ("temperature trend", 2),
+        ("latest pulse", 2),
+        ("problem list", 4),
+    ] {
+        let plan = explained(&pool, shape(name), ehr).await;
+        let nodes = read_scans(&crate::served_q::query_plan(&plan), "node");
+        assert_eq!(
+            nodes.len(),
+            reads,
+            "{name}: the node scans the plan runs\n{nodes:#?}"
+        );
+    }
+}
+
+/// The loops of the plan nodes of `node` and its children that read
+/// `relation` as `alias`.
+fn loops_of(node: &Value, relation: &str, alias: &str) -> f64 {
+    let own = if node.get("Relation Name").and_then(Value::as_str) == Some(relation)
+        && node.get("Alias").and_then(Value::as_str) == Some(alias)
+    {
+        node.get("Actual Loops")
+            .and_then(Value::as_f64)
+            .unwrap_or_default()
+    } else {
+        0.0
+    };
+    own + node
+        .get("Plans")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|child| loops_of(child, relation, alias))
+        .sum::<f64>()
+}
+
+/// A sorted page whose steps bind after it carries the served facts of its
+/// rows' versions, so the served versions read by key only the versions the
+/// page does not hold (#7553): a row whose served version is its trunk head
+/// reads none.
+#[tokio::test]
+async fn a_page_bound_after_its_sort_carries_its_served_facts() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let ehr = Box::pin(seeded(&svc, &pool)).await;
+    let problems = shape("problem list");
+    let prepared = aql_sql_with(
+        &problems.aql.replace("$ehr_uid", &format!("'{}'", ehr.0)),
+        &Params::default(),
+        Vec::new(),
+        problems.fetch,
+    );
+    assert!(
+        binds_after_the_page(&prepared.sql),
+        "the problem list binds its context after the page"
+    );
+    let plan = explained(&pool, problems, ehr).await;
+    let served = loops_of(&plan[0]["Plan"], "version_hot", "v");
+    let page = page_rows(&plan[0]["Plan"]);
+    assert!(
+        page > 0.0 && served < page,
+        "the served versions read {served} version rows by key for a page of {page} rows"
+    );
+}
+
+/// The rows of the CTE `q`, the page, in the plan tree `node`.
+fn page_rows(node: &Value) -> f64 {
+    if node.get("Subplan Name").and_then(Value::as_str) == Some("CTE q") {
+        return node
+            .get("Actual Rows")
+            .and_then(Value::as_f64)
+            .unwrap_or_default();
+    }
+    node.get("Plans")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(page_rows)
+        .fold(0.0, f64::max)
 }

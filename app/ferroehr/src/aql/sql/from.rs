@@ -259,12 +259,15 @@ impl BranchParent {
 
 /// The relation a left binding ([`Builder::left_bind_rows`]) draws its rows
 /// from.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) enum BoundTable {
     /// `node` rows, in document order.
     Node,
     /// `version` rows (a binding of at most one row per outer row).
     Version,
+    /// The node rows of the subtree array of this alias
+    /// ([`Builder::subtree`]), on the streaming shape.
+    Subtree(String),
 }
 
 /// The variable of the first source in `tree` (nested containment included)
@@ -598,7 +601,15 @@ impl Builder<'_> {
         edge: BoundEdge<'_>,
         conds: impl FnOnce(&mut Self, &str) -> Result<Vec<Expr>, AqlError>,
     ) -> Result<String, AqlError> {
-        self.left_bind_rows(BoundTable::Node, |b, inner| {
+        let table = match self.named.subtrees.get(parent) {
+            Some(rows) if self.streaming => BoundTable::Subtree(rows.clone()),
+            _ => BoundTable::Node,
+        };
+        let subtree = match &table {
+            BoundTable::Subtree(rows) => Some(rows.clone()),
+            _ => None,
+        };
+        let alias = self.left_bind_rows(table, |b, inner| {
             let edge = match edge {
                 BoundEdge::Attribute(attribute) => attribute_child(inner, parent, attribute),
                 BoundEdge::Descendant => strict_descendant(inner, parent),
@@ -606,7 +617,11 @@ impl Builder<'_> {
             let mut on = vec![hot(inner, Node::Tier), edge];
             on.extend(conds(b, inner)?);
             Ok(on)
-        })
+        })?;
+        if let Some(rows) = subtree {
+            self.named.subtrees.insert(alias.clone(), rows);
+        }
+        Ok(alias)
     }
 
     /// Left-binds the rows of `table` that meet every condition `conds` builds
@@ -630,6 +645,13 @@ impl Builder<'_> {
             let sub = match table {
                 BoundTable::Node => super::defer::bound_rows(Node::Table, &inner, on),
                 BoundTable::Version => super::defer::bound_rows(VersionRow::Table, &inner, on),
+                BoundTable::Subtree(rows) => {
+                    let mut sub = Query::select();
+                    sub.column((iden(inner.as_str()), Asterisk))
+                        .from_function(super::stream::subtree_rows(&rows), iden(inner.as_str()))
+                        .and_where(on);
+                    sub
+                }
             };
             self.q.join_lateral(
                 JoinType::LeftJoin,
@@ -639,7 +661,7 @@ impl Builder<'_> {
             );
         } else {
             self.q.from_function(
-                binding_rows(table, &alias, &inner, on),
+                binding_rows(&table, &alias, &inner, on),
                 iden(alias.as_str()),
             );
         }
@@ -1168,7 +1190,7 @@ pub(super) fn is_vo_root_type(t: &str) -> bool {
 /// item is written as a call of `LATERAL` on the parenthesized subquery, which
 /// PostgreSQL reads as `LATERAL select_with_parens`.
 pub(super) fn binding_rows(
-    table: BoundTable,
+    table: &BoundTable,
     alias: &str,
     inner: &str,
     on: Expr,
@@ -1179,7 +1201,9 @@ pub(super) fn binding_rows(
     rows.column((iden(inner), Asterisk))
         .from_subquery(one, iden(&format!("{alias}_one")));
     match table {
-        BoundTable::Node => rows
+        // NOTE: our own design (#7553), only the streaming shape binds a subtree's array, so the
+        // flat shape's binding reads the node rows themselves.
+        BoundTable::Node | BoundTable::Subtree(_) => rows
             .join_as(JoinType::LeftJoin, Node::Table, iden(inner), on)
             .order_by_expr(col(inner, Node::Num), sea_query::Order::Asc),
         BoundTable::Version => rows.join_as(JoinType::LeftJoin, VersionRow::Table, iden(inner), on),
