@@ -1,0 +1,1 @@
+- An AQL `ORDER BY` or comparison on the `time/value` of an event, or the `origin/value` of a history, whose node row the statement binds reads the stored `event_time` column, which holds the same timestamp, rather than computing it from the node's JSON for every row. Results and their order are unchanged.
