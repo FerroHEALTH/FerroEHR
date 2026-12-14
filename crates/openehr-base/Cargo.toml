@@ -19,9 +19,10 @@ include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 # order, absent-not-null, `_type`-keyed polymorphic dispatch) is not
 # expressible with serde's built-in representations. `serde_support` is the
 # small hand-written runtime those impls share; `serde_json` backs its
-# out-of-order `_type` buffering.
+# out-of-order `_type` buffering, which holds each member read ahead of
+# `_type` as its raw JSON text (`raw_value`).
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 uuid.workspace = true
 

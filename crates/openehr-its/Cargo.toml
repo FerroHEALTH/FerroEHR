@@ -150,6 +150,8 @@ wiremock.workspace = true         # the ITS-REST client contract tests: one mock
 insta.workspace = true   # canonical-output determinism snapshots (the contract gate)
 testkit = { path = "../../tools/testkit" }   # the shared canonical-json-literals gate scanner (path-only: stripped at packaging)
 sha2.workspace = true    # corpus manifest hashing for the determinism gate
+proptest.workspace = true            # member orders of a canonical document read alike (`tag_anywhere`)
+allocation-counter.workspace = true  # the decode of a document with `_type` last, counted (`tag_anywhere`)
 [lints]
 workspace = true
 

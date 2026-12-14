@@ -12,8 +12,8 @@
 //!   polymorphic-object reader: the fast path (the discriminator is the first
 //!   member, which is what every canonical writer produces) streams straight
 //!   into the chosen variant, and the slow path (JSON objects are unordered —
-//!   RFC 8259 §4) buffers the members seen before the discriminator and replays
-//!   them ahead of the rest of the stream;
+//!   RFC 8259 §4) holds each member seen before the discriminator as its raw
+//!   JSON text and replays it, decoded once, ahead of the rest of the stream;
 //! - [`read_slot_arm`] + [`TagArm`] — the same read with the slot's own
 //!   matcher, which maps the discriminator to its arm in one comparison;
 //! - [`FromTagged`] — the hand-over from a slot to the class its `_type`
@@ -27,11 +27,12 @@
 
 #![expect(
     clippy::disallowed_types,
-    reason = "the canonical-JSON reader runtime buffers wire members as serde_json::Value before \
-              `_type` dispatch — the wire value IS the domain here (#1694 boundary class)"
+    reason = "the open extension-point carrier keeps a scheme's members as serde_json::Value — the \
+              wire value IS the domain there (#1694 boundary class)"
 )]
 
 use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, Visitor};
+use serde_json::value::RawValue;
 
 /// The canonical discriminator key.
 pub const TYPE_KEY: &str = "_type";
@@ -148,10 +149,13 @@ impl<'de> serde::Deserialize<'de> for SlotKey {
     }
 }
 
+/// A member read ahead of the discriminator: its name and its raw JSON text.
+pub type Buffered = (String, Box<RawValue>);
+
 /// The discriminator a polymorphic object carries (`None` when it carries
 /// none), paired with the members read before it — which the caller replays
 /// through [`TaggedRest`].
-pub type SlotTag = (Option<TagMatch>, Vec<(String, serde_json::Value)>);
+pub type SlotTag = (Option<TagMatch>, Vec<Buffered>);
 
 /// Read forward through `map` until the `_type` discriminator appears, matching
 /// it against `tags`.
@@ -211,7 +215,7 @@ impl<K, F: FnOnce(&str) -> Option<K>> Visitor<'_> for MatchArm<F> {
 
 /// The arm a polymorphic object's `_type` matched (`None` when it carries
 /// none), paired with the members read before it ([`read_slot_arm`]).
-pub type SlotArm<K> = (Option<TagArm<K>>, Vec<(String, serde_json::Value)>);
+pub type SlotArm<K> = (Option<TagArm<K>>, Vec<Buffered>);
 
 /// [`read_slot_tag`] with the slot's own matcher in place of a tag list.
 ///
@@ -229,7 +233,7 @@ pub fn read_slot_arm<'de, A: MapAccess<'de>, K>(
 }
 
 /// A discriminator as `seed` read it, with the members read before it.
-type SlotRead<V> = (Option<V>, Vec<(String, serde_json::Value)>);
+type SlotRead<V> = (Option<V>, Vec<Buffered>);
 
 /// The member walk both slot readers share: read forward to `_type`,
 /// buffering the members before it, and read the discriminator with `seed`.
@@ -237,7 +241,7 @@ fn read_slot<'de, A: MapAccess<'de>, S: DeserializeSeed<'de>>(
     map: &mut A,
     seed: S,
 ) -> Result<SlotRead<S::Value>, A::Error> {
-    let mut buffered: Vec<(String, serde_json::Value)> = Vec::new();
+    let mut buffered: Vec<Buffered> = Vec::new();
     while let Some(key) = map.next_key::<SlotKey>()? {
         match key {
             SlotKey::Type => {
@@ -245,7 +249,7 @@ fn read_slot<'de, A: MapAccess<'de>, S: DeserializeSeed<'de>>(
                 return Ok((Some(tag), buffered));
             }
             SlotKey::Other(name) => {
-                let value = map.next_value::<serde_json::Value>()?;
+                let value = map.next_value::<Box<RawValue>>()?;
                 if buffered.iter().any(|(k, _)| *k == name) {
                     return Err(A::Error::custom(format_args!("duplicate field `{name}`")));
                 }
@@ -261,19 +265,15 @@ fn read_slot<'de, A: MapAccess<'de>, S: DeserializeSeed<'de>>(
 pub struct TaggedRest<A> {
     tag: Option<&'static str>,
     pending_tag: Option<&'static str>,
-    buffered: std::vec::IntoIter<(String, serde_json::Value)>,
-    pending_value: Option<serde_json::Value>,
+    buffered: std::vec::IntoIter<Buffered>,
+    pending_value: Option<Box<RawValue>>,
     map: A,
 }
 
 impl<A> TaggedRest<A> {
     /// Assemble the remainder from the discriminator (when the object carried
     /// one), the members buffered ahead of it, and the unread tail.
-    pub fn new(
-        tag: Option<&'static str>,
-        buffered: Vec<(String, serde_json::Value)>,
-        map: A,
-    ) -> Self {
+    pub fn new(tag: Option<&'static str>, buffered: Vec<Buffered>, map: A) -> Self {
         Self {
             tag,
             pending_tag: None,
@@ -393,9 +393,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for TaggedRest<A> {
             });
         }
         if let Some(value) = self.pending_value.take() {
-            return seed
-                .deserialize(value)
-                .map_err(|e: serde_json::Error| Self::Error::custom(e));
+            return replay(seed, &value).map_err(Self::Error::custom);
         }
         self.map.next_value_seed(seed)
     }
@@ -403,6 +401,21 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for TaggedRest<A> {
     fn size_hint(&self) -> Option<usize> {
         None
     }
+}
+
+/// Decodes a member read ahead of the discriminator from its raw JSON text,
+/// once, straight to the type `seed` reads.
+///
+/// The text is owned by the buffer, so it is read through a reader that
+/// copies what it hands out and fits a seed of any input lifetime.
+fn replay<'de, V: DeserializeSeed<'de>>(
+    seed: V,
+    value: &RawValue,
+) -> Result<V::Value, serde_json::Error> {
+    let mut deserializer = serde_json::Deserializer::from_reader(value.get().as_bytes());
+    let read = seed.deserialize(&mut deserializer)?;
+    deserializer.end()?;
+    Ok(read)
 }
 
 impl<'de, A: MapAccess<'de>> Deserializer<'de> for TaggedRest<A> {
