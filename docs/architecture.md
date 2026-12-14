@@ -627,7 +627,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   the patient-scope collection reads too), so an EHR-only statement names
   its EHRs too. A statement writes one entry: of its one EHR, or, when it
   served several, an entry that names none with one member per EHR in
-  `access_log_member` (`access_log::member`, `audit/0016_access_log_members.sql`,
+  `access_log_member` (`access_log::member`, `audit/0015_access_log_members.sql`,
   #7667, EHDS Annex II 3.2 "every access event or group of events"). A member
   keeps its EHR, its subject of care and its content digest, takes its
   position from the entries' sequence after its group's, and every view of

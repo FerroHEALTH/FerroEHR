@@ -89,6 +89,19 @@ pub struct IntakeEntry {
     /// The search tokens of an indexed entry's projection, which the intake
     /// statement stores the ids of on the entry's row.
     tokens: Arc<[EntryToken]>,
+    /// The members of a grouped entry, one per EHR it reached
+    /// ([`crate::access_log::member`]), in the order served.
+    members: Vec<IntakeMember>,
+}
+
+/// A member of a grouped entry as the intake writes it: the member and the
+/// search tokens of its rendering, whose ids the statement keys its row by.
+#[derive(Debug)]
+pub struct IntakeMember {
+    /// The member.
+    pub member: crate::access_log::member::Member,
+    /// The search tokens of the member's rendering, the shared ones first.
+    pub tokens: Arc<[EntryToken]>,
 }
 
 /// `tokens` with the shared ones first, each part in its order, as an entry
@@ -104,6 +117,39 @@ static NO_TOKENS: std::sync::LazyLock<Arc<[EntryToken]>> =
     std::sync::LazyLock::new(|| Arc::from(Vec::new()));
 
 impl IntakeEntry {
+    /// The entry with `members`, the members of its group, each with its
+    /// search tokens, kept with the shared ones first.
+    #[must_use]
+    pub fn with_members(mut self, members: Vec<IntakeMember>) -> Self {
+        self.members = members
+            .into_iter()
+            .map(|member| IntakeMember {
+                tokens: if member.tokens.is_sorted_by_key(|token| !token.shared) {
+                    member.tokens
+                } else {
+                    shared_first(member.tokens.to_vec())
+                },
+                member: member.member,
+            })
+            .collect();
+        self
+    }
+
+    /// The members of the entry's group, in the order served.
+    #[must_use]
+    pub fn members(&self) -> &[IntakeMember] {
+        &self.members
+    }
+
+    /// The uid of the entry, which its members name their group by.
+    #[must_use]
+    pub fn uid(&self) -> Option<uuid::Uuid> {
+        self.derived
+            .uid
+            .as_deref()
+            .and_then(|uid| uuid::Uuid::parse_str(uid).ok())
+    }
+
     /// The entry with the search tokens `tokens` of its projection, kept
     /// with the shared ones first, each part in its order.
     #[must_use]
@@ -224,6 +270,7 @@ impl IntakeEntry {
             derived,
             index,
             tokens: Arc::clone(&NO_TOKENS),
+            members: Vec::new(),
         })
     }
 }
@@ -308,6 +355,118 @@ struct Columns<'e> {
     texts: Vec<Option<&'e str>>,
     outcomes: Vec<Option<i16>>,
     bytes: Vec<Option<Vec<u8>>>,
+    members: Members<'e>,
+}
+
+/// The members of a batch as the statement reads them, `$9` to `$13`: the
+/// group's uid, the EHR, the lookup flag and the content digest of each in an
+/// array each, and its subject, namespace and known token ids, three texts a
+/// member, in one array (#7667).
+#[derive(Debug, Default)]
+pub(crate) struct Members<'e> {
+    groups: Vec<uuid::Uuid>,
+    ehrs: Vec<uuid::Uuid>,
+    texts: Vec<Option<&'e str>>,
+    failed: Vec<bool>,
+    digests: Vec<Vec<u8>>,
+}
+
+impl<'e> Members<'e> {
+    /// Adds the members of `entry`, each with `known`, the ids of its search
+    /// tokens the writers learned.
+    fn push(&mut self, entry: &'e IntakeEntry, known: &'e [Option<String>]) {
+        let Some(group) = entry.uid() else {
+            return;
+        };
+        for (member, known) in entry.members.iter().zip(known) {
+            let member = &member.member;
+            self.groups.push(group);
+            self.ehrs.push(member.ehr_id);
+            self.texts.extend([
+                member.subject.as_deref(),
+                member.namespace.as_deref(),
+                known.as_deref(),
+            ]);
+            self.failed.push(member.lookup_failed);
+            self.digests.push(member.digest(group).to_vec());
+        }
+    }
+
+    /// The members with their texts owned, which outlive the entries they
+    /// were read from.
+    pub(crate) fn owned(self) -> OwnedMembers {
+        OwnedMembers {
+            groups: self.groups,
+            ehrs: self.ehrs,
+            texts: self.texts.into_iter().map(|text| text.map(str::to_owned)).collect(),
+            failed: self.failed,
+            digests: self.digests,
+        }
+    }
+
+    /// `query` with the members bound as `$9` to `$13`.
+    fn bound<Q: MemberBinding<'e>>(self, query: Q) -> Q {
+        query
+            .bind_uuids(self.groups)
+            .bind_uuids(self.ehrs)
+            .bind_texts(self.texts)
+            .bind_flags(self.failed)
+            .bind_bytes(self.digests)
+    }
+}
+
+/// [`Members`] with owned texts, as a guarded write binds them.
+#[derive(Debug, Default)]
+pub(crate) struct OwnedMembers {
+    pub(crate) groups: Vec<uuid::Uuid>,
+    pub(crate) ehrs: Vec<uuid::Uuid>,
+    pub(crate) texts: Vec<Option<String>>,
+    pub(crate) failed: Vec<bool>,
+    pub(crate) digests: Vec<Vec<u8>>,
+}
+
+/// A statement the members of a batch bind to, typed or not.
+pub(crate) trait MemberBinding<'e>: Sized {
+    /// Binds `values`.
+    fn bind_uuids(self, values: Vec<uuid::Uuid>) -> Self;
+    /// Binds `values`.
+    fn bind_texts(self, values: Vec<Option<&'e str>>) -> Self;
+    /// Binds `values`.
+    fn bind_flags(self, values: Vec<bool>) -> Self;
+    /// Binds `values`.
+    fn bind_bytes(self, values: Vec<Vec<u8>>) -> Self;
+}
+
+impl<'e, O> MemberBinding<'e>
+    for sqlx::query::QueryAs<'e, sqlx::Postgres, O, sqlx::postgres::PgArguments>
+{
+    fn bind_uuids(self, values: Vec<uuid::Uuid>) -> Self {
+        self.bind(values)
+    }
+    fn bind_texts(self, values: Vec<Option<&'e str>>) -> Self {
+        self.bind(values)
+    }
+    fn bind_flags(self, values: Vec<bool>) -> Self {
+        self.bind(values)
+    }
+    fn bind_bytes(self, values: Vec<Vec<u8>>) -> Self {
+        self.bind(values)
+    }
+}
+
+impl<'e> MemberBinding<'e> for sqlx::query::Query<'e, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    fn bind_uuids(self, values: Vec<uuid::Uuid>) -> Self {
+        self.bind(values)
+    }
+    fn bind_texts(self, values: Vec<Option<&'e str>>) -> Self {
+        self.bind(values)
+    }
+    fn bind_flags(self, values: Vec<bool>) -> Self {
+        self.bind(values)
+    }
+    fn bind_bytes(self, values: Vec<Vec<u8>>) -> Self {
+        self.bind(values)
+    }
 }
 
 /// The text columns of one entry in [`Columns::texts`].
@@ -419,9 +578,18 @@ macro_rules! intake_ctes {
                 ON b.n = o.n",
             $gate,
             "), \
+     mm AS MATERIALIZED ( \
+       SELECT m.k, m.grp, m.ehr, t.v[1] AS subject, t.v[2] AS ns, t.v[3]::integer[] AS known, \
+              m.failed, m.digest \
+         FROM unnest($9::uuid[], $10::uuid[], $12::boolean[], $13::bytea[]) \
+              WITH ORDINALITY AS m (grp, ehr, failed, digest, k) \
+         LEFT JOIN (SELECT (y.i - 1) / 3 + 1 AS k, array_agg(y.v ORDER BY y.i) AS v \
+                      FROM unnest($11::text[]) WITH ORDINALITY AS y (v, i) GROUP BY 1) t \
+                ON t.k = m.k), \
      lk AS MATERIALIZED ( \
        SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
-        WHERE cardinality($7::text[]) > 0 OR EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL)), \
+        WHERE cardinality($7::text[]) > 0 OR EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
+           OR EXISTS (SELECT FROM mm WHERE mm.known IS NOT NULL)), \
      tin AS ( \
        SELECT z.v[2]::integer AS rec, z.v[3] AS parameter, z.v[4] AS system, z.v[5] AS code, \
               z.v[6]::boolean AS shared, z.v[1]::bigint AS entry, z.k, \
@@ -435,7 +603,8 @@ macro_rules! intake_ctes {
        SELECT x.generation FROM audit.audit_search_token_generation x CROSS JOIN lk \
         WHERE x.singleton FOR SHARE OF x), \
      gcheck AS MATERIALIZED ( \
-       SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
+       SELECT CASE WHEN (EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
+                         OR EXISTS (SELECT FROM mm WHERE mm.known IS NOT NULL)) \
                         AND (SELECT tg.generation FROM tg) IS DISTINCT FROM $8::bigint \
                    THEN audit.access_log_intake_unknown('search token generation', \
                             $8::bigint::text, false) END AS refused), \
@@ -445,7 +614,10 @@ macro_rules! intake_ctes {
                  FROM (SELECT DISTINCT i.entry AS record, i.rec AS unit FROM tin i) ue \
                  JOIN tok ON tok.record = ue.unit CROSS JOIN unnest(tok.tokens) AS x(id) \
                UNION ALL \
-               SELECT u.n, k.id FROM u CROSS JOIN unnest(u.c22) AS k(id)) a \
+               SELECT u.n, k.id FROM u CROSS JOIN unnest(u.c22) AS k(id) \
+               UNION ALL \
+               SELECT cardinality($2::smallint[]) + mm.k, k.id \
+                 FROM mm CROSS JOIN unnest(mm.known) AS k(id)) a \
         GROUP BY a.record), \
      held_parts AS ( \
        SELECT s.digest, s.retain_until FROM audit.access_log_shared s \
@@ -510,10 +682,20 @@ macro_rules! intake_ctes {
          LEFT JOIN kept raised ON raised.digest = u.c5 \
          LEFT JOIN audit.audit_render_policy policy ON policy.digest = u.c23 \
         ORDER BY u.n \
-       RETURNING id), \
+       RETURNING id, uid, render_policy_id, request_id, resource_id, principal, party_id), \
      hold AS ( \
        INSERT INTO audit.access_log_hold (entry_id, reserved_by) \
-       SELECT w.id, $4::uuid FROM written w WHERE $4::uuid IS NOT NULL ORDER BY w.id)"
+       SELECT w.id, $4::uuid FROM written w WHERE $4::uuid IS NOT NULL ORDER BY w.id), \
+     member AS ( \
+       INSERT INTO audit.access_log_member (entry_id, ehr_id, subject, subject_namespace, \
+         lookup_failed, content_digest, search_keys) \
+       SELECT w.id, mm.ehr, mm.subject, mm.ns, mm.failed, mm.digest, \
+              CASE WHEN w.render_policy_id IS NOT NULL \
+                   THEN audit.record_keys(coalesce(et.tokens, '{}'), w.request_id, w.resource_id, \
+                                          w.principal, w.party_id) END \
+         FROM own_xid CROSS JOIN mm JOIN written w ON w.uid = mm.grp \
+         LEFT JOIN etok et ON et.record = cardinality($2::smallint[]) + mm.k \
+        ORDER BY mm.k)"
         )
     };
 }
@@ -643,7 +825,8 @@ pub async fn take_in(
     }
     let mut batch = known.batch(entries)?;
     let known_ids = std::mem::take(&mut batch.known);
-    let (columns, keys, texts) = columns_of(entries, &known_ids, stored);
+    let (mut columns, keys, texts) = columns_of(entries, &known_ids, stored);
+    let members = std::mem::take(&mut columns.members);
     let statement = match crate::db::server_version::FindOrStore::of(conn) {
         crate::db::server_version::FindOrStore::DoSelect => PLAIN,
         crate::db::server_version::FindOrStore::InsertThenRead => PLAIN_18,
@@ -655,6 +838,7 @@ pub async fn take_in(
             .bind(keys)
             .bind(texts),
     );
+    let query = members.bound(query);
     let resolved: Vec<(i32, Vec<i32>, Option<i64>)> = query.fetch_all(&mut *conn).await?;
     known.learn(&units, &resolved);
     Ok(())
@@ -671,13 +855,17 @@ fn columns_of<'e>(
     // concurrent statements that share some take their row locks in one order.
     let mut shared = BTreeMap::new();
     let mut columns = Columns::default();
-    for (entry, ids) in entries.iter().zip(known_ids) {
+    let (entry_ids, mut member_ids) = known_ids.split_at(entries.len().min(known_ids.len()));
+    for (entry, ids) in entries.iter().zip(entry_ids) {
         if let Some(part) = &entry.shared
             && !stored.contains(part.hex.as_str())
         {
             shared.insert(part.digest.as_slice(), part.text.as_str());
         }
         columns.push(entry, ids.as_deref());
+        let (own, rest) = member_ids.split_at(entry.members.len().min(member_ids.len()));
+        columns.members.push(entry, own);
+        member_ids = rest;
     }
     let (keys, texts) = shared.into_iter().unzip();
     (columns, keys, texts)

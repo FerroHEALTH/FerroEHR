@@ -63,8 +63,8 @@ pub struct BesideIntake {
 }
 
 impl BesideIntake {
-    /// The placeholders [`BESIDE`] reads, `$1` to `$8`.
-    pub const PARAMS: usize = 8;
+    /// The placeholders [`BESIDE`] reads, `$1` to `$13`.
+    pub const PARAMS: usize = 13;
 
     /// The intake of `entries`, leaving out the parts `stored` names and
     /// naming the token ids `known` holds, as [`super::take_in`] sends them.
@@ -150,7 +150,8 @@ impl BesideIntake {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
         let stored: BTreeSet<&str> = self.stored.iter().map(String::as_str).collect();
-        let (columns, keys, parts) = columns_of(&entries, &self.known_ids, &stored);
+        let (mut columns, keys, parts) = columns_of(&entries, &self.known_ids, &stored);
+        let members = std::mem::take(&mut columns.members).owned();
         let owned = |texts: Vec<Option<&str>>| -> Vec<Option<String>> {
             texts
                 .into_iter()
@@ -171,6 +172,11 @@ impl BesideIntake {
             .bind(parts)
             .bind(&self.tokens)
             .bind(self.generation)
+            .bind(members.groups)
+            .bind(members.ehrs)
+            .bind(members.texts)
+            .bind(members.failed)
+            .bind(members.digests)
     }
 }
 

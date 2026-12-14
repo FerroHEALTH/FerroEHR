@@ -106,6 +106,9 @@ pub enum AccessLogError {
     /// level.
     #[error("{0:?} is no confidentiality level")]
     KeyLevel(&'static str),
+    /// A member of a grouped entry cannot be rendered.
+    #[error("a member of a grouped access-log entry cannot be rendered")]
+    Member(#[source] crate::access_log::member::MemberError),
     /// A window holds more entries than a seal can count.
     #[error("the access-log window holds more entries than a seal counts")]
     Exhausted,

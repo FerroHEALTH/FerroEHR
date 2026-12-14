@@ -28,7 +28,7 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use sqlx::postgres::{PgConnection, PgRow};
 use sqlx::{Connection, Row};
 
-use crate::access_log::intake::{EntryToken, IndexRow, IntakeEntry};
+use crate::access_log::intake::{EntryToken, IndexRow, IntakeEntry, IntakeMember};
 
 use super::chains::AuditChain;
 use super::writers::Pinned;
@@ -172,7 +172,20 @@ impl AuditStore {
             let tokens = self
                 .entry_tokens
                 .get_with(keyed.token_key(), || entry_tokens(&entry, &policy));
-            intake.push(keyed.with_tokens(tokens));
+            // NOTE: our own design (#7667), each member names its own patient, so its tokens are
+            // rendered for it and kept by no cache an entry's tokens would be evicted from.
+            let members = record
+                .members
+                .into_iter()
+                .map(|member| {
+                    let tokens = member_tokens(&entry, &member, &policy)?;
+                    Ok(IntakeMember {
+                        member,
+                        tokens: Arc::from(tokens),
+                    })
+                })
+                .collect::<Result<Vec<_>, AuditError>>()?;
+            intake.push(keyed.with_tokens(tokens).with_members(members));
         }
         Ok((uids, intake))
     }
@@ -426,6 +439,29 @@ pub(crate) fn index_row(event: &AuditEvent, subject: Option<String>, digest: Vec
         ehr_id: event.category.as_ref().and(event.ehr_id.clone()),
         render_policy: digest,
     }
+}
+
+/// The search tokens of `member`'s rendering: `group`, its group's entry,
+/// under the member's EHR with its subject, as every reader renders it
+/// ([`crate::access_log::member::Member::dressed`]).
+///
+/// # Errors
+/// [`AuditError::AccessLog`] when the group's access details do not read.
+fn member_tokens(
+    group: &AccessLogEntry,
+    member: &crate::access_log::member::Member,
+    policy: &CompiledPolicy,
+) -> Result<Vec<EntryToken>, AuditError> {
+    let mut entry = group.clone();
+    entry.ehr_id = Some(
+        openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId::from(
+            member.ehr_id,
+        ),
+    );
+    let entry = member
+        .dressed(entry)
+        .map_err(crate::access_log::store::AccessLogError::Member)?;
+    Ok(entry_tokens(&entry, policy))
 }
 
 /// The read of the record at one chain position, its text built once (#6467).
