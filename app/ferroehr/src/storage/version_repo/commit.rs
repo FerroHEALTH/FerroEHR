@@ -558,20 +558,7 @@ pub async fn commit_folded(
         known.remember(*audit.shared.digest(), *id);
     }
     if let Some(guard) = &guard {
-        super::guarded::GuardFlags::read(&row)?.require()?;
-        if let Some(intake) = &guard.intake {
-            intake.read(&row)?;
-        }
-        if guard
-            .unread
-            .as_ref()
-            .is_some_and(|unread| unread.ride.is_some())
-        {
-            let own: String = row.try_get("own_snapshot")?;
-            crate::party_binding::request::confirmed(&std::sync::Arc::new(
-                crate::db::snapshot::read(own)?,
-            ));
-        }
+        guarded_held(&row, guard)?;
     }
     let rows = FoldedRows {
         contribution_id: row
@@ -587,6 +574,35 @@ pub async fn commit_folded(
         crate::storage::blob_ref::record_uris(tx, vo_id, sys_version, uris).await?;
     }
     Ok(rows)
+}
+
+/// What a guarded statement's `row` says held: every requirement, else
+/// [`StorageError::GuardMoved`]; the intake it carried; and for a write
+/// proven at its own snapshot (#7664), that snapshot, which the request's
+/// later writes check their fences against.
+///
+/// # Errors
+/// [`StorageError::GuardMoved`] when a requirement moved, and a column that
+/// does not decode.
+fn guarded_held(
+    row: &sqlx::postgres::PgRow,
+    guard: &super::guarded::Guard,
+) -> Result<(), StorageError> {
+    super::guarded::GuardFlags::read(row)?.require()?;
+    if let Some(intake) = &guard.intake {
+        intake.read(row)?;
+    }
+    if guard
+        .unread
+        .as_ref()
+        .is_some_and(|unread| unread.ride.is_some())
+    {
+        let own: String = row.try_get("own_snapshot")?;
+        crate::party_binding::request::confirmed(&std::sync::Arc::new(crate::db::snapshot::read(
+            own,
+        )?));
+    }
+    Ok(())
 }
 
 /// Run a folded statement `query`, binding first what a guarded one takes
